@@ -22,6 +22,9 @@ class HealthCheckService:
         """Возвращает агрегированный статус компонентов без утечки секретов и внутренних URL."""
         components: dict[str, ComponentHealth] = {
             "postgres": self._check_postgres(),
+            "redis": self._check_redis(),
+            "rabbitmq": self._check_rabbitmq(),
+            "s3": self._check_s3(),
             "clamav": self._check_clamav(),
             "model_providers": self._check_model_providers(),
         }
@@ -45,6 +48,39 @@ class HealthCheckService:
         finally:
             if engine is not None:
                 engine.dispose()
+
+    def _check_redis(self) -> ComponentHealth:
+        """Проверяет PING Redis без раскрытия URL."""
+        try:
+            from redis import Redis
+
+            client = Redis.from_url(self._settings.redis_url, socket_connect_timeout=1.5)
+            try:
+                if client.ping():
+                    return ComponentHealth(status="ok", detail="reachable")
+            finally:
+                client.close()
+        except Exception:
+            return ComponentHealth(status="degraded", detail="unavailable")
+        return ComponentHealth(status="degraded", detail="unavailable")
+
+    def _check_rabbitmq(self) -> ComponentHealth:
+        """Проверяет TCP-доступность брокера без credentials в ответе."""
+        from app.workers.outbox_dispatcher import rabbitmq_is_reachable
+
+        if rabbitmq_is_reachable(self._settings.rabbitmq_url):
+            return ComponentHealth(status="ok", detail="reachable")
+        return ComponentHealth(status="degraded", detail="unavailable")
+
+    def _check_s3(self) -> ComponentHealth:
+        """Проверяет head_bucket quarantine без утечки endpoint/ключей."""
+        try:
+            from app.services.s3 import S3StorageService
+
+            S3StorageService(self._settings).ensure_buckets()
+            return ComponentHealth(status="ok", detail="reachable")
+        except Exception:
+            return ComponentHealth(status="degraded", detail="unavailable")
 
     def _check_clamav(self) -> ComponentHealth:
         """Проверяет TCP-доступность `clamd`, не запуская тяжёлое сканирование."""

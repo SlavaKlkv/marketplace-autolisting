@@ -1,15 +1,138 @@
-"""Каркас диспетчера Transactional Outbox (раздел 13 ТЗ)."""
+"""Диспетчер Transactional Outbox с арендой и publisher confirms."""
 
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+import json
 import logging
+import random
 import signal
+import socket
 import threading
+from urllib.parse import urlparse
+import uuid
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings
+from app.database import create_sync_engine_and_session
+from app.models import OutboxEvent
+from app.schemas.enums import OutboxStatus
 
 logger = logging.getLogger(__name__)
 
+MAX_ATTEMPTS = 8
+LEASE_SECONDS = 30
+
+
+def _publish_amqp(settings: Settings, *, queue_name: str, body: bytes, headers: dict[str, str]) -> None:
+    """Публикует сообщение в RabbitMQ с confirm.select."""
+    try:
+        import pika
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("Пакет pika обязателен для OutboxDispatcher") from exc
+
+    params = pika.URLParameters(settings.rabbitmq_url)
+    connection = pika.BlockingConnection(params)
+    try:
+        channel = connection.channel()
+        channel.confirm_delivery()
+        channel.queue_declare(queue=queue_name, durable=True)
+        channel.queue_declare(queue=f"{queue_name}.dlq", durable=True)
+        channel.basic_publish(
+            exchange="",
+            routing_key=queue_name,
+            body=body,
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+                headers=headers,
+            ),
+            mandatory=True,
+        )
+    finally:
+        connection.close()
+
+
+def _backoff_seconds(attempt: int) -> float:
+    base = min(300.0, 2.0**attempt)
+    return base + random.uniform(0, 1.0)
+
+
+def process_outbox_batch(session: Session, settings: Settings, *, limit: int = 20) -> int:
+    """Выбирает pending/expired lease события, публикует и обновляет статусы."""
+    now = datetime.now(UTC)
+    worker_id = f"{socket.gethostname()}:{uuid.uuid4().hex[:8]}"
+    stmt = (
+        select(OutboxEvent)
+        .where(
+            or_(
+                OutboxEvent.status == OutboxStatus.PENDING.value,
+                (OutboxEvent.status == OutboxStatus.LEASED.value)
+                & (OutboxEvent.leased_until.is_not(None))
+                & (OutboxEvent.leased_until < now),
+            )
+        )
+        .where(or_(OutboxEvent.next_attempt_at.is_(None), OutboxEvent.next_attempt_at <= now))
+        .order_by(OutboxEvent.created_at.asc())
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    events = list(session.execute(stmt).scalars())
+    published = 0
+    for event in events:
+        event.status = OutboxStatus.LEASED.value
+        event.leased_by = worker_id
+        event.leased_until = now + timedelta(seconds=LEASE_SECONDS)
+        event.attempt_count += 1
+        session.flush()
+        body = json.dumps(
+            {
+                "event_id": str(event.id),
+                "event_type": event.event_type,
+                "payload": event.payload,
+                "idempotency_key": event.idempotency_key,
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        try:
+            _publish_amqp(
+                settings,
+                queue_name=event.queue_name,
+                body=body,
+                headers={"idempotency_key": event.idempotency_key, "event_type": event.event_type},
+            )
+            event.status = OutboxStatus.PUBLISHED.value
+            event.published_at = datetime.now(UTC)
+            event.last_error = None
+            published += 1
+        except Exception as exc:  # noqa: BLE001
+            event.last_error = str(exc)[:1000]
+            if event.attempt_count >= MAX_ATTEMPTS:
+                event.status = OutboxStatus.DEAD.value
+                try:
+                    _publish_amqp(
+                        settings,
+                        queue_name=f"{event.queue_name}.dlq",
+                        body=body,
+                        headers={"idempotency_key": event.idempotency_key, "dead": "1"},
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Не удалось опубликовать в DLQ %s", event.id)
+            else:
+                event.status = OutboxStatus.PENDING.value
+                event.next_attempt_at = datetime.now(UTC) + timedelta(seconds=_backoff_seconds(event.attempt_count))
+            event.leased_until = None
+            event.leased_by = None
+    session.commit()
+    return published
+
 
 def run_dispatcher_loop(poll_interval_seconds: float = 2.0, stop_event: threading.Event | None = None) -> None:
-    """Цикл опроса таблицы `outbox_events` с корректной обработкой сигнала завершения."""
+    """Цикл опроса outbox_events с корректной обработкой сигнала завершения."""
     event = stop_event or threading.Event()
+    settings = get_settings()
 
     def _handle_stop(_signum: int, _frame: object) -> None:
         event.set()
@@ -18,11 +141,32 @@ def run_dispatcher_loop(poll_interval_seconds: float = 2.0, stop_event: threadin
         signal.signal(signal.SIGINT, _handle_stop)
         signal.signal(signal.SIGTERM, _handle_stop)
 
+    engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
     logger.info("OutboxDispatcher запущен (интервал опроса %.1f с).", poll_interval_seconds)
-    while not event.is_set():
-        # TODO(Этап 2): выборка pending-событий с арендой и публикация в RabbitMQ с publisher confirms
-        event.wait(timeout=poll_interval_seconds)
+    try:
+        while not event.is_set():
+            with session_factory() as session:
+                try:
+                    process_outbox_batch(session, settings)
+                except Exception:
+                    logger.exception("Ошибка цикла OutboxDispatcher")
+                    session.rollback()
+            event.wait(timeout=poll_interval_seconds)
+    finally:
+        engine.dispose()
     logger.info("OutboxDispatcher остановлен.")
+
+
+def rabbitmq_is_reachable(rabbitmq_url: str, timeout: float = 1.5) -> bool:
+    """Лёгкая TCP-проверка RabbitMQ без утечки credentials в сообщениях."""
+    parsed = urlparse(rabbitmq_url)
+    host = parsed.hostname or "localhost"
+    port = parsed.port or 5672
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 if __name__ == "__main__":

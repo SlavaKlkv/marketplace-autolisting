@@ -70,6 +70,20 @@ class Settings(BaseSettings):
     wb_sandbox_content_token: str = ""
     wb_sandbox_prices_token: str = ""
 
+    # Локальный пакет MPA Benchmark (вне git); реестр версий — Google Sheets
+    mpa_benchmark_root: str = ".local/mpa-benchmark"
+    mpa_benchmark_registry_url: str = (
+        "https://docs.google.com/spreadsheets/d/1VKc3jbUEE4bjr0chWQXiZfEnXOIOUG7UtLtn2z2p0RY/edit"
+    )
+    mpa_benchmark_skip_human_gates: bool = False
+
+    # OCR/Layout: Paddle primary, Docling fallback-only (auto). См. parsers/ocr_router.py
+    ocr_engine_mode: Literal["auto", "paddle", "docling"] = "auto"
+    ocr_primary: Literal["paddle"] = "paddle"
+    ocr_fallback: Literal["docling"] = "docling"
+    ocr_native_char_threshold: int = Field(default=200, ge=0)
+    ocr_empty_min_chars: int = Field(default=1, ge=0)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Возвращает очищенный список разрешённых CORS-источников."""
