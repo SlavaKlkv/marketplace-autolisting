@@ -1,0 +1,182 @@
+"""S3 quarantine: pre-signed загрузка, VersionId и серверная валидация."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+from typing import Any
+import uuid
+
+import boto3
+from botocore.client import BaseClient
+
+from app.config import Settings
+from app.errors import AppError, ErrorCategory, UploadErrorCode
+from app.services.mime_sniff import sniff_format
+
+
+@dataclass(slots=True)
+class UploadSessionInfo:
+    """Сессия прямой загрузки в quarantine prefix."""
+
+    upload_session_id: str
+    object_key: str
+    bucket: str
+    upload_url: str
+    headers: dict[str, str]
+    multipart: bool
+    upload_id: str | None = None
+
+
+@dataclass(slots=True)
+class StoredObjectInfo:
+    """Метаданные объекта после загрузки в quarantine."""
+
+    bucket: str
+    key: str
+    version_id: str | None
+    etag: str | None
+    size_bytes: int
+    content_sha256: str
+    detected_format: str
+    detected_mime: str
+
+
+class S3StorageService:
+    """Клиент S3-совместимого хранилища для quarantine и verified чтения."""
+
+    def __init__(self, settings: Settings, client: BaseClient | None = None) -> None:
+        self._settings = settings
+        self._client = client or boto3.client(
+            "s3",
+            endpoint_url=settings.s3_endpoint_url,
+            region_name=settings.s3_region,
+            aws_access_key_id=settings.s3_access_key,
+            aws_secret_access_key=settings.s3_secret_key,
+        )
+
+    def ensure_buckets(self) -> None:
+        """Идемпотентно создаёт quarantine/storage buckets."""
+        for bucket in (self._settings.s3_quarantine_bucket, self._settings.s3_storage_bucket):
+            try:
+                self._client.head_bucket(Bucket=bucket)
+            except Exception:
+                self._client.create_bucket(Bucket=bucket)
+
+    def create_upload_session(
+        self,
+        *,
+        job_id: str,
+        filename: str,
+        content_type: str,
+        size_bytes: int,
+    ) -> UploadSessionInfo:
+        """Создаёт уникальный ключ quarantine и pre-signed PUT / multipart."""
+        max_bytes = self._settings.max_file_size_mib * 1024 * 1024
+        if size_bytes <= 0 or size_bytes > max_bytes:
+            raise AppError(
+                code=UploadErrorCode.FILE_TOO_LARGE.value,
+                message="Размер файла вне допустимого диапазона.",
+                category=ErrorCategory.UPLOAD_VALIDATION,
+                http_status=413,
+                retryable=False,
+            )
+
+        session_id = str(uuid.uuid4())
+        safe_name = filename.replace("/", "_").replace("\\", "_")
+        object_key = f"quarantine/{job_id}/{session_id}/{safe_name}"
+        threshold = self._settings.multipart_threshold_mib * 1024 * 1024
+        multipart = size_bytes >= threshold
+
+        if multipart:
+            created = self._client.create_multipart_upload(
+                Bucket=self._settings.s3_quarantine_bucket,
+                Key=object_key,
+                ContentType=content_type,
+            )
+            return UploadSessionInfo(
+                upload_session_id=session_id,
+                object_key=object_key,
+                bucket=self._settings.s3_quarantine_bucket,
+                upload_url="",
+                headers={"Content-Type": content_type},
+                multipart=True,
+                upload_id=created["UploadId"],
+            )
+
+        url = self._client.generate_presigned_url(
+            "put_object",
+            Params={
+                "Bucket": self._settings.s3_quarantine_bucket,
+                "Key": object_key,
+                "ContentType": content_type,
+            },
+            ExpiresIn=self._settings.s3_presigned_ttl_seconds,
+        )
+        return UploadSessionInfo(
+            upload_session_id=session_id,
+            object_key=object_key,
+            bucket=self._settings.s3_quarantine_bucket,
+            upload_url=url,
+            headers={"Content-Type": content_type},
+            multipart=False,
+        )
+
+    def head_object(self, *, bucket: str, key: str) -> dict[str, Any]:
+        """Читает метаданные объекта, включая VersionId при поддержке."""
+        return self._client.head_object(Bucket=bucket, Key=key)
+
+    def get_object_bytes(self, *, bucket: str, key: str, version_id: str | None = None) -> bytes:
+        """Скачивает объект; при наличии version_id читает только эту версию."""
+        params: dict[str, Any] = {"Bucket": bucket, "Key": key}
+        if version_id:
+            params["VersionId"] = version_id
+        response = self._client.get_object(**params)
+        return response["Body"].read()
+
+    def validate_quarantine_object(
+        self,
+        *,
+        key: str,
+        declared_mime: str | None,
+        expected_size: int | None = None,
+    ) -> StoredObjectInfo:
+        """Проверяет размер/сигнатуру и фиксирует VersionId + SHA-256."""
+        head = self.head_object(bucket=self._settings.s3_quarantine_bucket, key=key)
+        size_bytes = int(head.get("ContentLength") or 0)
+        if expected_size is not None and size_bytes != expected_size:
+            raise AppError(
+                code=UploadErrorCode.CHECKSUM_MISMATCH.value,
+                message="Размер загруженного объекта не совпадает с заявленным.",
+                category=ErrorCategory.UPLOAD_VALIDATION,
+                http_status=400,
+                retryable=False,
+            )
+        max_bytes = self._settings.max_file_size_mib * 1024 * 1024
+        if size_bytes > max_bytes:
+            raise AppError(
+                code=UploadErrorCode.FILE_TOO_LARGE.value,
+                message="Загруженный объект превышает лимит.",
+                category=ErrorCategory.UPLOAD_VALIDATION,
+                http_status=413,
+                retryable=False,
+            )
+
+        version_id = head.get("VersionId")
+        payload = self.get_object_bytes(
+            bucket=self._settings.s3_quarantine_bucket,
+            key=key,
+            version_id=version_id,
+        )
+        detected_format, detected_mime = sniff_format(payload, declared_mime)
+        digest = hashlib.sha256(payload).hexdigest()
+        return StoredObjectInfo(
+            bucket=self._settings.s3_quarantine_bucket,
+            key=key,
+            version_id=version_id,
+            etag=head.get("ETag"),
+            size_bytes=size_bytes,
+            content_sha256=digest,
+            detected_format=detected_format,
+            detected_mime=detected_mime,
+        )
