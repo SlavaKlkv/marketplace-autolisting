@@ -205,6 +205,22 @@ class ExtractionRoute(StrEnum):
     LLM_ESCALATED = "LLM_ESCALATED"
 
 
+class OcrEngine(StrEnum):
+    """Фактический движок, давший текст страницы."""
+
+    NATIVE = "native"
+    PADDLE = "paddle"
+    DOCLING = "docling"
+
+
+class OcrEngineMode(StrEnum):
+    """Режим выбора OCR в CatalogProfile / settings."""
+
+    AUTO = "auto"
+    PADDLE = "paddle"
+    DOCLING = "docling"
+
+
 class PageProcessingStatus(StrEnum):
     """Агрегированный статус обработки страницы."""
 

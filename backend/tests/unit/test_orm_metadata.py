@@ -2,7 +2,6 @@
 
 from app.models import Base
 
-
 REQUIRED_TABLES = {
     "processing_jobs",
     "source_documents",

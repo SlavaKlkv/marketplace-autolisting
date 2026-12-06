@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     )
     mpa_benchmark_skip_human_gates: bool = False
 
+    # OCR/Layout: Paddle primary, Docling fallback-only (auto). См. parsers/ocr_router.py
+    ocr_engine_mode: Literal["auto", "paddle", "docling"] = "auto"
+    ocr_primary: Literal["paddle"] = "paddle"
+    ocr_fallback: Literal["docling"] = "docling"
+    ocr_native_char_threshold: int = Field(default=200, ge=0)
+    ocr_empty_min_chars: int = Field(default=1, ge=0)
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Возвращает очищенный список разрешённых CORS-источников."""
