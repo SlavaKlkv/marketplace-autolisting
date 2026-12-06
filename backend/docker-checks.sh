@@ -1,0 +1,40 @@
+#!/bin/sh
+# Полный набор проверок качества backend внутри TEST-образа.
+# Переменная CHECK_MODE: all (по умолчанию) | lint | types | test
+set -eu
+
+MODE="${CHECK_MODE:-all}"
+
+run_lint() {
+  ruff check app tests alembic
+  ruff format --check app tests alembic
+}
+
+run_types() {
+  mypy app tests alembic
+}
+
+run_tests() {
+  pytest --cov=app --cov-branch --cov-report=term-missing --cov-fail-under=85
+}
+
+case "$MODE" in
+  lint)
+    run_lint
+    ;;
+  types)
+    run_types
+    ;;
+  test)
+    run_tests
+    ;;
+  all)
+    run_lint
+    run_types
+    run_tests
+    ;;
+  *)
+    echo "Неизвестный CHECK_MODE=$MODE (ожидается: all|lint|types|test)" >&2
+    exit 1
+    ;;
+esac

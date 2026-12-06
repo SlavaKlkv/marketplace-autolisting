@@ -1,0 +1,9 @@
+# Профиль контента по умолчанию для генерации товарных карточек (Этап 5)
+profile_key: default
+version: "1.0.0"
+tone: neutral_factual
+require_verified_facts_only: true
+locales:
+  - ru
+  - en
+  - zh-CN

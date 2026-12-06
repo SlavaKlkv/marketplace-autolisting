@@ -1,0 +1,368 @@
+# Production-конфигурация (по умолчанию).
+# DEV:  make dev  (или docker compose -p mpa-dev -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev up --watch)
+# TEST: make test (или docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test ...)
+# Публичный Quick Tunnel (опционально): профиль `tunnel` (`make dev-tunnel`).
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend-common: &backend-common
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+    target: prod
+  image: marketplace-autolisting-backend:${IMAGE_TAG:-prod}
+  env_file:
+    - path: ${ENV_FILE:-.env.prod}
+      required: false
+  environment: &backend-env
+    ENVIRONMENT: ${ENVIRONMENT:-prod}
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-autolisting}
+    SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-autolisting}
+    REDIS_URL: redis://redis:6379/0
+    RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672//
+    S3_ENDPOINT_URL: http://s3:9000
+    S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:9000}
+    S3_REGION: ${S3_REGION:-eu-central-1}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+    S3_QUARANTINE_BUCKET: ${S3_QUARANTINE_BUCKET:-autolisting-quarantine}
+    S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-autolisting-storage}
+    CLAMAV_HOST: clamav
+    CLAMAV_PORT: "3310"
+    CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
+    CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3080,http://127.0.0.1:3080}
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  networks:
+    - app_net
+  logging: *default-logging
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-autolisting}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-autolisting}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=9000
+      - -s3.allowEmptyFolder=true
+      - -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "127.0.0.1:${S3_PORT:-9000}:9000"
+    volumes:
+      - s3_data:/data
+      - ./deploy/s3/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9333/cluster/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  s3-init:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    depends_on:
+      s3:
+        condition: service_healthy
+    command:
+      - python
+      - -c
+      - |
+        import os, boto3
+        from botocore.exceptions import ClientError
+        s3 = boto3.client(
+            "s3",
+            endpoint_url=os.environ["S3_ENDPOINT_URL"],
+            aws_access_key_id=os.environ["S3_ACCESS_KEY"],
+            aws_secret_access_key=os.environ["S3_SECRET_KEY"],
+            region_name=os.environ.get("S3_REGION", "eu-central-1"),
+        )
+        for bucket in [os.environ["S3_QUARANTINE_BUCKET"], os.environ["S3_STORAGE_BUCKET"]]:
+            try:
+                s3.create_bucket(Bucket=bucket)
+                print(f"Created bucket: {bucket}")
+            except ClientError as exc:
+                code = exc.response.get("Error", {}).get("Code", "")
+                if code in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
+                    print(f"Bucket exists: {bucket}")
+                else:
+                    raise
+    restart: "no"
+
+  clamav:
+    build:
+      context: ./deploy/clamav
+      dockerfile: Dockerfile
+    image: marketplace-autolisting-clamav:${IMAGE_TAG:-prod}
+    volumes:
+      - clamav_data:/var/lib/clamav
+      - ./deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'PING\\n' | nc -w 2 127.0.0.1 3310 | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      start_period: 180s
+      retries: 5
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  backend:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "1"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/meta')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    stop_grace_period: 15s
+
+  outbox-dispatcher:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    command: ["python", "-m", "app.workers.outbox_dispatcher"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    stop_grace_period: 15s
+
+  worker-catalog:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - -Q
+      - catalog_processing
+      - -c
+      - "2"
+      - --prefetch-multiplier=1
+      - -l
+      - info
+      - -n
+      - catalog@%h
+    depends_on:
+      backend:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 30s
+
+  worker-model-io:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - -Q
+      - model_io
+      - -c
+      - "4"
+      - -l
+      - info
+      - -n
+      - model_io@%h
+    depends_on:
+      backend:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 30s
+
+  celery-beat:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    # Единственный активный планировщик для ReconciliationJob (раздел 8.2 ТЗ)
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - beat
+      - -l
+      - info
+      - -s
+      - /tmp/celerybeat-schedule
+    depends_on:
+      backend:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    stop_grace_period: 15s
+
+  telegram-bot:
+    <<: *backend-common
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    command: ["python", "-m", "app.channels.telegram_bot"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    stop_grace_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: prod
+    image: marketplace-autolisting-frontend:${IMAGE_TAG:-prod}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "${TUNNEL_TARGET_URL:-http://frontend:8080}"]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  caddy:
+    profiles: ["vps"]
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  s3_data:
+  clamav_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  app_net:
+    driver: bridge

@@ -1,0 +1,12 @@
+{
+  "include": [
+    "backend/app",
+    "backend/tests",
+    "backend/alembic"
+  ],
+  "extraPaths": [
+    "backend"
+  ],
+  "pythonVersion": "3.14",
+  "typeCheckingMode": "basic"
+}

@@ -1,0 +1,45 @@
+# Локальные правила инструментов
+COMMON_RULES.md
+.agents/
+.cursor/
+.claude/
+.rules
+CODEX.md
+
+# Развёртывание и локальные заметки
+QIXIN_DEPLOY.md
+ROADMAP.md
+.clasprc.json
+
+# Локальные файлы окружений
+.env
+.env.local
+.env.dev
+.env.test
+.env.prod
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+*.egg-info/
+
+# Frontend / Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Бэкапы и временные артефакты
+backups/
+tmp/
+
+# Локальный кэш Benchmark и рабочие артефакты
+.local/

@@ -1,0 +1,9 @@
+# Стандартный шаблон универсального экспорта JSON/CSV (Этап 6)
+template_key: standard
+version: "1.0.0"
+formats:
+  - json
+  - csv
+spreadsheet_safe_csv: true
+include_price_metadata: true
+include_source_evidence_refs: true

@@ -1,0 +1,65 @@
+"""Точка входа `TelegramAdapter` на базе `aiogram 3`."""
+
+import asyncio
+import logging
+import signal
+
+from aiogram import Bot, Dispatcher, Router
+from aiogram.filters import CommandStart
+from aiogram.types import Message, WebAppInfo
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from app.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
+
+
+def build_dispatcher(settings: Settings) -> Dispatcher:
+    """Создаёт `Dispatcher` с базовыми обработчиками команд Telegram-бота."""
+    dispatcher = Dispatcher()
+    router = Router()
+
+    @router.message(CommandStart())
+    async def handle_start(message: Message) -> None:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="Открыть загрузку", web_app=WebAppInfo(url=settings.telegram_webapp_url))
+        await message.answer(
+            "Добавь каталоги, прайс-листы и изображения через интерфейс загрузки.",
+            reply_markup=builder.as_markup(),
+        )
+
+    dispatcher.include_router(router)
+    return dispatcher
+
+
+async def run_idle_until_stopped(stop_event: asyncio.Event | None = None) -> None:
+    """Безопасно ожидает сигнала завершения, если токен бота не задан или режим отключён."""
+    event = stop_event or asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, event.set)
+        except NotImplementedError:
+            pass
+    await event.wait()
+
+
+async def run_bot(settings: Settings | None = None, stop_event: asyncio.Event | None = None) -> None:
+    """Запускает Telegram-бота в polling-режиме или переходит в режим ожидания без падения контейнера."""
+    active_settings = settings or get_settings()
+    if active_settings.telegram_mode == "disabled" or not active_settings.telegram_bot_token.strip():
+        logger.info("TelegramAdapter в режиме ожидания: TELEGRAM_BOT_TOKEN не задан или режим disabled.")
+        await run_idle_until_stopped(stop_event=stop_event)
+        return
+
+    bot = Bot(token=active_settings.telegram_bot_token)
+    dispatcher = build_dispatcher(active_settings)
+    try:
+        await dispatcher.start_polling(bot)
+    finally:
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(run_bot())

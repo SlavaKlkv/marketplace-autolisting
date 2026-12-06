@@ -1,0 +1,76 @@
+"""Тесты реестра парсеров, маршрутизации Celery, OutboxDispatcher и TelegramAdapter."""
+
+import asyncio
+import threading
+
+import pytest
+
+from app.channels.telegram_bot import build_dispatcher, run_bot
+from app.config import Settings
+from app.errors import AppError
+from app.parsers.registry import ParsedBlock, ParserRegistry
+from app.workers.celery_app import QUEUE_CATALOG_PROCESSING, QUEUE_MODEL_IO, celery_app
+from app.workers.outbox_dispatcher import run_dispatcher_loop
+from app.workers.tasks import process_document_stage, reconcile_stale_stage_runs, run_model_io_stage
+
+
+class _DummyTxtParser:
+    supported_mime_types: tuple[str, ...] = ("text/plain",)
+
+    def parse(self, content: bytes, *, mime_type: str, source_name: str) -> list[ParsedBlock]:
+        return [
+            ParsedBlock(
+                block_family="text",
+                block_type="paragraph",
+                source_locator=f"{source_name}:0-{len(content)}",
+                raw_content=content.decode("utf-8"),
+                metadata={"mime_type": mime_type},
+            )
+        ]
+
+
+def test_parser_registry_resolves_and_rejects_unsupported() -> None:
+    """Проверяет выбор парсера по MIME и отказ для неподдерживаемого формата."""
+    registry = ParserRegistry()
+    registry.register(_DummyTxtParser())
+
+    assert registry.registered_mime_types == ("text/plain",)
+    parser = registry.resolve(" TEXT/PLAIN ")
+    blocks = parser.parse(b"hello", mime_type="text/plain", source_name="notes.txt")
+    assert len(blocks) == 1
+    assert blocks[0].raw_content == "hello"
+
+    with pytest.raises(AppError) as exc_info:
+        registry.resolve("application/x-msdownload")
+    assert exc_info.value.code == "UNSUPPORTED_FORMAT"
+    assert exc_info.value.http_status == 415
+
+
+def test_celery_queues_and_stub_tasks() -> None:
+    """Проверяет разделение очередей `catalog_processing` и `model_io` и задачи каркаса."""
+    routes = celery_app.conf.task_routes
+    assert routes["app.workers.tasks.process_document_stage"]["queue"] == QUEUE_CATALOG_PROCESSING
+    assert routes["app.workers.tasks.run_model_io_stage"]["queue"] == QUEUE_MODEL_IO
+    assert celery_app.conf.worker_prefetch_multiplier == 1
+
+    assert process_document_stage("job-1", "doc-1", "quarantine/obj")["status"] == "accepted"
+    assert run_model_io_stage("job-1", "run-1")["status"] == "accepted"
+    assert reconcile_stale_stage_runs()["status"] == "checked"
+
+
+def test_outbox_dispatcher_stops_on_event() -> None:
+    """Проверяет управляемую остановку цикла OutboxDispatcher."""
+    stop_event = threading.Event()
+    stop_event.set()
+    run_dispatcher_loop(poll_interval_seconds=0.01, stop_event=stop_event)
+
+
+async def test_telegram_bot_idle_when_token_missing() -> None:
+    """Проверяет безопасное ожидание TelegramAdapter без токена (без crash-loop)."""
+    settings = Settings(telegram_bot_token="", telegram_mode="disabled")
+    dispatcher = build_dispatcher(settings)
+    assert dispatcher is not None
+
+    stop_event = asyncio.Event()
+    stop_event.set()
+    await run_bot(settings=settings, stop_event=stop_event)

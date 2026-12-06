@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "autolisting-local",
+      "credentials": [
+        {
+          "accessKey": "minioadmin",
+          "secretKey": "minioadmin"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

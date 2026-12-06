@@ -1,0 +1,66 @@
+# Override для изолированного автоматизированного тестирования.
+# Контейнеры завершаются после проверок (restart: "no").
+# Запуск: make test
+
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: autolisting_test
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-test}
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d autolisting_test"]
+    ports: !reset []
+    restart: "no"
+
+  redis:
+    ports: !reset []
+    restart: "no"
+
+  rabbitmq:
+    ports: !reset []
+    restart: "no"
+
+  s3:
+    ports: !reset []
+    restart: "no"
+
+  clamav:
+    ports: !reset []
+    restart: "no"
+
+  backend:
+    build:
+      target: test
+    image: marketplace-autolisting-backend:test
+    env_file:
+      - path: ${ENV_FILE:-.env.test}
+        required: false
+    environment:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-test}@postgres:5432/autolisting_test
+      SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-test}@postgres:5432/autolisting_test
+      CLAMAV_ENABLED: "false"
+      CHECK_MODE: ${BACKEND_CHECK_MODE:-all}
+    ports: !reset []
+    depends_on: !reset []
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  frontend:
+    build:
+      target: test
+    image: marketplace-autolisting-frontend:test
+    environment:
+      CHECK_MODE: ${FRONTEND_CHECK_MODE:-all}
+    ports: !reset []
+    depends_on: !reset []
+    healthcheck:
+      disable: true
+    restart: "no"
+
+volumes:
+  postgres_test_data:

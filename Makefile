@@ -1,0 +1,139 @@
+.PHONY: help \
+	env-init compose-config \
+	dev dev-tunnel tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
+	test test-backend test-frontend lint clamav-smoke check \
+	migrate-dev migration-dev migrate-prod \
+	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
+
+# --- Конфигурации Compose по окружениям ---
+COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compose.dev.yml  --env-file .env.dev
+COMPOSE_TEST = docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test
+COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml --env-file .env.prod
+
+# Сообщение для make migration-dev MSG="описание"
+MSG ?= auto
+
+help: ## Показать список доступных команд
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+env-init: ## Создать .env.dev / .env.test / .env.prod из example-файлов (существующие не затирает)
+	@test -f .env.dev  || cp .env.dev.example .env.dev
+	@test -f .env.test || cp .env.test.example .env.test
+	@test -f .env.prod || cp .env.prod.example .env.prod
+	@echo "Готово: .env.dev .env.test .env.prod"
+
+compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / tunnel / vps
+	@test -f .env.dev  || $(MAKE) env-init
+	$(COMPOSE_DEV) config --quiet
+	$(COMPOSE_DEV) --profile tunnel config --quiet
+	$(COMPOSE_TEST) config --quiet
+	$(COMPOSE_PROD) config --quiet
+	$(COMPOSE_PROD) --profile vps config --quiet
+	@echo "compose config: OK (dev, dev+tunnel, test, prod, prod+vps)"
+
+# ─── DEV ─────────────────────────────────────────────────────────────────────
+
+dev: ## Запустить локальный DEV-стек с Compose Watch (HMR / reload)
+	@test -f .env.dev || $(MAKE) env-init
+	$(COMPOSE_DEV) up --build --watch
+
+dev-tunnel: ## Запустить DEV-стек с опциональным Cloudflare Quick Tunnel
+	@test -f .env.dev || $(MAKE) env-init
+	$(COMPOSE_DEV) --profile tunnel up --build --watch
+
+tunnel-url: ## Вывести временный HTTPS-адрес Cloudflare Quick Tunnel из логов
+	@$(COMPOSE_DEV) --profile tunnel logs cloudflared 2>&1 | grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' | tail -n 1 || echo "URL туннеля ещё не получен"
+
+dev-down: ## Остановить DEV-стек (данные БД и S3 сохраняются)
+	$(COMPOSE_DEV) --profile tunnel down
+
+dev-logs: ## Логи DEV-сервисов
+	$(COMPOSE_DEV) logs -f --tail=100
+
+dev-restart: ## Пересоздать DEV-контейнеры без пересборки (после правки .env.dev)
+	$(COMPOSE_DEV) up -d --force-recreate --no-build
+
+dev-rebuild: ## Пересобрать DEV-образы и перезапустить с Watch
+	$(COMPOSE_DEV) up --build --force-recreate --watch
+
+dev-ps: ## Статус DEV-контейнеров
+	$(COMPOSE_DEV) ps
+
+dev-clean: ## Удалить DEV-контейнеры, сеть и все volumes
+	$(COMPOSE_DEV) --profile tunnel down -v --remove-orphans
+
+# ─── TEST ────────────────────────────────────────────────────────────────────
+
+test: ## Все проверки в Docker (backend + frontend)
+	@test -f .env.test || $(MAKE) env-init
+	$(COMPOSE_TEST) run --rm --build backend
+	$(COMPOSE_TEST) run --rm --build frontend
+	$(COMPOSE_TEST) down -v --remove-orphans
+
+test-backend: ## Проверки только backend в Docker (BACKEND_CHECK_MODE=all|lint|types|test)
+	@test -f .env.test || $(MAKE) env-init
+	$(COMPOSE_TEST) run --rm --build backend
+	$(COMPOSE_TEST) down -v --remove-orphans
+
+test-frontend: ## Проверки только frontend в Docker (FRONTEND_CHECK_MODE=all|lint|types|test|build)
+	@test -f .env.test || $(MAKE) env-init
+	$(COMPOSE_TEST) run --rm --build frontend
+	$(COMPOSE_TEST) down -v --remove-orphans
+
+lint: ## Линтеры, форматирование и проверка типов в Docker
+	@test -f .env.test || $(MAKE) env-init
+	BACKEND_CHECK_MODE=lint $(COMPOSE_TEST) run --rm --build backend
+	BACKEND_CHECK_MODE=types $(COMPOSE_TEST) run --rm backend
+	FRONTEND_CHECK_MODE=lint $(COMPOSE_TEST) run --rm --build frontend
+	FRONTEND_CHECK_MODE=types $(COMPOSE_TEST) run --rm frontend
+	$(COMPOSE_TEST) down -v --remove-orphans
+
+clamav-smoke: ## Проверить сборку и конфигурацию clamd.conf (AlertExceedsMax, StreamMaxLength) в образе ClamAV
+	$(COMPOSE_TEST) build clamav
+	$(COMPOSE_TEST) run --rm --entrypoint clamconf clamav -n | grep -E "AlertExceedsMax|StreamMaxLength|MaxFileSize|MaxScanSize"
+	$(COMPOSE_TEST) down -v --remove-orphans
+
+check: test ## Алиас: полный прогон TEST-окружения
+
+# ─── Миграции ────────────────────────────────────────────────────────────────
+
+migrate-dev: ## Применить миграции Alembic в DEV
+	$(COMPOSE_DEV) exec backend alembic upgrade head
+
+migration-dev: ## Создать миграцию в DEV (MSG="описание")
+	$(COMPOSE_DEV) exec backend alembic revision --autogenerate -m "$(MSG)"
+
+migrate-prod: ## Применить миграции Alembic в PROD
+	$(COMPOSE_PROD) exec backend alembic upgrade head
+
+# ─── PROD ────────────────────────────────────────────────────────────────────
+
+prod: ## Запустить PROD-стек локально
+	@test -f .env.prod || $(MAKE) env-init
+	$(COMPOSE_PROD) up -d --build
+
+prod-build: ## Собрать production-образы backend, frontend и clamav без запуска
+	@test -f .env.prod || $(MAKE) env-init
+	$(COMPOSE_PROD) build backend frontend clamav
+
+prod-down: ## Остановить PROD-стек (volumes сохраняются)
+	$(COMPOSE_PROD) down
+
+prod-restart: ## Пересоздать PROD-контейнеры без пересборки
+	$(COMPOSE_PROD) up -d --force-recreate --no-build
+
+prod-logs: ## Логи PROD-сервисов
+	$(COMPOSE_PROD) logs -f --tail=100
+
+prod-ps: ## Статус PROD-контейнеров
+	$(COMPOSE_PROD) ps
+
+prod-clean: ## Удалить PROD-контейнеры, сеть и volumes
+	$(COMPOSE_PROD) down -v --remove-orphans
+
+backup-db: ## Создать SQL-дамп PROD-БД в backups/
+	@mkdir -p backups
+	@set -a && [ -f .env.prod ] && . ./.env.prod; set +a; \
+	FILE="backups/autolisting_$$(date +%Y%m%d_%H%M%S).sql"; \
+	$(COMPOSE_PROD) exec -T postgres pg_dump -U "$${POSTGRES_USER:-postgres}" "$${POSTGRES_DB:-autolisting}" > "$$FILE"; \
+	echo "Бэкап сохранён: $$FILE"

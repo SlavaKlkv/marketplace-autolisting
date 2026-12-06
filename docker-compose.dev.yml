@@ -1,0 +1,228 @@
+# Override для разработки: Compose Watch, Vite HMR, uvicorn --reload.
+# Запуск: make dev  (или make dev-tunnel для публичного Cloudflare Quick Tunnel).
+# Имя БД зафиксировано как autolisting_dev, чтобы корневой .env не подменял DEV-схему.
+
+x-backend-watch: &backend-watch
+  - action: sync
+    path: ./backend/app
+    target: /app/app
+    ignore:
+      - "**/__pycache__/"
+      - "**/*.pyc"
+      - "**/.mypy_cache/"
+      - "**/.ruff_cache/"
+      - "**/.pytest_cache/"
+  - action: sync+restart
+    path: ./backend/alembic.ini
+    target: /app/alembic.ini
+  - action: sync+restart
+    path: ./backend/entrypoint.sh
+    target: /app/entrypoint.sh
+  - action: rebuild
+    path: ./backend/pyproject.toml
+  - action: rebuild
+    path: ./backend/uv.lock
+  - action: rebuild
+    path: ./backend/Dockerfile
+
+x-backend-dev-env: &backend-dev-env
+  ENVIRONMENT: dev
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/autolisting_dev
+  SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/autolisting_dev
+  REDIS_URL: redis://redis:6379/0
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672//
+  S3_ENDPOINT_URL: http://s3:9000
+  S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:9000}
+  S3_REGION: ${S3_REGION:-eu-central-1}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+  S3_QUARANTINE_BUCKET: ${S3_QUARANTINE_BUCKET:-autolisting-quarantine}
+  S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-autolisting-storage}
+  CLAMAV_HOST: clamav
+  CLAMAV_PORT: "3310"
+  CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: autolisting_dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d autolisting_dev"]
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
+
+  s3:
+    ports: !override
+      - "127.0.0.1:${S3_PORT:-9000}:9000"
+
+  s3-init:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "0"
+
+  backend:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "1"
+    ports: !override
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./backend/alembic:/app/alembic
+    develop:
+      watch: *backend-watch
+
+  outbox-dispatcher:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "0"
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - "**/__pycache__/"
+            - "**/*.pyc"
+
+  worker-catalog:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "0"
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - "**/__pycache__/"
+            - "**/*.pyc"
+
+  worker-model-io:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "0"
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - "**/__pycache__/"
+            - "**/*.pyc"
+
+  celery-beat:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "0"
+
+  telegram-bot:
+    build:
+      target: dev
+    image: marketplace-autolisting-backend:dev
+    env_file:
+      - path: ${ENV_FILE:-.env.dev}
+        required: false
+    environment:
+      <<: *backend-dev-env
+      RUN_MIGRATIONS: "0"
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - "**/__pycache__/"
+            - "**/*.pyc"
+
+  frontend:
+    build:
+      target: dev
+    image: marketplace-autolisting-frontend:dev
+    environment:
+      VITE_BACKEND_PROXY_TARGET: http://backend:8000
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
+      VITE_USE_POLLING: ${VITE_USE_POLLING:-true}
+    ports: !override
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5173/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 5
+    depends_on:
+      backend:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/src
+          target: /app/src
+          ignore:
+            - "**/node_modules/"
+            - "**/.vite/"
+            - "**/dist/"
+            - "**/*.tsbuildinfo"
+        - action: sync
+          path: ./frontend/index.html
+          target: /app/index.html
+        - action: sync+restart
+          path: ./frontend/vite.config.ts
+          target: /app/vite.config.ts
+        - action: sync+restart
+          path: ./frontend/tsconfig.json
+          target: /app/tsconfig.json
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+        - action: rebuild
+          path: ./frontend/Dockerfile
+
+  cloudflared:
+    command: ["tunnel", "--no-autoupdate", "--url", "${TUNNEL_TARGET_URL:-http://frontend:5173}"]
