@@ -38,9 +38,9 @@ def test_alembic_upgrade_and_downgrade() -> None:
 
         command.downgrade(cfg, "base")
         with engine.connect() as conn:
-            tables_after = conn.execute(
-                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
-            ).scalars().all()
+            tables_after = (
+                conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars().all()
+            )
         assert "processing_jobs" not in tables_after
     finally:
         engine.dispose()
