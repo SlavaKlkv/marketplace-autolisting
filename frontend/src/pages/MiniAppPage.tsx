@@ -2,12 +2,7 @@ import { useState } from 'react';
 import { Badge, Button, Card, FileInput, Group, Stack, Text, Textarea, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import {
-  completeUpload,
-  createJob,
-  createUploadSession,
-  type MetaPayload,
-} from '../api/client';
+import { completeUpload, createJob, createUploadSession, type MetaPayload } from '../api/client';
 
 interface MiniAppPageProps {
   meta?: MetaPayload;
