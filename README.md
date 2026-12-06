@@ -98,6 +98,12 @@ make test
 | Переменные в `.env.dev` | `make dev-restart` (пересоздание контейнеров без пересборки) |
 | `pyproject.toml`, `uv.lock`, `package.json`, `package-lock.json`, `Dockerfile` | `make dev-rebuild` (или автоматический `rebuild` через Watch) |
 
+
+## Миграции и MPA Benchmark
+
+- Миграции PostgreSQL: `make migrate-dev` (Alembic `upgrade head` в DEV). Откат локально: `cd backend && uv run alembic downgrade base`.
+- Пакет MPA Benchmark монтируется локально через `MPA_BENCHMARK_ROOT=.local/mpa-benchmark` (каталог в `.gitignore`, датасеты не коммитятся). Реестр версий DEV/HOLDOUT/CHALLENGE — в Google Sheets, см. `MPA_BENCHMARK_REGISTRY_URL` в `.env*.example`.
+
 ## Материалы
 
 - Контрольные материалы и выборки — [MPA Benchmark (Google Drive)](https://drive.google.com/drive/folders/1njRhMHS6Y5x9s7vv8d0LsEnlO1gTDSEG?usp=drive_link).
