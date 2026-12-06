@@ -21,7 +21,7 @@ def test_import_protocol_modules() -> None:
 
 def test_catalog_profile_upsert_and_assign() -> None:
     """upsert/assign профиля каталога работают через mock session."""
-    path = Path(__file__).resolve().parents[3] / "configs" / "catalog_profiles" / "default.yaml"
+    path = Path(__file__).resolve().parents[1] / "fixtures" / "catalog_profiles" / "default.yaml"
     contract = load_profile_file(path)
 
     class _Query:

@@ -76,7 +76,7 @@ def test_routing_and_fingerprint() -> None:
 
 def test_default_catalog_profile_file() -> None:
     """Дефолтный YAML CatalogProfile валидируется контрактом."""
-    path = Path(__file__).resolve().parents[3] / "configs" / "catalog_profiles" / "default.yaml"
+    path = Path(__file__).resolve().parents[1] / "fixtures" / "catalog_profiles" / "default.yaml"
     contract = load_profile_file(path)
     assert contract.code == "default"
     assert contract.config["prefers_deterministic"] is True

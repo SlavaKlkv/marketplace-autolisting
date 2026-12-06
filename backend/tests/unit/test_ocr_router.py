@@ -200,7 +200,7 @@ def test_default_catalog_profile_contains_ocr_policy() -> None:
 
     from app.services.catalog_profile import load_profile_file
 
-    path = Path(__file__).resolve().parents[3] / "configs" / "catalog_profiles" / "default.yaml"
+    path = Path(__file__).resolve().parents[1] / "fixtures" / "catalog_profiles" / "default.yaml"
     contract = load_profile_file(path)
     ocr = contract.config["ocr"]
     assert ocr["engine"] == "auto"
