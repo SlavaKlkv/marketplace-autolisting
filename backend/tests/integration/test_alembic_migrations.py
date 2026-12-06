@@ -28,14 +28,19 @@ def test_alembic_upgrade_and_downgrade() -> None:
     engine = create_engine(sync_url)
     cfg = _alembic_config(sync_url)
 
-    command.upgrade(cfg, "head")
-    with engine.connect() as conn:
-        tables = conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars().all()
-    assert "processing_jobs" in tables
-    assert "product_cards" in tables
-    assert "outbox_events" in tables
+    try:
+        command.upgrade(cfg, "head")
+        with engine.connect() as conn:
+            tables = conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars().all()
+        assert "processing_jobs" in tables
+        assert "product_cards" in tables
+        assert "outbox_events" in tables
 
-    command.downgrade(cfg, "base")
-    with engine.connect() as conn:
-        tables_after = conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars().all()
-    assert "processing_jobs" not in tables_after
+        command.downgrade(cfg, "base")
+        with engine.connect() as conn:
+            tables_after = conn.execute(
+                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+            ).scalars().all()
+        assert "processing_jobs" not in tables_after
+    finally:
+        engine.dispose()
