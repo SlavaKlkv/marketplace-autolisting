@@ -44,8 +44,11 @@ services:
       SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-test}@postgres:5432/autolisting_test
       CLAMAV_ENABLED: "false"
       CHECK_MODE: ${BACKEND_CHECK_MODE:-all}
+      RUN_MIGRATION_TESTS: "1"
     ports: !reset []
-    depends_on: !reset []
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       disable: true
     restart: "no"

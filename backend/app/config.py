@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     wb_sandbox_content_token: str = ""
     wb_sandbox_prices_token: str = ""
 
+    # Локальный пакет MPA Benchmark (вне git); реестр версий — Google Sheets
+    mpa_benchmark_root: str = ".local/mpa-benchmark"
+    mpa_benchmark_registry_url: str = (
+        "https://docs.google.com/spreadsheets/d/1VKc3jbUEE4bjr0chWQXiZfEnXOIOUG7UtLtn2z2p0RY/edit"
+    )
+    mpa_benchmark_skip_human_gates: bool = False
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Возвращает очищенный список разрешённых CORS-источников."""
