@@ -63,10 +63,7 @@ def upgrade() -> None:
 
     op.bulk_insert(
         directions,
-        [
-            {"id": uuid4(), "code": code, "title": title, "is_active": True}
-            for code, title in SEED_DIRECTIONS
-        ],
+        [{"id": uuid4(), "code": code, "title": title, "is_active": True} for code, title in SEED_DIRECTIONS],
     )
     op.bulk_insert(
         subgroups,
@@ -83,10 +80,7 @@ def upgrade() -> None:
     )
     op.bulk_insert(
         segments,
-        [
-            {"id": uuid4(), "code": code, "title": title, "is_active": True}
-            for code, title in SEED_SEGMENTS
-        ],
+        [{"id": uuid4(), "code": code, "title": title, "is_active": True} for code, title in SEED_SEGMENTS],
     )
 
 
