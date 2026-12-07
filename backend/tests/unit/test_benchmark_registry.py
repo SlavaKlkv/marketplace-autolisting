@@ -52,5 +52,5 @@ def test_load_benchmark_release_from_fixture_manifest(tmp_path: Path) -> None:
 def test_settings_expose_benchmark_registry_url() -> None:
     """Settings содержит URL реестра версий Benchmark (корень пакета — только локально)."""
     settings = Settings()
-    assert isinstance(settings.mpa_benchmark_root, str)
+    assert isinstance(settings.qixin_corpus_root, str)
     assert "spreadsheets" in settings.mpa_benchmark_registry_url

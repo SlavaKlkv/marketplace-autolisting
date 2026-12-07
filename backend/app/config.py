@@ -127,7 +127,7 @@ class Settings(BaseSettings):
     export_mappings_dir: str = ""
 
     # Путь к пакету MPA Benchmark; реестр версий — Google Sheets
-    mpa_benchmark_root: str = ""
+    qixin_corpus_root: str = ""
     mpa_benchmark_registry_url: str = (
         "https://docs.google.com/spreadsheets/d/1VKc3jbUEE4bjr0chWQXiZfEnXOIOUG7UtLtn2z2p0RY/edit"
     )

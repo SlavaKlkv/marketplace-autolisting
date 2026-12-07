@@ -52,17 +52,6 @@
   <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или eBay Sandbox; админка с X-Admin-Token">
 </picture>
 
-## OCR и VLM
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fallback-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/fallback-light.svg">
-  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Super VL primary, Nano Omni только spare">
-</picture>
-
-Без `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
-продолжают работать. Без `TELEGRAM_BOT_TOKEN` канал Telegram не поднимается — остаётся HTTP API.
-
 ## Возможности
 
 | Возможность | Как устроена |
@@ -75,6 +64,19 @@
 | **Админка** | Заголовок `X-Admin-Token`; без токена в `prod` — `ADMIN_DISABLED` (403) |
 | **Экспорт** | Воспроизводимый `MarketplaceListingMapping`, spreadsheet-safe CSV, checksum в S3 |
 | **eBay Sandbox** | OAuth, readiness, Inventory/Media API, read-back; детали — [`docs/ebay-sandbox.md`](docs/ebay-sandbox.md) |
+
+<br>
+
+## OCR и VLM
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fallback-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/fallback-light.svg">
+  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Super VL primary, Nano Omni только spare">
+</picture>
+
+Без `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
+продолжают работать. Без `TELEGRAM_BOT_TOKEN` канал Telegram не поднимается — остаётся HTTP API.
 
 ## Стек
 
@@ -134,7 +136,8 @@ make dev
 | `TELEGRAM_BOT_TOKEN` | Нет polling/webhook-бота; Mini App URL всё равно можно открыть локально |
 | `OPENROUTER_API_KEY` | Облачный VLM не вызывается |
 | `EBAY_SANDBOX_*` + refresh token | Публикация → `CONNECTION_REQUIRED`; export остаётся доступен |
-| `MPA_BENCHMARK_ROOT` | Интеграционный корпус QIXIN пропускается |
+| `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |
+| `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |
 | `CLAMAV_ENABLED=false` | Только для отладки; в PROD сканирование должно быть включено |
 
 Полный список — в [`.env.example`](.env.example).
@@ -178,4 +181,5 @@ Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_reque
 ## Материалы
 
 Контрольные выборки OCR/VLM — [MPA Benchmark (Google Drive)](https://drive.google.com/drive/folders/1njRhMHS6Y5x9s7vv8d0LsEnlO1gTDSEG?usp=drive_link).
-Путь на машине задаётся через `MPA_BENCHMARK_ROOT`; реестр версий — `MPA_BENCHMARK_REGISTRY_URL`.
+Корень пакета — `MPA_BENCHMARK_ROOT`; корпус QIXIN для кода/тестов — `QIXIN_CORPUS_ROOT`;
+реестр версий — `MPA_BENCHMARK_REGISTRY_URL`.
