@@ -44,7 +44,10 @@ def _ignore_sqlite_decimal_warning() -> Iterator[None]:
         yield
 
 
-PROFILE_PATH = Path(__file__).resolve().parents[4] / "configs" / "content_profiles" / "default.yaml"
+# В Docker TEST дерево — только `backend/` (`/app`), поэтому берём fixture, а не корневой configs/
+PROFILE_PATH = (
+    Path(__file__).resolve().parents[2] / "fixtures" / "content_profiles" / "default.yaml"
+)
 
 
 def load_profile() -> ContentProfileContract:

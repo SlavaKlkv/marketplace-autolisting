@@ -13,7 +13,7 @@ from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.main import create_app
 from app.models import ProcessingJob, ProductCard, ProductCardLocale
-from tests.unit.stage6.conftest import REPO_ROOT, FakeStorage
+from tests.unit.stage6.conftest import DEFAULT_MAPPING_PATH, FakeStorage
 
 
 @pytest.fixture
@@ -161,5 +161,5 @@ def test_get_export_storage_builds_s3_adapter() -> None:
 
 
 def test_repo_mapping_dir_exists() -> None:
-    """Каталог шаблонов mapping присутствует в репозитории."""
-    assert (REPO_ROOT / "configs" / "marketplace_mappings" / "default_ebay_sandbox.yaml").is_file()
+    """Шаблон mapping доступен тестам (fixture; в Docker TEST нет корневого configs/)."""
+    assert DEFAULT_MAPPING_PATH.is_file()

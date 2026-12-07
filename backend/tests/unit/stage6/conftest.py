@@ -16,8 +16,10 @@ from app.errors import AppError, ErrorCategory
 from app.export.mapping import ExportCard, ListingMapping, load_mapping
 from app.models import Base, ProcessingJob
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
-DEFAULT_MAPPING_PATH = REPO_ROOT / "configs" / "marketplace_mappings" / "default_ebay_sandbox.yaml"
+# В Docker TEST доступен только `backend/` (`/app`); mapping лежит в test fixtures.
+FIXTURES_ROOT = Path(__file__).resolve().parents[2] / "fixtures"
+DEFAULT_MAPPING_PATH = FIXTURES_ROOT / "marketplace_mappings" / "default_ebay_sandbox.yaml"
+REPO_ROOT = Path(__file__).resolve().parents[4]  # локально — корень репо; в Docker — `/`
 
 
 @compiles(JSONB, "sqlite")
