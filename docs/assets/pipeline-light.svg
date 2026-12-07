@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="t d">
+  <title id="t">Пайплайн Marketplace AutoListing</title>
+  <desc id="d">Каналы ввода ведут в quarantine и ClamAV, затем Outbox/Celery разбирает документы, структурирует товары, генерирует карточки; после согласования — экспорт или публикация в eBay Sandbox.</desc>
+  <defs>
+    <style>
+      .lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #1b2030; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; fill: #1b2030; }
+      .dim { fill: #64748b; }
+      .cap { font-size: 12px; font-weight: 750; letter-spacing: 1.2px; }
+      .h { font-size: 14px; font-weight: 700; }
+      .s { font-size: 12px; }
+      .flow { fill: none; stroke: #475569; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .accent { fill: none; stroke: #2563eb; stroke-width: 1.8; stroke-linecap: round; }
+      .warn { fill: none; stroke: #b45309; stroke-width: 1.8; stroke-linecap: round; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker>
+    <marker id="arr-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker>
+  </defs>
+
+  <text class="lbl cap" x="24" y="28">ВХОД</text>
+  <text class="lbl cap" x="280" y="28">БЕЗОПАСНОСТЬ</text>
+  <text class="lbl cap" x="560" y="28">ОБРАБОТКА</text>
+  <text class="lbl cap" x="900" y="28">СОГЛАСОВАНИЕ И ВЫХОД</text>
+
+  <rect x="24" y="48" width="200" height="72" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text class="lbl h" x="124" y="78" text-anchor="middle">Telegram Mini App</text>
+  <text class="lbl s dim" x="124" y="98" text-anchor="middle">файлы · task_instructions</text>
+
+  <rect x="24" y="140" width="200" height="72" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <text class="lbl h" x="124" y="170" text-anchor="middle">API uploads</text>
+  <text class="mono s dim" x="124" y="190" text-anchor="middle">presigned PUT / multipart</text>
+
+  <path class="accent" d="M224 84 H260" marker-end="url(#arr-b)"/>
+  <path class="flow" d="M224 176 H260" marker-end="url(#arr)"/>
+
+  <rect x="260" y="72" width="220" height="120" rx="10" fill="#fff7ed" stroke="#b45309" stroke-width="1.5"/>
+  <text class="lbl h" x="370" y="102" text-anchor="middle">S3 Quarantine</text>
+  <text class="lbl s dim" x="370" y="122" text-anchor="middle">VersionId · checksum</text>
+  <text class="lbl s" x="370" y="148" text-anchor="middle">ClamAV INSTREAM</text>
+  <text class="lbl s dim" x="370" y="168" text-anchor="middle">fail-closed → validated</text>
+
+  <path class="warn" d="M480 132 H530" marker-end="url(#arr-w)"/>
+
+  <rect x="530" y="48" width="300" height="168" rx="12" fill="none" stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text class="lbl s dim" x="680" y="68" text-anchor="middle">OUTBOX → CELERY</text>
+
+  <rect x="548" y="82" width="126" height="54" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+  <text class="lbl h" x="611" y="104" text-anchor="middle">Parsers</text>
+  <text class="lbl s dim" x="611" y="122" text-anchor="middle">PDF…XLSX · OCR</text>
+
+  <rect x="686" y="82" width="126" height="54" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+  <text class="lbl h" x="749" y="104" text-anchor="middle">Extract</text>
+  <text class="lbl s dim" x="749" y="122" text-anchor="middle">товары · цены · медиа</text>
+
+  <rect x="548" y="148" width="126" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+  <text class="lbl h" x="611" y="170" text-anchor="middle">Content</text>
+  <text class="lbl s dim" x="611" y="188" text-anchor="middle">карточки ru/en/zh</text>
+
+  <rect x="686" y="148" width="126" height="54" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
+  <text class="lbl h" x="749" y="170" text-anchor="middle">Quality</text>
+  <text class="lbl s dim" x="749" y="188" text-anchor="middle">report · AI budget</text>
+
+  <path class="flow" d="M611 136 V148"/>
+  <path class="flow" d="M749 136 V148"/>
+  <path class="flow" d="M674 109 H686"/>
+  <path class="flow" d="M674 175 H686"/>
+
+  <path class="accent" d="M830 132 H880" marker-end="url(#arr-b)"/>
+
+  <rect x="880" y="48" width="296" height="72" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text class="lbl h" x="1028" y="78" text-anchor="middle">Review (Mini App)</text>
+  <text class="lbl s dim" x="1028" y="98" text-anchor="middle">версии · FieldReview · PENDING</text>
+
+  <rect x="880" y="140" width="140" height="72" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <text class="lbl h" x="950" y="170" text-anchor="middle">Export</text>
+  <text class="lbl s dim" x="950" y="190" text-anchor="middle">JSON / CSV audit</text>
+
+  <rect x="1036" y="140" width="140" height="72" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text class="lbl h" x="1106" y="170" text-anchor="middle">eBay Sandbox</text>
+  <text class="lbl s dim" x="1106" y="190" text-anchor="middle">publish + read-back</text>
+
+  <path class="flow" d="M950 120 V140"/>
+  <path class="flow" d="M1106 120 V140"/>
+
+  <text class="lbl cap" x="24" y="260">АДМИНКА</text>
+  <rect x="24" y="276" width="1152" height="112" rx="12" fill="none" stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <rect x="48" y="300" width="220" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
+  <text class="lbl h" x="158" y="328" text-anchor="middle">Admin panel</text>
+  <text class="mono s dim" x="158" y="348" text-anchor="middle">X-Admin-Token</text>
+
+  <rect x="300" y="300" width="280" height="64" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+  <text class="lbl h" x="440" y="328" text-anchor="middle">jobs · stages · issues</text>
+  <text class="lbl s dim" x="440" y="348" text-anchor="middle">pages · evidence · prices</text>
+
+  <rect x="612" y="300" width="240" height="64" rx="8" fill="#fff7ed" stroke="#b45309" stroke-width="1.4"/>
+  <text class="lbl h" x="732" y="328" text-anchor="middle">адресный restart</text>
+  <text class="lbl s dim" x="732" y="348" text-anchor="middle">неуспешные области</text>
+
+  <rect x="884" y="300" width="268" height="64" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+  <text class="lbl h" x="1018" y="328" text-anchor="middle">audit log</text>
+  <text class="lbl s dim" x="1018" y="348" text-anchor="middle">actor · action · details</text>
+
+  <path class="flow" d="M268 332 H300" marker-end="url(#arr)"/>
+  <path class="flow" d="M580 332 H612" marker-end="url(#arr)"/>
+  <path class="flow" d="M852 332 H884" marker-end="url(#arr)"/>
+</svg>
