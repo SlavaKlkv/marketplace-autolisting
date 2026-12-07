@@ -38,7 +38,7 @@ marketplace-autolisting/
 │   │   ├── models/              # Базовые ORM-модели SQLAlchemy 2
 │   │   ├── parsers/             # ParserRegistry и контракт SourceParser
 │   │   ├── providers/           # Контракты ModelProvider, VisionModelProvider, Search и FX
-│   │   ├── marketplace/         # Контракт MarketplaceAdapter (WB Sandbox на Этапе 7)
+│   │   ├── marketplace/         # Контракт MarketplaceAdapter (eBay Sandbox на Этапе 7)
 │   │   ├── schemas/             # Pydantic-схемы и доменные перечисления
 │   │   └── workers/             # Celery (catalog_processing, model_io, Beat) и OutboxDispatcher
 │   ├── alembic/                 # Миграции БД
@@ -54,7 +54,7 @@ marketplace-autolisting/
 │   ├── e2e/                     # Сценарии Playwright
 │   ├── Dockerfile               # Multi-stage: dev | test | build -> prod (Nginx)
 │   └── package.json
-├── configs/                     # Декларативные шаблоны CatalogProfile, ContentProfile и ExportTemplate
+├── configs/                     # Декларативные шаблоны CatalogProfile, ContentProfile и MarketplaceListingMapping
 ├── deploy/                      # Конфигурации ClamAV (clamd.conf), S3 CORS и Caddy
 ├── docker-compose.yml           # Базовый стек (PROD) + опциональные профили tunnel и vps
 ├── docker-compose.dev.yml       # Override DEV (Compose Watch + Vite HMR + uvicorn --reload)
@@ -98,11 +98,10 @@ make test
 | Переменные в `.env.dev` | `make dev-restart` (пересоздание контейнеров без пересборки) |
 | `pyproject.toml`, `uv.lock`, `package.json`, `package-lock.json`, `Dockerfile` | `make dev-rebuild` (или автоматический `rebuild` через Watch) |
 
-
 ## Миграции и MPA Benchmark
 
 - Миграции PostgreSQL: `make migrate-dev` (Alembic `upgrade head` в DEV). Откат локально: `cd backend && uv run alembic downgrade base`.
-- Пакет MPA Benchmark монтируется локально через `MPA_BENCHMARK_ROOT=.local/mpa-benchmark` (каталог в `.gitignore`, датасеты не коммитятся). Реестр версий DEV/HOLDOUT/CHALLENGE — в Google Sheets, см. `MPA_BENCHMARK_REGISTRY_URL` в `.env*.example`.
+- Путь к пакету MPA Benchmark задаётся через `MPA_BENCHMARK_ROOT` в `.env*`. Реестр версий DEV/HOLDOUT/CHALLENGE — в Google Sheets, см. `MPA_BENCHMARK_REGISTRY_URL` в `.env*.example`.
 
 ## Материалы
 
