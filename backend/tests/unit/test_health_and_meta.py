@@ -69,8 +69,8 @@ def test_health_service_internal_checks(monkeypatch: pytest.MonkeyPatch) -> None
     settings = Settings(
         sync_database_url="sqlite+pysqlite:///:memory:",
         clamav_enabled=False,
-        gemini_api_key="",
         openrouter_api_key="",
+        local_vision_enabled=False,
         redis_url="redis://127.0.0.1:1/0",
         rabbitmq_url="amqp://guest:guest@127.0.0.1:1//",
         s3_endpoint_url="http://127.0.0.1:1",
@@ -108,7 +108,7 @@ def test_health_service_internal_checks(monkeypatch: pytest.MonkeyPatch) -> None
         clamav_enabled=True,
         clamav_host="127.0.0.1",
         clamav_port=1,
-        gemini_api_key="configured-in-test",
+        openrouter_api_key="configured-in-test",
         redis_url="redis://127.0.0.1:1/0",
         rabbitmq_url="amqp://guest:guest@127.0.0.1:1//",
         s3_endpoint_url="http://127.0.0.1:1",

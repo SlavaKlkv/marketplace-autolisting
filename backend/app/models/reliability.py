@@ -209,37 +209,11 @@ class ExportArtifact(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
 
 
-class MarketplaceExport(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Запись передачи карточки в MarketplaceAdapter."""
+class MarketplacePublication(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Запись создания/обновления внешней товарной карточки через MarketplaceAdapter."""
 
-    __tablename__ = "marketplace_exports"
-    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_marketplace_export_idempotency"),)
-
-    processing_job_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("processing_jobs.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    product_card_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("product_cards.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    marketplace: Mapped[str] = mapped_column(String(64), nullable=False, default="wildberries")
-    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
-    publication_status: Mapped[str] = mapped_column(String(32), nullable=False, default="SUBMITTED")
-    moderation_status: Mapped[str] = mapped_column(String(32), nullable=False, default="NOT_APPLICABLE")
-    external_ids: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
-    request_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
-    response_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
-
-
-class MarketplacePriceSubmission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Передача явно подтверждённой цены в адаптер цен."""
-
-    __tablename__ = "marketplace_price_submissions"
-    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_marketplace_price_idempotency"),)
+    __tablename__ = "marketplace_publications"
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_marketplace_publication_idempotency"),)
 
     processing_job_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
@@ -251,12 +225,56 @@ class MarketplacePriceSubmission(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         PGUUID(as_uuid=True),
         ForeignKey("product_cards.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
     )
-    marketplace: Mapped[str] = mapped_column(String(64), nullable=False, default="wildberries")
+    product_card_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    adapter_key: Mapped[str] = mapped_column(String(64), nullable=False, default="ebay")
+    marketplace_id: Mapped[str] = mapped_column(String(64), nullable=False, default="EBAY_US")
+    external_category_id: Mapped[str | None] = mapped_column(String(128))
+    mapping_version: Mapped[str | None] = mapped_column(String(64))
+    external_item_id: Mapped[str | None] = mapped_column(String(128))
+    external_offer_id: Mapped[str | None] = mapped_column(String(128))
+    external_listing_id: Mapped[str | None] = mapped_column(String(128))
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="SUBMITTED")
-    sale_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
-    sale_currency_code: Mapped[str | None] = mapped_column(String(3))
-    upload_id: Mapped[str | None] = mapped_column(String(128))
+    approved_fingerprint: Mapped[str] = mapped_column(String(128), nullable=False)
+    publication_status: Mapped[str] = mapped_column(String(32), nullable=False, default="NOT_SUBMITTED")
+    compliance_status: Mapped[str] = mapped_column(String(32), nullable=False, default="NOT_CHECKED")
+    payload_checksum: Mapped[str | None] = mapped_column(String(64))
+    media_manifest: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
+    adapter_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     request_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     response_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    error_details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    leased_by: Mapped[str | None] = mapped_column(String(128))
+
+
+class ContentProfile(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Версионируемый набор правил формирования текстового контента карточки."""
+
+    __tablename__ = "content_profiles"
+    __table_args__ = (UniqueConstraint("code", "version", name="uq_content_profiles_code_version"),)
+
+    code: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    version: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="ACTIVE")
+    category_code: Mapped[str | None] = mapped_column(String(128))
+    locale: Mapped[str | None] = mapped_column(String(16))
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class MarketplaceListingMapping(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Версионируемая конфигурация преобразования ProductCard в payload целевой площадки."""
+
+    __tablename__ = "marketplace_listing_mappings"
+    __table_args__ = (UniqueConstraint("code", "version", name="uq_marketplace_listing_mappings_code_version"),)
+
+    code: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    version: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="ACTIVE")
+    adapter_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    marketplace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    external_category_id: Mapped[str | None] = mapped_column(String(128))
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(128), nullable=False)

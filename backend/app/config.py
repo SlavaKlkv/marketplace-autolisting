@@ -64,14 +64,34 @@ class Settings(BaseSettings):
     telegram_webapp_url: str = "http://localhost:5173"
     telegram_mode: Literal["polling", "webhook", "disabled"] = "polling"
 
-    # Секреты внешних провайдеров (заполняются только через окружение)
-    gemini_api_key: str = ""
+    # Облачные VLM через OpenRouter (Stage 3.2: Super VL primary, Nano Omni spare)
     openrouter_api_key: str = ""
-    wb_sandbox_content_token: str = ""
-    wb_sandbox_prices_token: str = ""
+    openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
+    openrouter_nemotron_super_vl_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    openrouter_nemotron_nano_omni_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    vlm_primary_provider: Literal["openrouter", "local"] = "openrouter"
+    vlm_primary_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    vlm_fallback_provider: Literal["openrouter", "local"] = "openrouter"
+    vlm_fallback_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
-    # Локальный пакет MPA Benchmark (вне git); реестр версий — Google Sheets
-    mpa_benchmark_root: str = ".local/mpa-benchmark"
+    # Локальные VLM (заготовка LocalVisionModelProvider: Ollama / vLLM)
+    local_vision_enabled: bool = False
+    local_vision_provider: Literal["ollama", "vllm"] = "ollama"
+    local_vision_base_url: str = "http://127.0.0.1:11434/v1"
+    local_vision_api_key: str = ""
+    local_vision_model: str = ""
+
+    # eBay Sandbox (Этап 7)
+    ebay_env: Literal["sandbox", "production"] = "sandbox"
+    ebay_sandbox_client_id: str = ""
+    ebay_sandbox_client_secret: str = ""
+    ebay_sandbox_dev_id: str = ""
+    ebay_sandbox_redirect_uri: str = ""
+    ebay_sandbox_refresh_token: str = ""
+    ebay_sandbox_marketplace_id: str = "EBAY_US"
+
+    # Путь к пакету MPA Benchmark; реестр версий — Google Sheets
+    mpa_benchmark_root: str = ""
     mpa_benchmark_registry_url: str = (
         "https://docs.google.com/spreadsheets/d/1VKc3jbUEE4bjr0chWQXiZfEnXOIOUG7UtLtn2z2p0RY/edit"
     )

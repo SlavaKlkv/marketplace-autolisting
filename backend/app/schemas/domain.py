@@ -17,7 +17,6 @@ from app.schemas.enums import (
     MatchCandidateStatus,
     ModerationStatus,
     OutboxStatus,
-    PriceSubmissionStatus,
     ProcessingOutcome,
     ProductEntityRole,
     PublicationStatus,
@@ -100,9 +99,8 @@ class ProductCardVersionContract(StrictModel):
     version: int = Field(ge=1)
     fingerprint: str = Field(min_length=8, max_length=128)
     approval_status: ApprovalStatus = ApprovalStatus.PENDING
-    publication_status: PublicationStatus = PublicationStatus.NOT_REQUESTED
-    price_submission_status: PriceSubmissionStatus = PriceSubmissionStatus.NOT_REQUESTED
-    moderation_status: ModerationStatus = ModerationStatus.NOT_APPLICABLE
+    publication_status: PublicationStatus = PublicationStatus.NOT_SUBMITTED
+    moderation_status: ModerationStatus = ModerationStatus.NOT_CHECKED
     payload: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("fingerprint")
@@ -261,7 +259,6 @@ class StatusIndependenceContract(StrictModel):
     processing_outcome: ProcessingOutcome
     approval_status: ApprovalStatus
     publication_status: PublicationStatus
-    price_submission_status: PriceSubmissionStatus
     moderation_status: ModerationStatus
 
     @model_validator(mode="after")

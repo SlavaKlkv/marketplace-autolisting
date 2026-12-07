@@ -62,29 +62,18 @@ class ApprovalStatus(StrEnum):
 class PublicationStatus(StrEnum):
     """Статус публикации карточки на маркетплейсе (независимо от approval)."""
 
-    NOT_REQUESTED = "NOT_REQUESTED"
-    READY = "READY"
+    NOT_SUBMITTED = "NOT_SUBMITTED"
+    VALIDATING = "VALIDATING"
     SUBMITTED = "SUBMITTED"
-    CREATED = "CREATED"
+    PUBLISHED = "PUBLISHED"
     FAILED = "FAILED"
     UNCONFIRMED = "UNCONFIRMED"
-
-
-class PriceSubmissionStatus(StrEnum):
-    """Статус передачи цены в адаптер цен маркетплейса."""
-
-    NOT_REQUESTED = "NOT_REQUESTED"
-    READY = "READY"
-    SUBMITTED = "SUBMITTED"
-    CONFIRMED = "CONFIRMED"
-    FAILED = "FAILED"
-    UNCONFIRMED = "UNCONFIRMED"
-    BLOCKED_MISSING_PRICE = "BLOCKED_MISSING_PRICE"
 
 
 class ModerationStatus(StrEnum):
-    """Статус внешней модерации площадки (если применимо)."""
+    """Статус внешней модерации/compliance площадки (если применимо)."""
 
+    NOT_CHECKED = "NOT_CHECKED"
     NOT_APPLICABLE = "NOT_APPLICABLE"
     PENDING = "PENDING"
     APPROVED = "APPROVED"
