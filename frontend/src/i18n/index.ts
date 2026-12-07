@@ -276,6 +276,8 @@ const resources = {
         'Мониторинг этапов, источников, DocumentBlock, FieldEvidence, ProcessingIssue и адресный повтор этапов.',
       supportedFormatsLabel: 'Поддерживаемые форматы',
       limitsLabel: 'Лимиты загрузки MVP',
+      limitsSummary:
+        '≤ {{maxFileSize}} MiB / файл · ≤ {{maxTaskSize}} GiB / задача · ≤ {{maxFiles}} файлов · ≤ {{maxPdfPages}} стр. PDF',
       uploadFilesLabel: 'Файлы задачи',
       uploadFilesPlaceholder: 'Выберите несколько файлов',
       taskInstructionsLabel: 'Дополнительные инструкции',
@@ -304,6 +306,8 @@ const resources = {
         'Stage run monitoring, sources, DocumentBlock, FieldEvidence, ProcessingIssue, and targeted retries.',
       supportedFormatsLabel: 'Supported Formats',
       limitsLabel: 'MVP Upload Limits',
+      limitsSummary:
+        '≤ {{maxFileSize}} MiB / file · ≤ {{maxTaskSize}} GiB / job · ≤ {{maxFiles}} files · ≤ {{maxPdfPages}} PDF pages',
       uploadFilesLabel: 'Task files',
       uploadFilesPlaceholder: 'Select multiple files',
       taskInstructionsLabel: 'Task instructions',
@@ -330,6 +334,8 @@ const resources = {
       adminDescription: '阶段运行监控、来源文档、DocumentBlock、FieldEvidence 与定向重试。',
       supportedFormatsLabel: '支持的文件格式',
       limitsLabel: 'MVP 上传限制',
+      limitsSummary:
+        '≤ {{maxFileSize}} MiB / 文件 · ≤ {{maxTaskSize}} GiB / 任务 · ≤ {{maxFiles}} 个文件 · ≤ {{maxPdfPages}} 页 PDF',
       uploadFilesLabel: '任务文件',
       uploadFilesPlaceholder: '选择多个文件',
       taskInstructionsLabel: '附加说明',

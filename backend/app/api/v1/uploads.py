@@ -63,6 +63,27 @@ class CompleteUploadResponse(BaseModel):
     content_sha256: str
 
 
+class PresignMultipartPartRequest(BaseModel):
+    object_key: str
+    upload_id: str
+    part_number: int = Field(ge=1, le=10_000)
+
+
+class PresignMultipartPartResponse(BaseModel):
+    upload_url: str
+    headers: dict[str, str]
+
+
+class CompleteMultipartUploadRequest(BaseModel):
+    object_key: str
+    upload_id: str
+    parts: list[dict[str, str | int]]
+
+
+class CompleteMultipartUploadResponse(BaseModel):
+    ok: bool = True
+
+
 @router.post("/sessions", response_model=UploadSessionResponse)
 def create_upload_session(
     body: CreateUploadSessionRequest,
@@ -101,6 +122,36 @@ def create_upload_session(
         multipart=info.multipart,
         upload_id=info.upload_id,
     )
+
+
+@router.post("/multipart/presign-part", response_model=PresignMultipartPartResponse)
+def presign_multipart_part(
+    body: PresignMultipartPartRequest,
+    settings: Settings = Depends(get_settings),
+) -> PresignMultipartPartResponse:
+    """Выдаёт pre-signed PUT для одной части multipart-загрузки."""
+    storage = S3StorageService(settings)
+    url, headers = storage.presign_multipart_part(
+        key=body.object_key,
+        upload_id=body.upload_id,
+        part_number=body.part_number,
+    )
+    return PresignMultipartPartResponse(upload_url=url, headers=headers)
+
+
+@router.post("/multipart/complete", response_model=CompleteMultipartUploadResponse)
+def complete_multipart_upload_route(
+    body: CompleteMultipartUploadRequest,
+    settings: Settings = Depends(get_settings),
+) -> CompleteMultipartUploadResponse:
+    """Собирает части multipart-загрузки в один объект quarantine."""
+    storage = S3StorageService(settings)
+    storage.complete_multipart_upload(
+        key=body.object_key,
+        upload_id=body.upload_id,
+        parts=[{"part_number": int(p["part_number"]), "etag": str(p["etag"])} for p in body.parts],
+    )
+    return CompleteMultipartUploadResponse()
 
 
 @router.post("/complete", response_model=CompleteUploadResponse)

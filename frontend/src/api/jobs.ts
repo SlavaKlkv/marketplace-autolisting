@@ -1,0 +1,54 @@
+import { request } from './http';
+
+export interface JobPayload {
+  id: string;
+  workflow_status: string;
+  processing_outcome: string;
+  task_description: string | null;
+  task_instructions: string | null;
+}
+
+export interface JobProgress {
+  job_id: string;
+  workflow_status: string;
+  processing_outcome: string;
+  stages_total: number;
+  stages_succeeded: number;
+  stages_failed: number;
+  stages_running: number;
+  percent: number;
+  cards_total: number;
+  cards_approved: number;
+  open_clarifications: number;
+  current_clarification_id: string | null;
+  is_terminal: boolean;
+}
+
+export interface QualityReport {
+  job_id: string;
+  persisted: boolean;
+  approved_cards_count: number;
+  ai_cost_actual: string | null;
+  ai_cost_estimated: string | null;
+  ai_cost_unknown: boolean;
+  ai_cost_currency: string;
+  metrics: {
+    coverage: Record<string, number | string | null>;
+    conflicts: Record<string, number>;
+    cards: Record<string, number>;
+    ai: {
+      input_tokens: number;
+      output_tokens: number;
+      cost_per_approved_card: { value: string | null; basis: string; currency: string };
+    };
+  };
+}
+
+export const createJob = (body: { task_description?: string; task_instructions?: string }) =>
+  request<JobPayload>('/api/v1/jobs', { method: 'POST', body });
+
+export const fetchJobProgress = (jobId: string) =>
+  request<JobProgress>(`/api/v1/jobs/${jobId}/progress`);
+
+export const fetchQualityReport = (jobId: string) =>
+  request<QualityReport>(`/api/v1/jobs/${jobId}/quality-report`);
