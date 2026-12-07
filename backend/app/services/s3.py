@@ -150,10 +150,7 @@ class S3StorageService:
             Key=key,
             UploadId=upload_id,
             MultipartUpload={
-                "Parts": [
-                    {"ETag": str(part["etag"]), "PartNumber": int(part["part_number"])}
-                    for part in sorted_parts
-                ]
+                "Parts": [{"ETag": str(part["etag"]), "PartNumber": int(part["part_number"])} for part in sorted_parts]
             },
         )
 
