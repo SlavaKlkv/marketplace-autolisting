@@ -257,9 +257,11 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
               onChange={(event) => setJobInput(event.currentTarget.value)}
             />
             <Button
-              onClick={() => void loadJob(jobInput).catch((error: unknown) => {
-                setStatus(error instanceof Error ? error.message : t('uploadFailed'));
-              })}
+              onClick={() =>
+                void loadJob(jobInput).catch((error: unknown) => {
+                  setStatus(error instanceof Error ? error.message : t('uploadFailed'));
+                })
+              }
             >
               {t('loadJob')}
             </Button>

@@ -313,7 +313,12 @@ export const editCard = (
 
 export const regenerateCard = (
   cardId: string,
-  body: { expected_version: number; expected_fingerprint: string; fields: string[]; locale?: CardLocaleCode },
+  body: {
+    expected_version: number;
+    expected_fingerprint: string;
+    fields: string[];
+    locale?: CardLocaleCode;
+  },
 ) => request<EditResult>(`/api/v1/cards/${cardId}/regenerate`, { method: 'POST', body });
 
 export const decideFieldReview = (
@@ -336,10 +341,10 @@ export const answerClarification = (
   questionId: string,
   body: { answer_text: string; question_version?: number },
 ) =>
-  request<Clarification>(
-    `/api/v1/cards/clarifications/${encodeURIComponent(questionId)}/answer`,
-    { method: 'POST', body },
-  );
+  request<Clarification>(`/api/v1/cards/clarifications/${encodeURIComponent(questionId)}/answer`, {
+    method: 'POST',
+    body,
+  });
 
 export const sendUserRequest = (cardId: string, body: { text: string }) =>
   request<Clarification>(`/api/v1/cards/${cardId}/requests`, { method: 'POST', body });
