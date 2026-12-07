@@ -1,0 +1,73 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../i18n';
+import { useFileUpload } from './useFileUpload';
+
+const createJob = vi.fn();
+const createUploadSession = vi.fn();
+const uploadFileForSession = vi.fn();
+const completeUpload = vi.fn();
+
+vi.mock('../api/client', () => ({
+  createJob: (...args: unknown[]) => createJob(...args),
+  createUploadSession: (...args: unknown[]) => createUploadSession(...args),
+  uploadFileForSession: (...args: unknown[]) => uploadFileForSession(...args),
+  completeUpload: (...args: unknown[]) => completeUpload(...args),
+}));
+
+describe('useFileUpload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('отклоняет отправку без файлов', async () => {
+    const { result } = renderHook(() => useFileUpload());
+    await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
+      'Выберите хотя бы один файл',
+    );
+  });
+
+  it('создаёт job, загружает файлы и вызывает onSuccess', async () => {
+    createJob.mockResolvedValue({ id: 'job-42' });
+    createUploadSession.mockResolvedValue({
+      object_key: 'obj/1',
+      upload_url: 'https://s3',
+      headers: {},
+      multipart: false,
+    });
+    uploadFileForSession.mockResolvedValue(undefined);
+    completeUpload.mockResolvedValue({ source_document_id: 'd1', scan_status: 'PENDING' });
+
+    const onSuccess = vi.fn().mockResolvedValue(undefined);
+    const file = new File(['data'], 'catalog.pdf', { type: 'application/pdf' });
+    const { result } = renderHook(() => useFileUpload());
+
+    act(() => {
+      result.current.setFiles([file]);
+      result.current.setInstructions('аккуратно');
+    });
+
+    await act(async () => {
+      await result.current.submitUpload(onSuccess);
+    });
+
+    expect(createJob).toHaveBeenCalledWith({ task_instructions: 'аккуратно' });
+    expect(createUploadSession).toHaveBeenCalledWith({
+      job_id: 'job-42',
+      filename: 'catalog.pdf',
+      content_type: 'application/pdf',
+      size_bytes: file.size,
+    });
+    expect(uploadFileForSession).toHaveBeenCalled();
+    expect(completeUpload).toHaveBeenCalledWith({
+      job_id: 'job-42',
+      object_key: 'obj/1',
+      filename: 'catalog.pdf',
+      declared_mime_type: 'application/pdf',
+      expected_size_bytes: file.size,
+    });
+    expect(onSuccess).toHaveBeenCalledWith('job-42', 1);
+    await waitFor(() => expect(result.current.busy).toBe(false));
+  });
+});

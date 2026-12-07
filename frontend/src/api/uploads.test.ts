@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  completeUpload,
+  createUploadSession,
+  uploadFileForSession,
+  type UploadSessionPayload,
+} from './uploads';
+
+vi.mock('./http', async () => {
+  const actual = await vi.importActual<typeof import('./http')>('./http');
+  return {
+    ...actual,
+    request: vi.fn(),
+    putToPresignedUrl: vi.fn(),
+  };
+});
+
+import { putToPresignedUrl, request } from './http';
+
+const mockedRequest = vi.mocked(request);
+const mockedPut = vi.mocked(putToPresignedUrl);
+
+describe('uploads API', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('createUploadSession и completeUpload вызывают нужные эндпоинты', async () => {
+    mockedRequest.mockResolvedValueOnce({ upload_session_id: 's1' } as UploadSessionPayload);
+    mockedRequest.mockResolvedValueOnce({ source_document_id: 'd1', scan_status: 'PENDING' });
+
+    await createUploadSession({
+      job_id: 'job',
+      filename: 'a.pdf',
+      content_type: 'application/pdf',
+      size_bytes: 10,
+    });
+    await completeUpload({
+      job_id: 'job',
+      object_key: 'k',
+      filename: 'a.pdf',
+    });
+
+    expect(mockedRequest).toHaveBeenNthCalledWith(1, '/api/v1/uploads/sessions', {
+      method: 'POST',
+      body: {
+        job_id: 'job',
+        filename: 'a.pdf',
+        content_type: 'application/pdf',
+        size_bytes: 10,
+      },
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/api/v1/uploads/complete', {
+      method: 'POST',
+      body: { job_id: 'job', object_key: 'k', filename: 'a.pdf' },
+    });
+  });
+
+  it('uploadFileForSession делает single PUT', async () => {
+    mockedPut.mockResolvedValue('"etag"');
+    const file = new File(['hello'], 'a.txt', { type: 'text/plain' });
+    const session: UploadSessionPayload = {
+      upload_session_id: 's1',
+      object_key: 'k',
+      bucket: 'b',
+      upload_url: 'https://s3/put',
+      headers: { 'x-amz': '1' },
+      multipart: false,
+    };
+
+    await uploadFileForSession(file, session);
+
+    expect(mockedPut).toHaveBeenCalledWith('https://s3/put', { 'x-amz': '1' }, file);
+  });
+
+  it('uploadFileForSession требует URL для single upload', async () => {
+    const file = new File(['hello'], 'a.txt');
+    const session: UploadSessionPayload = {
+      upload_session_id: 's1',
+      object_key: 'k',
+      bucket: 'b',
+      upload_url: '',
+      headers: {},
+      multipart: false,
+    };
+
+    await expect(uploadFileForSession(file, session)).rejects.toThrow('Missing upload URL');
+  });
+
+  it('uploadFileForSession выполняет multipart с частями', async () => {
+    const partSize = 8 * 1024 * 1024;
+    const bytes = new Uint8Array(partSize + 100);
+    const file = new File([bytes], 'big.bin', { type: 'application/octet-stream' });
+    const session: UploadSessionPayload = {
+      upload_session_id: 's1',
+      object_key: 'k',
+      bucket: 'b',
+      upload_url: '',
+      headers: {},
+      multipart: true,
+      upload_id: 'up-1',
+    };
+
+    mockedRequest
+      .mockResolvedValueOnce({ upload_url: 'https://s3/p1', headers: { a: '1' } })
+      .mockResolvedValueOnce({ upload_url: 'https://s3/p2', headers: { a: '2' } })
+      .mockResolvedValueOnce({ ok: true });
+    mockedPut.mockResolvedValueOnce('"etag-1"').mockResolvedValueOnce('"etag-2"');
+
+    await uploadFileForSession(file, session);
+
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/uploads/multipart/presign-part', {
+      method: 'POST',
+      body: { object_key: 'k', upload_id: 'up-1', part_number: 1 },
+    });
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/uploads/multipart/complete', {
+      method: 'POST',
+      body: {
+        object_key: 'k',
+        upload_id: 'up-1',
+        parts: [
+          { part_number: 1, etag: '"etag-1"' },
+          { part_number: 2, etag: '"etag-2"' },
+        ],
+      },
+    });
+  });
+
+  it('uploadFileForSession требует upload_id и ETag для multipart', async () => {
+    const file = new File(['x'], 'a.bin');
+    await expect(
+      uploadFileForSession(file, {
+        upload_session_id: 's1',
+        object_key: 'k',
+        bucket: 'b',
+        upload_url: '',
+        headers: {},
+        multipart: true,
+      }),
+    ).rejects.toThrow('Missing multipart upload_id');
+
+    mockedRequest.mockResolvedValueOnce({ upload_url: 'https://s3/p1', headers: {} });
+    mockedPut.mockResolvedValueOnce(null);
+    await expect(
+      uploadFileForSession(file, {
+        upload_session_id: 's1',
+        object_key: 'k',
+        bucket: 'b',
+        upload_url: '',
+        headers: {},
+        multipart: true,
+        upload_id: 'up-1',
+      }),
+    ).rejects.toThrow('missing ETag');
+  });
+});
