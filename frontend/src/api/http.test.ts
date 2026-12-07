@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError, putToPresignedUrl, request } from './http';
+
+describe('request', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('отправляет JSON и возвращает тело ответа', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 'job-1' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await request<{ id: string }>('/api/v1/jobs', {
+      method: 'POST',
+      body: { task_instructions: 'go' },
+      adminToken: 'secret',
+      adminActor: 'alice',
+    });
+
+    expect(result).toEqual({ id: 'job-1' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/jobs', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Token': 'secret',
+        'X-Admin-Actor': 'alice',
+      },
+      body: JSON.stringify({ task_instructions: 'go' }),
+    });
+  });
+
+  it('бросает ApiError с кодом из JSON-ошибки', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: { code: 'STALE_APPROVAL', message: 'устарело' } }),
+      }),
+    );
+
+    await expect(
+      request('/api/v1/cards/1/review', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      code: 'STALE_APPROVAL',
+      message: 'устарело',
+    } satisfies Partial<ApiError>);
+  });
+
+  it('использует статус, если тело ошибки не JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new Error('not json');
+        },
+      }),
+    );
+
+    await expect(request('/health')).rejects.toMatchObject({
+      status: 502,
+      code: null,
+      message: 'Ошибка запроса: 502',
+    });
+  });
+});
+
+describe('putToPresignedUrl', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('делает PUT и возвращает ETag', async () => {
+    const headers = new Headers({ ETag: '"abc"' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers,
+      }),
+    );
+
+    const etag = await putToPresignedUrl(
+      'https://s3.example/upload',
+      { 'Content-Type': 'text/plain' },
+      new Blob(['x']),
+    );
+    expect(etag).toBe('"abc"');
+  });
+
+  it('бросает ошибку при неуспешном PUT', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        headers: new Headers(),
+      }),
+    );
+
+    await expect(
+      putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x'])),
+    ).rejects.toThrow('S3 PUT failed: 403');
+  });
+});

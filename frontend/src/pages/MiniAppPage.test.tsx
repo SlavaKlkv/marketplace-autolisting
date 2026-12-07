@@ -1,18 +1,99 @@
-import '../i18n';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MantineProvider } from '@mantine/core';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-
+import { renderWithProviders } from '../test-utils';
 import { MiniAppPage } from './MiniAppPage';
 
+const createJob = vi.fn();
+const createUploadSession = vi.fn();
+const uploadFileForSession = vi.fn();
+const completeUpload = vi.fn();
+const fetchJobProgress = vi.fn();
+const fetchCards = vi.fn();
+const fetchCard = vi.fn();
+const bulkReviewCards = vi.fn();
+
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
+  return {
+    ...actual,
+    createJob: (...args: unknown[]) => createJob(...args),
+    createUploadSession: (...args: unknown[]) => createUploadSession(...args),
+    uploadFileForSession: (...args: unknown[]) => uploadFileForSession(...args),
+    completeUpload: (...args: unknown[]) => completeUpload(...args),
+    fetchJobProgress: (...args: unknown[]) => fetchJobProgress(...args),
+    fetchCards: (...args: unknown[]) => fetchCards(...args),
+    fetchCard: (...args: unknown[]) => fetchCard(...args),
+    bulkReviewCards: (...args: unknown[]) => bulkReviewCards(...args),
+  };
+});
+
 describe('MiniAppPage', () => {
-  it('показывает загрузку и блок согласования карточек', () => {
-    render(
-      <MantineProvider>
-        <MiniAppPage />
-      </MantineProvider>,
-    );
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchJobProgress.mockResolvedValue({
+      job_id: '00000000-0000-0000-0000-000000000001',
+      workflow_status: 'RUNNING',
+      processing_outcome: 'NONE',
+      stages_total: 2,
+      stages_succeeded: 1,
+      stages_failed: 0,
+      stages_running: 1,
+      percent: 40,
+      cards_total: 1,
+      cards_approved: 0,
+      open_clarifications: 0,
+      current_clarification_id: null,
+      is_terminal: false,
+    });
+    fetchCards.mockResolvedValue([
+      {
+        card_id: 'card-1',
+        version: 1,
+        fingerprint: 'fp',
+        approval_status: 'PENDING',
+        processing_job_id: 'job',
+        category_code: null,
+        category_path: null,
+        title: 'Товар',
+        price: null,
+      },
+    ]);
+    fetchCard.mockResolvedValue({
+      card_id: 'card-1',
+      version: 1,
+      fingerprint: 'fp',
+      approval_status: 'PENDING',
+      processing_job_id: 'job',
+      category_code: null,
+      category_path: null,
+      title: 'Товар',
+      price: null,
+      payload: {},
+      field_origins: {},
+      locales: [
+        {
+          locale: 'ru',
+          title: 'Товар',
+          description: 'd',
+          original_title: '商品',
+          original_description: '描述',
+          original_language: 'zh',
+          is_original: false,
+          origin_label: '',
+          fields: {},
+        },
+      ],
+      review_items: [],
+      media: [],
+      clarifications: [],
+      readiness: { ready: true, checks: [] },
+      approval_current: true,
+    });
+  });
+
+  it('показывает загрузку и блок проверки карточек', () => {
+    renderWithProviders(<MiniAppPage />);
     expect(screen.getByText('Загрузка каталога')).toBeInTheDocument();
     expect(screen.getByText('Проверка карточек')).toBeInTheDocument();
     expect(
@@ -23,5 +104,46 @@ describe('MiniAppPage', () => {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
     expect(screen.getByDisplayValue('00000000-0000-0000-0000-000000000001')).toBeInTheDocument();
+  });
+
+  it('загружает задачу и показывает карточку', async () => {
+    renderWithProviders(<MiniAppPage />);
+
+    fireEvent.click(screen.getByText('Открыть другую загрузку'));
+    fireEvent.change(screen.getByLabelText('Код загрузки'), {
+      target: { value: '00000000-0000-0000-0000-000000000001' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+
+    await waitFor(() => expect(fetchJobProgress).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText(/Товар · v1/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Сравнение')).toBeInTheDocument());
+  });
+
+  it('использует meta для форматов и лимитов', () => {
+    renderWithProviders(
+      <MiniAppPage
+        meta={{
+          app_name: 'mpa',
+          environment: 'test',
+          api_version: 'v1',
+          default_ui_locale: 'ru',
+          supported_locales: ['ru'],
+          supported_formats: ['ONLY-PDF'],
+          limits: {
+            max_file_size_mib: 11,
+            max_task_size_gib: 2,
+            max_files_per_task: 3,
+            max_pdf_pages: 9,
+            multipart_threshold_mib: 4,
+          },
+          external_search_enabled: false,
+          ai_attribute_generation_enabled: false,
+        }}
+      />,
+    );
+
+    expect(screen.getByText('ONLY-PDF')).toBeInTheDocument();
+    expect(screen.getByText(/до 11 МБ/)).toBeInTheDocument();
   });
 });
