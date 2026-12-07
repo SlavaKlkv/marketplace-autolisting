@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from app.agents.card_content.constants import ATTRIBUTE_KEYS, BULLET_KEYS, FACT_LABELS
+from app.domain.card_fingerprint import to_jsonable
+from app.providers.contracts import ModelProvider
+from app.services.content_profile import ContentProfileContract
+
+
+def clean_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
+    """JSON-совместимые факты без пустых значений."""
+    cleaned: dict[str, Any] = {}
+    for key, value in facts.items():
+        normalized = to_jsonable(value)
+        if normalized is None or (isinstance(normalized, str) and not normalized.strip()):
+            continue
+        cleaned[str(key)] = normalized.strip() if isinstance(normalized, str) else normalized
+    return cleaned
+
+
+def truncate(text: str, limit: int) -> str:
+    """Обрезка по границе слова до `limit` символов."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.-")
+    return cut or text[:limit]
+
+
+def label(key: str, locale: str) -> str:
+    """Локализованная подпись факта (при неизвестной локали — русская, затем ключ)."""
+    labels = FACT_LABELS.get(key, {})
+    return labels.get(locale) or labels.get("ru") or key
+
+
+def attributes_from_facts(facts: Mapping[str, Any]) -> dict[str, str]:
+    """Атрибуты карточки берутся из подтверждённых фактов дословно."""
+    return {key: str(facts[key]) for key in ATTRIBUTE_KEYS if key in facts}
+
+
+class DeterministicCardGenerator:
+    """Шаблонный генератор без LLM: собирает текст из фактов, сохраняя их значения дословно."""
+
+    def generate(
+        self,
+        *,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        profile: ContentProfileContract,
+        locale: str,
+    ) -> dict[str, Any]:
+        limits = profile.config.limits
+        out: dict[str, Any] = {"used_facts": []}
+        used: list[str] = out["used_facts"]
+        title_parts: list[str] = []
+        for key in ("brand", "title", "model_code"):
+            value = facts.get(key)
+            if value is not None and str(value) not in title_parts:
+                title_parts.append(str(value))
+                used.append(key)
+        title = truncate(" ".join(title_parts), limits.title_max_length)
+        if "title" in fields and title:
+            out["title"] = title
+        specs = [f"{label(key, locale)}: {facts[key]}" for key in BULLET_KEYS if key in facts]
+        if "short_description" in fields and title:
+            out["short_description"] = truncate("; ".join([title, *specs[:2]]), limits.short_description_max_length)
+        if "description" in fields:
+            source_description = facts.get("description")
+            if source_description is not None:
+                out["description"] = truncate(str(source_description), limits.description_max_length)
+                used.append("description")
+            elif title:
+                out["description"] = truncate("\n".join([title, *specs]), limits.description_max_length)
+        if "bullets" in fields and specs:
+            out["bullets"] = [truncate(item, limits.bullet_max_length) for item in specs[: limits.bullets_max]]
+            used.extend(key for key in BULLET_KEYS if key in facts)
+        out["used_facts"] = sorted(set(used))
+        return out
+
+
+class ProviderCardGenerator:
+    """Генератор на `ModelProvider`: промпт ограничивает ответ фактами, схема валидируется агентом."""
+
+    def __init__(self, provider: ModelProvider) -> None:
+        self._provider = provider
+        self.calls = 0
+
+    def generate(
+        self,
+        *,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        profile: ContentProfileContract,
+        locale: str,
+    ) -> dict[str, Any]:
+        self.calls += 1
+        prompt = (
+            "Сгенерируй поля товарной карточки ТОЛЬКО из переданных подтверждённых фактов. "
+            "Не добавляй чисел, характеристик и утверждений, которых нет в фактах."
+        )
+        return self._provider.generate_structured(
+            prompt=prompt,
+            schema_name="GeneratedCardFields",
+            payload={
+                "facts": facts,
+                "fields": list(fields),
+                "locale": locale,
+                "tone": profile.config.tone,
+                "limits": profile.config.limits.model_dump(),
+            },
+        )
