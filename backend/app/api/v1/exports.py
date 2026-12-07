@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -12,15 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.v1.job_access import get_processing_job_or_404
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.errors import AppError, ErrorCategory
-from app.export.mapping import (
-    ListingMapping,
-    MappingValidationError,
-    find_mapping_file,
-    load_mapping,
-)
+from app.export.mapping_resolver import load_mapping_or_error
 from app.export.service import (
     ExportContext,
     ExportService,
@@ -28,7 +23,7 @@ from app.export.service import (
     S3ExportStorage,
     export_card_from_orm,
 )
-from app.models import ExportArtifact, ProcessingJob, ProductCard
+from app.models import ExportArtifact, ProductCard
 from app.services.s3 import S3StorageService
 
 router = APIRouter(prefix="/exports", tags=["exports"])
@@ -89,37 +84,6 @@ def get_export_storage(settings: Settings = Depends(get_settings)) -> S3ExportSt
     return S3ExportStorage(S3StorageService(settings), settings.s3_storage_bucket)
 
 
-def _mapping_dirs(settings: Settings) -> list[Path]:
-    """Каталоги поиска mapping: настройка, смонтированный /app/configs, каталог репозитория."""
-    dirs: list[Path] = []
-    if settings.export_mappings_dir:
-        dirs.append(Path(settings.export_mappings_dir))
-    dirs.append(Path("/app/configs/marketplace_mappings"))
-    dirs.append(Path(__file__).resolve().parents[4] / "configs" / "marketplace_mappings")
-    return dirs
-
-
-def _load_mapping(settings: Settings, code: str) -> ListingMapping:
-    """Находит и валидирует mapping по коду; ошибки переводятся в AppError."""
-    path = find_mapping_file(code, _mapping_dirs(settings))
-    if path is None:
-        raise AppError(
-            code="MAPPING_NOT_FOUND",
-            message="Шаблон marketplace mapping не найден.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-        )
-    try:
-        return load_mapping(path)
-    except MappingValidationError as exc:
-        raise AppError(
-            code="MAPPING_INVALID",
-            message=str(exc),
-            category=ErrorCategory.SCHEMA_VALIDATION,
-            http_status=422,
-        ) from exc
-
-
 def _to_response(artifact: ExportArtifact, *, reused: bool = False) -> ExportArtifactResponse:
     return ExportArtifactResponse(
         id=artifact.id,
@@ -159,15 +123,8 @@ def create_export(
     storage: S3ExportStorage = Depends(get_export_storage),
 ) -> ExportCreateResponse:
     """Строит JSON и CSV по последним версиям карточек задачи; повторный вызов идемпотентен."""
-    job = session.get(ProcessingJob, body.job_id)
-    if job is None:
-        raise AppError(
-            code="JOB_NOT_FOUND",
-            message="Задача не найдена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-        )
-    mapping = _load_mapping(settings, body.mapping_code)
+    job = get_processing_job_or_404(session, body.job_id)
+    mapping = load_mapping_or_error(settings, body.mapping_code)
     rows = (
         session.execute(
             select(ProductCard).where(ProductCard.processing_job_id == job.id, ProductCard.is_latest.is_(True))
