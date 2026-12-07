@@ -98,9 +98,7 @@ class HealthCheckService:
     def _check_model_providers(self) -> ComponentHealth:
         """Оценивает конфигурацию LLM-провайдеров без выполнения платного вызова."""
         cloud = bool(self._settings.openrouter_api_key.strip())
-        local = self._settings.local_vision_enabled and bool(
-            self._settings.local_vision_base_url.strip()
-        )
+        local = self._settings.local_vision_enabled and bool(self._settings.local_vision_base_url.strip())
         configured = cloud or local
         if configured:
             return ComponentHealth(status="ok", detail="configured")
