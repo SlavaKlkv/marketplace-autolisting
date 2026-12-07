@@ -144,7 +144,7 @@ describe('CardDetailSection', () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Принять все подходящие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Принять подходящие' }));
     await waitFor(() =>
       expect(acceptSuitableCandidates).toHaveBeenCalledWith('card-1', {
         version: 3,
@@ -152,7 +152,8 @@ describe('CardDetailSection', () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ответить' }));
+    const sendButtons = screen.getAllByRole('button', { name: 'Отправить' });
+    fireEvent.click(sendButtons[0]);
     await waitFor(() => {
       expect(answerClarification).toHaveBeenCalledWith('q-1', {
         answer_text: 'Acme',
@@ -161,7 +162,7 @@ describe('CardDetailSection', () => {
       expect(onClarificationAnswerClear).toHaveBeenCalledWith('q-1');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Отправить запрос' }));
+    fireEvent.click(sendButtons[1]);
     await waitFor(() => {
       expect(sendUserRequest).toHaveBeenCalledWith('card-1', { text: 'проверь цену' });
       expect(onRequestTextChange).toHaveBeenCalledWith('');

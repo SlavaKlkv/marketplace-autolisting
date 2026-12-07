@@ -24,7 +24,7 @@ describe('useFileUpload', () => {
   it('отклоняет отправку без файлов', async () => {
     const { result } = renderHook(() => useFileUpload());
     await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
-      'Выберите хотя бы один файл',
+      'Добавьте хотя бы один файл',
     );
   });
 

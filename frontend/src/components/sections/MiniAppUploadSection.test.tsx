@@ -33,7 +33,7 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByText('CSV')).toBeInTheDocument();
     expect(screen.getByText(/100/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Дополнительные инструкции'), {
+    fireEvent.change(screen.getByLabelText('Пояснения к обработке'), {
       target: { value: 'без OCR' },
     });
     expect(onInstructionsChange).toHaveBeenCalledWith('без OCR');

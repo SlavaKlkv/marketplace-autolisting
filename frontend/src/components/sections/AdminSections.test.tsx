@@ -31,7 +31,7 @@ describe('Admin sections', () => {
     const { rerender } = renderWithProviders(
       <AdminJobsListSection jobs={[]} onOpenJob={onOpenJob} />,
     );
-    expect(screen.getByText('Список пуст — загрузите задачи')).toBeInTheDocument();
+    expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
 
     rerender(
       <AdminJobsListSection
@@ -141,7 +141,7 @@ describe('Admin sections', () => {
     expect(screen.getByText(/parse · FAILED/)).toBeInTheDocument();
     expect(screen.getByText(/\[ERROR\] X: broken/)).toBeInTheDocument();
     expect(screen.getByText(/12\.5 USD/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Перезапустить неуспешные' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
     expect(onRestart).toHaveBeenCalledOnce();
   });
 });
