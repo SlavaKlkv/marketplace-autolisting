@@ -70,6 +70,7 @@ class PptxParser:
 
                 for shape_index, shape in enumerate(slide.shapes):
                     if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+                        child_shapes = getattr(shape, "shapes", ())
                         blocks.append(
                             ParsedBlock(
                                 block_family="structure",
@@ -78,14 +79,15 @@ class PptxParser:
                                 raw_content="",
                                 metadata={
                                     "mime_type": mime_type,
-                                    "child_count": str(len(list(shape.shapes))),
+                                    "child_count": str(len(list(child_shapes))),
                                     "extraction_route": "DETERMINISTIC",
                                 },
                             )
                         )
                         continue
                     if shape.has_text_frame:
-                        text = shape.text_frame.text.strip()
+                        text_frame = getattr(shape, "text_frame", None)
+                        text = text_frame.text.strip() if text_frame is not None else ""
                         if text:
                             blocks.append(
                                 ParsedBlock(
@@ -100,7 +102,9 @@ class PptxParser:
                                 )
                             )
                     if shape.has_table:
-                        table = shape.table
+                        table = getattr(shape, "table", None)
+                        if table is None:
+                            continue
                         for row_index, row in enumerate(table.rows):
                             for col_index, cell in enumerate(row.cells):
                                 cell_text = cell.text.strip()

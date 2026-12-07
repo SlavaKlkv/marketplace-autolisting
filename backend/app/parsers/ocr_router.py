@@ -60,6 +60,7 @@ class OcrEngineRunner(Protocol):
 
     def run(self, *, page_ref: str, native_text: str) -> OcrAttempt:
         """Возвращает попытку OCR; исключения наружу не пробрасывает."""
+        ...
 
 
 def build_ocr_cache_key(

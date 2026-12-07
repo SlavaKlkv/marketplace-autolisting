@@ -57,7 +57,8 @@ class DocxParser:
                 paragraph = Paragraph(child, document)
                 text = paragraph.text.strip()
                 if text:
-                    style_name = paragraph.style.name if paragraph.style is not None else ""
+                    raw_style = paragraph.style.name if paragraph.style is not None else ""
+                    style_name = raw_style or ""
                     is_heading = style_name.lower().startswith("heading")
                     blocks.append(
                         ParsedBlock(
