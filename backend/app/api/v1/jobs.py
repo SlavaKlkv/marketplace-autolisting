@@ -10,11 +10,12 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.v1.job_access import get_processing_job_or_404
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
-from app.models import ProcessingJob, ProcessingStageRun, ProductCard
-from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
-from app.services.clarification import list_clarifications
+from app.models import ProcessingJob
+from app.schemas.enums import ProcessingOutcome, WorkflowStatus
+from app.services.job_progress import build_job_progress
 from app.services.quality_report import build_quality_report, compute_quality_metrics
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -80,17 +81,7 @@ def create_job(
 @router.get("/{job_id}", response_model=JobResponse)
 def get_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
     """Возвращает задачу по идентификатору."""
-    from app.errors import AppError, ErrorCategory
-
-    job = session.get(ProcessingJob, job_id)
-    if job is None:
-        raise AppError(
-            code="JOB_NOT_FOUND",
-            message="Задача не найдена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-            retryable=False,
-        )
+    job = get_processing_job_or_404(session, job_id)
     return JobResponse(
         id=job.id,
         workflow_status=job.workflow_status,
@@ -114,17 +105,7 @@ def update_instructions(
     session: Session = Depends(get_sync_session),
 ) -> JobResponse:
     """Сохраняет дополнительные инструкции к задаче из Mini App."""
-    from app.errors import AppError, ErrorCategory
-
-    job = session.get(ProcessingJob, job_id)
-    if job is None:
-        raise AppError(
-            code="JOB_NOT_FOUND",
-            message="Задача не найдена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-            retryable=False,
-        )
+    job = get_processing_job_or_404(session, job_id)
     job.task_instructions = body.task_instructions
     session.commit()
     session.refresh(job)
@@ -155,55 +136,25 @@ class JobProgressResponse(BaseModel):
     is_terminal: bool
 
 
-_TERMINAL_WORKFLOW = frozenset({WorkflowStatus.DONE.value, WorkflowStatus.FAILED.value})
-
-
-def _get_job_or_404(session: Session, job_id: UUID) -> ProcessingJob:
-    from app.errors import AppError, ErrorCategory
-
-    job = session.get(ProcessingJob, job_id)
-    if job is None:
-        raise AppError(
-            code="JOB_NOT_FOUND",
-            message="Задача не найдена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-            retryable=False,
-        )
-    return job
-
-
 @router.get("/{job_id}/progress", response_model=JobProgressResponse)
 def get_job_progress(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobProgressResponse:
     """Сводка этапов, карточек и уточнений задачи для опроса (polling) прогресса."""
-    job = _get_job_or_404(session, job_id)
-    # Для каждого этапа учитывается последняя попытка (перезапуск не завышает общее число этапов)
-    latest: dict[tuple[str, str, str], ProcessingStageRun] = {}
-    for run in session.query(ProcessingStageRun).filter(ProcessingStageRun.processing_job_id == job_id):
-        key = (run.stage_name, str(run.source_document_id), str(run.page_id))
-        if key not in latest or run.attempt > latest[key].attempt:
-            latest[key] = run
-    statuses = [run.status for run in latest.values()]
-    done = {StageRunStatus.SUCCEEDED.value, StageRunStatus.SKIPPED.value}
-    total = len(statuses)
-    finished = sum(1 for status in statuses if status in done)
-    cards = session.query(ProductCard).filter(ProductCard.processing_job_id == job_id, ProductCard.is_latest.is_(True))
-    card_statuses = [card.approval_status for card in cards]
-    open_questions = [item for item in list_clarifications(session, job_id) if item.status != "RESOLVED"]
+    job = get_processing_job_or_404(session, job_id)
+    snapshot = build_job_progress(session, job)
     return JobProgressResponse(
-        job_id=job.id,
-        workflow_status=job.workflow_status,
-        processing_outcome=job.processing_outcome,
-        stages_total=total,
-        stages_succeeded=finished,
-        stages_failed=sum(1 for status in statuses if status == StageRunStatus.FAILED.value),
-        stages_running=sum(1 for status in statuses if status == StageRunStatus.RUNNING.value),
-        percent=round(100 * finished / total) if total else 0,
-        cards_total=len(card_statuses),
-        cards_approved=sum(1 for status in card_statuses if status == "APPROVED"),
-        open_clarifications=len(open_questions),
-        current_clarification_id=job.current_clarification_id,
-        is_terminal=job.workflow_status in _TERMINAL_WORKFLOW,
+        job_id=snapshot.job_id,
+        workflow_status=snapshot.workflow_status,
+        processing_outcome=snapshot.processing_outcome,
+        stages_total=snapshot.stages_total,
+        stages_succeeded=snapshot.stages_succeeded,
+        stages_failed=snapshot.stages_failed,
+        stages_running=snapshot.stages_running,
+        percent=snapshot.percent,
+        cards_total=snapshot.cards_total,
+        cards_approved=snapshot.cards_approved,
+        open_clarifications=snapshot.open_clarifications,
+        current_clarification_id=snapshot.current_clarification_id,
+        is_terminal=snapshot.is_terminal,
     )
 
 
@@ -227,7 +178,7 @@ def get_quality_report(
     session: Session = Depends(get_sync_session),
 ) -> QualityReportResponse:
     """Считает отчёт качества по задаче; `persist=true` сохраняет его в `processing_quality_reports`."""
-    job = _get_job_or_404(session, job_id)
+    job = get_processing_job_or_404(session, job_id)
     if persist:
         report = build_quality_report(session, job_id)
         session.commit()

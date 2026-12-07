@@ -10,10 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.v1.job_access import get_processing_job_or_404
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.errors import AppError, ErrorCategory, UploadErrorCode
-from app.models import ProcessingJob, SourceDocument
+from app.models import SourceDocument
 from app.schemas.enums import ScanStatus, WorkflowStatus
 from app.services.clamav import ClamAVScanner
 from app.services.outbox import enqueue_outbox_event
@@ -69,15 +70,7 @@ def create_upload_session(
     settings: Settings = Depends(get_settings),
 ) -> UploadSessionResponse:
     """Создаёт pre-signed PUT / multipart session в quarantine prefix."""
-    job = session.get(ProcessingJob, body.job_id)
-    if job is None:
-        raise AppError(
-            code="JOB_NOT_FOUND",
-            message="Задача не найдена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-            retryable=False,
-        )
+    job = get_processing_job_or_404(session, body.job_id)
     files_count = session.execute(
         select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job.id)
     ).scalar_one()
@@ -117,15 +110,7 @@ def complete_upload(
     settings: Settings = Depends(get_settings),
 ) -> CompleteUploadResponse:
     """Валидирует объект, сканирует ClamAV и допускает только CLEAN+verified VersionId."""
-    job = session.get(ProcessingJob, body.job_id)
-    if job is None:
-        raise AppError(
-            code="JOB_NOT_FOUND",
-            message="Задача не найдена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=404,
-            retryable=False,
-        )
+    job = get_processing_job_or_404(session, body.job_id)
 
     storage = S3StorageService(settings)
     stored = storage.validate_quarantine_object(
