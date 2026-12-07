@@ -1,0 +1,337 @@
+"""Провайдеры курсов валют (Decimal, ISO 4217) и согласованный снимок курсов на задачу.
+
+`ExchangeRateProvider` (см. `app.providers.contracts`) возвращает курс одной пары. Для
+отображения цен карточек в рамках одной задачи используется `SnapshotExchangeRates`: курсы
+фиксируются один раз, получают fingerprint и сохраняются в `PriceConversion`, поэтому все
+карточки задачи конвертируются по одному и тому же снимку. Смена снимка меняет fingerprint
+и потому порождает новую PENDING-версию карточек (см. `card_versioning.apply_fx_snapshot`).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+import hashlib
+import json
+from typing import Any
+from uuid import UUID
+
+import httpx
+from sqlalchemy.orm import Session
+
+from app.domain.normalization import ISO_4217_CODES
+from app.errors import AppError, ErrorCategory
+from app.models import PriceConversion
+from app.providers.contracts import ExchangeRateProvider
+from app.schemas.domain import PriceConversionContract
+
+# Валюты с нестандартным числом знаков после запятой (ISO 4217 minor units)
+_MINOR_UNITS: dict[str, int] = {
+    "JPY": 0,
+    "KRW": 0,
+    "VND": 0,
+    "CLP": 0,
+    "ISK": 0,
+    "BHD": 3,
+    "KWD": 3,
+    "OMR": 3,
+    "JOD": 3,
+    "TND": 3,
+}
+
+RATE_QUANTUM = Decimal("0.00000001")
+
+
+class ExchangeRateError(AppError):
+    """Курс недоступен или некорректен (повтор допустим)."""
+
+    def __init__(self, message: str, *, code: str = "FX_RATE_UNAVAILABLE", retryable: bool = True) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            category=ErrorCategory.PROVIDER_UNAVAILABLE,
+            http_status=503,
+            retryable=retryable,
+        )
+
+
+def normalize_iso_currency(code: str) -> str:
+    """Возвращает код ISO 4217 в верхнем регистре либо бросает `ExchangeRateError`."""
+    normalized = code.strip().upper()
+    if normalized not in ISO_4217_CODES:
+        raise ExchangeRateError(
+            f"Неизвестный код валюты ISO 4217: {code!r}", code="FX_INVALID_CURRENCY", retryable=False
+        )
+    return normalized
+
+
+def parse_rate(value: Any) -> Decimal:
+    """Строгий разбор курса в `Decimal` (float запрещён: теряет точность)."""
+    if isinstance(value, float) or isinstance(value, bool):
+        raise ExchangeRateError(
+            "Курс должен быть строкой или Decimal, не float", code="FX_INVALID_RATE", retryable=False
+        )
+    try:
+        rate = Decimal(str(value))
+    except InvalidOperation as exc:
+        raise ExchangeRateError("Курс не является числом", code="FX_INVALID_RATE", retryable=False) from exc
+    if not rate.is_finite() or rate <= 0:
+        raise ExchangeRateError("Курс должен быть положительным", code="FX_INVALID_RATE", retryable=False)
+    return rate
+
+
+def quantize_money(amount: Decimal, currency: str) -> Decimal:
+    """Округляет сумму до minor units валюты (ROUND_HALF_UP)."""
+    digits = _MINOR_UNITS.get(currency, 2)
+    return amount.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
+
+
+class StaticExchangeRateProvider:
+    """Фиксированные курсы (тесты, офлайн-режим, fallback). Поддерживает обратный курс."""
+
+    def __init__(self, rates: Mapping[tuple[str, str], Decimal | str]) -> None:
+        self._rates = {
+            (normalize_iso_currency(base), normalize_iso_currency(target)): parse_rate(rate)
+            for (base, target), rate in rates.items()
+        }
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        direct = self._rates.get((base, target))
+        if direct is not None:
+            return direct
+        inverse = self._rates.get((target, base))
+        if inverse is not None:
+            return (Decimal(1) / inverse).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+        raise ExchangeRateError(f"Нет курса {base}→{target}")
+
+
+class HttpExchangeRateProvider:
+    """HTTP-провайдер: `GET {base_url}?base=XXX` → JSON `{"rates": {"EUR": "0.9"}}` (разбор без float)."""
+
+    def __init__(self, base_url: str, client: httpx.Client | None = None, timeout: float = 5.0) -> None:
+        self._base_url = base_url
+        self._client = client or httpx.Client(timeout=timeout)
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        try:
+            response = self._client.get(self._base_url, params={"base": base})
+            response.raise_for_status()
+            data = response.json(parse_float=Decimal)
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ExchangeRateError("Провайдер курсов недоступен") from exc
+        rates = data.get("rates") if isinstance(data, dict) else None
+        if not isinstance(rates, dict) or target not in rates:
+            raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
+        return parse_rate(rates[target])
+
+
+class StaticOrHttpExchangeRateProvider:
+    """Основной HTTP-провайдер (если задан) с откатом на статические курсы."""
+
+    def __init__(
+        self,
+        static: StaticExchangeRateProvider,
+        http: HttpExchangeRateProvider | None = None,
+    ) -> None:
+        self._static = static
+        self._http = http
+        self.last_source = "static"
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        if self._http is not None:
+            try:
+                rate = self._http.get_rate(base_currency=base_currency, target_currency=target_currency)
+            except ExchangeRateError as exc:
+                if exc.code == "FX_INVALID_CURRENCY":
+                    raise
+            else:
+                self.last_source = "http"
+                return rate
+        self.last_source = "static"
+        return self._static.get_rate(base_currency=base_currency, target_currency=target_currency)
+
+
+def snapshot_fingerprint(rates: Iterable[tuple[str, str, Decimal]], rate_timestamp: datetime | None) -> str:
+    """Детерминированный fingerprint набора курсов и момента снимка."""
+    payload = {
+        "rates": sorted((base, target, format(rate, "f")) for base, target, rate in rates),
+        "timestamp": rate_timestamp.isoformat() if rate_timestamp else None,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+class SnapshotExchangeRates:
+    """Согласованный снимок курсов на одну задачу: все конвертации используют одни и те же курсы."""
+
+    def __init__(
+        self,
+        processing_job_id: UUID,
+        rates: Mapping[tuple[str, str], Decimal],
+        rate_timestamp: datetime | None = None,
+        provider_name: str | None = None,
+        fingerprint: str | None = None,
+    ) -> None:
+        self.processing_job_id = processing_job_id
+        self.rates = {(base, target): parse_rate(rate) for (base, target), rate in rates.items()}
+        self.rate_timestamp = rate_timestamp
+        self.provider_name = provider_name
+        # Сохранённый fingerprint не пересчитывается: tzinfo метки времени зависит от СУБД
+        self.fingerprint = fingerprint or snapshot_fingerprint(
+            ((base, target, rate) for (base, target), rate in self.rates.items()), rate_timestamp
+        )
+
+    @classmethod
+    def capture(
+        cls,
+        provider: ExchangeRateProvider,
+        *,
+        processing_job_id: UUID,
+        pairs: Iterable[tuple[str, str]],
+        rate_timestamp: datetime | None = None,
+        provider_name: str | None = None,
+    ) -> SnapshotExchangeRates:
+        """Запрашивает курсы у провайдера один раз и фиксирует их."""
+        rates: dict[tuple[str, str], Decimal] = {}
+        for base, target in pairs:
+            base_code, target_code = normalize_iso_currency(base), normalize_iso_currency(target)
+            if base_code != target_code:
+                rates[(base_code, target_code)] = provider.get_rate(
+                    base_currency=base_code, target_currency=target_code
+                )
+        return cls(processing_job_id, rates, rate_timestamp or datetime.now(UTC), provider_name)
+
+    def rate(self, base_currency: str, target_currency: str) -> Decimal:
+        """Курс из снимка (прямой или обратный); отсутствие пары — ошибка, а не молчаливый пересчёт."""
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        direct = self.rates.get((base, target))
+        if direct is not None:
+            return direct
+        inverse = self.rates.get((target, base))
+        if inverse is not None:
+            return (Decimal(1) / inverse).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+        raise ExchangeRateError(
+            f"В снимке задачи нет курса {base}→{target}", code="FX_PAIR_NOT_IN_SNAPSHOT", retryable=False
+        )
+
+    def convert(self, amount: Decimal, base_currency: str, target_currency: str) -> Decimal:
+        """Конвертирует сумму по курсу снимка с округлением до minor units целевой валюты."""
+        target = normalize_iso_currency(target_currency)
+        return quantize_money(amount * self.rate(base_currency, target), target)
+
+    def contracts(self) -> list[PriceConversionContract]:
+        """Контракты курсов снимка (для API и валидации)."""
+        return [
+            PriceConversionContract(
+                processing_job_id=self.processing_job_id,
+                from_currency=base,
+                to_currency=target,
+                rate=rate,
+                rate_timestamp=self.rate_timestamp,
+                snapshot_fingerprint=self.fingerprint,
+            )
+            for (base, target), rate in sorted(self.rates.items())
+        ]
+
+    def summary(self) -> dict[str, Any]:
+        """JSON-представление снимка для payload карточки и API."""
+        return {
+            "snapshot_fingerprint": self.fingerprint,
+            "rate_timestamp": self.rate_timestamp.isoformat() if self.rate_timestamp else None,
+            "rates": {f"{base}{target}": format(rate, "f") for (base, target), rate in sorted(self.rates.items())},
+        }
+
+    def persist(self, session: Session) -> list[PriceConversion]:
+        """Сохраняет снимок; повторный вызов с тем же fingerprint идемпотентен."""
+        existing = (
+            session.query(PriceConversion)
+            .filter(
+                PriceConversion.processing_job_id == self.processing_job_id,
+                PriceConversion.snapshot_fingerprint == self.fingerprint,
+            )
+            .all()
+        )
+        if existing:
+            return existing
+        rows = [
+            PriceConversion(
+                processing_job_id=self.processing_job_id,
+                from_currency=base,
+                to_currency=target,
+                rate=rate,
+                provider=self.provider_name,
+                rate_timestamp=self.rate_timestamp,
+                snapshot_fingerprint=self.fingerprint,
+            )
+            for (base, target), rate in sorted(self.rates.items())
+        ]
+        session.add_all(rows)
+        session.flush()
+        return rows
+
+    @classmethod
+    def load_latest(cls, session: Session, processing_job_id: UUID) -> SnapshotExchangeRates | None:
+        """Загружает последний сохранённый снимок задачи (None, если снимка нет)."""
+        newest = (
+            session.query(PriceConversion)
+            .filter(PriceConversion.processing_job_id == processing_job_id)
+            .order_by(PriceConversion.created_at.desc(), PriceConversion.id)
+            .first()
+        )
+        if newest is None:
+            return None
+        rows = (
+            session.query(PriceConversion)
+            .filter(
+                PriceConversion.processing_job_id == processing_job_id,
+                PriceConversion.snapshot_fingerprint == newest.snapshot_fingerprint,
+            )
+            .all()
+        )
+        return cls(
+            processing_job_id,
+            {(row.from_currency, row.to_currency): Decimal(str(row.rate)) for row in rows},
+            newest.rate_timestamp,
+            newest.provider,
+            fingerprint=newest.snapshot_fingerprint,
+        )
+
+    @classmethod
+    def get_or_capture(
+        cls,
+        session: Session,
+        provider: ExchangeRateProvider,
+        *,
+        processing_job_id: UUID,
+        pairs: Iterable[tuple[str, str]],
+        provider_name: str | None = None,
+    ) -> SnapshotExchangeRates:
+        """Возвращает уже зафиксированный снимок задачи либо фиксирует новый (один снимок на задачу)."""
+        snapshot = cls.load_latest(session, processing_job_id)
+        if snapshot is not None:
+            return snapshot
+        snapshot = cls.capture(provider, processing_job_id=processing_job_id, pairs=pairs, provider_name=provider_name)
+        snapshot.persist(session)
+        return snapshot
+
+
+def parse_static_rates(raw: str) -> dict[tuple[str, str], Decimal]:
+    """Разбирает `USD:RUB=90,EUR:USD=1.08` в словарь курсов `Decimal` (пустая строка → пустой словарь)."""
+    rates: dict[tuple[str, str], Decimal] = {}
+    for item in (part.strip() for part in raw.split(",")):
+        if not item:
+            continue
+        pair, _, value = item.partition("=")
+        base, _, target = pair.partition(":")
+        if not (base and target and value):
+            raise ExchangeRateError(f"Некорректная запись курса: {item!r}", code="FX_INVALID_RATE", retryable=False)
+        rates[(normalize_iso_currency(base), normalize_iso_currency(target))] = parse_rate(value)
+    return rates
