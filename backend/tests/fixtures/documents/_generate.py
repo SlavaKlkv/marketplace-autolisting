@@ -90,7 +90,7 @@ def _write_office() -> None:
     table.cell(1, 0).text = "D-1"
     table.cell(1, 1).text = "Demo"
     document.add_paragraph("Closing paragraph after table.")
-    document.save(office / "sample.docx")
+    document.save(str(office / "sample.docx"))
 
     presentation = Presentation()
     slide = presentation.slides.add_slide(presentation.slide_layouts[5])
@@ -106,7 +106,7 @@ def _write_office() -> None:
     Image.new("RGB", (32, 24), color=(20, 120, 200)).save(png_buf, format="PNG")
     png_buf.seek(0)
     slide.shapes.add_picture(png_buf, Inches(5), Inches(1), width=Inches(1.5))
-    presentation.save(office / "sample.pptx")
+    presentation.save(str(office / "sample.pptx"))
 
 
 def _write_images() -> None:

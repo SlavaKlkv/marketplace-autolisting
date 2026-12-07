@@ -58,9 +58,7 @@ class ImageParser:
                 image.verify()
             with Image.open(BytesIO(content)) as image:
                 width, height = image.size
-                frames = 1
-                if getattr(image, "n_frames", 1) > 1:
-                    frames = int(image.n_frames)
+                frames = int(getattr(image, "n_frames", 1) or 1)
                 metadata.update(
                     {
                         "width": str(width),
