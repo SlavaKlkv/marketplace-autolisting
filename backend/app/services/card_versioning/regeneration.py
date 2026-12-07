@@ -1,0 +1,163 @@
+"""Обновление фактов и адресная регенерация полей карточки."""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from app.agents.card_content import CardContentAgent
+from app.agents.contracts import CardContentInput
+from app.domain.card_fingerprint import card_fingerprint
+from app.models import ProductCard
+from app.providers.fx import SnapshotExchangeRates
+from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
+from app.services.card_versioning.types import VersionResult
+from app.services.card_versioning.versions import spawn_version
+from app.services.content_profile import ContentProfileContract
+from app.services.localization import build_locales
+
+
+def fact_origins_from_payload(payload: dict[str, Any]) -> dict[str, str]:
+    """Извлекает origins подтверждённых атрибутов из payload."""
+    origins = payload.get("field_origins") or {}
+    return {key.removeprefix("attributes."): value for key, value in origins.items() if key.startswith("attributes.")}
+
+
+def merge_locales(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Правки локалей пользователем не теряются при регенерации."""
+    kept = {item["locale"]: item for item in old if item["fields"].get("user_edited")}
+    return [kept.get(item["locale"], item) for item in new]
+
+
+def spawn_regenerated(
+    session: Session,
+    current: ProductCard,
+    new_payload: dict[str, Any],
+    profile: ContentProfileContract,
+    actor: str | None,
+    change_source: str,
+    changed: list[str],
+) -> VersionResult:
+    """Сохраняет результат агента как новую PENDING-версию, если fingerprint изменился."""
+    payload = copy.deepcopy(new_payload)
+    snapshot = SnapshotExchangeRates.load_latest(session, current.processing_job_id)
+    locales = merge_locales(
+        current_locales(session, current),
+        build_locales(payload, profile=profile, snapshot=snapshot),
+    )
+    if card_fingerprint(payload, locales) == current.fingerprint:
+        return VersionResult(current, created=False)
+    new = spawn_version(
+        session,
+        current,
+        payload=payload,
+        locales=locales,
+        change_source=change_source,
+        change_payload={
+            "actor": actor,
+            "changed": changed,
+            "regenerated_fields": (payload.get("generation") or {}).get("regenerated_fields", []),
+        },
+    )
+    return VersionResult(new, created=True)
+
+
+def update_facts_for_card(
+    session: Session,
+    current: ProductCard,
+    facts_patch: dict[str, Any],
+    *,
+    fact_origins: dict[str, str] | None = None,
+    agent: CardContentAgent | None = None,
+    actor: str | None = None,
+    change_source: str = "FACTS_UPDATE",
+    profile: ContentProfileContract | None = None,
+) -> VersionResult:
+    """Обновляет факты на уже загруженной карточке (без повторного get_latest / assert)."""
+    active_agent = agent or CardContentAgent(profile=profile)
+    facts = {**(current.payload.get("facts") or {}), **facts_patch}
+    origins_in = {**fact_origins_from_payload(current.payload), **(fact_origins or {})}
+    result = active_agent.run(
+        CardContentInput(
+            processing_job_id=current.processing_job_id,
+            product_id=current.product_id or current.card_id,
+            variant_id=current.variant_id,
+            confirmed_facts=facts,
+            fact_origins=origins_in,
+        ),
+        previous=current.payload,
+        card_id=current.card_id,
+        version=current.version + 1,
+    )
+    return spawn_regenerated(
+        session,
+        current,
+        result.card.payload,
+        active_agent.profile,
+        actor,
+        change_source,
+        sorted(facts_patch),
+    )
+
+
+def update_facts(
+    session: Session,
+    card_id: UUID,
+    facts_patch: dict[str, Any],
+    *,
+    fact_origins: dict[str, str] | None = None,
+    agent: CardContentAgent | None = None,
+    expected_version: int | None = None,
+    expected_fingerprint: str | None = None,
+    actor: str | None = None,
+    change_source: str = "FACTS_UPDATE",
+    profile: ContentProfileContract | None = None,
+) -> VersionResult:
+    """Обновляет подтверждённые факты и инкрементально перегенерирует затронутые поля → новая PENDING-версия."""
+    current = get_latest_card(session, card_id)
+    assert_expected(current, expected_version, expected_fingerprint)
+    return update_facts_for_card(
+        session,
+        current,
+        facts_patch,
+        fact_origins=fact_origins,
+        agent=agent,
+        actor=actor,
+        change_source=change_source,
+        profile=profile,
+    )
+
+
+def regenerate_fields(
+    session: Session,
+    card_id: UUID,
+    fields: list[str],
+    *,
+    agent: CardContentAgent | None = None,
+    locale: str = "ru",
+    expected_version: int | None = None,
+    expected_fingerprint: str | None = None,
+    actor: str | None = None,
+) -> VersionResult:
+    """Адресная перегенерация выбранных полей из подтверждённых фактов."""
+    current = get_latest_card(session, card_id)
+    assert_expected(current, expected_version, expected_fingerprint)
+    active_agent = agent or CardContentAgent()
+    result = active_agent.run(
+        CardContentInput(
+            processing_job_id=current.processing_job_id,
+            product_id=current.product_id or current.card_id,
+            variant_id=current.variant_id,
+            confirmed_facts=dict(current.payload.get("facts") or {}),
+            fact_origins=fact_origins_from_payload(current.payload),
+        ),
+        locale=locale,
+        previous=current.payload,
+        fields=fields,
+        card_id=current.card_id,
+        version=current.version + 1,
+    )
+    return spawn_regenerated(session, current, result.card.payload, active_agent.profile, actor, "REGENERATION", fields)
