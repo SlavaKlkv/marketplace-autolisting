@@ -1,7 +1,6 @@
 import '@mantine/core/styles.css';
 
 import {
-  Badge,
   Container,
   Group,
   MantineProvider,
@@ -40,7 +39,7 @@ function ShellContent() {
     }
   }, [i18n]);
 
-  const { data: meta, isSuccess } = useQuery({
+  const { data: meta } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
   });
@@ -59,22 +58,17 @@ function ShellContent() {
               {t('appSubtitle')}
             </Text>
           </div>
-          <Group gap="sm">
-            <Badge color={isSuccess ? 'teal' : 'gray'} variant="dot">
-              {isSuccess ? t('apiOnline') : t('apiOffline')}
-            </Badge>
-            <SegmentedControl
-              aria-label={t('localeLabel')}
-              size="xs"
-              value={i18n.language}
-              onChange={handleLocaleChange}
-              data={[
-                { label: 'RU', value: 'ru' },
-                { label: 'EN', value: 'en' },
-                { label: '中文', value: 'zh-CN' },
-              ]}
-            />
-          </Group>
+          <SegmentedControl
+            aria-label={t('localeLabel')}
+            size="xs"
+            value={i18n.language}
+            onChange={handleLocaleChange}
+            data={[
+              { label: 'RU', value: 'ru' },
+              { label: 'EN', value: 'en' },
+              { label: '中文', value: 'zh-CN' },
+            ]}
+          />
         </Group>
 
         <SegmentedControl
