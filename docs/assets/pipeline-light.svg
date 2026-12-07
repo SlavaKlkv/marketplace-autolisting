@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="t d">
-  <title id="t">Пайплайн Marketplace AutoListing</title>
+  <title id="t">Пайплайн MP AutoListing</title>
   <desc id="d">Каналы ввода ведут в quarantine и ClamAV, затем Outbox/Celery разбирает документы, структурирует товары, генерирует карточки; после согласования — экспорт или публикация в eBay Sandbox.</desc>
   <defs>
     <style>

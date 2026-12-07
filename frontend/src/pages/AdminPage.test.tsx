@@ -13,9 +13,9 @@ describe('AdminPage', () => {
         <AdminPage />
       </MantineProvider>,
     );
-    expect(screen.getByText('Внутренняя панель диагностики обработки')).toBeInTheDocument();
-    expect(screen.getByLabelText('Admin token')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Admin token'), { target: { value: 'secret' } });
+    expect(screen.getByText('Панель оператора')).toBeInTheDocument();
+    expect(screen.getByLabelText('Токен доступа')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'secret' } });
     expect(screen.getByDisplayValue('secret')).toBeInTheDocument();
   });
 });
