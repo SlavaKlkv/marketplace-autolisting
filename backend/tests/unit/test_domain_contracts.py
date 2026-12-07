@@ -22,7 +22,6 @@ from app.schemas.enums import (
     MatchCandidateStatus,
     ModerationStatus,
     OutboxStatus,
-    PriceSubmissionStatus,
     ProcessingOutcome,
     ProductEntityRole,
     PublicationStatus,
@@ -86,19 +85,17 @@ def test_status_axes_are_independent() -> None:
     ok = StatusIndependenceContract(
         processing_outcome=ProcessingOutcome.COMPLETED,
         approval_status=ApprovalStatus.PENDING,
-        publication_status=PublicationStatus.NOT_REQUESTED,
-        price_submission_status=PriceSubmissionStatus.NOT_REQUESTED,
-        moderation_status=ModerationStatus.NOT_APPLICABLE,
+        publication_status=PublicationStatus.NOT_SUBMITTED,
+        moderation_status=ModerationStatus.NOT_CHECKED,
     )
     assert ok.approval_status == ApprovalStatus.PENDING
-    assert ok.publication_status == PublicationStatus.NOT_REQUESTED
+    assert ok.publication_status == PublicationStatus.NOT_SUBMITTED
 
     with pytest.raises(ValidationError):
         StatusIndependenceContract(
             processing_outcome=ProcessingOutcome.FAILED,
             approval_status=ApprovalStatus.APPROVED,
-            publication_status=PublicationStatus.CREATED,
-            price_submission_status=PriceSubmissionStatus.CONFIRMED,
+            publication_status=PublicationStatus.PUBLISHED,
             moderation_status=ModerationStatus.APPROVED,
         )
 
