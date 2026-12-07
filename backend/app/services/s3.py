@@ -126,6 +126,41 @@ class S3StorageService:
         """Читает метаданные объекта, включая VersionId при поддержке."""
         return self._client.head_object(Bucket=bucket, Key=key)
 
+    def put_object_bytes(
+        self,
+        *,
+        bucket: str,
+        key: str,
+        data: bytes,
+        content_type: str,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
+        """Записывает объект целиком; сбой хранилища превращается в повторяемую ошибку STORAGE_ERROR."""
+        try:
+            self._client.put_object(
+                Bucket=bucket,
+                Key=key,
+                Body=data,
+                ContentType=content_type,
+                Metadata=metadata or {},
+            )
+        except Exception as exc:
+            raise AppError(
+                code=UploadErrorCode.STORAGE_ERROR.value,
+                message="Не удалось записать объект в хранилище.",
+                category=ErrorCategory.INFRASTRUCTURE,
+                http_status=503,
+                retryable=True,
+            ) from exc
+
+    def presigned_get_url(self, *, bucket: str, key: str) -> str:
+        """Формирует временную ссылку на скачивание объекта."""
+        return self._client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": bucket, "Key": key},
+            ExpiresIn=self._settings.s3_presigned_ttl_seconds,
+        )
+
     def get_object_bytes(self, *, bucket: str, key: str, version_id: str | None = None) -> bytes:
         """Скачивает объект; при наличии version_id читает только эту версию."""
         params: dict[str, Any] = {"Bucket": bucket, "Key": key}

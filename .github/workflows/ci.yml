@@ -1,0 +1,137 @@
+# Лёгкий CI Marketplace AutoListing (Этап 6).
+# Проверки идентичны `make test`: backend и frontend прогоняются теми же Docker-целями Makefile,
+# чтобы локальный и CI-результат не расходились.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14"
+  NODE_VERSION: "22"
+
+jobs:
+  backend:
+    name: backend (ruff, mypy, pyright, pytest cov>=85)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # ruff check/format, mypy и pytest --cov-fail-under=85 в TEST-контейнере (docker-checks.sh)
+      - name: make test-backend
+        run: make test-backend
+
+      # pyright не входит в docker-checks.sh, поэтому запускается отдельно на тех же зависимостях
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: pyright
+        working-directory: backend
+        run: |
+          uv sync --frozen --extra dev
+          .venv/bin/pyright --project ../pyrightconfig.json --pythonpath .venv/bin/python
+
+  frontend:
+    name: frontend (tsc, eslint, prettier, vitest, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: make test-frontend
+        run: make test-frontend
+
+  compose:
+    name: compose config (dev, tunnel, test, prod, vps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: make env-init
+      - run: make compose-config
+
+  clamav:
+    name: clamav smoke (AlertExceedsMax, StreamMaxLength)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: make env-init
+      - run: make clamav-smoke
+
+  security:
+    name: security (pip-audit, npm audit, gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks сканирует всю историю коммитов
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: pip-audit (production-зависимости backend из uv.lock)
+        working-directory: backend
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --strict
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm audit (production-зависимости frontend)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: gitleaks (сканирование секретов)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:latest \
+            detect --source /repo --redact --verbose --exit-code 1
+
+  e2e:
+    name: e2e (Playwright)
+    needs: [frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Установка зависимостей и браузера
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright E2E
+        working-directory: frontend
+        run: npm run test:e2e
+        env:
+          CI: "true"
+      - name: Отчёт Playwright при падении
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7

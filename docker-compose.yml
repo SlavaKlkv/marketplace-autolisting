@@ -35,6 +35,9 @@ x-backend-common: &backend-common
     CLAMAV_PORT: "3310"
     CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3080,http://127.0.0.1:3080}
+  # Шаблоны MarketplaceListingMapping (Этап 6) читаются backend из /app/configs
+  volumes:
+    - ./configs:/app/configs:ro
   init: true
   security_opt:
     - no-new-privileges:true
