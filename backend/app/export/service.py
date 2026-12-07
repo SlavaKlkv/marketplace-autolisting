@@ -8,11 +8,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-import csv
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-import io
-import json
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -23,43 +20,15 @@ from sqlalchemy.orm import Session
 from app.errors import AppError, ErrorCategory
 from app.export.checksum import sha256_hex
 from app.export.mapping import UNCLASSIFIED, ExportCard, ListingMapping, apply_mapping
+from app.export.serialization import csv_bytes, csv_safe, json_bytes
+
+__all__ = ["ExportService", "csv_safe"]
 from app.models import ExportArtifact, ProductCard
 from app.services.s3 import S3StorageService
 
 EXPORT_SCHEMA = "mpa.export/1"
 CSV_CONTENT_TYPE = "text/csv; charset=utf-8"
 JSON_CONTENT_TYPE = "application/json; charset=utf-8"
-
-# Символы, с которых табличные редакторы начинают вычислять формулу (OWASP CSV Injection)
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
-_CSV_BASE_COLUMNS = (
-    "group",
-    "external_category_id",
-    "card_id",
-    "card_version",
-    "card_fingerprint",
-    "approval_status",
-    "ready",
-    "issues",
-)
-
-
-def csv_safe(value: object) -> str:
-    """Приводит значение к строке ячейки CSV, безопасной от formula injection.
-
-    Строки, начинающиеся (после пробелов) с `=`, `+`, `-`, `@`, табуляции или перевода строки,
-    получают префикс `'`. Типизированные числа не меняются: их строковая форма не содержит формул.
-    """
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int | float | Decimal):
-        return str(value)
-    text = str(value)
-    if text.lstrip(" ").startswith(_FORMULA_PREFIXES):
-        return "'" + text
-    return text
 
 
 class FxRateSnapshot(BaseModel):
@@ -188,11 +157,6 @@ def export_card_from_orm(card: ProductCard) -> ExportCard:
     )
 
 
-def _json_bytes(data: Any) -> bytes:
-    """Детерминированная сериализация JSON с переводом строки в конце."""
-    return (json.dumps(data, sort_keys=True, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-
-
 def _latest_cards(cards: Iterable[ExportCard]) -> list[ExportCard]:
     """Для каждого card_id оставляет максимальную версию (повторная подача устаревших версий безвредна)."""
     latest: dict[UUID, ExportCard] = {}
@@ -222,28 +186,6 @@ def _group_items(items: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         group["items"].append(item)
         group["card_count"] += 1
     return groups
-
-
-def _csv_bytes(payload: dict[str, Any], targets: Sequence[str]) -> bytes:
-    """CSV (UTF-8 с BOM для Excel), все ячейки проходят csv_safe."""
-    buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
-    writer.writerow([csv_safe(c) for c in (*_CSV_BASE_COLUMNS, *targets)])
-    for item in payload["items"]:
-        issues = "; ".join(f"{i['code']}:{i['field']}" for i in item["issues"])
-        row = [
-            item["group"],
-            item["external_category_id"],
-            item["card_id"],
-            item["card_version"],
-            item["card_fingerprint"],
-            item["approval_status"],
-            item["ready"],
-            issues,
-            *(item["listing"].get(t) for t in targets),
-        ]
-        writer.writerow([csv_safe(cell) for cell in row])
-    return b"\xef\xbb\xbf" + buffer.getvalue().encode("utf-8")
 
 
 class ExportService:
@@ -290,8 +232,8 @@ class ExportService:
         }
         targets = [rule.target for rule in mapping.config.fields]
         contents = (
-            ("JSON", JSON_CONTENT_TYPE, _json_bytes(document)),
-            ("CSV", CSV_CONTENT_TYPE, _csv_bytes(payload, targets)),
+            ("JSON", JSON_CONTENT_TYPE, json_bytes(document)),
+            ("CSV", CSV_CONTENT_TYPE, csv_bytes(payload, targets)),
         )
         return [
             BuiltArtifact(

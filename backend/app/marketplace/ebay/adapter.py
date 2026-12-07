@@ -12,10 +12,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
-import math
 import threading
 from typing import Any
 
@@ -25,44 +22,24 @@ from app.config import Settings
 from app.marketplace.base import (
     ConnectionRequiredError,
     ListingDraft,
-    MarketplaceApiError,
     MarketplaceErrorCode,
-    MarketplaceTimeoutError,
     PublicationRef,
     PublicationSnapshot,
     PublishResult,
-    RateLimitExceededError,
     ReadinessIssue,
     ReadinessReport,
-    SkuOutcome,
-    compute_fingerprint,
 )
 from app.marketplace.ebay.apis import AccountApi, MetadataApi, PolicySet, TaxonomyApi
 from app.marketplace.ebay.auth import CachedToken, EbayTokenProvider, assert_sandbox_environment
 from app.marketplace.ebay.catalog import CatalogApi, CatalogCandidate, CatalogSearchResult, apply_confirmed_epid
 from app.marketplace.ebay.feed import FeedApi
 from app.marketplace.ebay.http import EbayHttp
-from app.marketplace.ebay.inventory import (
-    InventoryApi,
-    InventoryItemReadback,
-    OfferReadback,
-    build_group_payload,
-    build_inventory_item_payload,
-    build_offer_payload,
-    build_variant_item_payload,
-    format_price,
-)
-from app.marketplace.ebay.media import (
-    MediaApi,
-    build_manifest,
-    check_reachability,
-    is_eps_url,
-)
-from app.marketplace.ebay.rate_limit import DEFAULT_BUCKET, EbayRateLimiter, OperationReservation, RateLimitRule
+from app.marketplace.ebay.inventory import InventoryApi, OfferReadback
+from app.marketplace.ebay.media import MediaApi
+from app.marketplace.ebay.publish import PublishOrchestrator
+from app.marketplace.ebay.rate_limit import DEFAULT_BUCKET, EbayRateLimiter, RateLimitRule
 from app.marketplace.ebay.readiness import ReadinessContext, check_readiness
 from app.schemas.enums import PublicationStatus
-
-BUCKET_INVENTORY = "inventory"
 
 _shared_lock = threading.Lock()
 _shared_limiter: EbayRateLimiter | None = None
@@ -98,21 +75,6 @@ def build_ebay_adapter(settings: Settings) -> EbayMarketplaceAdapter:
             _shared_limiter = limiter_from_settings(settings)
         limiter = _shared_limiter
     return EbayMarketplaceAdapter(settings, limiter=limiter, token_cache=_shared_tokens)
-
-
-@dataclass(slots=True)
-class _PublishState:
-    """Изменяемое состояние публикации: нужно, чтобы классифицировать сбой по текущему этапу."""
-
-    stage: str = "init"
-    skus: list[str] = field(default_factory=list)
-    offer_ids: dict[str, str] = field(default_factory=dict)
-    group_key: str | None = None
-    listing_id: str | None = None
-    outcomes: list[SkuOutcome] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
-    fees: list[dict[str, Any]] = field(default_factory=list)
-    image_urls: list[str] = field(default_factory=list)
 
 
 class EbayMarketplaceAdapter:
@@ -153,6 +115,7 @@ class EbayMarketplaceAdapter:
         self.inventory = InventoryApi(self.http)
         self.media = MediaApi(self.http)
         self.feed = FeedApi(self.http)
+        self._publish = PublishOrchestrator(self)
 
     # --- жизненный цикл и подключение ---
 
@@ -265,402 +228,7 @@ class EbayMarketplaceAdapter:
         self, draft: ListingDraft, *, idempotency_key: str, current_card_version: int | None = None
     ) -> PublishResult:
         """Публикует single-SKU или вариативный листинг и подтверждает результат read-back."""
-        base: dict[str, Any] = {
-            "marketplace_id": draft.marketplace_id,
-            "idempotency_key": idempotency_key,
-            "fingerprint": compute_fingerprint(draft),
-        }
-        if not self.is_connected:
-            return PublishResult(
-                status=PublicationStatus.FAILED,
-                error_code=MarketplaceErrorCode.CONNECTION_REQUIRED.value,
-                message="Подключение к eBay Sandbox не настроено; экспорт вместо публикации не выполняется.",
-                **base,
-            )
-        state = _PublishState()
-        try:
-            report = self.readiness(draft, current_card_version=current_card_version)
-            if report.blocking:
-                return self._blocked_result(report, base)
-            payload_draft, media_issues = self._prepare_media(draft, state)
-            if media_issues:
-                return PublishResult(
-                    status=PublicationStatus.FAILED,
-                    error_code=MarketplaceErrorCode.MEDIA_REJECTED.value,
-                    message="Медиа не прошли проверку: " + "; ".join(i.code for i in media_issues),
-                    issues=media_issues,
-                    **base,
-                )
-            with self.limiter.reserve(BUCKET_INVENTORY, self._clamp(self._reservation_size(draft))) as reservation:
-                if payload_draft.is_variation:
-                    return self._publish_variation(payload_draft, state, reservation, base)
-                return self._publish_single(payload_draft, state, reservation, base)
-        except ConnectionRequiredError:
-            return PublishResult(
-                status=PublicationStatus.FAILED,
-                error_code=MarketplaceErrorCode.CONNECTION_REQUIRED.value,
-                message="Подключение к eBay Sandbox не настроено.",
-                **base,
-            )
-        except RateLimitExceededError as exc:
-            return self._failure(state, base, MarketplaceErrorCode.RATE_LIMITED.value, exc.message, retryable=True)
-        except MarketplaceTimeoutError as exc:
-            if state.stage == "publish" and exc.request_sent:
-                return self._unconfirmed(
-                    state,
-                    base,
-                    MarketplaceErrorCode.PUBLISH_UNCONFIRMED.value,
-                    "Таймаут при публикации: результат неизвестен. Проверьте через get_publication.",
-                )
-            return self._failure(state, base, MarketplaceErrorCode.TIMEOUT.value, exc.message, retryable=True)
-        except MarketplaceApiError as exc:
-            if state.stage == "publish" and exc.status_code >= 500:
-                return self._unconfirmed(
-                    state,
-                    base,
-                    MarketplaceErrorCode.PUBLISH_UNCONFIRMED.value,
-                    f"eBay вернул {exc.status_code} при публикации.",
-                )
-            code = (
-                MarketplaceErrorCode.RATE_LIMITED.value
-                if exc.status_code == 429
-                else MarketplaceErrorCode.API_ERROR.value
-            )
-            return self._failure(state, base, code, exc.message, retryable=exc.retryable)
-
-    # --- публикация: вспомогательные ---
-
-    @staticmethod
-    def _reservation_size(draft: ListingDraft) -> int:
-        """Оценка числа вызовов inventory-сценария (ограничивается минимальным лимитом корзины)."""
-        count = max(1, len(draft.variants))
-        estimate = 7 if not draft.is_variation else 5 + 4 * count + 2 * math.ceil(count / 25)
-        return estimate
-
-    def _clamp(self, estimate: int) -> int:
-        return min(estimate, min(rule.limit for rule in self.limiter.rules_for(BUCKET_INVENTORY)))
-
-    def _blocked_result(self, report: ReadinessReport, base: dict[str, Any]) -> PublishResult:
-        codes = {issue.code for issue in report.blocking}
-        if MarketplaceErrorCode.FINGERPRINT_CONFLICT.value in codes:
-            code = MarketplaceErrorCode.FINGERPRINT_CONFLICT.value
-        elif MarketplaceErrorCode.VERSION_CONFLICT.value in codes:
-            code = MarketplaceErrorCode.VERSION_CONFLICT.value
-        elif MarketplaceErrorCode.CONNECTION_REQUIRED.value in codes:
-            code = MarketplaceErrorCode.CONNECTION_REQUIRED.value
-        else:
-            code = MarketplaceErrorCode.READINESS_FAILED.value
-        return PublishResult(
-            status=PublicationStatus.FAILED,
-            error_code=code,
-            message="Публикация заблокирована: " + ", ".join(sorted(codes)),
-            issues=report.issues,
-            **base,
-        )
-
-    def _failure(
-        self, state: _PublishState, base: dict[str, Any], code: str, message: str, *, retryable: bool = False
-    ) -> PublishResult:
-        return PublishResult(
-            status=PublicationStatus.FAILED,
-            error_code=code,
-            message=message,
-            retryable=retryable,
-            inventory_item_skus=state.skus,
-            inventory_item_group_key=state.group_key,
-            offer_ids=state.offer_ids,
-            sku_results=state.outcomes,
-            warnings=state.warnings,
-            **base,
-        )
-
-    def _unconfirmed(self, state: _PublishState, base: dict[str, Any], code: str, message: str) -> PublishResult:
-        return PublishResult(
-            status=PublicationStatus.UNCONFIRMED,
-            error_code=code,
-            message=message,
-            retryable=True,
-            listing_id=state.listing_id,
-            inventory_item_skus=state.skus,
-            inventory_item_group_key=state.group_key,
-            offer_ids=state.offer_ids,
-            image_urls=state.image_urls,
-            sku_results=state.outcomes,
-            warnings=state.warnings,
-            listing_fees=state.fees,
-            **base,
-        )
-
-    def _partial(
-        self, state: _PublishState, base: dict[str, Any], failed: list[SkuOutcome], total: int
-    ) -> PublishResult:
-        some_ok = len(failed) < total
-        return PublishResult(
-            status=PublicationStatus.FAILED,
-            error_code=MarketplaceErrorCode.PARTIAL_SUCCESS.value if some_ok else MarketplaceErrorCode.API_ERROR.value,
-            message=f"Ошибки по {len(failed)} из {total} SKU на шаге {state.stage}; группа не опубликована.",
-            retryable=True,
-            partial=some_ok,
-            inventory_item_skus=state.skus,
-            inventory_item_group_key=state.group_key,
-            offer_ids=state.offer_ids,
-            sku_results=state.outcomes,
-            warnings=state.warnings,
-            **base,
-        )
-
-    def _prepare_media(self, draft: ListingDraft, state: _PublishState) -> tuple[ListingDraft, list[ReadinessIssue]]:
-        """Проверяет доступность URL и (опционально) загружает файлы в EPS через Media API."""
-        state.stage = "media"
-        urls = list(dict.fromkeys([*draft.image_urls, *(u for v in draft.variants for u in v.image_urls)]))
-        manifest = build_manifest(urls)
-        issues = check_reachability(self._client, manifest, timeout=self.settings.ebay_http_timeout_seconds)
-        if issues:
-            return draft, issues
-        mapping: dict[str, str] = {}
-        if self._upload_media:
-            for url in urls:
-                mapping[url] = url if is_eps_url(url) else self.media.create_image_from_url(url).eps_url
-
-        def convert(items: list[str]) -> list[str]:
-            return [mapping.get(u, u) for u in items]
-
-        payload_draft = draft.model_copy(
-            update={
-                "image_urls": convert(draft.image_urls),
-                "variants": [v.model_copy(update={"image_urls": convert(v.image_urls)}) for v in draft.variants],
-            }
-        )
-        state.image_urls = list(payload_draft.image_urls)
-        return payload_draft, []
-
-    # --- single SKU ---
-
-    def _publish_single(
-        self, draft: ListingDraft, state: _PublishState, res: OperationReservation, base: dict[str, Any]
-    ) -> PublishResult:
-        sku = draft.sku
-        state.skus = [sku]
-        language = draft.content_language
-        state.stage = "inventory_item"
-        self.inventory.put_inventory_item(sku, build_inventory_item_payload(draft), language=language, reservation=res)
-        state.outcomes.append(SkuOutcome(sku=sku, step="inventory_item", ok=True))
-
-        state.stage = "offer"
-        offer_payload = build_offer_payload(draft, sku=sku, price=format_price(draft.price), quantity=draft.quantity)
-        existing = next(iter(self.inventory.find_offers(sku, draft.marketplace_id, reservation=res)), None)
-        if existing is None:
-            offer_id = self.inventory.create_offer(offer_payload, language=language, reservation=res)
-            status = "UNPUBLISHED"
-        else:
-            offer_id = existing.offer_id
-            status = existing.status
-            self.inventory.update_offer(offer_id, offer_payload, language=language, reservation=res)
-        state.offer_ids[sku] = offer_id
-        state.outcomes.append(SkuOutcome(sku=sku, step="offer", ok=True, offer_id=offer_id))
-
-        if status == "PUBLISHED" and existing is not None and existing.listing_id:
-            state.listing_id = existing.listing_id
-            state.warnings.append("Offer уже опубликован: повторная публикация пропущена, выполнен read-back.")
-        else:
-            state.stage = "fees"
-            try:
-                state.fees = self.inventory.get_listing_fees([offer_id], reservation=res)
-            except MarketplaceApiError as exc:
-                state.warnings.append(f"getListingFees недоступен: HTTP {exc.status_code}")
-            state.stage = "publish"
-            state.listing_id = self.inventory.publish_offer(offer_id, reservation=res)
-
-        state.stage = "readback"
-        mismatches = self._verify_single(draft, state, res)
-        return self._finish(draft, state, base, mismatches)
-
-    def _verify_single(self, draft: ListingDraft, state: _PublishState, res: OperationReservation) -> list[str]:
-        mismatches: list[str] = []
-        sku = draft.sku
-        offer = self.inventory.get_offer(state.offer_ids[sku], reservation=res)
-        item = self.inventory.get_inventory_item(sku, reservation=res)
-        mismatches.extend(
-            self._compare_offer(
-                offer, listing_id=state.listing_id, price=draft.price, currency=draft.currency, quantity=draft.quantity
-            )
-        )
-        mismatches.extend(self._compare_item(item, draft.image_urls, draft.quantity, sku))
-        return mismatches
-
-    # --- вариативный листинг ---
-
-    def _publish_variation(
-        self, draft: ListingDraft, state: _PublishState, res: OperationReservation, base: dict[str, Any]
-    ) -> PublishResult:
-        language = draft.content_language
-        state.group_key = draft.sku
-        state.skus = [variant.sku for variant in draft.variants]
-        total = len(draft.variants)
-
-        state.stage = "inventory_item"
-        results = self.inventory.bulk_put_inventory_items(
-            [(variant.sku, build_variant_item_payload(draft, variant)) for variant in draft.variants],
-            language=language,
-            reservation=res,
-        )
-        outcomes = self._outcomes_from_bulk(results, "inventory_item", state.skus)
-        state.outcomes.extend(outcomes)
-        failed = [o for o in outcomes if not o.ok]
-        if failed:
-            return self._partial(state, base, failed, total)
-
-        state.stage = "group"
-        self.inventory.put_inventory_item_group(
-            draft.sku, build_group_payload(draft), language=language, reservation=res
-        )
-
-        state.stage = "offer"
-        to_create: list[dict[str, Any]] = []
-        live_listing_ids: set[str | None] = set()
-        for variant in draft.variants:
-            price = variant.price if variant.price is not None else draft.price
-            payload = build_offer_payload(draft, sku=variant.sku, price=format_price(price), quantity=variant.quantity)
-            existing = next(iter(self.inventory.find_offers(variant.sku, draft.marketplace_id, reservation=res)), None)
-            if existing is None:
-                to_create.append(payload)
-            else:
-                self.inventory.update_offer(existing.offer_id, payload, language=language, reservation=res)
-                state.offer_ids[variant.sku] = existing.offer_id
-                live_listing_ids.add(existing.listing_id if existing.status == "PUBLISHED" else None)
-                state.outcomes.append(SkuOutcome(sku=variant.sku, step="offer", ok=True, offer_id=existing.offer_id))
-        if to_create:
-            created = self.inventory.bulk_create_offers(to_create, language=language, reservation=res)
-            offer_outcomes = self._outcomes_from_bulk(created, "offer", [p["sku"] for p in to_create])
-            state.outcomes.extend(offer_outcomes)
-            for result in created:
-                if result.ok and result.offer_id:
-                    state.offer_ids[result.key] = result.offer_id
-            failed = [o for o in offer_outcomes if not o.ok]
-            if failed:
-                return self._partial(state, base, failed, total)
-
-        already_live = not to_create and len(live_listing_ids) == 1 and None not in live_listing_ids
-        if already_live:
-            state.listing_id = next(iter(live_listing_ids))
-            state.warnings.append("Группа уже опубликована: повторная публикация пропущена, выполнен read-back.")
-        else:
-            state.stage = "fees"
-            try:
-                state.fees = self.inventory.get_listing_fees(list(state.offer_ids.values()), reservation=res)
-            except MarketplaceApiError as exc:
-                state.warnings.append(f"getListingFees недоступен: HTTP {exc.status_code}")
-            state.stage = "publish"
-            state.listing_id = self.inventory.publish_group(draft.sku, draft.marketplace_id, reservation=res)
-
-        state.stage = "readback"
-        mismatches = self._verify_variation(draft, state, res)
-        return self._finish(draft, state, base, mismatches)
-
-    @staticmethod
-    def _outcomes_from_bulk(results: list[Any], step: str, expected_keys: list[str]) -> list[SkuOutcome]:
-        by_key = {result.key: result for result in results}
-        outcomes: list[SkuOutcome] = []
-        for key in expected_keys:
-            result = by_key.get(key)
-            if result is None:
-                outcomes.append(
-                    SkuOutcome(
-                        sku=key, step=step, ok=False, error_code="MISSING_RESPONSE", message="Нет строки в ответе bulk."
-                    )
-                )
-            elif result.ok:
-                outcomes.append(SkuOutcome(sku=key, step=step, ok=True, offer_id=result.offer_id))
-            else:
-                outcomes.append(
-                    SkuOutcome(
-                        sku=key, step=step, ok=False, error_code=str(result.status_code), message=result.error_message
-                    )
-                )
-        return outcomes
-
-    def _verify_variation(self, draft: ListingDraft, state: _PublishState, res: OperationReservation) -> list[str]:
-        mismatches: list[str] = []
-        group = self.inventory.get_inventory_item_group(draft.sku, reservation=res)
-        if group is None:
-            mismatches.append("inventory item group не найден")
-        else:
-            if group.image_urls != draft.image_urls:
-                mismatches.append("imageUrls группы не совпадают")
-            if set(group.variant_skus) != {v.sku for v in draft.variants}:
-                mismatches.append("variantSkus группы не совпадают")
-        for variant in draft.variants:
-            price = variant.price if variant.price is not None else draft.price
-            offer = self.inventory.get_offer(state.offer_ids[variant.sku], reservation=res)
-            item = self.inventory.get_inventory_item(variant.sku, reservation=res)
-            mismatches.extend(
-                self._compare_offer(
-                    offer, listing_id=state.listing_id, price=price, currency=draft.currency, quantity=variant.quantity
-                )
-            )
-            mismatches.extend(
-                self._compare_item(item, variant.image_urls or draft.image_urls, variant.quantity, variant.sku)
-            )
-        return mismatches
-
-    # --- сверка read-back ---
-
-    @staticmethod
-    def _compare_offer(
-        offer: OfferReadback | None, *, listing_id: str | None, price: Any, currency: str, quantity: int
-    ) -> list[str]:
-        if offer is None:
-            return ["offer не найден при read-back"]
-        problems: list[str] = []
-        label = f"offer {offer.sku or offer.offer_id}"
-        if offer.status != "PUBLISHED":
-            problems.append(f"{label}: статус {offer.status!r}, ожидался PUBLISHED")
-        if not listing_id or offer.listing_id != listing_id:
-            problems.append(f"{label}: listingId {offer.listing_id!r} не совпал с {listing_id!r}")
-        if offer.price is None or format_price(price) != format_price(_to_decimal(offer.price)):
-            problems.append(f"{label}: цена {offer.price!r} не совпала с подтверждённой")
-        if offer.currency != currency:
-            problems.append(f"{label}: валюта {offer.currency!r} не совпала с {currency!r}")
-        if offer.quantity != quantity:
-            problems.append(f"{label}: количество {offer.quantity!r} не совпало с {quantity!r}")
-        return problems
-
-    @staticmethod
-    def _compare_item(
-        item: InventoryItemReadback | None, expected_images: list[str], quantity: int, sku: str
-    ) -> list[str]:
-        if item is None:
-            return [f"inventory item {sku} не найден при read-back"]
-        problems: list[str] = []
-        if item.image_urls != expected_images:
-            problems.append(f"{sku}: imageUrls не совпали с манифестом")
-        if item.quantity != quantity:
-            problems.append(f"{sku}: quantity {item.quantity!r} не совпало с {quantity!r}")
-        return problems
-
-    def _finish(
-        self, draft: ListingDraft, state: _PublishState, base: dict[str, Any], mismatches: list[str]
-    ) -> PublishResult:
-        if mismatches:
-            return self._unconfirmed(
-                state,
-                base,
-                MarketplaceErrorCode.READBACK_MISMATCH.value,
-                "Read-back не подтвердил публикацию: " + "; ".join(mismatches),
-            )
-        return PublishResult(
-            status=PublicationStatus.PUBLISHED,
-            listing_id=state.listing_id,
-            inventory_item_skus=state.skus,
-            inventory_item_group_key=state.group_key,
-            offer_ids=state.offer_ids,
-            image_urls=state.image_urls,
-            sku_results=state.outcomes,
-            warnings=state.warnings,
-            listing_fees=state.fees,
-            confirmed_via_readback=True,
-            **base,
-        )
+        return self._publish.publish(draft, idempotency_key=idempotency_key, current_card_version=current_card_version)
 
     # --- get_publication ---
 
@@ -710,10 +278,3 @@ class EbayMarketplaceAdapter:
         if published:
             return PublicationStatus.UNCONFIRMED
         return PublicationStatus.SUBMITTED
-
-
-def _to_decimal(value: str) -> Decimal:
-    try:
-        return Decimal(value)
-    except InvalidOperation:
-        return Decimal("NaN")
