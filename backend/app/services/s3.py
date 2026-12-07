@@ -122,6 +122,38 @@ class S3StorageService:
             multipart=False,
         )
 
+    def presign_multipart_part(self, *, key: str, upload_id: str, part_number: int) -> tuple[str, dict[str, str]]:
+        """Pre-signed PUT URL для части multipart-загрузки."""
+        url = self._client.generate_presigned_url(
+            "upload_part",
+            Params={
+                "Bucket": self._settings.s3_quarantine_bucket,
+                "Key": key,
+                "UploadId": upload_id,
+                "PartNumber": part_number,
+            },
+            ExpiresIn=self._settings.s3_presigned_ttl_seconds,
+        )
+        return url, {}
+
+    def complete_multipart_upload(
+        self,
+        *,
+        key: str,
+        upload_id: str,
+        parts: list[dict[str, Any]],
+    ) -> None:
+        """Завершает multipart upload после загрузки всех частей."""
+        sorted_parts = sorted(parts, key=lambda item: int(item["part_number"]))
+        self._client.complete_multipart_upload(
+            Bucket=self._settings.s3_quarantine_bucket,
+            Key=key,
+            UploadId=upload_id,
+            MultipartUpload={
+                "Parts": [{"ETag": str(part["etag"]), "PartNumber": int(part["part_number"])} for part in sorted_parts]
+            },
+        )
+
     def head_object(self, *, bucket: str, key: str) -> dict[str, Any]:
         """Читает метаданные объекта, включая VersionId при поддержке."""
         return self._client.head_object(Bucket=bucket, Key=key)
