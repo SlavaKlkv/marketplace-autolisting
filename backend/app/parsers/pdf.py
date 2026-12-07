@@ -65,7 +65,7 @@ class PdfParser:
                 locator = f"{source_name}:page={page_index + 1}"
                 try:
                     page = document.load_page(page_index)
-                    text = page.get_text("text")
+                    text = str(page.get_text("text") or "")
                     blocks.append(
                         ParsedBlock(
                             block_family="page",

@@ -35,10 +35,11 @@ marketplace-autolisting/
 │   ├── app/
 │   │   ├── api/                 # GET /health и версионированное API /api/v1/
 │   │   ├── channels/            # InputChannel и TelegramAdapter (aiogram 3)
+│   │   ├── export/              # MarketplaceListingMapping, ExportService (JSON/CSV) и checksum
 │   │   ├── models/              # Базовые ORM-модели SQLAlchemy 2
 │   │   ├── parsers/             # ParserRegistry и контракт SourceParser
 │   │   ├── providers/           # Контракты ModelProvider, VisionModelProvider, Search и FX
-│   │   ├── marketplace/         # Контракт MarketplaceAdapter (eBay Sandbox на Этапе 7)
+│   │   ├── marketplace/         # MarketplaceAdapter, MockMarketplaceAdapter (только тесты) и eBay Sandbox (`ebay/`, см. docs/ebay-sandbox.md)
 │   │   ├── schemas/             # Pydantic-схемы и доменные перечисления
 │   │   └── workers/             # Celery (catalog_processing, model_io, Beat) и OutboxDispatcher
 │   ├── alembic/                 # Миграции БД
@@ -55,6 +56,8 @@ marketplace-autolisting/
 │   ├── Dockerfile               # Multi-stage: dev | test | build -> prod (Nginx)
 │   └── package.json
 ├── configs/                     # Декларативные шаблоны CatalogProfile, ContentProfile и MarketplaceListingMapping
+├── .github/workflows/ci.yml     # GitHub Actions CI
+├── THIRD_PARTY_NOTICES.md       # Минимальный реестр сторонних лицензий
 ├── deploy/                      # Конфигурации ClamAV (clamd.conf), S3 CORS и Caddy
 ├── docker-compose.yml           # Базовый стек (PROD) + опциональные профили tunnel и vps
 ├── docker-compose.dev.yml       # Override DEV (Compose Watch + Vite HMR + uvicorn --reload)
@@ -97,6 +100,33 @@ make test
 | Исходный код `backend/app` или `frontend/src` | Ничего — Compose Watch синхронизирует и перезапускает автоматически |
 | Переменные в `.env.dev` | `make dev-restart` (пересоздание контейнеров без пересборки) |
 | `pyproject.toml`, `uv.lock`, `package.json`, `package-lock.json`, `Dockerfile` | `make dev-rebuild` (или автоматический `rebuild` через Watch) |
+
+## Универсальный экспорт (Этап 6)
+
+`ExportArtifact` (JSON + CSV) нужен для аудита и диагностики и **не заменяет** публикацию через `MarketplaceAdapter`.
+
+- **Mapping.** `MarketplaceListingMapping` — версионируемый YAML/JSON в [`configs/marketplace_mappings/`](configs/marketplace_mappings/) (по умолчанию `default_ebay_sandbox`). Валидируется схемой, получает SHA-256 `fingerprint`; версия иммутабельна — изменение правил требует новой `version`.
+- **Воспроизводимость.** Payload и артефакты не содержат времени и случайных значений, порядок карточек не влияет на результат: повторный экспорт даёт те же байты и тот же `content_sha256`, в S3 и БД ничего не дублируется (ключ `exports/<job>/<mapping>/<version>/<sha256>.<ext>`).
+- **Группировка.** Карточки группируются по категории; пустая или не описанная в `category_map` категория попадает в группу `UNCLASSIFIED` (всегда последняя).
+- **CSV.** UTF-8 с BOM, CRLF; ячейки, начинающиеся с `=`, `+`, `-`, `@`, табуляции или перевода строки, получают префикс `'` (защита от formula injection). В метаданных артефакта — локаль, валюта и снимки курсов (`fx_rates`).
+- **API.** `POST /api/v1/exports` (`201` — новые артефакты, `200` — полностью переиспользованы), `GET /api/v1/exports?job_id=`, `GET /api/v1/exports/{id}` (метаданные), `GET /api/v1/exports/{id}/download` (временная ссылка и SHA-256 для проверки).
+
+## CI (GitHub Actions)
+
+Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) запускается на `pull_request` и `push` в `main`/`develop`:
+
+| Job | Что проверяет |
+| --- | --- |
+| `backend` | `make test-backend` (`ruff`, `mypy`, `pytest --cov-fail-under=85`) + `pyright` |
+| `frontend` | `make test-frontend` (`eslint`, `prettier`, `tsc`, `vitest`, `npm run build`) |
+| `compose` | `make compose-config` (dev, dev+tunnel, test, prod, prod+vps) |
+| `clamav` | `make clamav-smoke` (`AlertExceedsMax`, `StreamMaxLength`) |
+| `security` | `pip-audit` (из `uv.lock`), `npm audit --omit=dev --audit-level=high`, `gitleaks` |
+| `e2e` | `Playwright`, запускается после `frontend` (`needs: [frontend]`) |
+
+Локально полный набор — `make test`; корпус QIXIN (15 PDF, 1 108 стр.) проверяется интеграционным тестом `backend/tests/integration/test_qixin_corpus.py`, который пропускается без `MPA_BENCHMARK_ROOT`.
+
+Лицензии ключевых зависимостей — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (в т. ч. AGPL-замечание по `PyMuPDF`).
 
 ## Миграции и MPA Benchmark
 

@@ -20,3 +20,10 @@ config:
     fallback: docling
   resource_limits:
     inherit_from_settings: true
+  tables:
+    hidden_rows: keep_flagged
+    header_rows: first
+    merged_header_policy: annotate
+    sheet_roles:
+      catalog_tokens: [catalog, каталог, products, товар, sku, items]
+      price_list_tokens: [price, прайс, цен, prices, price_list]

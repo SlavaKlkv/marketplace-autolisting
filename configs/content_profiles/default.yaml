@@ -1,9 +1,54 @@
-# Профиль контента по умолчанию для генерации товарных карточек (Этап 5)
-profile_key: default
+# Профиль контента по умолчанию для генерации товарных карточек (Этап 5).
+# Загружается `app.services.content_profile`; fingerprint вычисляется по содержимому `config`.
+code: default
 version: "1.0.0"
-tone: neutral_factual
-require_verified_facts_only: true
-locales:
-  - ru
-  - en
-  - zh-CN
+title: Универсальный профиль контента MVP
+status: ACTIVE
+config:
+  tone: neutral_factual
+  # Генерируются и публикуются только подтверждённые факты (ни одно неподтверждённое значение не попадает в текст)
+  require_verified_facts_only: true
+  default_locale: ru
+  locales:
+    - ru
+    - en
+    - zh-CN
+  limits:
+    title_max_length: 120
+    short_description_max_length: 200
+    description_max_length: 2000
+    bullets_max: 8
+    bullet_max_length: 160
+  # Какие факты влияют на каждое поле — основа инкрементальной перегенерации
+  field_dependencies:
+    title: [brand, model_code, title]
+    short_description: [brand, title, color, material]
+    description: [brand, model_code, title, color, material, dimensions, description]
+    bullets: [color, material, dimensions, weight, warranty]
+  # Внутренняя схема категоризации (ключевые слова на ru/en/zh-CN; сравнение по нижнему регистру)
+  categories:
+    - code: FURNITURE.OFFICE.CHAIRS
+      path: Мебель / Офисная мебель / Кресла и стулья
+      keywords: [кресло, стул, chair, 椅]
+    - code: FURNITURE.OFFICE.TABLES
+      path: Мебель / Офисная мебель / Столы
+      keywords: [стол, desk, table, 桌]
+    - code: BATHROOM.FIXTURES.TOILETS
+      path: Сантехника / Унитазы
+      keywords: [унитаз, toilet, 马桶]
+    - code: BATHROOM.FIXTURES.SINKS
+      path: Сантехника / Раковины
+      keywords: [раковина, умывальник, sink, washbasin, 洗手盆]
+    - code: BATHROOM.FIXTURES.FAUCETS
+      path: Сантехника / Смесители
+      keywords: [смеситель, кран, faucet, mixer, 水龙头]
+    - code: HARDWARE.FASTENERS
+      path: Крепёж и стройматериалы / Крепёж
+      keywords: [винт, болт, гайка, шуруп, screw, bolt, nut, 螺丝]
+  fallback_category:
+    code: UNCATEGORIZED
+    path: Без категории
+  # Предварительная Marketplace Listing Readiness
+  readiness:
+    required_fields: [title, description, price, category]
+    min_media: 1

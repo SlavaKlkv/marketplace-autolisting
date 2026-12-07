@@ -7,6 +7,11 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _split_csv(raw: str) -> list[str]:
+    """Разбивает строку через запятую в список непустых значений в нижнем регистре."""
+    return [item.strip().lower() for item in raw.split(",") if item.strip()]
+
+
 class Settings(BaseSettings):
     """Параметры запуска API, воркеров, хранилищ и лимитов обработки."""
 
@@ -59,6 +64,30 @@ class Settings(BaseSettings):
     max_ai_budget_per_job: float = Field(default=5.0, ge=0.0)
     ai_budget_currency: str = "USD"
 
+    # Stage 4: лимиты детерминированного оркестратора агентов
+    agent_max_steps: int = Field(default=20, ge=1)
+    agent_max_model_calls: int = Field(default=30, ge=0)
+    agent_max_tool_calls: int = Field(default=50, ge=0)
+
+    # Stage 4: SAFE_ENRICHMENT — allow/deny-листы доменов (через запятую) и лимиты загрузки
+    enrichment_domain_allowlist: str = ""
+    enrichment_domain_denylist: str = ""
+    enrichment_fetch_max_bytes: int = Field(default=1048576, ge=1024)
+    enrichment_fetch_timeout_seconds: float = Field(default=10.0, gt=0)
+    enrichment_max_results: int = Field(default=5, ge=1, le=20)
+
+    # Stage 4: пороги дедупликации товаров (автопредложение и ручной review)
+    match_auto_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
+    match_review_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
+
+    # Stage 5: профили контента, внутренняя админ-панель и валютные курсы
+    content_profile_code: str = "default"
+    content_profiles_dir: str = "/app/configs/content_profiles"
+    # Пустой токен: в dev/test админ-API открыт, в prod закрыт; при заданном — заголовок X-Admin-Token
+    admin_api_token: str = ""
+    fx_provider_url: str = ""
+    fx_static_rates: str = "USD:RUB=90,USD:CNY=7.2,EUR:USD=1.08,EUR:RUB=97,CNY:RUB=12.5"
+
     # Настройки Telegram Bot API и Mini App
     telegram_bot_token: str = ""
     telegram_webapp_url: str = "http://localhost:5173"
@@ -89,6 +118,13 @@ class Settings(BaseSettings):
     ebay_sandbox_redirect_uri: str = ""
     ebay_sandbox_refresh_token: str = ""
     ebay_sandbox_marketplace_id: str = "EBAY_US"
+    ebay_http_timeout_seconds: float = Field(default=15.0, gt=0)
+    ebay_media_min_remaining_seconds: int = Field(default=900, ge=0)
+    ebay_rate_limit_per_second: int = Field(default=10, ge=1)
+    ebay_rate_limit_per_day: int = Field(default=5000, ge=1)
+
+    # Этап 6: каталог YAML/JSON-шаблонов MarketplaceListingMapping (пусто — стандартные расположения)
+    export_mappings_dir: str = ""
 
     # Путь к пакету MPA Benchmark; реестр версий — Google Sheets
     mpa_benchmark_root: str = ""
@@ -103,6 +139,16 @@ class Settings(BaseSettings):
     ocr_fallback: Literal["docling"] = "docling"
     ocr_native_char_threshold: int = Field(default=200, ge=0)
     ocr_empty_min_chars: int = Field(default=1, ge=0)
+
+    @property
+    def enrichment_allowlist(self) -> list[str]:
+        """Возвращает нормализованный allowlist доменов обогащения."""
+        return _split_csv(self.enrichment_domain_allowlist)
+
+    @property
+    def enrichment_denylist(self) -> list[str]:
+        """Возвращает нормализованный denylist доменов обогащения."""
+        return _split_csv(self.enrichment_domain_denylist)
 
     @property
     def cors_origin_list(self) -> list[str]:
