@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends
 
-from app.api.v1 import admin, cards, jobs, uploads
+from app.api.v1 import admin, cards, exports, jobs, marketplace, uploads
 from app.config import Settings, get_settings
 from app.schemas.common import MetaResponse, SystemLimitsResponse
 from app.schemas.enums import SupportedLocale, SupportedSourceFormat
@@ -34,4 +34,6 @@ async def get_meta(settings: Settings = Depends(get_settings)) -> MetaResponse:
 api_v1_router.include_router(jobs.router)
 api_v1_router.include_router(uploads.router)
 api_v1_router.include_router(cards.router)
+api_v1_router.include_router(exports.router)
 api_v1_router.include_router(admin.router)
+api_v1_router.include_router(marketplace.router)
