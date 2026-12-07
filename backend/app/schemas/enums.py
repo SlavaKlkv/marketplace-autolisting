@@ -138,6 +138,37 @@ class MatchCandidateStatus(StrEnum):
     DEFERRED = "DEFERRED"
 
 
+class MatchEntityType(StrEnum):
+    """Тип сущности в кандидате дедупликации."""
+
+    PRODUCT = "PRODUCT"
+    VARIANT = "VARIANT"
+
+
+class BlockRelationType(StrEnum):
+    """Тип связи между блоками исходных документов."""
+
+    CAPTION_OF = "CAPTION_OF"
+    CONTINUES = "CONTINUES"
+    REFERENCES = "REFERENCES"
+    BELONGS_TO = "BELONGS_TO"
+
+
+class EnrichmentMode(StrEnum):
+    """Режим обогащения: OFF — только источник, SAFE_ENRICHMENT — кандидаты из внешних источников."""
+
+    OFF = "OFF"
+    SAFE_ENRICHMENT = "SAFE_ENRICHMENT"
+
+
+class FactConfirmationSource(StrEnum):
+    """Кто подтвердил значение факта (нужно для допуска записи в факты)."""
+
+    NONE = "NONE"
+    USER_CONFIRMED = "USER_CONFIRMED"
+    SOURCE_DOCUMENT_RULE = "SOURCE_DOCUMENT_RULE"
+
+
 class ClarificationStatus(StrEnum):
     """Статус уточняющего вопроса пользователю."""
 
