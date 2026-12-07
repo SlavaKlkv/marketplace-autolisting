@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+
 from app.errors import AppError, ErrorCategory, UploadErrorCode
 from app.parsers.limits import ParserResourceLimits, ensure_size_within_limit
 from app.parsers.registry import ParsedBlock
@@ -23,8 +25,6 @@ class PptxParser:
         archive.close()
 
         try:
-            from io import BytesIO
-
             from pptx import Presentation
             from pptx.enum.shapes import MSO_SHAPE_TYPE
         except ImportError as exc:  # pragma: no cover
@@ -51,7 +51,39 @@ class PptxParser:
         for slide_index, slide in enumerate(presentation.slides):
             locator_prefix = f"{source_name}:slide={slide_index + 1}"
             try:
+                notes_text = ""
+                if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+                    notes_text = slide.notes_slide.notes_text_frame.text.strip()
+                if notes_text:
+                    blocks.append(
+                        ParsedBlock(
+                            block_family="text",
+                            block_type="notes",
+                            source_locator=f"{locator_prefix}:notes",
+                            raw_content=notes_text,
+                            metadata={
+                                "mime_type": mime_type,
+                                "extraction_route": "DETERMINISTIC",
+                            },
+                        )
+                    )
+
                 for shape_index, shape in enumerate(slide.shapes):
+                    if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+                        blocks.append(
+                            ParsedBlock(
+                                block_family="structure",
+                                block_type="group_shape",
+                                source_locator=f"{locator_prefix}:group={shape_index}",
+                                raw_content="",
+                                metadata={
+                                    "mime_type": mime_type,
+                                    "child_count": str(len(list(shape.shapes))),
+                                    "extraction_route": "DETERMINISTIC",
+                                },
+                            )
+                        )
+                        continue
                     if shape.has_text_frame:
                         text = shape.text_frame.text.strip()
                         if text:
@@ -77,7 +109,7 @@ class PptxParser:
                                 blocks.append(
                                     ParsedBlock(
                                         block_family="table",
-                                        block_type="cell",
+                                        block_type="header_cell" if row_index == 0 else "cell",
                                         source_locator=(
                                             f"{locator_prefix}:table_shape={shape_index}"
                                             f":row={row_index}:col={col_index}"
@@ -85,11 +117,14 @@ class PptxParser:
                                         raw_content=cell_text,
                                         metadata={
                                             "mime_type": mime_type,
+                                            "is_header_row": "true" if row_index == 0 else "false",
                                             "extraction_route": "DETERMINISTIC",
                                         },
                                     )
                                 )
                     if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                        width = getattr(shape, "width", None)
+                        height = getattr(shape, "height", None)
                         blocks.append(
                             ParsedBlock(
                                 block_family="media",
@@ -98,6 +133,8 @@ class PptxParser:
                                 raw_content="",
                                 metadata={
                                     "mime_type": mime_type,
+                                    "width_emu": str(width) if width is not None else "",
+                                    "height_emu": str(height) if height is not None else "",
                                     "extraction_route": "OCR_LAYOUT",
                                 },
                             )

@@ -39,11 +39,13 @@ def test_csv_rejects_ambiguous_encoding_without_explicit_flag(limits: ParserReso
 
 
 def test_image_parser_signature(limits: ParserResourceLimits) -> None:
-    """JPEG-сигнатура распознаётся без OCR."""
+    """JPEG-сигнатура распознаётся; битые байты дают изолированный image_error."""
     content = b"\xff\xd8\xff" + b"\x00" * 16
     blocks = ImageParser(limits).parse(content, mime_type="image/jpeg", source_name="x.jpg")
     assert blocks[0].metadata["signature"] == "jpeg"
     assert blocks[0].metadata["extraction_route"] == "OCR_LAYOUT"
+    assert blocks[0].block_type == "image_error"
+    assert blocks[0].metadata["isolated"] == "true"
 
 
 def test_zip_guard_rejects_too_many_members(limits: ParserResourceLimits, tmp_path: Path) -> None:
