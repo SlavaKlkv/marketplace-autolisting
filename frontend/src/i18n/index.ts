@@ -300,7 +300,8 @@ const resources = {
       uploadFilesLabel: 'Файлы каталога',
       uploadFilesPlaceholder: 'Выберите один или несколько файлов',
       taskInstructionsLabel: 'Пояснения к обработке',
-      taskInstructionsPlaceholder: 'Например: какие бренды важнее, что пропустить, как называть товары',
+      taskInstructionsPlaceholder:
+        'Например: какие бренды важнее, что пропустить, как называть товары',
       uploadSubmit: 'Отправить файлы',
       uploadSelectFiles: 'Добавьте хотя бы один файл',
       uploadSuccess: 'Готово: отправлено {{count}} файл(ов). Статус ниже.',
