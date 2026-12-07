@@ -141,7 +141,7 @@ class S3StorageService:
         *,
         key: str,
         upload_id: str,
-        parts: list[dict[str, object]],
+        parts: list[dict[str, Any]],
     ) -> None:
         """Завершает multipart upload после загрузки всех частей."""
         sorted_parts = sorted(parts, key=lambda item: int(item["part_number"]))
