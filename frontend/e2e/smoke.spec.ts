@@ -17,11 +17,11 @@ test('стартовый экран Mini App', async ({ page }) => {
 test('переключение локали интерфейса', async ({ page }) => {
   await page.goto('/');
   await page.getByText('EN', { exact: true }).click();
-  await expect(page.getByText('Upload catalog')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Upload catalog' })).toBeVisible();
   await page.getByText('中文', { exact: true }).click();
-  await expect(page.getByText('上传目录')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '上传目录' })).toBeVisible();
   await page.getByText('RU', { exact: true }).click();
-  await expect(page.getByText('Загрузка каталога')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Загрузка каталога' })).toBeVisible();
 });
 
 test('навигация Загрузка ↔ Админка', async ({ page }) => {

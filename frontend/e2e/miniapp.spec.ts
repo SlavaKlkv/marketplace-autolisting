@@ -19,7 +19,7 @@ test('загрузка задачи показывает прогресс, сп�
   await expect(page.getByText('Сравнение')).toBeVisible();
   await expect(page.getByText('E2E Product')).toBeVisible();
   await expect(page.getByText('Описание e2e')).toBeVisible();
-  await expect(page.getByText('Готово')).toBeVisible();
+  await expect(page.getByText('Готовность к публикации')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Одобрить', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Отклонить', exact: true })).toBeVisible();
 });
