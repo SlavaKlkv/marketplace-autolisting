@@ -113,7 +113,7 @@ make dev
 | Окружение | Команда | Порты |
 | --- | --- | --- |
 | **DEV** | `make dev` | Frontend `:5173`, API `:8000`, RabbitMQ UI `:15672`, S3 `:9000` |
-| **DEV + tunnel** | `make dev-tunnel` | + HTTPS `cloudflared` для Telegram Mini App (`make tunnel-url`) |
+| **DEV + tunnel** | `make dev-tunnel` | Именованный Cloudflare Tunnel → фиксированный HTTPS [`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com) (`CLOUDFLARE_TUNNEL_TOKEN` в `.env.dev`) |
 | **TEST** | `make test` | Изолированный прогон без публикации портов |
 | **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS |
 
@@ -133,7 +133,9 @@ make dev
 | Переменная | Если пусто / не задана |
 | --- | --- |
 | `ADMIN_API_TOKEN` | В `prod` админка отключена (`403 ADMIN_DISABLED`); в DEV допускается `dev-admin` |
-| `TELEGRAM_BOT_TOKEN` | Нет polling/webhook-бота; Mini App URL всё равно можно открыть локально |
+| `TELEGRAM_BOT_TOKEN` | Нет polling/webhook-бота; SPA по `http://localhost:5173` всё равно открывается в браузере |
+| `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Без HTTPS к фронту кнопка Mini App в Telegram отклоняется. В DEV: `https://mp-autolisting.slvklkv.com` + тот же origin в `CORS_ORIGINS`, затем `make dev-tunnel` |
+| `CLOUDFLARE_TUNNEL_TOKEN` | `make dev-tunnel` не стартует; нужен токен туннеля `mp-autolisting` |
 | `OPENROUTER_API_KEY` | Облачный VLM не вызывается |
 | `EBAY_SANDBOX_*` + refresh token | Публикация → `CONNECTION_REQUIRED`; export остаётся доступен |
 | `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |

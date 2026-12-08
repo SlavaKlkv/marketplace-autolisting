@@ -25,11 +25,12 @@ env-init: ## Создать .env.dev / .env.test / .env.prod из example-фай
 compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / tunnel / vps
 	@test -f .env.dev  || $(MAKE) env-init
 	$(COMPOSE_DEV) config --quiet
-	$(COMPOSE_DEV) --profile tunnel config --quiet
+	CLOUDFLARE_TUNNEL_TOKEN=$${CLOUDFLARE_TUNNEL_TOKEN:-dummy-for-config} $(COMPOSE_DEV) --profile tunnel config --quiet
+	$(COMPOSE_DEV) --profile quick-tunnel config --quiet
 	$(COMPOSE_TEST) config --quiet
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile vps config --quiet
-	@echo "compose config: OK (dev, dev+tunnel, test, prod, prod+vps)"
+	@echo "compose config: OK (dev, dev+tunnel, dev+quick-tunnel, test, prod, prod+vps)"
 
 # ─── DEV ─────────────────────────────────────────────────────────────────────
 
@@ -37,15 +38,21 @@ dev: ## Запустить локальный DEV-стек с Compose Watch (HMR
 	@test -f .env.dev || $(MAKE) env-init
 	$(COMPOSE_DEV) up --build --watch
 
-dev-tunnel: ## Запустить DEV-стек с опциональным Cloudflare Quick Tunnel
+dev-tunnel: ## DEV-стек + именованный Cloudflare Tunnel (фиксированный HTTPS)
 	@test -f .env.dev || $(MAKE) env-init
+	@set -a && . ./.env.dev && set +a; \
+	  if [ -z "$$CLOUDFLARE_TUNNEL_TOKEN" ]; then \
+	    echo "Задайте CLOUDFLARE_TUNNEL_TOKEN в .env.dev (токен туннеля mp-autolisting)"; \
+	    exit 1; \
+	  fi
 	$(COMPOSE_DEV) --profile tunnel up --build --watch
 
-tunnel-url: ## Вывести временный HTTPS-адрес Cloudflare Quick Tunnel из логов
-	@$(COMPOSE_DEV) --profile tunnel logs cloudflared 2>&1 | grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' | tail -n 1 || echo "URL туннеля ещё не получен"
+tunnel-url: ## Постоянный HTTPS-адрес Mini App (именованный туннель)
+	@set -a && . ./.env.dev 2>/dev/null; set +a; \
+	  echo "$${PUBLIC_APP_URL:-https://mp-autolisting.slvklkv.com}"
 
 dev-down: ## Остановить DEV-стек (данные БД и S3 сохраняются)
-	$(COMPOSE_DEV) --profile tunnel down
+	$(COMPOSE_DEV) --profile tunnel --profile quick-tunnel down
 
 dev-logs: ## Логи DEV-сервисов
 	$(COMPOSE_DEV) logs -f --tail=100
@@ -60,7 +67,7 @@ dev-ps: ## Статус DEV-контейнеров
 	$(COMPOSE_DEV) ps
 
 dev-clean: ## Удалить DEV-контейнеры, сеть и все volumes
-	$(COMPOSE_DEV) --profile tunnel down -v --remove-orphans
+	$(COMPOSE_DEV) --profile tunnel --profile quick-tunnel down -v --remove-orphans
 
 # ─── TEST ────────────────────────────────────────────────────────────────────
 
