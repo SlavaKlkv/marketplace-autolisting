@@ -1,7 +1,8 @@
 # Production-конфигурация (по умолчанию).
 # DEV:  make dev  (или docker compose -p mpa-dev -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev up --watch)
 # TEST: make test (или docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test ...)
-# Публичный Quick Tunnel (опционально): профиль `tunnel` (`make dev-tunnel`).
+# Именованный Cloudflare Tunnel (профиль `tunnel`, `make dev-tunnel`): нужен CLOUDFLARE_TUNNEL_TOKEN.
+# Эфемерный Quick Tunnel (профиль `quick-tunnel`): временный *.trycloudflare.com.
 
 x-logging: &default-logging
   driver: json-file
@@ -327,6 +328,18 @@ services:
 
   cloudflared:
     profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARE_TUNNEL_TOKEN}"]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  cloudflared-quick:
+    profiles: ["quick-tunnel"]
     image: cloudflare/cloudflared:latest
     command: ["tunnel", "--no-autoupdate", "--url", "${TUNNEL_TARGET_URL:-http://frontend:8080}"]
     depends_on:

@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
-    allowedHosts: ['.trycloudflare.com', 'localhost', '127.0.0.1'],
+    allowedHosts: ['.trycloudflare.com', '.slvklkv.com', 'localhost', '127.0.0.1'],
     proxy: {
       '/api': {
         target: backendProxyTarget,
