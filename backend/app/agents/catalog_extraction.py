@@ -173,14 +173,16 @@ class CatalogExtractionAgent:
                     self._add_evidence(result, field, value, locators[field])
         for raw in blocks:
             block = _as_dict(raw)
-            if block.get("block_family") == "text":
+            family = block.get("block_family")
+            btype = block.get("block_type")
+            if family == "text" or btype in {"pdf_page", "paragraph", "document"}:
                 self._extract_text(result, block, header_mapping)
         return result
 
     def _extract_text(
         self, result: CatalogExtractionResult, block: dict[str, Any], header_mapping: dict[str, str] | None
     ) -> None:
-        """Извлекает «Поле: значение» из текстового блока по известным заголовкам."""
+        """Извлекает «Поле: значение» из текстового/страничного блока по известным заголовкам."""
         for match in _TEXT_LINE_RE.finditer(str(block.get("raw_content", ""))):
             field = self.map_header(match.group(1), header_mapping)
             if field:
