@@ -187,7 +187,13 @@ export function CardDetailSection({
               {t('cardFactsHeading')}
             </Text>
             {factRows.map(([key, value]) => (
-              <Group key={key} justify="space-between" gap="sm" className="mp-surface-subtle" p="xs">
+              <Group
+                key={key}
+                justify="space-between"
+                gap="sm"
+                className="mp-surface-subtle"
+                p="xs"
+              >
                 <Text size="sm" c="dimmed">
                   {key}
                 </Text>

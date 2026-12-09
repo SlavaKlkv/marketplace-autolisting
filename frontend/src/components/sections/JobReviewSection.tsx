@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Button, Checkbox, Group, Pagination, Progress, Stack, Text, Title } from '@mantine/core';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Pagination,
+  Progress,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardSummary, JobProgress } from '../../api/client';
