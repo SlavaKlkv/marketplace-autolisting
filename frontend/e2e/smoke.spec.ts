@@ -8,30 +8,35 @@ test.beforeEach(async ({ page }) => {
 
 test('стартовый экран Mini App', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'MP AutoListing' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AutoListing' })).toBeVisible();
   await expect(page.getByText('Загрузка каталога')).toBeVisible();
-  await expect(page.getByText('PDF', { exact: true })).toBeVisible();
-  await expect(page.getByText('CSV', { exact: true })).toBeVisible();
+  await expect(page.getByText('Форматы: PDF, CSV')).toBeVisible();
 });
 
 test('переключение локали интерфейса', async ({ page }) => {
   await page.goto('/');
   await page.getByText('EN', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Upload catalog' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Upload your catalog or price list' }),
+  ).toBeVisible();
   await page.getByText('中文', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: '上传目录' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '上传商品目录或价格表' })).toBeVisible();
   await page.getByText('RU', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Загрузка каталога' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' }),
+  ).toBeVisible();
 });
 
 test('навигация Загрузка ↔ Админка', async ({ page }) => {
   await page.goto('/');
-  await page.getByText('Админка').click();
+  await page.getByText('Оператор', { exact: true }).click();
   await expect(page.getByText('Панель оператора')).toBeVisible();
   await expect(page.getByLabel('Токен доступа')).toBeVisible();
 
-  await page.getByText('Загрузка').click();
-  await expect(page.getByText('Загрузка каталога')).toBeVisible();
+  await page.getByText('Продавец', { exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' }),
+  ).toBeVisible();
 });
 
 test('прямой вход на /admin', async ({ page }) => {

@@ -5,7 +5,7 @@ import { fixtures, mockCoreApi } from './helpers/api-mocks';
 test.beforeEach(async ({ page }) => {
   await mockCoreApi(page);
   await page.goto('/');
-  await page.getByText('Админка').click();
+  await page.getByText('Оператор', { exact: true }).click();
 });
 
 test('загрузка списка задач и открытие диагностики', async ({ page }) => {
@@ -13,12 +13,15 @@ test('загрузка списка задач и открытие диагно�
   await page.getByRole('button', { name: 'Показать загрузки' }).click();
 
   await expect(page.getByText(fixtures.jobId)).toBeVisible();
-  await expect(page.getByText(/FAILED · ERROR/)).toBeVisible();
+  await expect(page.getByText('Не удалось обработать')).toBeVisible();
+  await expect(page.getByText('ERROR', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Открыть' }).first().click();
+  await page.getByRole('button', { name: 'Открыть' }).last().click();
 
   await expect(page.getByText('Детали загрузки')).toBeVisible();
-  await expect(page.getByText(/parse · FAILED · attempt 1 · TIMEOUT/)).toBeVisible();
+  await expect(page.getByText('parse', { exact: true })).toBeVisible();
+  await expect(page.getByText('TIMEOUT', { exact: true })).toBeVisible();
+  await expect(page.getByText('Попытка 1')).toBeVisible();
   await expect(page.getByText(/10\.00 USD/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Повторить с ошибками' })).toBeVisible();
 });
