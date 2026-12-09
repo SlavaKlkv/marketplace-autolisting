@@ -47,13 +47,24 @@ class S3StorageService:
 
     def __init__(self, settings: Settings, client: BaseClient | None = None) -> None:
         self._settings = settings
-        self._client = client or boto3.client(
-            "s3",
-            endpoint_url=settings.s3_endpoint_url,
-            region_name=settings.s3_region,
-            aws_access_key_id=settings.s3_access_key,
-            aws_secret_access_key=settings.s3_secret_key,
-        )
+        if client is not None:
+            # Тесты/инъекция: один клиент и для API, и для pre-sign.
+            self._client = client
+            self._presign_client = client
+        else:
+            common = {
+                "region_name": settings.s3_region,
+                "aws_access_key_id": settings.s3_access_key,
+                "aws_secret_access_key": settings.s3_secret_key,
+            }
+            # Внутренний endpoint (Docker DNS) — put/get/multipart create.
+            self._client = boto3.client("s3", endpoint_url=settings.s3_endpoint_url, **common)
+            # Публичный endpoint — pre-sign для браузера (host входит в SigV4).
+            self._presign_client = boto3.client(
+                "s3",
+                endpoint_url=settings.s3_public_endpoint_url,
+                **common,
+            )
 
     def ensure_buckets(self) -> None:
         """Идемпотентно создаёт quarantine/storage buckets."""
@@ -104,7 +115,7 @@ class S3StorageService:
                 upload_id=created["UploadId"],
             )
 
-        url = self._client.generate_presigned_url(
+        url = self._presign_client.generate_presigned_url(
             "put_object",
             Params={
                 "Bucket": self._settings.s3_quarantine_bucket,
@@ -124,7 +135,7 @@ class S3StorageService:
 
     def presign_multipart_part(self, *, key: str, upload_id: str, part_number: int) -> tuple[str, dict[str, str]]:
         """Pre-signed PUT URL для части multipart-загрузки."""
-        url = self._client.generate_presigned_url(
+        url = self._presign_client.generate_presigned_url(
             "upload_part",
             Params={
                 "Bucket": self._settings.s3_quarantine_bucket,
@@ -187,7 +198,7 @@ class S3StorageService:
 
     def presigned_get_url(self, *, bucket: str, key: str) -> str:
         """Формирует временную ссылку на скачивание объекта."""
-        return self._client.generate_presigned_url(
+        return self._presign_client.generate_presigned_url(
             "get_object",
             Params={"Bucket": bucket, "Key": key},
             ExpiresIn=self._settings.s3_presigned_ttl_seconds,

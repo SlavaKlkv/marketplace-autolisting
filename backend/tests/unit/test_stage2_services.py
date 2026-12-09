@@ -144,6 +144,38 @@ def test_s3_create_upload_session_presigned(monkeypatch: pytest.MonkeyPatch) -> 
     assert info.upload_url == "http://s3/put"
 
 
+def test_s3_presign_uses_public_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pre-sign подписывает публичный host, а не внутренний Docker DNS."""
+    created: list[str | None] = []
+
+    def fake_client(service_name: str, **kwargs: object) -> Any:
+        assert service_name == "s3"
+        created.append(cast(str | None, kwargs.get("endpoint_url")))
+
+        class _Client:
+            def generate_presigned_url(self, *_args: object, **_kwargs: object) -> str:
+                return f"{kwargs.get('endpoint_url')}/presigned"
+
+        return _Client()
+
+    monkeypatch.setattr("app.services.s3.boto3.client", fake_client)
+    settings = Settings(
+        s3_endpoint_url="http://s3:9000",
+        s3_public_endpoint_url="https://s3-dev-mp-autolisting.slvklkv.com",
+        multipart_threshold_mib=100,
+        max_file_size_mib=256,
+    )
+    service = S3StorageService(settings)
+    assert created == ["http://s3:9000", "https://s3-dev-mp-autolisting.slvklkv.com"]
+    info = service.create_upload_session(
+        job_id=str(uuid4()),
+        filename="a.pdf",
+        content_type="application/pdf",
+        size_bytes=1024,
+    )
+    assert info.upload_url.startswith("https://s3-dev-mp-autolisting.slvklkv.com/")
+
+
 def test_circuit_breaker_opens() -> None:
     """Circuit breaker открывается после порога ошибок."""
     breaker = CircuitBreaker(failure_threshold=2, cooldown_seconds=60)
