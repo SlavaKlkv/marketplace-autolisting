@@ -16,7 +16,7 @@ test('загрузка задачи показывает прогресс, сп�
   await expect(page.getByText('100%')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'E2E Товар' })).toBeVisible();
 
-  await expect(page.getByText('Для маркетплейса')).toBeVisible();
+  await expect(page.getByText('Для eBay')).toBeVisible();
   await expect(page.getByText('E2E Product')).toBeVisible();
   await expect(page.getByText('Описание e2e')).toBeVisible();
   await expect(page.getByText('Готовность к публикации')).toBeVisible();
