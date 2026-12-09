@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import logging
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 from pydantic import ValidationError
 
 from app.agents.card_content.categorize import categorize, changed_fact_keys, plan_regeneration
@@ -20,6 +22,8 @@ from app.domain.card_fingerprint import card_fingerprint, to_jsonable
 from app.domain.normalization import normalize_currency, parse_decimal_amount
 from app.schemas.domain import ProductCardVersionContract
 from app.services.content_profile import ContentProfileContract, default_content_profile
+
+logger = logging.getLogger(__name__)
 
 
 class CardContentAgent:
@@ -54,6 +58,10 @@ class CardContentAgent:
             return GeneratedCardFields.model_validate(raw)
         except ValidationError as exc:
             issues.append({"code": "AI_SCHEMA_INVALID", "detail": str(exc.error_count())})
+            return None
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("Ошибка провайдера при генерации карточки, откат на шаблон: %s", exc)
+            issues.append({"code": "AI_PROVIDER_ERROR", "detail": str(exc)[:200]})
             return None
 
     def _generate_fields(
