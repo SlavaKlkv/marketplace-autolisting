@@ -305,6 +305,8 @@ def _facts_for_product(product: Product, variant: ProductVariant | None) -> dict
         facts["currency"] = currency
     if product.manufacturer_model_code:
         facts["model_code"] = product.manufacturer_model_code
+    # description/category и прочие колонки строки лежат в attributes варианта —
+    # без них генератор подставляет title в description и UI показывает дубль.
     for attr_source in (product.attributes, variant.attributes if variant else None):
         if not isinstance(attr_source, dict):
             continue
@@ -614,6 +616,8 @@ def continue_after_parse(
                 .order_by(ProductVariant.created_at)
             ).scalars()
         )
+        # description/category лежат в attributes варианта — без него facts теряют
+        # текст и генератор дублирует title в description.
         if product.entity_role == ProductEntityRole.MODEL.value:
             targets: list[tuple[Product, ProductVariant | None]] = [(product, variant) for variant in variants]
         else:

@@ -42,6 +42,22 @@ function readFactMap(payload: Record<string, unknown>): Record<string, string> {
   return result;
 }
 
+/** Не показываем description, если он просто повторяет title (типичный артефакт fallback). */
+function distinctDescription(
+  title: string | null | undefined,
+  description: string | null | undefined,
+): string | null {
+  const titleText = (title ?? '').trim();
+  const descriptionText = (description ?? '').trim();
+  if (!descriptionText) {
+    return null;
+  }
+  if (titleText && descriptionText.toLocaleLowerCase() === titleText.toLocaleLowerCase()) {
+    return null;
+  }
+  return descriptionText;
+}
+
 interface CardDetailSectionProps {
   cardDetail: CardDetail;
   guard: VersionGuard;
@@ -80,6 +96,16 @@ export function CardDetailSection({
   const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
   const facts = readFactMap(cardDetail.payload);
   const displayTitle = activeLocale?.title ?? cardDetail.title ?? t('cardUntitled');
+  const originalTitle = activeLocale?.original_title ?? facts.title ?? null;
+  const originalDescription = distinctDescription(
+    originalTitle,
+    activeLocale?.original_description ?? facts.description,
+  );
+  const localizedTitle = activeLocale?.title ?? cardDetail.title ?? null;
+  const localizedDescription = distinctDescription(
+    localizedTitle,
+    activeLocale?.description ?? facts.description,
+  );
   const factRows = (
     [
       ['sku', facts.sku ?? facts.source_product_code],
@@ -116,10 +142,10 @@ export function CardDetailSection({
               <Title order={3} size="h4">
                 {displayTitle}
               </Title>
-              <Badge color={approvalMeta.color} variant="light">
+              <Badge color={approvalMeta.color} variant="light" size="sm">
                 {approvalMeta.label}
               </Badge>
-              <Badge color="blue" variant="light">
+              <Badge color="gray" variant="light" size="sm">
                 {t('marketplaceTargetLabel')}: {t('marketplaceTargetEbay')}
               </Badge>
             </Group>
@@ -156,11 +182,13 @@ export function CardDetailSection({
                 ) : null}
               </Group>
               <Text size="sm" fw={600}>
-                {activeLocale?.original_title ?? facts.title ?? '—'}
+                {originalTitle ?? '—'}
               </Text>
-              <Text size="sm" c="dimmed">
-                {activeLocale?.original_description ?? facts.description ?? '—'}
-              </Text>
+              {originalDescription ? (
+                <Text size="sm" c="dimmed">
+                  {originalDescription}
+                </Text>
+              ) : null}
             </Stack>
           </div>
 
@@ -170,16 +198,18 @@ export function CardDetailSection({
                 <Text size="xs" fw={700} c="dimmed" tt="uppercase">
                   {t('localizedColumn')}
                 </Text>
-                <Badge color="blue" variant="outline" size="xs">
+                <Badge color="gray" variant="outline" size="xs">
                   {t('marketplaceTargetEbay')}
                 </Badge>
               </Group>
               <Text size="sm" fw={600}>
-                {activeLocale?.title ?? cardDetail.title ?? '—'}
+                {localizedTitle ?? '—'}
               </Text>
-              <Text size="sm" c="dimmed">
-                {activeLocale?.description ?? facts.description ?? '—'}
-              </Text>
+              {localizedDescription ? (
+                <Text size="sm" c="dimmed">
+                  {localizedDescription}
+                </Text>
+              ) : null}
             </Stack>
           </div>
         </Group>
@@ -261,18 +291,20 @@ export function CardDetailSection({
             ))
           )}
           {cardDetail.review_items.length > 0 ? (
-            <Button
-              variant="light"
-              size="xs"
-              disabled={busy}
-              onClick={() =>
-                void onCardAction(async () => {
-                  await acceptSuitableCandidates(cardDetail.card_id, guard);
-                })
-              }
-            >
-              {t('acceptSuitable')}
-            </Button>
+            <Group>
+              <Button
+                variant="default"
+                size="xs"
+                disabled={busy}
+                onClick={() =>
+                  void onCardAction(async () => {
+                    await acceptSuitableCandidates(cardDetail.card_id, guard);
+                  })
+                }
+              >
+                {t('acceptSuitable')}
+              </Button>
+            </Group>
           ) : null}
         </Stack>
 
@@ -349,19 +381,20 @@ export function CardDetailSection({
             value={requestText}
             onChange={(event) => onRequestTextChange(event.currentTarget.value)}
           />
-          <Button
-            variant="light"
-            size="xs"
-            disabled={!requestText.trim() || busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await sendUserRequest(cardDetail.card_id, { text: requestText });
-                onRequestTextChange('');
-              }, t('requestSent'))
-            }
-          >
-            {t('sendRequest')}
-          </Button>
+          <Group>
+            <Button
+              disabled={!requestText.trim() || busy}
+              loading={busy}
+              onClick={() =>
+                void onCardAction(async () => {
+                  await sendUserRequest(cardDetail.card_id, { text: requestText });
+                  onRequestTextChange('');
+                }, t('requestSent'))
+              }
+            >
+              {t('sendRequest')}
+            </Button>
+          </Group>
         </Stack>
       </Stack>
     </div>
