@@ -288,9 +288,9 @@ const sharedReviewKeys = {
     'zh-CN': '目录原文',
   },
   localizedColumn: {
-    ru: 'Для eBay',
-    en: 'For eBay',
-    'zh-CN': 'eBay 展示',
+    ru: 'Для маркетплейса',
+    en: 'For marketplace',
+    'zh-CN': '平台展示',
   },
   marketplaceTargetLabel: {
     ru: 'Площадка',
