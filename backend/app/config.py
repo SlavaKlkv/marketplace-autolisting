@@ -123,6 +123,17 @@ class Settings(BaseSettings):
     ebay_media_min_remaining_seconds: int = Field(default=900, ge=0)
     ebay_rate_limit_per_second: int = Field(default=10, ge=1)
     ebay_rate_limit_per_day: int = Field(default=5000, ge=1)
+    ebay_sandbox_fulfillment_policy_id: str = ""
+    ebay_sandbox_payment_policy_id: str = ""
+    ebay_sandbox_return_policy_id: str = ""
+    ebay_sandbox_merchant_location_key: str = ""
+
+    # Автопродолжение пайплайна после parse: карточки → export → publish/dry-run
+    pipeline_auto_approve: bool = True
+    pipeline_auto_publish: bool = True
+    pipeline_max_cards: int = Field(default=50, ge=1, le=500)
+    pipeline_default_quantity: int = Field(default=1, ge=1)
+    pipeline_placeholder_image_urls: str = "https://via.placeholder.com/800x800.png?text=Catalog"
 
     # Этап 6: каталог YAML/JSON-шаблонов MarketplaceListingMapping (пусто — стандартные расположения)
     export_mappings_dir: str = ""
@@ -140,6 +151,11 @@ class Settings(BaseSettings):
     ocr_fallback: Literal["docling"] = "docling"
     ocr_native_char_threshold: int = Field(default=200, ge=0)
     ocr_empty_min_chars: int = Field(default=1, ge=0)
+
+    @property
+    def pipeline_image_urls(self) -> list[str]:
+        """URL изображений-заглушек для ListingDraft (через запятую в env)."""
+        return [item.strip() for item in self.pipeline_placeholder_image_urls.split(",") if item.strip()]
 
     @property
     def enrichment_allowlist(self) -> list[str]:
