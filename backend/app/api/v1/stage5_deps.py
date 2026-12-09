@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import Depends, Header
 
-from app.agents.card_content import CardContentAgent
+from app.agents.card_content import CardContentAgent, ProviderCardGenerator
 from app.config import Settings, get_settings
 from app.errors import AppError, ErrorCategory
 from app.providers.fx import (
@@ -17,6 +17,7 @@ from app.providers.fx import (
     StaticOrHttpExchangeRateProvider,
     parse_static_rates,
 )
+from app.providers.openrouter import OpenRouterChatProvider
 from app.services.content_profile import ContentProfileContract, resolve_content_profile
 
 audit_logger = logging.getLogger("app.audit")
@@ -37,8 +38,20 @@ def get_content_profile(settings: Settings = Depends(get_settings)) -> ContentPr
     return resolve_content_profile(Path("/nonexistent"), settings.content_profile_code)
 
 
-def get_card_agent(profile: ContentProfileContract = Depends(get_content_profile)) -> CardContentAgent:
-    """Card Content Agent с детерминированным генератором (LLM-провайдер подключается отдельно)."""
+def get_card_agent(
+    profile: ContentProfileContract = Depends(get_content_profile),
+    settings: Settings = Depends(get_settings),
+) -> CardContentAgent:
+    """Card Content Agent: OpenRouter при наличии ключа, иначе детерминированный генератор."""
+    api_key = settings.openrouter_api_key.strip()
+    model = settings.openrouter_text_model.strip()
+    if api_key and model:
+        provider = OpenRouterChatProvider(
+            api_key=api_key,
+            model=model,
+            url=settings.openrouter_chat_completions_url,
+        )
+        return CardContentAgent(profile=profile, generator=ProviderCardGenerator(provider))
     return CardContentAgent(profile=profile)
 
 

@@ -28,7 +28,7 @@ from app.services.card_versioning.queries import (
     locale_to_dict,
     to_contract,
 )
-from app.services.card_versioning.regeneration import regenerate_fields, update_facts
+from app.services.card_versioning.regeneration import apply_user_request, regenerate_fields, update_facts
 from app.services.card_versioning.types import VersionResult
 from app.services.card_versioning.versions import create_card
 from app.services.card_versioning.workflow import refresh_job_review_status
@@ -38,6 +38,7 @@ __all__ = [
     "accept_suitable_candidates",
     "apply_fx_snapshot",
     "apply_fx_snapshot_to_job",
+    "apply_user_request",
     "assert_approval_current",
     "assert_review_matches",
     "create_card",

@@ -387,6 +387,11 @@ const sharedReviewKeys = {
     en: 'Send request',
     'zh-CN': '发送修改',
   },
+  requestSent: {
+    ru: 'Правка применена — карточка обновлена',
+    en: 'Request applied — card updated',
+    'zh-CN': '修改已应用 — 商品卡已更新',
+  },
   staleApproval: {
     ru: 'Карточка обновилась — откройте её снова и повторите действие',
     en: 'The card was updated — open it again and confirm',
