@@ -99,7 +99,9 @@ describe('CardDetailSection', () => {
   it('показывает сравнение без тех-идентификаторов и запускает card actions', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
+      return true;
     });
+    const onAfterReview = vi.fn();
     const onClarificationAnswerChange = vi.fn();
     const onClarificationAnswerClear = vi.fn();
     const onRequestTextChange = vi.fn();
@@ -118,12 +120,14 @@ describe('CardDetailSection', () => {
         requestText="проверь цену"
         onRequestTextChange={onRequestTextChange}
         onCardAction={onCardAction}
+        onAfterReview={onAfterReview}
       />,
     );
 
     expect(screen.getByText('原文')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Локаль' })).toBeInTheDocument();
     expect(screen.getByText('На проверке')).toBeInTheDocument();
+    expect(screen.getAllByText('eBay').length).toBeGreaterThan(0);
     expect(screen.getByText(/media\/1\.jpg/)).toBeInTheDocument();
     expect(screen.getByText('нет цены')).toBeInTheDocument();
 
@@ -135,6 +139,7 @@ describe('CardDetailSection', () => {
         decision: 'APPROVED',
       }),
     );
+    await waitFor(() => expect(onAfterReview).toHaveBeenCalledWith('APPROVED'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Отклонить' }));
     await waitFor(() =>

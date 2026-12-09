@@ -288,9 +288,29 @@ const sharedReviewKeys = {
     'zh-CN': '目录原文',
   },
   localizedColumn: {
-    ru: 'Для маркетплейса',
-    en: 'For marketplace',
-    'zh-CN': '平台展示',
+    ru: 'Для eBay',
+    en: 'For eBay',
+    'zh-CN': 'eBay 展示',
+  },
+  marketplaceTargetLabel: {
+    ru: 'Площадка',
+    en: 'Marketplace',
+    'zh-CN': '平台',
+  },
+  marketplaceTargetEbay: {
+    ru: 'eBay',
+    en: 'eBay',
+    'zh-CN': 'eBay',
+  },
+  cardFactsHeading: {
+    ru: 'Поля карточки',
+    en: 'Card fields',
+    'zh-CN': '商品字段',
+  },
+  cardsPaginationLabel: {
+    ru: 'Страница {{page}} из {{total}}',
+    en: 'Page {{page}} of {{total}}',
+    'zh-CN': '第 {{page}} / {{total}} 页',
   },
   originalMarker: {
     ru: 'Оригинал',

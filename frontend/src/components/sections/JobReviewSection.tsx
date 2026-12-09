@@ -1,8 +1,11 @@
-import { Badge, Button, Checkbox, Group, Progress, Stack, Text, Title } from '@mantine/core';
+import { useEffect, useMemo, useState } from 'react';
+import { Badge, Button, Checkbox, Group, Pagination, Progress, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardSummary, JobProgress } from '../../api/client';
 import { getApprovalStatusMeta, getWorkflowStatusMeta } from '../../utils/statusLabels';
+
+const CARDS_PER_PAGE = 10;
 
 interface JobReviewSectionProps {
   progress: JobProgress | null;
@@ -28,10 +31,33 @@ export function JobReviewSection({
   onResetWorkspace,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
+  const [page, setPage] = useState(1);
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
   const isWaitingCards = cards.length === 0;
+  const totalPages = Math.max(1, Math.ceil(cards.length / CARDS_PER_PAGE));
+
+  useEffect(() => {
+    if (!activeCardId || cards.length === 0) {
+      return;
+    }
+    const index = cards.findIndex((card) => card.card_id === activeCardId);
+    if (index >= 0) {
+      setPage(Math.floor(index / CARDS_PER_PAGE) + 1);
+    }
+  }, [activeCardId, cards]);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
+  const pageCards = useMemo(() => {
+    const start = (page - 1) * CARDS_PER_PAGE;
+    return cards.slice(start, start + CARDS_PER_PAGE);
+  }, [cards, page]);
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -122,7 +148,7 @@ export function JobReviewSection({
             </Group>
 
             <Stack gap="xs">
-              {cards.map((card) => {
+              {pageCards.map((card) => {
                 const approval = getApprovalStatusMeta(card.approval_status, t);
                 const isActive = activeCardId === card.card_id;
                 return (
@@ -171,6 +197,21 @@ export function JobReviewSection({
                 );
               })}
             </Stack>
+
+            {totalPages > 1 ? (
+              <Group justify="space-between" align="center" wrap="wrap">
+                <Text size="xs" c="dimmed">
+                  {t('cardsPaginationLabel', { page, total: totalPages })}
+                </Text>
+                <Pagination
+                  total={totalPages}
+                  value={page}
+                  onChange={setPage}
+                  size="sm"
+                  aria-label={t('cardsListLabel')}
+                />
+              </Group>
+            ) : null}
           </Stack>
         ) : !progress ? (
           <Text size="sm" c="dimmed">
