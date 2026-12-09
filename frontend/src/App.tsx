@@ -10,6 +10,9 @@ import {
   Text,
   Title,
   createTheme,
+  defaultVariantColorsResolver,
+  type CSSVariablesResolver,
+  type VariantColorsResolver,
 } from '@mantine/core';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -30,6 +33,45 @@ const queryClient = new QueryClient({
   },
 });
 
+const variantColorResolver: VariantColorsResolver = (input) => {
+  const resolved = defaultVariantColorsResolver(input);
+  if (input.variant === 'filled' && (!input.color || input.color === 'mono')) {
+    return {
+      ...resolved,
+      background: 'var(--accent)',
+      hover: 'var(--accent-hover)',
+      color: 'var(--accent-fg)',
+    };
+  }
+  return resolved;
+};
+
+const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {
+    '--mantine-color-mono-filled': '#111827',
+    '--mantine-color-mono-filled-hover': '#1f2937',
+    '--mantine-color-mono-light': 'rgba(17, 24, 39, 0.08)',
+    '--mantine-color-mono-light-hover': 'rgba(17, 24, 39, 0.12)',
+    '--mantine-color-mono-light-color': '#111827',
+    '--mantine-color-mono-outline': '#111827',
+    '--mantine-color-mono-outline-hover': 'rgba(17, 24, 39, 0.06)',
+    '--mantine-primary-color-contrast': '#ffffff',
+    '--mantine-color-anchor': '#374151',
+  },
+  dark: {
+    '--mantine-color-mono-filled': '#f3f4f6',
+    '--mantine-color-mono-filled-hover': '#e5e7eb',
+    '--mantine-color-mono-light': 'rgba(243, 244, 246, 0.12)',
+    '--mantine-color-mono-light-hover': 'rgba(243, 244, 246, 0.18)',
+    '--mantine-color-mono-light-color': '#f3f4f6',
+    '--mantine-color-mono-outline': '#d1d5db',
+    '--mantine-color-mono-outline-hover': 'rgba(243, 244, 246, 0.08)',
+    '--mantine-primary-color-contrast': '#0a0b0d',
+    '--mantine-color-anchor': '#d1d5db',
+  },
+});
+
 const mantineTheme = createTheme({
   colors: {
     mono: [
@@ -44,10 +86,21 @@ const mantineTheme = createTheme({
       '#171717',
       '#0a0a0a',
     ],
+    dark: [
+      '#f3f4f6',
+      '#d1d5db',
+      '#9ca3af',
+      '#6b7280',
+      '#262a33',
+      '#1e222a',
+      '#171a20',
+      '#0a0b0d',
+      '#111317',
+      '#07080a',
+    ],
   },
   primaryColor: 'mono',
-  primaryShade: { light: 8, dark: 0 },
-  autoContrast: true,
+  variantColorResolver,
   defaultRadius: 'md',
 });
 
@@ -125,7 +178,11 @@ function ShellContent() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <MantineProvider theme={mantineTheme} defaultColorScheme="auto">
+      <MantineProvider
+        theme={mantineTheme}
+        cssVariablesResolver={cssVariablesResolver}
+        defaultColorScheme="auto"
+      >
         <ShellContent />
       </MantineProvider>
     </QueryClientProvider>
