@@ -349,19 +349,20 @@ export function CardDetailSection({
             value={requestText}
             onChange={(event) => onRequestTextChange(event.currentTarget.value)}
           />
-          <Button
-            variant="light"
-            size="xs"
-            disabled={!requestText.trim() || busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await sendUserRequest(cardDetail.card_id, { text: requestText });
-                onRequestTextChange('');
-              }, t('requestSent'))
-            }
-          >
-            {t('sendRequest')}
-          </Button>
+          <Group>
+            <Button
+              disabled={!requestText.trim() || busy}
+              loading={busy}
+              onClick={() =>
+                void onCardAction(async () => {
+                  await sendUserRequest(cardDetail.card_id, { text: requestText });
+                  onRequestTextChange('');
+                }, t('requestSent'))
+              }
+            >
+              {t('sendRequest')}
+            </Button>
+          </Group>
         </Stack>
       </Stack>
     </div>
