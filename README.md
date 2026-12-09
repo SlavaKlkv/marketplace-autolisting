@@ -3,7 +3,7 @@
 # Marketplace AutoListing
 
 **AI-платформа автоматической подготовки товарных карточек для маркетплейсов
-из сообщений и загруженных файлов.**
+из загруженных файлов.**
 
 [![CI](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml/badge.svg)](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -112,10 +112,9 @@ make dev
 
 | Окружение | Команда | Порты |
 | --- | --- | --- |
-| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, RabbitMQ UI `:15672`, S3 `:9000` |
-| **DEV + tunnel** | `make dev-tunnel` | Именованный Cloudflare Tunnel → фиксированный HTTPS [`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com) (`CLOUDFLARE_TUNNEL_TOKEN` в `.env.dev`) |
+| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, RabbitMQ UI `:15672`, S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
 | **TEST** | `make test` | Изолированный прогон без публикации портов |
-| **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS |
+| **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
 
 Шаблоны переменных: [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example),
 [`.env.test.example`](.env.test.example), [`.env.prod.example`](.env.prod.example).
@@ -133,9 +132,9 @@ make dev
 | Переменная | Если пусто / не задана |
 | --- | --- |
 | `ADMIN_API_TOKEN` | В `prod` админка отключена (`403 ADMIN_DISABLED`); в DEV допускается `dev-admin` |
-| `TELEGRAM_BOT_TOKEN` | Нет polling/webhook-бота; SPA по `http://localhost:5173` всё равно открывается в браузере |
-| `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Без HTTPS к фронту кнопка Mini App в Telegram отклоняется. В DEV: `https://mp-autolisting.slvklkv.com` + тот же origin в `CORS_ORIGINS`, затем `make dev-tunnel` |
-| `CLOUDFLARE_TUNNEL_TOKEN` | `make dev-tunnel` не стартует; нужен токен туннеля `mp-autolisting` |
+| `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
+| `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
+| `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
 | `OPENROUTER_API_KEY` | Облачный VLM не вызывается |
 | `EBAY_SANDBOX_*` + refresh token | Публикация → `CONNECTION_REQUIRED`; export остаётся доступен |
 | `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |

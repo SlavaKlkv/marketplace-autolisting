@@ -1,8 +1,7 @@
 # Production-конфигурация (по умолчанию).
 # DEV:  make dev  (или docker compose -p mpa-dev -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev up --watch)
 # TEST: make test (или docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test ...)
-# Именованный Cloudflare Tunnel (профиль `tunnel`, `make dev-tunnel`): нужен CLOUDFLARE_TUNNEL_TOKEN.
-# Эфемерный Quick Tunnel (профиль `quick-tunnel`): временный *.trycloudflare.com.
+# Профили tunnel / quick-tunnel — запасные (локальная отладка без них; Mini App — после деплоя на VPS).
 
 x-logging: &default-logging
   driver: json-file
@@ -329,8 +328,21 @@ services:
 
   cloudflared:
     profiles: ["tunnel"]
-    image: cloudflare/cloudflared:latest
-    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARE_TUNNEL_TOKEN}"]
+    # Pin: latest на Docker Desktop/Mac часто рвёт edge (PQ/http2) → 502/520 у Vite-модулей.
+    image: cloudflare/cloudflared:2025.2.1
+    # http2: на Docker Desktop QUIC часто регистрируется и сразу падает → CF 503.
+    command:
+      [
+        "tunnel",
+        "--no-autoupdate",
+        "--protocol",
+        "http2",
+        "--edge-ip-version",
+        "4",
+        "run",
+        "--token",
+        "${CLOUDFLARE_TUNNEL_TOKEN}",
+      ]
     depends_on:
       frontend:
         condition: service_healthy

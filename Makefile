@@ -1,6 +1,6 @@
 .PHONY: help \
 	env-init compose-config \
-	dev dev-tunnel tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
+	dev tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
 	test test-backend test-frontend lint clamav-smoke check \
 	migrate-dev migration-dev migrate-prod \
 	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
@@ -22,33 +22,22 @@ env-init: ## Создать .env.dev / .env.test / .env.prod из example-фай
 	@test -f .env.prod || cp .env.prod.example .env.prod
 	@echo "Готово: .env.dev .env.test .env.prod"
 
-compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / tunnel / vps
+compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / vps
 	@test -f .env.dev  || $(MAKE) env-init
 	$(COMPOSE_DEV) config --quiet
-	CLOUDFLARE_TUNNEL_TOKEN=$${CLOUDFLARE_TUNNEL_TOKEN:-dummy-for-config} $(COMPOSE_DEV) --profile tunnel config --quiet
-	$(COMPOSE_DEV) --profile quick-tunnel config --quiet
 	$(COMPOSE_TEST) config --quiet
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile vps config --quiet
-	@echo "compose config: OK (dev, dev+tunnel, dev+quick-tunnel, test, prod, prod+vps)"
+	@echo "compose config: OK (dev, test, prod, prod+vps)"
 
 # ─── DEV ─────────────────────────────────────────────────────────────────────
 
-dev: ## Запустить локальный DEV-стек с Compose Watch (HMR / reload)
+dev: ## Локальный DEV-стек (браузер http://localhost:5173; без туннеля и Mini App)
 	@test -f .env.dev || $(MAKE) env-init
 	$(COMPOSE_DEV) up --build --watch
 
-dev-tunnel: ## DEV-стек + именованный Cloudflare Tunnel (фиксированный HTTPS)
-	@test -f .env.dev || $(MAKE) env-init
-	@set -a && . ./.env.dev && set +a; \
-	  if [ -z "$$CLOUDFLARE_TUNNEL_TOKEN" ]; then \
-	    echo "Задайте CLOUDFLARE_TUNNEL_TOKEN в .env.dev (токен туннеля mp-autolisting)"; \
-	    exit 1; \
-	  fi
-	$(COMPOSE_DEV) --profile tunnel up --build --watch
-
-tunnel-url: ## Постоянный HTTPS-адрес Mini App (именованный туннель)
-	@set -a && . ./.env.dev 2>/dev/null; set +a; \
+tunnel-url: ## HTTPS-адрес после деплоя (PROD / VPS), не для локальной отладки
+	@set -a && . ./.env.prod 2>/dev/null; set +a; \
 	  echo "$${PUBLIC_APP_URL:-https://mp-autolisting.slvklkv.com}"
 
 dev-down: ## Остановить DEV-стек (данные БД и S3 сохраняются)

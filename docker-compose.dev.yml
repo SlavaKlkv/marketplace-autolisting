@@ -1,5 +1,5 @@
 # Override для разработки: Compose Watch, Vite HMR, uvicorn --reload.
-# Запуск: make dev  (или make dev-tunnel для именованного Cloudflare Tunnel).
+# Запуск: make dev (локальный браузер; без туннеля и Mini App).
 # Имя БД зафиксировано как autolisting_dev, чтобы корневой .env не подменял DEV-схему.
 
 x-backend-watch: &backend-watch
