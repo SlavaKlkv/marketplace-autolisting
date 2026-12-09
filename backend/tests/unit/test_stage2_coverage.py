@@ -145,6 +145,11 @@ def test_clamav_parses_ok_and_found(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda *_a, **_k: _Sock(b"stream: Eicar-Test-Signature FOUND\0"),
     )
     assert scanner.scan_bytes(b"abc") == ScanStatus.INFECTED
+    monkeypatch.setattr(
+        "socket.create_connection",
+        lambda *_a, **_k: _Sock(b"stream: Heuristics.Limits.Exceeded FOUND\0"),
+    )
+    assert scanner.scan_bytes(b"abc") == ScanStatus.SCAN_LIMIT_EXCEEDED
 
 
 def test_mime_sniff_text_and_webp() -> None:

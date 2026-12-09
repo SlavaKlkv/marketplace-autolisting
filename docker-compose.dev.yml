@@ -40,6 +40,7 @@ x-backend-dev-env: &backend-dev-env
   S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-autolisting-storage}
   CLAMAV_HOST: clamav
   CLAMAV_PORT: "3310"
+  CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-300}
   CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
 

@@ -48,7 +48,8 @@ class Settings(BaseSettings):
     # Антивирусная проверка ClamAV до допуска файла в pipeline
     clamav_host: str = "clamav"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
-    clamav_timeout_seconds: int = Field(default=30, ge=5)
+    # Должен покрывать стрим до max_file_size_mib и сканирование (см. clamd ReadTimeout).
+    clamav_timeout_seconds: int = Field(default=300, ge=5)
     clamav_enabled: bool = True
 
     # Начальные конфигурируемые лимиты загрузки MVP (раздел 12 ТЗ)

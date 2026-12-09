@@ -165,13 +165,23 @@ def test_multipart_presign_and_complete(
     storage_mocks["complete_multipart"].assert_called_once()
 
 
-def test_complete_upload_rejects_infected(
+@pytest.mark.parametrize(
+    ("scan_status", "message_fragment"),
+    [
+        (ScanStatus.INFECTED, "обнаружил угрозу"),
+        (ScanStatus.SCAN_LIMIT_EXCEEDED, "превышен лимит"),
+        (ScanStatus.SCAN_ERROR, "Не удалось завершить"),
+    ],
+)
+def test_complete_upload_rejects_non_clean_scan(
     client: TestClient,
     job: ProcessingJob,
     storage_mocks: dict[str, MagicMock],
+    scan_status: ScanStatus,
+    message_fragment: str,
 ) -> None:
-    """Infected/скан ≠ CLEAN → 422 и документ без verified VersionId."""
-    storage_mocks["scan"].return_value = ScanStatus.INFECTED
+    """Non-CLEAN скан → 422, код статуса и различимое сообщение без verified VersionId."""
+    storage_mocks["scan"].return_value = scan_status
     response = client.post(
         "/api/v1/uploads/complete",
         json={
@@ -181,7 +191,10 @@ def test_complete_upload_rejects_infected(
         },
     )
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == ScanStatus.INFECTED.value
+    error = response.json()["error"]
+    assert error["code"] == scan_status.value
+    assert message_fragment in error["message"]
+    assert error["message"] != "Файл не допущен в pipeline после антивирусной проверки."
 
 
 def test_upload_session_unknown_job(client: TestClient, storage_mocks: dict[str, Any]) -> None:

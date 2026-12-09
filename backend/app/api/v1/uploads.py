@@ -16,7 +16,7 @@ from app.deps import get_sync_session
 from app.errors import AppError, ErrorCategory, UploadErrorCode
 from app.models import SourceDocument
 from app.schemas.enums import ScanStatus, WorkflowStatus
-from app.services.clamav import ClamAVScanner
+from app.services.clamav import ClamAVScanner, rejection_message_for_scan
 from app.services.outbox import enqueue_outbox_event
 from app.services.s3 import S3StorageService
 
@@ -202,7 +202,7 @@ def complete_upload(
         session.commit()
         raise AppError(
             code=scan_status.value,
-            message="Файл не допущен в pipeline после антивирусной проверки.",
+            message=rejection_message_for_scan(scan_status),
             category=ErrorCategory.UPLOAD_VALIDATION,
             http_status=422,
             retryable=False,
