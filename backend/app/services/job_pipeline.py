@@ -348,9 +348,8 @@ def continue_after_parse(
     )
     profile = _content_profile(settings)
     agent = CardContentAgent(profile=profile)
-    products = list(
-        session.execute(select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)).scalars()
-    )
+    product_stmt = select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
+    products = list(session.execute(product_stmt).scalars())
     created_cards: list[ProductCard] = []
     for product in products:
         if product.entity_role == ProductEntityRole.MODEL.value:
