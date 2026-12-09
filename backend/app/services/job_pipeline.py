@@ -143,9 +143,13 @@ def _synthetic_rows_from_pages(
         title = next((line.strip() for line in text.splitlines() if line.strip()), "")
         if not title:
             title = f"{catalog_title} — page {page_no}"
-        description = text[:2000] if text else (
-            f"Source page {page_no} from {filename or 'catalog'} ({locator}). "
-            "Scanned page without text layer — review and enrich before eBay publish."
+        description = (
+            text[:2000]
+            if text
+            else (
+                f"Source page {page_no} from {filename or 'catalog'} ({locator}). "
+                "Scanned page without text layer — review and enrich before eBay publish."
+            )
         )
         rows.append(
             {

@@ -107,7 +107,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
   };
 
   const handleAfterReview = useCallback(
-    (_decision: 'APPROVED' | 'REJECTED') => {
+    () => {
       const currentId = workspace.activeCardId;
       const ordered = workspace.cards;
       if (!currentId || ordered.length === 0) {
