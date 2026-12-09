@@ -1,12 +1,62 @@
-"""Базовые идемпотентные задачи Celery для очередей `catalog_processing` и `model_io`."""
+"""Идемпотентные задачи Celery для очередей `catalog_processing` и `model_io`."""
 
+from __future__ import annotations
+
+from uuid import UUID
+
+from app.config import get_settings
+from app.database import create_sync_engine_and_session
+from app.models import SourceDocument
+from app.parsers.factory import build_parser_registry
+from app.services.document_parse import parse_source_document
+from app.services.s3 import S3StorageService
 from app.workers.celery_app import celery_app
 
 
-@celery_app.task(name="app.workers.tasks.process_document_stage")
+@celery_app.task(
+    name="app.workers.tasks.process_document_stage",
+    soft_time_limit=1800,
+    time_limit=1860,
+)
 def process_document_stage(job_id: str, document_id: str, object_key: str) -> dict[str, str]:
-    """Каркасная задача обработки документа; принимает только идентификаторы и ключ S3."""
-    return {"status": "accepted", "job_id": job_id, "document_id": document_id, "object_key": object_key}
+    """Скачивает verified-объект из quarantine и выполняет `source_parse`."""
+    settings = get_settings()
+    engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    try:
+        with session_factory() as session:
+            document = session.get(SourceDocument, UUID(document_id))
+            if document is None:
+                return {
+                    "status": "missing_document",
+                    "job_id": job_id,
+                    "document_id": document_id,
+                    "object_key": object_key,
+                }
+            storage = S3StorageService(settings)
+            content = storage.get_object_bytes(
+                bucket=settings.s3_quarantine_bucket,
+                key=object_key,
+                version_id=document.verified_object_version_id,
+            )
+            mime_type = document.detected_mime_type or document.declared_mime_type or "application/octet-stream"
+            result = parse_source_document(
+                session,
+                registry=build_parser_registry(settings),
+                source_document=document,
+                content=content,
+                mime_type=mime_type,
+            )
+            session.commit()
+            return {
+                "status": "parsed" if not result.cache_hit else "cache_hit",
+                "job_id": job_id,
+                "document_id": document_id,
+                "object_key": object_key,
+                "stage_run_id": str(result.stage_run_id),
+                "blocks_created": str(result.blocks_created),
+            }
+    finally:
+        engine.dispose()
 
 
 @celery_app.task(name="app.workers.tasks.run_model_io_stage")

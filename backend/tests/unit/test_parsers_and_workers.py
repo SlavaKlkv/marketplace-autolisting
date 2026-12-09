@@ -53,7 +53,7 @@ def test_celery_queues_and_stub_tasks() -> None:
     assert routes["app.workers.tasks.run_model_io_stage"]["queue"] == QUEUE_MODEL_IO
     assert celery_app.conf.worker_prefetch_multiplier == 1
 
-    assert process_document_stage("job-1", "doc-1", "quarantine/obj")["status"] == "accepted"
+    assert process_document_stage.name == "app.workers.tasks.process_document_stage"
     assert run_model_io_stage("job-1", "run-1")["status"] == "accepted"
     assert reconcile_stale_stage_runs()["status"] == "checked"
 
