@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../test-utils';
@@ -33,6 +33,20 @@ const cards = [
     price: null,
   },
 ];
+
+function makeCards(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    card_id: `card-${index + 1}`,
+    version: 1,
+    fingerprint: `fp-${index + 1}`,
+    approval_status: 'PENDING' as const,
+    processing_job_id: 'job-1',
+    category_code: null,
+    category_path: null,
+    title: `Товар ${index + 1}`,
+    price: null,
+  }));
+}
 
 describe('JobReviewSection', () => {
   it('показывает человеческий статус, открывает карточку и делает bulk review', () => {
@@ -73,5 +87,27 @@ describe('JobReviewSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Загрузить новый каталог' }));
     expect(onResetWorkspace).toHaveBeenCalledOnce();
+  });
+
+  it('пагинирует список карточек по 10 на страницу', async () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={makeCards(12)}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        activeCardId="card-12"
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Товар 12/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/^Товар 1$/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Страница 2 из 2/)).toBeInTheDocument();
   });
 });

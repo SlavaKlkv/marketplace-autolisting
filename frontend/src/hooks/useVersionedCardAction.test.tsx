@@ -29,10 +29,12 @@ describe('useVersionedCardAction', () => {
     const { result } = renderHook(() => useVersionedCardAction({ refreshJob, reloadCard }));
     const action = vi.fn().mockResolvedValue(undefined);
 
+    let ok = false;
     await act(async () => {
-      await result.current.runCardAction(action);
+      ok = await result.current.runCardAction(action);
     });
 
+    expect(ok).toBe(true);
     expect(action).toHaveBeenCalledOnce();
     expect(refreshJob).toHaveBeenCalledOnce();
     expect(reloadCard).toHaveBeenCalledOnce();

@@ -24,6 +24,24 @@ import {
 } from '../../api/client';
 import { getApprovalStatusMeta } from '../../utils/statusLabels';
 
+function readFactMap(payload: Record<string, unknown>): Record<string, string> {
+  const facts = payload.facts;
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(facts as Record<string, unknown>)) {
+    if (value === null || value === undefined) {
+      continue;
+    }
+    const text = String(value).trim();
+    if (text) {
+      result[key] = text;
+    }
+  }
+  return result;
+}
+
 interface CardDetailSectionProps {
   cardDetail: CardDetail;
   guard: VersionGuard;
@@ -36,7 +54,11 @@ interface CardDetailSectionProps {
   onClarificationAnswerClear: (questionId: string) => void;
   requestText: string;
   onRequestTextChange: (value: string) => void;
-  onCardAction: (action: () => Promise<unknown>, successMessage?: string) => void;
+  onCardAction: (
+    action: () => Promise<unknown>,
+    successMessage?: string,
+  ) => Promise<boolean | void> | void;
+  onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
 }
 
 export function CardDetailSection({
@@ -52,10 +74,38 @@ export function CardDetailSection({
   requestText,
   onRequestTextChange,
   onCardAction,
+  onAfterReview,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
   const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
+  const facts = readFactMap(cardDetail.payload);
   const displayTitle = activeLocale?.title ?? cardDetail.title ?? t('cardUntitled');
+  const factRows = (
+    [
+      ['sku', facts.sku ?? facts.source_product_code],
+      ['brand', facts.brand],
+      [
+        'price',
+        cardDetail.price ? `${cardDetail.price.amount} ${cardDetail.price.currency}` : facts.price,
+      ],
+      ['category', cardDetail.category_path ?? facts.category],
+    ] as const
+  ).filter(([, value]) => Boolean(value)) as [string, string][];
+
+  const runReview = (decision: 'APPROVED' | 'REJECTED') => {
+    void (async () => {
+      const ok = await onCardAction(async () => {
+        await reviewCard(cardDetail.card_id, {
+          ...guard,
+          decision,
+        });
+      });
+      // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
+      if (ok !== false) {
+        onAfterReview?.(decision);
+      }
+    })();
+  };
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -68,6 +118,9 @@ export function CardDetailSection({
               </Title>
               <Badge color={approvalMeta.color} variant="light">
                 {approvalMeta.label}
+              </Badge>
+              <Badge color="blue" variant="light">
+                {t('marketplaceTargetLabel')}: {t('marketplaceTargetEbay')}
               </Badge>
             </Group>
             <Text size="xs" c="dimmed">
@@ -103,56 +156,63 @@ export function CardDetailSection({
                 ) : null}
               </Group>
               <Text size="sm" fw={600}>
-                {activeLocale?.original_title ?? '—'}
+                {activeLocale?.original_title ?? facts.title ?? '—'}
               </Text>
               <Text size="sm" c="dimmed">
-                {activeLocale?.original_description ?? '—'}
+                {activeLocale?.original_description ?? facts.description ?? '—'}
               </Text>
             </Stack>
           </div>
 
           <div className="mp-surface-subtle" style={{ padding: '16px', flex: 1, minWidth: 220 }}>
             <Stack gap="xs">
-              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
-                {t('localizedColumn')}
-              </Text>
+              <Group justify="space-between" align="center">
+                <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                  {t('localizedColumn')}
+                </Text>
+                <Badge color="blue" variant="outline" size="xs">
+                  {t('marketplaceTargetEbay')}
+                </Badge>
+              </Group>
               <Text size="sm" fw={600}>
                 {activeLocale?.title ?? cardDetail.title ?? '—'}
               </Text>
               <Text size="sm" c="dimmed">
-                {activeLocale?.description ?? '—'}
+                {activeLocale?.description ?? facts.description ?? '—'}
               </Text>
             </Stack>
           </div>
         </Group>
 
+        {factRows.length > 0 ? (
+          <Stack gap={6}>
+            <Text fw={600} size="sm">
+              {t('cardFactsHeading')}
+            </Text>
+            {factRows.map(([key, value]) => (
+              <Group
+                key={key}
+                justify="space-between"
+                gap="sm"
+                className="mp-surface-subtle"
+                p="xs"
+              >
+                <Text size="sm" c="dimmed">
+                  {key}
+                </Text>
+                <Text size="sm" ta="right">
+                  {value}
+                </Text>
+              </Group>
+            ))}
+          </Stack>
+        ) : null}
+
         <Group gap="sm">
-          <Button
-            loading={busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await reviewCard(cardDetail.card_id, {
-                  ...guard,
-                  decision: 'APPROVED',
-                });
-              })
-            }
-          >
+          <Button loading={busy} onClick={() => runReview('APPROVED')}>
             {t('approveCard')}
           </Button>
-          <Button
-            color="red"
-            variant="light"
-            loading={busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await reviewCard(cardDetail.card_id, {
-                  ...guard,
-                  decision: 'REJECTED',
-                });
-              })
-            }
-          >
+          <Button color="red" variant="light" loading={busy} onClick={() => runReview('REJECTED')}>
             {t('rejectCard')}
           </Button>
         </Group>

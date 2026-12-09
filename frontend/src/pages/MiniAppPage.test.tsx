@@ -120,7 +120,8 @@ describe('MiniAppPage', () => {
     await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
     expect(screen.getByText('Из каталога')).toBeInTheDocument();
-    expect(screen.getByText('Для маркетплейса')).toBeInTheDocument();
+    expect(screen.getByText('Для eBay')).toBeInTheDocument();
+    expect(screen.getAllByText('eBay').length).toBeGreaterThan(0);
   });
 
   it('использует meta для форматов и лимитов', () => {
