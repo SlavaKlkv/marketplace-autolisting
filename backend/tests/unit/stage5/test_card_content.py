@@ -222,3 +222,28 @@ def test_deterministic_generator_localizes_labels_and_truncates() -> None:
         facts={"title": "T", "color": "black"}, fields=["bullets"], profile=profile, locale="de"
     )
     assert unknown_locale["bullets"] == ["Цвет: black"]
+
+
+def test_provider_receives_task_instructions_when_present_and_skips_blank() -> None:
+    captured: list[tuple[str, dict[str, Any]]] = []
+
+    class _CapturingProvider:
+        provider_name = "capture"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            assert schema_name == "GeneratedCardFields"
+            captured.append((prompt, payload))
+            return {"title": "Кресло офисное Comfort EC-100", "used_facts": ["title"]}
+
+    provider = _CapturingProvider()
+    CardContentAgent(load_profile(), generator=ProviderCardGenerator(provider)).run(
+        _input(task_instructions="  выделить бренд Ergo  "),
+        fields=["title"],
+    )
+    CardContentAgent(load_profile(), generator=ProviderCardGenerator(provider)).run(
+        _input(task_instructions="   "),
+        fields=["title"],
+    )
+    assert "выделить бренд Ergo" in captured[0][0]
+    assert captured[0][1]["task_instructions"] == "выделить бренд Ergo"
+    assert "task_instructions" not in captured[1][1]

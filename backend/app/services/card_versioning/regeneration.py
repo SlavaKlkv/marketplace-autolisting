@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.agents.card_content import CardContentAgent
 from app.agents.contracts import CardContentInput
 from app.domain.card_fingerprint import card_fingerprint
-from app.models import ProductCard
+from app.models import ProcessingJob, ProductCard
 from app.providers.fx import SnapshotExchangeRates
 from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
 from app.services.card_versioning.types import VersionResult
@@ -65,6 +65,12 @@ def spawn_regenerated(
     return VersionResult(new, created=True)
 
 
+def _job_instructions(session: Session, job_id: UUID) -> str | None:
+    """Возвращает инструкции задачи обработки, если задача существует."""
+    job = session.get(ProcessingJob, job_id)
+    return job.task_instructions if job is not None else None
+
+
 def update_facts_for_card(
     session: Session,
     current: ProductCard,
@@ -87,6 +93,7 @@ def update_facts_for_card(
             variant_id=current.variant_id,
             confirmed_facts=facts,
             fact_origins=origins_in,
+            task_instructions=_job_instructions(session, current.processing_job_id),
         ),
         previous=current.payload,
         card_id=current.card_id,
@@ -153,6 +160,7 @@ def regenerate_fields(
             variant_id=current.variant_id,
             confirmed_facts=dict(current.payload.get("facts") or {}),
             fact_origins=fact_origins_from_payload(current.payload),
+            task_instructions=_job_instructions(session, current.processing_job_id),
         ),
         locale=locale,
         previous=current.payload,

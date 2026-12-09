@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -366,3 +367,28 @@ def test_to_contract_roundtrip(session: Session, make_card: Callable[..., Produc
     contract = cv.to_contract(card)
     assert (contract.card_id, contract.version, contract.fingerprint) == (card.card_id, 1, card.fingerprint)
     assert load_profile().code == "default"
+
+
+def test_regenerate_fields_forwards_job_task_instructions(
+    session: Session, job: ProcessingJob, make_card: Callable[..., ProductCard]
+) -> None:
+    job.task_instructions = "выделить бренд"
+    session.commit()
+    card = make_card()
+    seen: list[str | None] = []
+    real_agent = CardContentAgent(load_profile())
+
+    class _SpyGenerator:
+        def generate(self, **kwargs: Any) -> dict[str, Any]:
+            seen.append(kwargs.get("task_instructions"))
+            return real_agent._fallback.generate(
+                facts=kwargs["facts"],
+                fields=kwargs["fields"],
+                profile=kwargs["profile"],
+                locale=kwargs["locale"],
+                task_instructions=kwargs.get("task_instructions"),
+            )
+
+    spy_agent = CardContentAgent(load_profile(), generator=_SpyGenerator())
+    cv.regenerate_fields(session, card.card_id, ["title"], agent=spy_agent)
+    assert seen == ["выделить бренд"]

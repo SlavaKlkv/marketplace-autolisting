@@ -348,6 +348,8 @@ def continue_after_parse(
     )
     profile = _content_profile(settings)
     agent = CardContentAgent(profile=profile)
+    job_row = session.get(ProcessingJob, job_id)
+    job_instructions = job_row.task_instructions if job_row is not None else None
     product_stmt = select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
     products = list(session.execute(product_stmt).scalars())
     created_cards: list[ProductCard] = []
@@ -374,6 +376,7 @@ def continue_after_parse(
                     variant_id=variant.id if variant else None,
                     confirmed_facts=facts,
                     fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
+                    task_instructions=job_instructions,
                 )
             )
             locales = build_locales(content.card.payload, profile=profile)

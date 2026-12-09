@@ -64,6 +64,7 @@ class CardContentInput(AgentModel):
     confirmed_facts: dict[str, Any] = Field(default_factory=dict)
     # Происхождение факта (SOURCE_DOCUMENT / EXTERNAL_WEB / USER_INPUT) для бейджей Field Origin
     fact_origins: dict[str, str] = Field(default_factory=dict)
+    task_instructions: str | None = None
 
 
 class CardContentResult(AgentModel):
