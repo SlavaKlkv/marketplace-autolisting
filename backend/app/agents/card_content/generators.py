@@ -49,7 +49,9 @@ class DeterministicCardGenerator:
         fields: Sequence[str],
         profile: ContentProfileContract,
         locale: str,
+        task_instructions: str | None = None,
     ) -> dict[str, Any]:
+        del task_instructions
         limits = profile.config.limits
         out: dict[str, Any] = {"used_facts": []}
         used: list[str] = out["used_facts"]
@@ -93,20 +95,26 @@ class ProviderCardGenerator:
         fields: Sequence[str],
         profile: ContentProfileContract,
         locale: str,
+        task_instructions: str | None = None,
     ) -> dict[str, Any]:
         self.calls += 1
+        instructions = (task_instructions or "").strip()
         prompt = (
             "Сгенерируй поля товарной карточки ТОЛЬКО из переданных подтверждённых фактов. "
             "Не добавляй чисел, характеристик и утверждений, которых нет в фактах."
         )
+        request_payload: dict[str, Any] = {
+            "facts": facts,
+            "fields": list(fields),
+            "locale": locale,
+            "tone": profile.config.tone,
+            "limits": profile.config.limits.model_dump(),
+        }
+        if instructions:
+            prompt += f" Учитывай пожелания пользователя к оформлению и формулировкам: {instructions}"
+            request_payload["task_instructions"] = instructions
         return self._provider.generate_structured(
             prompt=prompt,
             schema_name="GeneratedCardFields",
-            payload={
-                "facts": facts,
-                "fields": list(fields),
-                "locale": locale,
-                "tone": profile.config.tone,
-                "limits": profile.config.limits.model_dump(),
-            },
+            payload=request_payload,
         )

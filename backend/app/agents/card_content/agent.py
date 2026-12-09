@@ -36,24 +36,39 @@ class CardContentAgent:
         self.model_calls = 0
 
     def _validated_candidate(
-        self, facts: dict[str, Any], fields: Sequence[str], locale: str, issues: list[dict[str, Any]]
+        self,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        locale: str,
+        issues: list[dict[str, Any]],
+        task_instructions: str | None = None,
     ) -> GeneratedCardFields | None:
         try:
-            raw = self._generator.generate(facts=facts, fields=fields, profile=self.profile, locale=locale)
+            raw = self._generator.generate(
+                facts=facts,
+                fields=fields,
+                profile=self.profile,
+                locale=locale,
+                task_instructions=task_instructions,
+            )
             return GeneratedCardFields.model_validate(raw)
         except ValidationError as exc:
             issues.append({"code": "AI_SCHEMA_INVALID", "detail": str(exc.error_count())})
             return None
 
     def _generate_fields(
-        self, facts: dict[str, Any], fields: Sequence[str], locale: str
+        self,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        locale: str,
+        task_instructions: str | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
         """Кандидат → схема → постпроверка → детерминированный fallback для отклонённых полей."""
         issues: list[dict[str, Any]] = []
         limits = self.profile.config.limits
         accepted: dict[str, Any] = {}
         pending = list(fields)
-        candidate = self._validated_candidate(facts, pending, locale, issues)
+        candidate = self._validated_candidate(facts, pending, locale, issues, task_instructions)
         self.model_calls = int(getattr(self._generator, "calls", 0))
         if candidate is not None:
             checked = semantic_postcheck(candidate, pending, facts, limits)
@@ -62,7 +77,13 @@ class CardContentAgent:
             pending = [name for name in pending if name not in accepted]
         fallback_fields: list[str] = []
         if pending:
-            raw = self._fallback.generate(facts=facts, fields=pending, profile=self.profile, locale=locale)
+            raw = self._fallback.generate(
+                facts=facts,
+                fields=pending,
+                profile=self.profile,
+                locale=locale,
+                task_instructions=task_instructions,
+            )
             fallback_candidate = GeneratedCardFields.model_validate(raw)
             checked = semantic_postcheck(fallback_candidate, pending, facts, limits)
             accepted.update(checked.fields)
@@ -97,7 +118,9 @@ class CardContentAgent:
         issues: list[dict[str, Any]] = []
         fallback_fields: list[str] = []
         if targets:
-            generated, issues, fallback_fields = self._generate_fields(facts, targets, locale)
+            generated, issues, fallback_fields = self._generate_fields(
+                facts, targets, locale, payload.task_instructions
+            )
 
         merged_fields: dict[str, Any] = {
             name: prev_fields[name] for name in GENERATED_TEXT_FIELDS if name in prev_fields

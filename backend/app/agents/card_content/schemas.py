@@ -55,6 +55,7 @@ class CardTextGenerator(Protocol):
         fields: Sequence[str],
         profile: ContentProfileContract,
         locale: str,
+        task_instructions: str | None = None,
     ) -> dict[str, Any]:
         """Возвращает словарь кандидатов, совместимый с `GeneratedCardFields`."""
         ...
