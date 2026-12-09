@@ -62,12 +62,19 @@ def test_process_outbox_batch_success_and_retry(monkeypatch: pytest.MonkeyPatch)
 
     calls: list[str] = []
 
-    def _publish(settings: Settings, *, queue_name: str, body: bytes, headers: dict[str, str]) -> None:
+    def _publish(
+        settings: Settings,
+        event: object,
+        *,
+        body: bytes,
+        headers: dict[str, str],
+    ) -> None:
+        del settings, event, body
         calls.append(headers["idempotency_key"])
         if headers["idempotency_key"] == "fail":
             raise RuntimeError("broker down")
 
-    monkeypatch.setattr("app.workers.outbox_dispatcher._publish_amqp", _publish)
+    monkeypatch.setattr("app.workers.outbox_dispatcher._publish_outbox_event", _publish)
     published = process_outbox_batch(_Session(), Settings())  # type: ignore[arg-type]
     assert published == 1
     assert event_ok.status == OutboxStatus.PUBLISHED.value

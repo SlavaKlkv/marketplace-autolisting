@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     sync_database_url: str = "postgresql+psycopg://postgres:postgres@postgres:5432/autolisting_dev"
 
     redis_url: str = "redis://redis:6379/0"
-    rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672//"
+    rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672/%2F"
 
     # Объектное хранилище (S3-совместимый интерфейс; по умолчанию MinIO в локальном Compose)
     s3_endpoint_url: str = "http://s3:9000"

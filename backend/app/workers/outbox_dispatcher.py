@@ -9,6 +9,7 @@ import random
 import signal
 import socket
 import threading
+from typing import Any
 from urllib.parse import urlparse
 import uuid
 
@@ -19,6 +20,7 @@ from app.config import Settings, get_settings
 from app.database import create_sync_engine_and_session
 from app.models import OutboxEvent
 from app.schemas.enums import OutboxStatus
+from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 
@@ -26,14 +28,40 @@ MAX_ATTEMPTS = 8
 LEASE_SECONDS = 30
 
 
-def _publish_amqp(settings: Settings, *, queue_name: str, body: bytes, headers: dict[str, str]) -> None:
-    """Публикует сообщение в RabbitMQ с confirm.select."""
+def _pika_url_parameters(rabbitmq_url: str) -> Any:
+    """Строит параметры pika; пустой vhost из `...:5672//` нормализует в `/`."""
     try:
         import pika
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("Пакет pika обязателен для OutboxDispatcher") from exc
 
-    params = pika.URLParameters(settings.rabbitmq_url)
+    params = pika.URLParameters(rabbitmq_url)
+    # pika трактует `amqp://host:5672//` как virtual_host='', Celery/kombu — как `/`
+    if not params.virtual_host:
+        params.virtual_host = "/"
+    return params
+
+
+def _celery_call_for_event(event: OutboxEvent) -> tuple[str, list[Any]] | None:
+    """Сопоставляет тип outbox-события с Celery-задачей и позиционными аргументами."""
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    if event.event_type == "document.ready_for_processing":
+        return (
+            "app.workers.tasks.process_document_stage",
+            [
+                str(payload["processing_job_id"]),
+                str(payload["source_document_id"]),
+                str(payload["storage_key"]),
+            ],
+        )
+    return None
+
+
+def _publish_amqp(settings: Settings, *, queue_name: str, body: bytes, headers: dict[str, str]) -> None:
+    """Публикует сырое сообщение в RabbitMQ с confirm.select (DLQ и fallback)."""
+    import pika
+
+    params = _pika_url_parameters(settings.rabbitmq_url)
     connection = pika.BlockingConnection(params)
     try:
         channel = connection.channel()
@@ -53,6 +81,32 @@ def _publish_amqp(settings: Settings, *, queue_name: str, body: bytes, headers: 
         )
     finally:
         connection.close()
+
+
+def _publish_outbox_event(
+    settings: Settings,
+    event: OutboxEvent,
+    *,
+    body: bytes,
+    headers: dict[str, str],
+) -> None:
+    """Публикует событие как Celery-задачу либо как сырой envelope в очередь/DLQ."""
+    celery_call = _celery_call_for_event(event)
+    if celery_call is not None:
+        task_name, args = celery_call
+        celery_app.send_task(
+            task_name,
+            args=args,
+            queue=event.queue_name,
+            headers=headers,
+        )
+        return
+    _publish_amqp(
+        settings,
+        queue_name=event.queue_name,
+        body=body,
+        headers=headers,
+    )
 
 
 def _backoff_seconds(attempt: int) -> float:
@@ -96,13 +150,9 @@ def process_outbox_batch(session: Session, settings: Settings, *, limit: int = 2
             },
             ensure_ascii=False,
         ).encode("utf-8")
+        headers = {"idempotency_key": event.idempotency_key, "event_type": event.event_type}
         try:
-            _publish_amqp(
-                settings,
-                queue_name=event.queue_name,
-                body=body,
-                headers={"idempotency_key": event.idempotency_key, "event_type": event.event_type},
-            )
+            _publish_outbox_event(settings, event, body=body, headers=headers)
             event.status = OutboxStatus.PUBLISHED.value
             event.published_at = datetime.now(UTC)
             event.last_error = None
