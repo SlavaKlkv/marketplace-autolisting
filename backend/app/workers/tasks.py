@@ -9,6 +9,7 @@ from app.database import create_sync_engine_and_session
 from app.models import SourceDocument
 from app.parsers.factory import build_parser_registry
 from app.services.document_parse import parse_source_document
+from app.services.job_pipeline import continue_after_parse
 from app.services.s3 import S3StorageService
 from app.workers.celery_app import celery_app
 
@@ -19,7 +20,7 @@ from app.workers.celery_app import celery_app
     time_limit=1860,
 )
 def process_document_stage(job_id: str, document_id: str, object_key: str) -> dict[str, str]:
-    """Скачивает verified-объект из quarantine и выполняет `source_parse`."""
+    """`source_parse`, затем подготовка карточек до READY_FOR_REVIEW (без publish)."""
     settings = get_settings()
     engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
     try:
@@ -39,21 +40,29 @@ def process_document_stage(job_id: str, document_id: str, object_key: str) -> di
                 version_id=document.verified_object_version_id,
             )
             mime_type = document.detected_mime_type or document.declared_mime_type or "application/octet-stream"
-            result = parse_source_document(
+            parsed = parse_source_document(
                 session,
                 registry=build_parser_registry(settings),
                 source_document=document,
                 content=content,
                 mime_type=mime_type,
             )
+            pipeline = continue_after_parse(
+                session,
+                settings,
+                job_id=UUID(job_id),
+                document_id=UUID(document_id),
+            )
             session.commit()
             return {
-                "status": "parsed" if not result.cache_hit else "cache_hit",
+                "status": "parsed" if not parsed.cache_hit else "cache_hit",
                 "job_id": job_id,
                 "document_id": document_id,
                 "object_key": object_key,
-                "stage_run_id": str(result.stage_run_id),
-                "blocks_created": str(result.blocks_created),
+                "stage_run_id": str(parsed.stage_run_id),
+                "blocks_created": str(parsed.blocks_created),
+                "cards": str(pipeline.cards),
+                "products": str(pipeline.products),
             }
     finally:
         engine.dispose()
