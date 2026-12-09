@@ -66,6 +66,37 @@ describe('Admin sections', () => {
     expect(onOpenJob).toHaveBeenCalledWith('job-9');
   });
 
+  it('AdminJobsListSection пагинирует список загрузок по 10 элементов', () => {
+    const jobs = Array.from({ length: 12 }, (_, idx) => ({
+      id: `job-${idx + 1}`,
+      workflow_status: 'COMPLETED',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: null,
+      created_at: null,
+      updated_at: null,
+    }));
+
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={jobs}
+        selectedJobId={null}
+        onSelectedJobIdChange={vi.fn()}
+        busy={false}
+        onOpenJob={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Страница 1 из 2')).toBeInTheDocument();
+    expect(screen.getByText('job-1')).toBeInTheDocument();
+    expect(screen.queryByText('job-11')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.getByText('Страница 2 из 2')).toBeInTheDocument();
+    expect(screen.getByText('job-11')).toBeInTheDocument();
+    expect(screen.queryByText('job-1')).not.toBeInTheDocument();
+  });
+
   it('AdminJobDetailSection рендерит детали и restart', () => {
     const onRestart = vi.fn();
 
