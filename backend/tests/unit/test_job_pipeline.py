@@ -145,5 +145,7 @@ def test_pipeline_empty_pdf_pages_create_pending_cards(session: Session) -> None
     cards = session.execute(select(ProductCard).where(ProductCard.is_latest.is_(True))).scalars().all()
     assert len(cards) == 2
     assert all(card.approval_status == ApprovalStatus.PENDING.value for card in cards)
+    titles = [str((card.payload or {}).get("fields", {}).get("title") or card.payload) for card in cards]
+    assert any("scan" in title.lower() or "page" in title.lower() for title in titles)
     session.refresh(job)
     assert job.workflow_status == WorkflowStatus.READY_FOR_REVIEW.value

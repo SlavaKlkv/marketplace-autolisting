@@ -55,13 +55,32 @@ class DeterministicCardGenerator:
         limits = profile.config.limits
         out: dict[str, Any] = {"used_facts": []}
         used: list[str] = out["used_facts"]
-        title_parts: list[str] = []
-        for key in ("brand", "title", "model_code"):
-            value = facts.get(key)
-            if value is not None and str(value) not in title_parts:
-                title_parts.append(str(value))
-                used.append(key)
-        title = truncate(" ".join(title_parts), limits.title_max_length)
+        # Не дублируем бренд, если он уже есть в title («Catalog» + «Catalog page 1»).
+        title_fact = facts.get("title")
+        brand = facts.get("brand")
+        model_code = facts.get("model_code")
+        if title_fact is not None and str(title_fact).strip():
+            title = str(title_fact).strip()
+            used.append("title")
+            if brand is not None and str(brand).strip():
+                brand_text = str(brand).strip()
+                if brand_text.lower() not in title.lower():
+                    title = f"{brand_text} {title}".strip()
+                    used.append("brand")
+            if model_code is not None and str(model_code).strip():
+                code_text = str(model_code).strip()
+                if code_text.lower() not in title.lower():
+                    title = f"{title} {code_text}".strip()
+                    used.append("model_code")
+        else:
+            title_parts: list[str] = []
+            for key in ("brand", "model_code"):
+                value = facts.get(key)
+                if value is not None and str(value).strip() and str(value) not in title_parts:
+                    title_parts.append(str(value).strip())
+                    used.append(key)
+            title = " ".join(title_parts)
+        title = truncate(title, limits.title_max_length)
         if "title" in fields and title:
             out["title"] = title
         specs = [f"{label(key, locale)}: {facts[key]}" for key in BULLET_KEYS if key in facts]

@@ -224,6 +224,24 @@ def test_deterministic_generator_localizes_labels_and_truncates() -> None:
     assert unknown_locale["bullets"] == ["Цвет: black"]
 
 
+def test_deterministic_generator_does_not_duplicate_brand_in_title() -> None:
+    profile = load_profile()
+    out = DeterministicCardGenerator().generate(
+        facts={"brand": "Catalog", "title": "Catalog page 35", "sku": "P0035"},
+        fields=["title", "description"],
+        profile=profile,
+        locale="en",
+    )
+    assert out["title"] == "Catalog page 35"
+    with_brand = DeterministicCardGenerator().generate(
+        facts={"brand": "QIXIN", "title": "Bathroom cabinet — page 12"},
+        fields=["title"],
+        profile=profile,
+        locale="en",
+    )
+    assert with_brand["title"] == "QIXIN Bathroom cabinet — page 12"
+
+
 def test_provider_receives_task_instructions_when_present_and_skips_blank() -> None:
     captured: list[tuple[str, dict[str, Any]]] = []
 

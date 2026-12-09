@@ -42,6 +42,21 @@ config:
     - code: BATHROOM.FIXTURES.FAUCETS
       path: Сантехника / Смесители
       keywords: [смеситель, кран, faucet, mixer, 水龙头]
+    - code: BATHROOM.FURNITURE.CABINETS
+      path: Сантехника / Мебель для ванной / Шкафы и тумбы
+      keywords:
+        [
+          ванной,
+          ванная,
+          bathroom,
+          cabinet,
+          vanity,
+          тумба,
+          шкаф,
+          шкафчик,
+          浴室柜,
+          bathroom cabinet,
+        ]
     - code: HARDWARE.FASTENERS
       path: Крепёж и стройматериалы / Крепёж
       keywords: [винт, болт, гайка, шуруп, screw, bolt, nut, 螺丝]

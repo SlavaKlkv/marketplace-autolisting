@@ -112,8 +112,23 @@ def _blocks_as_dicts(blocks: list[DocumentBlock]) -> list[dict[str, Any]]:
     ]
 
 
-def _synthetic_rows_from_pages(blocks: list[dict[str, Any]], *, limit: int) -> list[dict[str, Any]]:
+def _catalog_hint_from_filename(filename: str | None) -> tuple[str, str]:
+    """Бренд и тематический заголовок из имени файла каталога (без расширения)."""
+    stem = Path(filename or "Catalog").stem.strip() or "Catalog"
+    # Убираем типичные префиксы вроде «QIXIN-2026 First Quarter …»
+    cleaned = " ".join(stem.replace("_", " ").replace("-", " ").split())
+    brand = cleaned.split()[0] if cleaned else "Catalog"
+    return brand[:80], cleaned[:200]
+
+
+def _synthetic_rows_from_pages(
+    blocks: list[dict[str, Any]],
+    *,
+    limit: int,
+    filename: str | None = None,
+) -> list[dict[str, Any]]:
     """Если таблиц нет — по одной строке на страницу (в т.ч. скан без текста)."""
+    brand, catalog_title = _catalog_hint_from_filename(filename)
     rows: list[dict[str, Any]] = []
     for index, block in enumerate(blocks):
         if block.get("block_type") not in {"pdf_page", "paragraph", "document"} and block.get("block_family") not in {
@@ -127,15 +142,20 @@ def _synthetic_rows_from_pages(blocks: list[dict[str, Any]], *, limit: int) -> l
         locator = str(block.get("source_locator") or f"page={page_no}")
         title = next((line.strip() for line in text.splitlines() if line.strip()), "")
         if not title:
-            title = f"Catalog page {page_no}"
+            title = f"{catalog_title} — page {page_no}"
+        description = text[:2000] if text else (
+            f"Source page {page_no} from {filename or 'catalog'} ({locator}). "
+            "Scanned page without text layer — review and enrich before eBay publish."
+        )
         rows.append(
             {
                 "title": title[:240],
                 "source_product_code": f"P{int(page_no):04d}",
-                "brand": "Catalog",
+                "brand": brand,
                 "currency": "USD",
                 "price": "9.99",
-                "description": text[:2000] if text else f"Source: {locator}",
+                "description": description,
+                "category": catalog_title,
             }
         )
         if len(rows) >= limit:
@@ -325,7 +345,11 @@ def continue_after_parse(
 
     rows = list(table_extraction.rows)
     if not rows:
-        rows = _synthetic_rows_from_pages(block_dicts, limit=max_cards)
+        rows = _synthetic_rows_from_pages(
+            block_dicts,
+            limit=max_cards,
+            filename=document.original_filename,
+        )
     rows = rows[:max_cards]
 
     struct_run = _start_stage(
