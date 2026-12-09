@@ -297,10 +297,65 @@ const sharedReviewKeys = {
     en: 'Marketplace',
     'zh-CN': '平台',
   },
-  marketplaceTargetEbay: {
-    ru: 'eBay',
-    en: 'eBay',
-    'zh-CN': 'eBay',
+  factLabelSku: {
+    ru: 'Артикул',
+    en: 'SKU',
+    'zh-CN': '货号',
+  },
+  factLabelBrand: {
+    ru: 'Бренд',
+    en: 'Brand',
+    'zh-CN': '品牌',
+  },
+  factLabelPrice: {
+    ru: 'Цена',
+    en: 'Price',
+    'zh-CN': '价格',
+  },
+  factLabelCategory: {
+    ru: 'Категория',
+    en: 'Category',
+    'zh-CN': '类目',
+  },
+  factLabelTitle: {
+    ru: 'Название',
+    en: 'Title',
+    'zh-CN': '标题',
+  },
+  factLabelDescription: {
+    ru: 'Описание',
+    en: 'Description',
+    'zh-CN': '描述',
+  },
+  priceNotSet: {
+    ru: 'Цена не указана',
+    en: 'Price not set',
+    'zh-CN': '未设置价格',
+  },
+  categoryNotSet: {
+    ru: 'Без категории',
+    en: 'No category',
+    'zh-CN': '无类目',
+  },
+  mediaNoPhoto: {
+    ru: 'Фото не прикреплены',
+    en: 'No photos attached',
+    'zh-CN': '暂无图片',
+  },
+  specsHeading: {
+    ru: 'Характеристики',
+    en: 'Specifications',
+    'zh-CN': '规格参数',
+  },
+  descriptionHeading: {
+    ru: 'Описание',
+    en: 'Description',
+    'zh-CN': '商品描述',
+  },
+  originalSourceHeading: {
+    ru: 'Оригинал',
+    en: 'Original',
+    'zh-CN': '原文',
   },
   cardFactsHeading: {
     ru: 'Поля карточки',

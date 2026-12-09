@@ -127,7 +127,7 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('原文')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Локаль' })).toBeInTheDocument();
     expect(screen.getByText('На проверке')).toBeInTheDocument();
-    expect(screen.getAllByText('eBay').length).toBeGreaterThan(0);
+    expect(screen.queryByText('eBay')).not.toBeInTheDocument();
     expect(screen.getByText(/media\/1\.jpg/)).toBeInTheDocument();
     expect(screen.getByText('нет цены')).toBeInTheDocument();
 
