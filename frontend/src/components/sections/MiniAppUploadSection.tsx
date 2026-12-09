@@ -286,9 +286,11 @@ export function MiniAppUploadSection({
             </Collapse>
           </div>
 
-          <Button size="md" onClick={onSubmit} loading={busy} disabled={files.length === 0 || busy}>
-            {t('uploadSubmit')}
-          </Button>
+          <Group>
+            <Button onClick={onSubmit} loading={busy} disabled={files.length === 0 || busy}>
+              {t('uploadSubmit')}
+            </Button>
+          </Group>
         </Stack>
       </div>
 

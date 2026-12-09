@@ -116,10 +116,10 @@ export function CardDetailSection({
               <Title order={3} size="h4">
                 {displayTitle}
               </Title>
-              <Badge color={approvalMeta.color} variant="light">
+              <Badge color={approvalMeta.color} variant="light" size="sm">
                 {approvalMeta.label}
               </Badge>
-              <Badge color="blue" variant="light">
+              <Badge color="gray" variant="light" size="sm">
                 {t('marketplaceTargetLabel')}: {t('marketplaceTargetEbay')}
               </Badge>
             </Group>
@@ -170,7 +170,7 @@ export function CardDetailSection({
                 <Text size="xs" fw={700} c="dimmed" tt="uppercase">
                   {t('localizedColumn')}
                 </Text>
-                <Badge color="blue" variant="outline" size="xs">
+                <Badge color="gray" variant="outline" size="xs">
                   {t('marketplaceTargetEbay')}
                 </Badge>
               </Group>
@@ -261,18 +261,20 @@ export function CardDetailSection({
             ))
           )}
           {cardDetail.review_items.length > 0 ? (
-            <Button
-              variant="light"
-              size="xs"
-              disabled={busy}
-              onClick={() =>
-                void onCardAction(async () => {
-                  await acceptSuitableCandidates(cardDetail.card_id, guard);
-                })
-              }
-            >
-              {t('acceptSuitable')}
-            </Button>
+            <Group>
+              <Button
+                variant="default"
+                size="xs"
+                disabled={busy}
+                onClick={() =>
+                  void onCardAction(async () => {
+                    await acceptSuitableCandidates(cardDetail.card_id, guard);
+                  })
+                }
+              >
+                {t('acceptSuitable')}
+              </Button>
+            </Group>
           ) : null}
         </Stack>
 
