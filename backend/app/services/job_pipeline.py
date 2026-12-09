@@ -67,6 +67,13 @@ class PipelineResult:
     cards: int = 0
 
 
+def _commit_if_enabled(session: Session, commit_progress: bool) -> None:
+    """Фиксирует промежуточный прогресс в БД, если включён режим живого обновления."""
+    session.flush()
+    if commit_progress:
+        session.commit()
+
+
 def _start_stage(
     session: Session,
     *,
@@ -374,11 +381,13 @@ def _extract_rows_via_vlm(
     job_id: UUID,
     document: SourceDocument,
     blocks: list[dict[str, Any]],
-    stage_run_id: UUID,
+    extract_run: ProcessingStageRun,
     content: bytes | None,
     max_cards: int,
+    commit_progress: bool = False,
 ) -> list[dict[str, Any]]:
     """Извлекает товары через OpenRouter VLM для сканов PDF (без текстового слоя) и изображений."""
+    stage_run_id = extract_run.id
     api_key = settings.openrouter_api_key.strip()
     if not api_key:
         return []
@@ -468,7 +477,17 @@ def _extract_rows_via_vlm(
         targets.append((None, raw_bytes, mime, locator))
 
     extracted_rows: list[dict[str, Any]] = []
-    for target_page_no, img_bytes, mime, locator in targets:
+    total_targets = len(targets)
+    if total_targets > 0:
+        extract_run.checkpoint = {
+            **dict(extract_run.checkpoint or {}),
+            "items_done": 0,
+            "items_total": total_targets,
+            "vlm_rows": 0,
+        }
+        _commit_if_enabled(session, commit_progress)
+
+    for idx, (target_page_no, img_bytes, mime, locator) in enumerate(targets, start=1):
         try:
             budget.reserve(
                 processing_job_id=job_id,
@@ -490,6 +509,13 @@ def _extract_rows_via_vlm(
                 message=exc.message,
                 retryable=exc.retryable,
             )
+            extract_run.checkpoint = {
+                **dict(extract_run.checkpoint or {}),
+                "items_done": idx,
+                "items_total": total_targets,
+                "vlm_rows": len(extracted_rows),
+            }
+            _commit_if_enabled(session, commit_progress)
             break
 
         try:
@@ -511,6 +537,13 @@ def _extract_rows_via_vlm(
                 message=f"Ошибка VLM на {locator}: {exc}",
                 details={"locator": locator, "page_number": target_page_no},
             )
+        extract_run.checkpoint = {
+            **dict(extract_run.checkpoint or {}),
+            "items_done": idx,
+            "items_total": total_targets,
+            "vlm_rows": len(extracted_rows),
+        }
+        _commit_if_enabled(session, commit_progress)
     return extracted_rows
 
 
@@ -521,6 +554,7 @@ def continue_after_parse(
     job_id: UUID,
     document_id: UUID,
     content: bytes | None = None,
+    commit_progress: bool = False,
 ) -> PipelineResult:
     """Готовит карточки после parse и оставляет job на ручной review."""
     result = PipelineResult()
@@ -543,20 +577,12 @@ def continue_after_parse(
     extract_run = _start_stage(
         session, job_id=job_id, document_id=document_id, stage_name="catalog_extract", input_fp=input_fp
     )
+    _commit_if_enabled(session, commit_progress)
     extract_agent = CatalogExtractionAgent()
     extraction = extract_agent.run(job_id, block_dicts)
     table_extraction, _ = extract_agent.extract_rows(block_dicts)
     result.evidence = _persist_evidence(
         session, job_id=job_id, document_id=document_id, stage_run_id=extract_run.id, agent_result=extraction
-    )
-    _finish_stage(
-        extract_run,
-        status=StageRunStatus.SUCCEEDED,
-        checkpoint={
-            "evidence": result.evidence,
-            "issues": len(extraction.issues),
-            "rows": len(table_extraction.rows),
-        },
     )
 
     rows = list(table_extraction.rows)
@@ -568,9 +594,10 @@ def continue_after_parse(
             job_id=job_id,
             document=document,
             blocks=block_dicts,
-            stage_run_id=extract_run.id,
+            extract_run=extract_run,
             content=content,
             max_cards=max_cards,
+            commit_progress=commit_progress,
         )
         rows = list(vlm_rows)
     if not rows:
@@ -580,12 +607,25 @@ def continue_after_parse(
             filename=document.original_filename,
         )
     rows = rows[:max_cards]
+    extract_checkpoint: dict[str, Any] = {
+        **dict(extract_run.checkpoint or {}),
+        "evidence": result.evidence,
+        "issues": len(extraction.issues),
+        "rows": len(table_extraction.rows),
+    }
     if vlm_rows:
-        extract_run.checkpoint = {**dict(extract_run.checkpoint or {}), "vlm_rows": len(vlm_rows)}
+        extract_checkpoint["vlm_rows"] = len(vlm_rows)
+    _finish_stage(
+        extract_run,
+        status=StageRunStatus.SUCCEEDED,
+        checkpoint=extract_checkpoint,
+    )
+    _commit_if_enabled(session, commit_progress)
 
     struct_run = _start_stage(
         session, job_id=job_id, document_id=document_id, stage_name="product_structuring", input_fp=input_fp
     )
+    _commit_if_enabled(session, commit_progress)
     structured = ProductStructuringAgent().run(job_id, rows)
     result.products, result.variants = _persist_catalog(session, structured=structured)
     _finish_stage(
@@ -597,6 +637,7 @@ def continue_after_parse(
             "conflicts": len(structured.unresolved_conflicts),
         },
     )
+    _commit_if_enabled(session, commit_progress)
 
     card_run = _start_stage(
         session, job_id=job_id, document_id=document_id, stage_name="card_content", input_fp=input_fp
@@ -607,7 +648,7 @@ def continue_after_parse(
     job_instructions = job_row.task_instructions if job_row is not None else None
     product_stmt = select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
     products = list(session.execute(product_stmt).scalars())
-    created_cards: list[ProductCard] = []
+    card_targets: list[tuple[Product, ProductVariant | None, dict[str, Any]]] = []
     for product in products:
         variants = list(
             session.execute(
@@ -626,36 +667,51 @@ def continue_after_parse(
             facts = _facts_for_product(product_row, variant)
             if not facts.get("title"):
                 continue
-            generated_card = agent.run(
-                CardContentInput(
-                    processing_job_id=job_id,
-                    product_id=product_row.id,
-                    variant_id=variant.id if variant else None,
-                    confirmed_facts=facts,
-                    fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
-                    task_instructions=job_instructions,
-                )
-            )
-            locales = build_locales(generated_card.card.payload, profile=profile)
-            card = create_card(
-                session,
+            card_targets.append((product_row, variant, facts))
+            if len(card_targets) >= max_cards:
+                break
+        if len(card_targets) >= max_cards:
+            break
+
+    total_cards = len(card_targets)
+    card_run.checkpoint = {"items_done": 0, "items_total": total_cards, "cards": 0}
+    _commit_if_enabled(session, commit_progress)
+
+    created_cards: list[ProductCard] = []
+    for idx, (product_row, variant, facts) in enumerate(card_targets, start=1):
+        generated_card = agent.run(
+            CardContentInput(
                 processing_job_id=job_id,
-                contract=generated_card.card,
-                locales=locales,
                 product_id=product_row.id,
                 variant_id=variant.id if variant else None,
+                confirmed_facts=facts,
+                fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
+                task_instructions=job_instructions,
             )
-            created_cards.append(card)
-            if len(created_cards) >= max_cards:
-                break
-        if len(created_cards) >= max_cards:
-            break
+        )
+        locales = build_locales(generated_card.card.payload, profile=profile)
+        card = create_card(
+            session,
+            processing_job_id=job_id,
+            contract=generated_card.card,
+            locales=locales,
+            product_id=product_row.id,
+            variant_id=variant.id if variant else None,
+        )
+        created_cards.append(card)
+        card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
+        _commit_if_enabled(session, commit_progress)
 
     result.cards = len(created_cards)
     refresh_job_review_status(session, job_id)
-    _finish_stage(card_run, status=StageRunStatus.SUCCEEDED, checkpoint={"cards": result.cards})
+    _finish_stage(
+        card_run,
+        status=StageRunStatus.SUCCEEDED,
+        checkpoint={"items_done": total_cards, "items_total": total_cards, "cards": result.cards},
+    )
 
     if result.cards > 0:
         job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
         job.processing_outcome = ProcessingOutcome.COMPLETED.value
+    _commit_if_enabled(session, commit_progress)
     return result

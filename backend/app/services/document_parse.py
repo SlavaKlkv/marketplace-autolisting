@@ -32,6 +32,7 @@ def parse_source_document(
     source_document: SourceDocument,
     content: bytes,
     mime_type: str,
+    commit_progress: bool = False,
 ) -> ParseDocumentResult:
     """Разбирает документ, сохраняет блоки и ProcessingIssue для изолированных ошибок."""
     input_fp = content_fingerprint(mime_type, content)
@@ -66,6 +67,8 @@ def parse_source_document(
     )
     session.add(stage_run)
     session.flush()
+    if commit_progress:
+        session.commit()
 
     parser = registry.resolve(mime_type)
     blocks_created = 0
@@ -140,6 +143,8 @@ def parse_source_document(
         raise
     finally:
         session.flush()
+        if commit_progress:
+            session.commit()
 
     return ParseDocumentResult(
         stage_run_id=stage_run.id,

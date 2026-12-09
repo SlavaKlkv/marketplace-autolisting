@@ -46,6 +46,7 @@ def process_document_stage(job_id: str, document_id: str, object_key: str) -> di
                 source_document=document,
                 content=content,
                 mime_type=mime_type,
+                commit_progress=True,
             )
             pipeline = continue_after_parse(
                 session,
@@ -53,6 +54,7 @@ def process_document_stage(job_id: str, document_id: str, object_key: str) -> di
                 job_id=UUID(job_id),
                 document_id=UUID(document_id),
                 content=content,
+                commit_progress=True,
             )
             session.commit()
             return {

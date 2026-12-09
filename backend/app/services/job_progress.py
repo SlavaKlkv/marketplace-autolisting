@@ -8,12 +8,19 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import ProcessingJob, ProductCard, UserClarification
+from app.models import ProcessingJob, ProcessingStageRun, ProductCard, SourceDocument, UserClarification
 from app.schemas.enums import StageRunStatus, WorkflowStatus
 from app.services.stage_runs import load_latest_stage_attempts
 
 _TERMINAL_WORKFLOW = frozenset({WorkflowStatus.DONE.value, WorkflowStatus.FAILED.value})
 _STAGE_DONE = frozenset({StageRunStatus.SUCCEEDED.value, StageRunStatus.SKIPPED.value})
+_CANONICAL_STAGE_WEIGHTS: dict[str, int] = {
+    "source_parse": 10,
+    "catalog_extract": 45,
+    "product_structuring": 10,
+    "card_content": 35,
+}
+_CANONICAL_DEFAULT_RUNNING = 0.05
 
 
 @dataclass(slots=True, frozen=True)
@@ -35,12 +42,66 @@ class JobProgressSnapshot:
     is_terminal: bool
 
 
+def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float:
+    """Доля завершения отдельного этапа с учётом счётчиков в checkpoint."""
+    if run.status in _STAGE_DONE:
+        return 1.0
+    if run.status != StageRunStatus.RUNNING.value:
+        return 0.0
+    checkpoint = run.checkpoint if isinstance(run.checkpoint, dict) else {}
+    done = checkpoint.get("items_done")
+    total = checkpoint.get("items_total")
+    if (
+        isinstance(done, int)
+        and isinstance(total, int)
+        and not isinstance(done, bool)
+        and not isinstance(total, bool)
+        and total > 0
+        and done >= 0
+    ):
+        return min(1.0, done / total)
+    return default_running
+
+
+def _compute_percent(
+    session: Session,
+    job_id: UUID,
+    latest: list[ProcessingStageRun],
+    *,
+    stages_running: int,
+) -> int:
+    """Вычисляет процент выполнения: взвешенно для канонического пайплайна или по числу этапов."""
+    if not latest:
+        return 0
+    canonical_runs = [run for run in latest if run.stage_name in _CANONICAL_STAGE_WEIGHTS]
+    if canonical_runs:
+        doc_count = int(
+            session.execute(
+                select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job_id)
+            ).scalar_one()
+        )
+        distinct_docs = len({run.source_document_id for run in canonical_runs if run.source_document_id is not None})
+        divisor = max(1, doc_count, distinct_docs)
+        weighted_sum = sum(
+            _CANONICAL_STAGE_WEIGHTS[run.stage_name] * _stage_fraction(run, default_running=_CANONICAL_DEFAULT_RUNNING)
+            for run in canonical_runs
+        )
+        percent = min(100, max(0, round(weighted_sum / divisor)))
+        if stages_running > 0 and percent == 0:
+            return 1
+        return percent
+
+    total_progress = sum(_stage_fraction(run, default_running=0.0) for run in latest)
+    return min(100, max(0, round(100 * total_progress / len(latest))))
+
+
 def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnapshot:
     """Считает прогресс без полной загрузки clarifications и с одной сверткой stage runs."""
     latest = load_latest_stage_attempts(session, job.id)
     statuses = [run.status for run in latest]
     total = len(statuses)
     finished = sum(1 for status in statuses if status in _STAGE_DONE)
+    stages_running = sum(1 for status in statuses if status == StageRunStatus.RUNNING.value)
     cards_total = int(
         session.execute(
             select(func.count())
@@ -76,8 +137,8 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
         stages_total=total,
         stages_succeeded=finished,
         stages_failed=sum(1 for status in statuses if status == StageRunStatus.FAILED.value),
-        stages_running=sum(1 for status in statuses if status == StageRunStatus.RUNNING.value),
-        percent=round(100 * finished / total) if total else 0,
+        stages_running=stages_running,
+        percent=_compute_percent(session, job.id, latest, stages_running=stages_running),
         cards_total=cards_total,
         cards_approved=cards_approved,
         open_clarifications=open_clarifications,
