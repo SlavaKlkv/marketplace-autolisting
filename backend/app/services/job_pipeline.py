@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -14,11 +15,12 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agents.card_content import CardContentAgent
+from app.agents.card_content import CardContentAgent, ProviderCardGenerator
 from app.agents.catalog_extraction import CatalogExtractionAgent
 from app.agents.contracts import CardContentInput
 from app.agents.product_structuring import ProductStructuringAgent
 from app.config import Settings
+from app.errors import AppError
 from app.models import (
     DocumentBlock,
     FieldEvidence,
@@ -32,12 +34,17 @@ from app.models import (
     SourceDocument,
 )
 from app.parsers.fingerprint import content_fingerprint
+from app.providers.openrouter import OpenRouterChatProvider
+from app.providers.vlm import OpenRouterVisionProvider, render_pdf_pages_jpeg
 from app.schemas.enums import ProcessingOutcome, ProductEntityRole, StageRunStatus, WorkflowStatus
+from app.services.ai_budget import AIBudgetService
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile
 from app.services.localization import build_locales
+from app.services.s3 import S3StorageService
 
 _DEFAULT_MAX_CARDS = 50
+_MAX_VLM_PAGES = 10
 
 
 def _content_profile(settings: Settings) -> ContentProfileContract:
@@ -156,8 +163,6 @@ def _synthetic_rows_from_pages(
                 "title": title[:240],
                 "source_product_code": f"P{int(page_no):04d}",
                 "brand": brand,
-                "currency": "USD",
-                "price": "9.99",
                 "description": description,
                 "category": catalog_title,
             }
@@ -300,7 +305,211 @@ def _facts_for_product(product: Product, variant: ProductVariant | None) -> dict
         facts["currency"] = currency
     if product.manufacturer_model_code:
         facts["model_code"] = product.manufacturer_model_code
+    for attr_source in (product.attributes, variant.attributes if variant else None):
+        if not isinstance(attr_source, dict):
+            continue
+        for key, value in attr_source.items():
+            if key in facts or value is None:
+                continue
+            if isinstance(value, str):
+                cleaned = value.strip()
+                if cleaned:
+                    facts[key] = cleaned
+            elif isinstance(value, (int, float, bool)):
+                facts[key] = value
     return facts
+
+
+def _record_pipeline_issue(
+    session: Session,
+    *,
+    job_id: UUID,
+    document_id: UUID,
+    stage_run_id: UUID,
+    scope_type: str,
+    code: str,
+    message: str,
+    severity: str = "WARNING",
+    retryable: bool = True,
+    details: dict[str, Any] | None = None,
+) -> None:
+    session.add(
+        ProcessingIssue(
+            processing_job_id=job_id,
+            source_document_id=document_id,
+            stage_run_id=stage_run_id,
+            scope_type=scope_type,
+            severity=severity,
+            code=code,
+            message=message[:1000],
+            retryable=retryable,
+            details=details or {},
+        )
+    )
+
+
+def _vlm_call_cost(model: str) -> Decimal:
+    return Decimal("0") if ":free" in model else Decimal("0.01")
+
+
+def _build_card_agent(settings: Settings, profile: ContentProfileContract) -> CardContentAgent:
+    api_key = settings.openrouter_api_key.strip()
+    model = settings.openrouter_text_model.strip()
+    if api_key and model:
+        provider = OpenRouterChatProvider(
+            api_key=api_key,
+            model=model,
+            url=settings.openrouter_chat_completions_url,
+        )
+        return CardContentAgent(profile=profile, generator=ProviderCardGenerator(provider))
+    return CardContentAgent(profile=profile)
+
+
+def _extract_rows_via_vlm(
+    session: Session,
+    settings: Settings,
+    *,
+    job_id: UUID,
+    document: SourceDocument,
+    blocks: list[dict[str, Any]],
+    stage_run_id: UUID,
+    content: bytes | None,
+    max_cards: int,
+) -> list[dict[str, Any]]:
+    """Извлекает товары через OpenRouter VLM для сканов PDF (без текстового слоя) и изображений."""
+    api_key = settings.openrouter_api_key.strip()
+    if not api_key:
+        return []
+
+    text_threshold = getattr(settings, "ocr_native_char_threshold", 200)
+    pdf_pages: list[tuple[int, str]] = []
+    image_blocks: list[dict[str, Any]] = []
+    for index, block in enumerate(blocks):
+        btype = block.get("block_type")
+        if btype == "pdf_page":
+            raw_text = str(block.get("raw_content") or "").strip()
+            if len(raw_text) < text_threshold:
+                meta = block.get("metadata") or {}
+                page_no = int(meta.get("page_number") or (index + 1))
+                pdf_pages.append((page_no, str(block.get("source_locator") or f"page={page_no}")))
+        elif btype == "image":
+            image_blocks.append(block)
+
+    if not pdf_pages and not image_blocks:
+        return []
+
+    raw_bytes = content
+    if raw_bytes is None:
+        try:
+            raw_bytes = S3StorageService(settings).get_object_bytes(
+                bucket=settings.s3_quarantine_bucket,
+                key=document.storage_key,
+                version_id=document.verified_object_version_id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _record_pipeline_issue(
+                session,
+                job_id=job_id,
+                document_id=document.id,
+                stage_run_id=stage_run_id,
+                scope_type="document",
+                code="VLM_SOURCE_UNAVAILABLE",
+                message=f"Не удалось получить исходный файл для VLM: {exc}",
+            )
+            return []
+
+    vlm = OpenRouterVisionProvider(
+        api_key=api_key,
+        primary_model=settings.vlm_primary_model,
+        fallback_model=settings.vlm_fallback_model,
+        url=settings.openrouter_chat_completions_url,
+    )
+    budget = AIBudgetService(session)
+    call_cost = _vlm_call_cost(settings.vlm_primary_model)
+    targets: list[tuple[int | None, bytes, str, str]] = []
+
+    if pdf_pages:
+        page_limit = min(max_cards, _MAX_VLM_PAGES)
+        if len(pdf_pages) > page_limit:
+            _record_pipeline_issue(
+                session,
+                job_id=job_id,
+                document_id=document.id,
+                stage_run_id=stage_run_id,
+                scope_type="document",
+                code="VLM_PAGE_LIMIT_TRUNCATED",
+                message=f"Обработаны первые {page_limit} из {len(pdf_pages)} страниц без текстового слоя.",
+                retryable=False,
+                details={"total_pages": len(pdf_pages), "processed_pages": page_limit},
+            )
+        selected = pdf_pages[:page_limit]
+        try:
+            rendered = render_pdf_pages_jpeg(raw_bytes, page_numbers=[page_no for page_no, _ in selected])
+        except Exception as exc:  # noqa: BLE001
+            _record_pipeline_issue(
+                session,
+                job_id=job_id,
+                document_id=document.id,
+                stage_run_id=stage_run_id,
+                scope_type="document",
+                code="VLM_PDF_RENDER_FAILED",
+                message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
+            )
+            return []
+        for page_no, locator in selected:
+            img_bytes = rendered.get(page_no)
+            if img_bytes:
+                targets.append((page_no, img_bytes, "image/jpeg", locator))
+    elif image_blocks:
+        mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
+        locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
+        targets.append((None, raw_bytes, mime, locator))
+
+    extracted_rows: list[dict[str, Any]] = []
+    for target_page_no, img_bytes, mime, locator in targets:
+        try:
+            budget.reserve(
+                processing_job_id=job_id,
+                provider=vlm.provider_name,
+                model_id=settings.vlm_primary_model,
+                operation="vlm_catalog_extract",
+                amount=call_cost,
+                currency_code=settings.ai_budget_currency,
+                request_fingerprint=content_fingerprint("vlm", str(document.id), locator),
+            )
+        except AppError as exc:
+            _record_pipeline_issue(
+                session,
+                job_id=job_id,
+                document_id=document.id,
+                stage_run_id=stage_run_id,
+                scope_type="document",
+                code=exc.code,
+                message=exc.message,
+                retryable=exc.retryable,
+            )
+            break
+
+        try:
+            products = vlm.extract_products_from_image(
+                img_bytes,
+                mime_type=mime,
+                filename=document.original_filename,
+                page_number=target_page_no,
+            )
+            extracted_rows.extend(products)
+        except Exception as exc:  # noqa: BLE001
+            _record_pipeline_issue(
+                session,
+                job_id=job_id,
+                document_id=document.id,
+                stage_run_id=stage_run_id,
+                scope_type="page",
+                code="VLM_PAGE_EXTRACT_FAILED",
+                message=f"Ошибка VLM на {locator}: {exc}",
+                details={"locator": locator, "page_number": target_page_no},
+            )
+    return extracted_rows
 
 
 def continue_after_parse(
@@ -309,6 +518,7 @@ def continue_after_parse(
     *,
     job_id: UUID,
     document_id: UUID,
+    content: bytes | None = None,
 ) -> PipelineResult:
     """Готовит карточки после parse и оставляет job на ручной review."""
     result = PipelineResult()
@@ -348,6 +558,19 @@ def continue_after_parse(
     )
 
     rows = list(table_extraction.rows)
+    vlm_rows: list[dict[str, Any]] = []
+    if not rows:
+        vlm_rows = _extract_rows_via_vlm(
+            session,
+            settings,
+            job_id=job_id,
+            document=document,
+            blocks=block_dicts,
+            stage_run_id=extract_run.id,
+            content=content,
+            max_cards=max_cards,
+        )
+        rows = list(vlm_rows)
     if not rows:
         rows = _synthetic_rows_from_pages(
             block_dicts,
@@ -355,6 +578,8 @@ def continue_after_parse(
             filename=document.original_filename,
         )
     rows = rows[:max_cards]
+    if vlm_rows:
+        extract_run.checkpoint = {**dict(extract_run.checkpoint or {}), "vlm_rows": len(vlm_rows)}
 
     struct_run = _start_stage(
         session, job_id=job_id, document_id=document_id, stage_name="product_structuring", input_fp=input_fp
@@ -375,29 +600,29 @@ def continue_after_parse(
         session, job_id=job_id, document_id=document_id, stage_name="card_content", input_fp=input_fp
     )
     profile = _content_profile(settings)
-    agent = CardContentAgent(profile=profile)
+    agent = _build_card_agent(settings, profile)
     job_row = session.get(ProcessingJob, job_id)
     job_instructions = job_row.task_instructions if job_row is not None else None
     product_stmt = select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
     products = list(session.execute(product_stmt).scalars())
     created_cards: list[ProductCard] = []
     for product in products:
+        variants = list(
+            session.execute(
+                select(ProductVariant)
+                .where(ProductVariant.product_id == product.id)
+                .order_by(ProductVariant.created_at)
+            ).scalars()
+        )
         if product.entity_role == ProductEntityRole.MODEL.value:
-            variants = list(
-                session.execute(
-                    select(ProductVariant)
-                    .where(ProductVariant.product_id == product.id)
-                    .order_by(ProductVariant.created_at)
-                ).scalars()
-            )
             targets: list[tuple[Product, ProductVariant | None]] = [(product, variant) for variant in variants]
         else:
-            targets = [(product, None)]
+            targets = [(product, variants[0] if variants else None)]
         for product_row, variant in targets:
             facts = _facts_for_product(product_row, variant)
             if not facts.get("title"):
                 continue
-            content = agent.run(
+            generated_card = agent.run(
                 CardContentInput(
                     processing_job_id=job_id,
                     product_id=product_row.id,
@@ -407,11 +632,11 @@ def continue_after_parse(
                     task_instructions=job_instructions,
                 )
             )
-            locales = build_locales(content.card.payload, profile=profile)
+            locales = build_locales(generated_card.card.payload, profile=profile)
             card = create_card(
                 session,
                 processing_job_id=job_id,
-                contract=content.card,
+                contract=generated_card.card,
                 locales=locales,
                 product_id=product_row.id,
                 variant_id=variant.id if variant else None,
