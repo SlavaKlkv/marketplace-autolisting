@@ -300,6 +300,20 @@ def _facts_for_product(product: Product, variant: ProductVariant | None) -> dict
         facts["currency"] = currency
     if product.manufacturer_model_code:
         facts["model_code"] = product.manufacturer_model_code
+    # description/category и прочие колонки строки лежат в attributes варианта —
+    # без них генератор подставляет title в description и UI показывает дубль.
+    for attr_source in (product.attributes, variant.attributes if variant else None):
+        if not isinstance(attr_source, dict):
+            continue
+        for key, value in attr_source.items():
+            if key in facts or value is None:
+                continue
+            if isinstance(value, str):
+                cleaned = value.strip()
+                if cleaned:
+                    facts[key] = cleaned
+            elif isinstance(value, (int, float, bool)):
+                facts[key] = value
     return facts
 
 
@@ -382,17 +396,19 @@ def continue_after_parse(
     products = list(session.execute(product_stmt).scalars())
     created_cards: list[ProductCard] = []
     for product in products:
+        variants = list(
+            session.execute(
+                select(ProductVariant)
+                .where(ProductVariant.product_id == product.id)
+                .order_by(ProductVariant.created_at)
+            ).scalars()
+        )
+        # description/category лежат в attributes варианта — без него facts теряют
+        # текст и генератор дублирует title в description.
         if product.entity_role == ProductEntityRole.MODEL.value:
-            variants = list(
-                session.execute(
-                    select(ProductVariant)
-                    .where(ProductVariant.product_id == product.id)
-                    .order_by(ProductVariant.created_at)
-                ).scalars()
-            )
             targets: list[tuple[Product, ProductVariant | None]] = [(product, variant) for variant in variants]
         else:
-            targets = [(product, None)]
+            targets = [(product, variants[0] if variants else None)]
         for product_row, variant in targets:
             facts = _facts_for_product(product_row, variant)
             if not facts.get("title"):
