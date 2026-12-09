@@ -31,6 +31,7 @@ vi.mock('../api/client', async () => {
 describe('MiniAppPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     fetchJobProgress.mockResolvedValue({
       job_id: '00000000-0000-0000-0000-000000000001',
       workflow_status: 'RUNNING',
@@ -92,32 +93,34 @@ describe('MiniAppPage', () => {
     });
   });
 
-  it('показывает загрузку и блок проверки карточек', () => {
+  it('показывает пошаговый сценарий загрузки и свёрнутый вход по коду', () => {
     renderWithProviders(<MiniAppPage />);
     expect(screen.getByText('Загрузка каталога')).toBeInTheDocument();
-    expect(screen.getByText('Проверка карточек')).toBeInTheDocument();
-    expect(
-      screen.getByText('После отправки файлов статус и карточки появятся здесь автоматически.'),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Открыть другую загрузку'));
+    expect(screen.getByText('Подготовка карточек')).toBeInTheDocument();
+    expect(screen.getByText('Проверка и размещение')).toBeInTheDocument();
+    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Открыть по коду загрузки'));
     fireEvent.change(screen.getByLabelText('Код загрузки'), {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
     expect(screen.getByDisplayValue('00000000-0000-0000-0000-000000000001')).toBeInTheDocument();
   });
 
-  it('загружает задачу и показывает карточку', async () => {
+  it('загружает задачу, переходит к проверке карточек и показывает детали товара', async () => {
     renderWithProviders(<MiniAppPage />);
 
-    fireEvent.click(screen.getByText('Открыть другую загрузку'));
+    fireEvent.click(screen.getByText('Открыть по коду загрузки'));
     fireEvent.change(screen.getByLabelText('Код загрузки'), {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
 
     await waitFor(() => expect(fetchJobProgress).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText(/Товар · v1/)).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByText('Сравнение')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
+    expect(screen.getByText('Из каталога')).toBeInTheDocument();
+    expect(screen.getByText('Для маркетплейса')).toBeInTheDocument();
   });
 
   it('использует meta для форматов и лимитов', () => {
@@ -143,7 +146,7 @@ describe('MiniAppPage', () => {
       />,
     );
 
-    expect(screen.getByText('ONLY-PDF')).toBeInTheDocument();
+    expect(screen.getByText(/ONLY-PDF/)).toBeInTheDocument();
     expect(screen.getByText(/до 11 МБ/)).toBeInTheDocument();
   });
 });

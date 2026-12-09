@@ -35,18 +35,14 @@ const cards = [
 ];
 
 describe('JobReviewSection', () => {
-  it('показывает прогресс, открывает карточку и делает bulk review', () => {
-    const onJobInputChange = vi.fn();
-    const onLoadJob = vi.fn();
+  it('показывает человеческий статус, открывает карточку и делает bulk review', () => {
     const onToggleSelection = vi.fn();
     const onOpenCard = vi.fn();
     const onBulkReview = vi.fn();
+    const onResetWorkspace = vi.fn();
 
     renderWithProviders(
       <JobReviewSection
-        jobInput="job-1"
-        onJobInputChange={onJobInputChange}
-        onLoadJob={onLoadJob}
         progress={progress}
         cards={cards}
         selectedIds={['card-1']}
@@ -55,13 +51,15 @@ describe('JobReviewSection', () => {
         onOpenCard={onOpenCard}
         busy={false}
         onBulkReview={onBulkReview}
+        onResetWorkspace={onResetWorkspace}
       />,
     );
 
-    expect(screen.getByText(/RUNNING/)).toBeInTheDocument();
+    expect(screen.getByText('Идёт обработка')).toBeInTheDocument();
+    expect(screen.queryByText(/RUNNING/)).not.toBeInTheDocument();
     expect(screen.getByText(/50%/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Открыта' }));
     expect(onOpenCard).toHaveBeenCalledWith('card-1');
 
     fireEvent.click(screen.getByRole('checkbox'));
@@ -72,5 +70,8 @@ describe('JobReviewSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Отклонить выбранные' }));
     expect(onBulkReview).toHaveBeenCalledWith('REJECTED');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Загрузить новый каталог' }));
+    expect(onResetWorkspace).toHaveBeenCalledOnce();
   });
 });

@@ -26,11 +26,7 @@
 не подменяется экспортом.
 
 <p align="center">
-  <img src="docs/assets/miniapp-upload.png" alt="Telegram Mini App: загрузка файлов в quarantine и согласование карточек" width="900">
-</p>
-
-<p align="center">
-  <img src="docs/assets/admin-panel.png" alt="Админ-панель: диагностика задач, этапов и адресный restart" width="900">
+  <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога и панель оператора" width="800">
 </p>
 
 ## Ключевые инварианты

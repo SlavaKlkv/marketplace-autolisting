@@ -1,16 +1,14 @@
-import { Badge, Button, Card, Group, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { AdminEvidence, AdminJobDetail, AdminPrice } from '../../api/client';
+import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
 
 interface AdminJobDetailSectionProps {
   detail: AdminJobDetail | null;
   evidence: AdminEvidence[];
   prices: AdminPrice[];
-  selectedJobId: string | null;
-  onSelectedJobIdChange: (jobId: string | null) => void;
   busy: boolean;
-  onOpenJob: (jobId: string) => void;
   onRestart: () => void;
 }
 
@@ -18,110 +16,197 @@ export function AdminJobDetailSection({
   detail,
   evidence,
   prices,
-  selectedJobId,
-  onSelectedJobIdChange,
   busy,
-  onOpenJob,
   onRestart,
 }: AdminJobDetailSectionProps) {
   const { t } = useTranslation();
 
   if (!detail) {
-    return (
-      <TextInput
-        label={t('adminJobIdLabel')}
-        placeholder={t('jobIdPlaceholder')}
-        value={selectedJobId ?? ''}
-        onChange={(event) => onSelectedJobIdChange(event.currentTarget.value || null)}
-        rightSectionWidth={96}
-        rightSection={
-          <Button
-            size="compact-sm"
-            disabled={!selectedJobId}
-            onClick={() => selectedJobId && onOpenJob(selectedJobId)}
-          >
-            {t('adminOpenJob')}
-          </Button>
-        }
-      />
-    );
+    return null;
   }
 
+  const wfMeta = getWorkflowStatusMeta(detail.job.workflow_status, t);
+
   return (
-    <Card withBorder radius="md" padding="lg">
+    <div className="mp-surface" style={{ padding: '24px' }}>
       <Stack gap="md">
-        <Group justify="space-between">
-          <div>
-            <Title order={3}>{t('adminJobDetailHeading')}</Title>
-            <Text size="sm" c="dimmed">
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+          <Stack gap={4} style={{ minWidth: 0, flex: 1 }}>
+            <Group gap="xs" align="center" wrap="wrap">
+              <Title order={3} size="h4">
+                {t('adminJobDetailHeading')}
+              </Title>
+              <Badge color={wfMeta.color} variant="light" size="sm">
+                {wfMeta.label}
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed" ff="monospace" style={{ wordBreak: 'break-all' }}>
               {detail.job.id}
             </Text>
-          </div>
-          <Button color="orange" variant="light" loading={busy} onClick={onRestart}>
+          </Stack>
+
+          <Button color="orange" variant="light" size="xs" loading={busy} onClick={onRestart}>
             {t('adminRestartFailed')}
           </Button>
         </Group>
 
-        <Group gap="xs">
+        <Group gap="xs" wrap="wrap">
           {Object.entries(detail.counts).map(([key, value]) => (
-            <Badge key={key} variant="light">
+            <Badge key={key} variant="light" color="gray" size="sm">
               {key}: {value}
             </Badge>
           ))}
-          <Badge variant="outline">AI calls: {detail.ai_usage_calls}</Badge>
+          <Badge variant="outline" color="gray" size="sm">
+            {t('adminAiCallsLabel', { count: detail.ai_usage_calls })}
+          </Badge>
         </Group>
 
-        <Stack gap="xs">
-          <Text fw={600}>{t('adminStagesHeading')}</Text>
-          {detail.stages.map((stage) => (
-            <Text key={stage.id} size="sm">
-              {stage.stage_name} · {stage.status} · attempt {stage.attempt}
-              {stage.error_code ? ` · ${stage.error_code}` : ''}
-            </Text>
-          ))}
-        </Stack>
-
-        <Stack gap="xs">
-          <Text fw={600}>{t('adminIssuesHeading')}</Text>
-          {detail.issues.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminIssuesEmpty')}
-            </Text>
-          ) : (
-            detail.issues.map((issue) => (
-              <Text key={issue.id} size="sm" c={issue.severity === 'ERROR' ? 'red' : undefined}>
-                [{issue.severity}] {issue.code}: {issue.message}
+        <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
+              <Text fw={600} size="sm">
+                {t('adminStagesHeading')}
               </Text>
-            ))
-          )}
-        </Stack>
-
-        <Stack gap="xs">
-          <Text fw={600}>{t('adminEvidenceHeading')}</Text>
-          {evidence.slice(0, 12).map((item) => (
-            <Text key={item.id} size="sm">
-              {item.target_field} · {item.association_status} · {item.source_type} ·{' '}
-              {item.normalized_candidate ?? item.raw_value ?? '—'}
-            </Text>
-          ))}
-        </Stack>
-
-        <Stack gap="xs">
-          <Text fw={600}>{t('adminPricesHeading')}</Text>
-          {prices.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminPricesEmpty')}
-            </Text>
-          ) : (
-            prices.map((price) => (
-              <Text key={price.id} size="sm">
-                {price.amount ?? '—'} {price.currency_code ?? ''} · scope_confirmed=
-                {String(price.scope_confirmed)}
+              <Badge variant="light" color="gray" size="xs">
+                {detail.stages.length}
+              </Badge>
+            </Group>
+            {detail.stages.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                {t('adminStagesEmpty')}
               </Text>
-            ))
-          )}
-        </Stack>
+            ) : (
+              detail.stages.map((stage) => (
+                <Group key={stage.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500}>
+                      {stage.stage_name}
+                    </Text>
+                    <Badge color={getStatusColor(stage.status)} variant="light" size="xs">
+                      {stage.status}
+                    </Badge>
+                    {stage.error_code ? (
+                      <Badge color="red" variant="outline" size="xs">
+                        {stage.error_code}
+                      </Badge>
+                    ) : null}
+                  </Group>
+                  <Text size="xs" c="dimmed">
+                    {t('adminAttemptLabel', { count: stage.attempt })}
+                  </Text>
+                </Group>
+              ))
+            )}
+          </Stack>
+        </div>
+
+        <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
+              <Text fw={600} size="sm">
+                {t('adminIssuesHeading')}
+              </Text>
+              <Badge variant="light" color={detail.issues.length > 0 ? 'red' : 'gray'} size="xs">
+                {detail.issues.length}
+              </Badge>
+            </Group>
+            {detail.issues.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                {t('adminIssuesEmpty')}
+              </Text>
+            ) : (
+              detail.issues.map((issue) => (
+                <Group key={issue.id} align="flex-start" gap="xs" wrap="wrap">
+                  <Badge color={getStatusColor(issue.severity)} variant="light" size="xs">
+                    {issue.severity}
+                  </Badge>
+                  <Text
+                    size="sm"
+                    c={issue.severity === 'ERROR' ? 'red' : undefined}
+                    style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
+                  >
+                    {issue.code}: {issue.message}
+                  </Text>
+                </Group>
+              ))
+            )}
+          </Stack>
+        </div>
+
+        <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
+              <Text fw={600} size="sm">
+                {t('adminEvidenceHeading')}
+              </Text>
+              <Badge variant="light" color="gray" size="xs">
+                {evidence.length}
+              </Badge>
+            </Group>
+            {evidence.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                {t('adminEvidenceEmpty')}
+              </Text>
+            ) : (
+              evidence.slice(0, 12).map((item) => (
+                <Group key={item.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500}>
+                      {item.target_field}
+                    </Text>
+                    <Badge
+                      color={getStatusColor(item.association_status)}
+                      variant="light"
+                      size="xs"
+                    >
+                      {item.association_status}
+                    </Badge>
+                    <Badge color="gray" variant="outline" size="xs">
+                      {item.source_type}
+                    </Badge>
+                  </Group>
+                  <Text size="xs" c="dimmed" style={{ wordBreak: 'break-word' }}>
+                    {item.normalized_candidate ?? item.raw_value ?? '—'}
+                  </Text>
+                </Group>
+              ))
+            )}
+          </Stack>
+        </div>
+
+        <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
+              <Text fw={600} size="sm">
+                {t('adminPricesHeading')}
+              </Text>
+              <Badge variant="light" color="gray" size="xs">
+                {prices.length}
+              </Badge>
+            </Group>
+            {prices.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                {t('adminPricesEmpty')}
+              </Text>
+            ) : (
+              prices.map((price) => (
+                <Group key={price.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Text size="sm" fw={500}>
+                    {price.amount ?? '—'} {price.currency_code ?? ''}
+                  </Text>
+                  <Badge
+                    color={price.scope_confirmed ? 'teal' : 'yellow'}
+                    variant="light"
+                    size="xs"
+                  >
+                    {price.scope_confirmed ? t('adminScopeConfirmed') : t('adminScopeUnconfirmed')}
+                  </Badge>
+                </Group>
+              ))
+            )}
+          </Stack>
+        </div>
       </Stack>
-    </Card>
+    </div>
   );
 }

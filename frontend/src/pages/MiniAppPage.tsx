@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { Stack, Text } from '@mantine/core';
+import { useCallback, useState } from 'react';
+import { Alert, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { bulkReviewCards, type MetaPayload } from '../api/client';
@@ -41,6 +41,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
 
   const workspace = useJobWorkspace();
   const upload = useFileUpload();
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const {
     cardDetail,
@@ -69,20 +70,24 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
   const actions = useVersionedCardAction({ refreshJob, reloadCard });
 
   const handleUpload = () => {
+    setUploadError(null);
+    const snapshot = [...upload.files];
     void upload
-      .submitUpload(async (jobId, count) => {
+      .submitUpload(async (jobId) => {
+        workspace.rememberUpload(jobId, snapshot);
         workspace.setJobInput(jobId);
         await workspace.loadJob(jobId);
-        actions.setStatus(t('uploadSuccess', { jobId, count }));
+        upload.setFiles([]);
       })
       .catch((error: unknown) => {
-        actions.setStatus(error instanceof Error ? error.message : t('uploadFailed'));
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
       });
   };
 
-  const handleLoadJob = () => {
-    void workspace.loadJob(workspace.jobInput).catch((error: unknown) => {
-      actions.setStatus(error instanceof Error ? error.message : t('uploadFailed'));
+  const handleLoadJobById = (jobId: string) => {
+    setUploadError(null);
+    void workspace.loadJob(jobId).catch((error: unknown) => {
+      setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
     });
   };
 
@@ -102,35 +107,82 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
   };
 
   const busy = upload.busy || actions.busy;
+  const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
+  const currentStep = !hasActiveJob
+    ? 1
+    : workspace.cards.length > 0 || workspace.progress?.is_terminal
+      ? 3
+      : 2;
+
+  const steps = [
+    { num: 1, label: t('stepUpload') },
+    { num: 2, label: t('stepProcessing') },
+    { num: 3, label: t('stepReview') },
+  ];
+
+  const errorMessage = uploadError ?? loadError;
 
   return (
     <Stack gap="md">
-      <MiniAppUploadSection
-        formats={formats}
-        limits={limits}
-        files={upload.files}
-        onFilesChange={upload.setFiles}
-        instructions={upload.instructions}
-        onInstructionsChange={upload.setInstructions}
-        busy={busy}
-        onSubmit={handleUpload}
-      />
+      <Group gap="xs" wrap="wrap" role="list" aria-label={t('navMiniApp')}>
+        {steps.map((step) => {
+          const state =
+            step.num < currentStep ? 'done' : step.num === currentStep ? 'active' : 'upcoming';
+          return (
+            <div key={step.num} className="mp-step-chip" data-state={state} role="listitem">
+              <span className="mp-step-num">{step.num < currentStep ? '✓' : step.num}</span>
+              <span>{step.label}</span>
+            </div>
+          );
+        })}
+      </Group>
 
-      <JobReviewSection
-        jobInput={workspace.jobInput}
-        onJobInputChange={workspace.setJobInput}
-        onLoadJob={handleLoadJob}
-        progress={workspace.progress}
-        cards={workspace.cards}
-        selectedIds={workspace.selectedIds}
-        onToggleSelection={workspace.toggleCardSelection}
-        activeCardId={workspace.activeCardId}
-        onOpenCard={workspace.setActiveCardId}
-        busy={busy}
-        onBulkReview={handleBulkReview}
-      />
+      {errorMessage ? (
+        <Alert color="red" variant="light" withCloseButton onClose={() => setUploadError(null)}>
+          {errorMessage}
+        </Alert>
+      ) : null}
 
-      {cardDetail && guard ? (
+      {actions.status ? (
+        <Alert color="gray" variant="light">
+          {actions.status}
+        </Alert>
+      ) : null}
+
+      {currentStep === 1 ? (
+        <MiniAppUploadSection
+          formats={formats}
+          limits={limits}
+          files={upload.files}
+          onFilesChange={upload.setFiles}
+          instructions={upload.instructions}
+          onInstructionsChange={upload.setInstructions}
+          busy={busy}
+          onSubmit={handleUpload}
+          recentUploads={workspace.recentUploads}
+          onOpenRecent={handleLoadJobById}
+          jobInput={workspace.jobInput}
+          onJobInputChange={workspace.setJobInput}
+          onLoadJob={() => handleLoadJobById(workspace.jobInput)}
+        />
+      ) : (
+        <JobReviewSection
+          progress={workspace.progress}
+          cards={workspace.cards}
+          selectedIds={workspace.selectedIds}
+          onToggleSelection={workspace.toggleCardSelection}
+          activeCardId={workspace.activeCardId}
+          onOpenCard={workspace.setActiveCardId}
+          busy={busy}
+          onBulkReview={handleBulkReview}
+          onResetWorkspace={() => {
+            setUploadError(null);
+            workspace.resetWorkspace();
+          }}
+        />
+      )}
+
+      {currentStep !== 1 && cardDetail && guard ? (
         <CardDetailSection
           cardDetail={cardDetail}
           guard={guard}
@@ -145,12 +197,6 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           onRequestTextChange={setRequestText}
           onCardAction={actions.runCardAction}
         />
-      ) : null}
-
-      {actions.status || loadError ? (
-        <Text size="sm" c="dimmed">
-          {actions.status ?? loadError}
-        </Text>
       ) : null}
     </Stack>
   );

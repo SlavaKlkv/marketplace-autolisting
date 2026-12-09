@@ -1,19 +1,21 @@
 import {
+  Anchor,
   Badge,
   Button,
-  Card,
   CloseButton,
-  FileInput,
+  Collapse,
   Group,
   Stack,
   Text,
+  TextInput,
   Textarea,
   Title,
 } from '@mantine/core';
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
+import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
 
 interface MiniAppUploadSectionProps {
   formats: string[];
@@ -24,6 +26,11 @@ interface MiniAppUploadSectionProps {
   onInstructionsChange: (value: string) => void;
   busy: boolean;
   onSubmit: () => void;
+  recentUploads: RecentUploadEntry[];
+  onOpenRecent: (jobId: string) => void;
+  jobInput: string;
+  onJobInputChange: (value: string) => void;
+  onLoadJob: () => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -34,6 +41,11 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileExtension(name: string): string {
+  const parts = name.split('.');
+  return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : 'FILE';
 }
 
 function fileKey(file: File, index: number): string {
@@ -49,10 +61,67 @@ export function MiniAppUploadSection({
   onInstructionsChange,
   busy,
   onSubmit,
+  recentUploads,
+  onOpenRecent,
+  jobInput,
+  onJobInputChange,
+  onLoadJob,
 }: MiniAppUploadSectionProps) {
   const { t } = useTranslation();
-  // Сбрасываем FileInput после выбора, чтобы имена не дублировались в поле ввода.
-  const [pickerKey, setPickerKey] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
+  const [showOpenByCode, setShowOpenByCode] = useState(false);
+
+  const appendFiles = (incomingList: FileList | File[] | null) => {
+    if (!incomingList) {
+      return;
+    }
+    const incoming = Array.from(incomingList);
+    if (incoming.length === 0) {
+      return;
+    }
+    onFilesChange([...files, ...incoming]);
+  };
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    appendFiles(event.currentTarget.files);
+    event.currentTarget.value = '';
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    if (busy) {
+      return;
+    }
+    appendFiles(event.dataTransfer.files);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!busy) {
+      setDragging(true);
+    }
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+  };
+
+  const openPicker = () => {
+    if (!busy) {
+      fileInputRef.current?.click();
+    }
+  };
+
+  const handleDropzoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openPicker();
+    }
+  };
 
   const removeFile = (index: number) => {
     onFilesChange(files.filter((_, fileIndex) => fileIndex !== index));
@@ -62,92 +131,130 @@ export function MiniAppUploadSection({
     onFilesChange([]);
   };
 
-  const appendFiles = (value: File | File[] | null) => {
-    const incoming = Array.isArray(value) ? value : value ? [value] : [];
-    if (incoming.length === 0) {
-      return;
-    }
-    onFilesChange([...files, ...incoming]);
-    setPickerKey((current) => current + 1);
-  };
-
   return (
-    <Card withBorder radius="md" padding="lg">
-      <Stack gap="md">
-        <Title order={2}>{t('miniAppHeading')}</Title>
-        <Text size="sm" c="dimmed">
-          {t('miniAppDescription')}
-        </Text>
-
-        <div>
-          <Text size="xs" fw={600} mb="xs">
-            {t('supportedFormatsLabel')}
-          </Text>
-          <Group gap="xs">
-            {formats.map((format) => (
-              <Badge key={format} variant="light" color="gray">
-                {format}
-              </Badge>
-            ))}
-          </Group>
-        </div>
-
-        <div>
-          <Text size="xs" fw={600} mb="xs">
-            {t('limitsLabel')}
-          </Text>
-          <Text size="sm" c="dimmed">
-            {t('limitsSummary', {
-              maxFileSize: limits.max_file_size_mib,
-              maxTaskSize: limits.max_task_size_gib,
-              maxFiles: limits.max_files_per_task,
-              maxPdfPages: limits.max_pdf_pages,
-            })}
-          </Text>
-        </div>
-
-        <Stack gap="xs">
-          <Group justify="space-between" align="flex-end" gap="sm" wrap="nowrap">
-            <Text size="sm" fw={500}>
-              {t('uploadFilesLabel')}
+    <Stack gap="md">
+      <div className="mp-surface" style={{ padding: '24px' }}>
+        <Stack gap="md">
+          <div>
+            <Title order={2} size="h3">
+              {t('miniAppHeading')}
+            </Title>
+            <Text size="sm" c="dimmed" mt={4}>
+              {t('miniAppDescription')}
             </Text>
-            {files.length > 0 ? (
-              <Button
-                variant="subtle"
-                color="gray"
-                size="compact-xs"
-                onClick={clearFiles}
-                disabled={busy}
-              >
-                {t('uploadFilesClear')}
-              </Button>
-            ) : null}
-          </Group>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            onChange={handleInputChange}
+            disabled={busy}
+            aria-label={t('uploadFilesLabel')}
+            style={{ display: 'none' }}
+          />
+
+          <div
+            className="mp-dropzone"
+            role="button"
+            tabIndex={busy ? -1 : 0}
+            data-dragging={dragging ? 'true' : 'false'}
+            onClick={openPicker}
+            onKeyDown={handleDropzoneKeyDown}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            aria-label={t('dropzoneAction')}
+          >
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 16V4m0 0-4 4m4-4 4 4"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
+            <Text fw={600} size="sm">
+              {t('dropzoneTitle')}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('dropzoneHint')}
+            </Text>
+            <Button
+              size="xs"
+              variant="default"
+              mt={4}
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                openPicker();
+              }}
+            >
+              {files.length > 0 ? t('uploadFilesAddMore') : t('dropzoneAction')}
+            </Button>
+          </div>
+
+          <Stack gap={4}>
+            <Text size="xs" c="dimmed">
+              {t('formatsLine', { formats: formats.join(', ') })}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('limitsLine', {
+                maxFileSize: limits.max_file_size_mib,
+                maxFiles: limits.max_files_per_task,
+                maxPdfPages: limits.max_pdf_pages,
+              })}
+            </Text>
+          </Stack>
 
           {files.length > 0 ? (
             <Stack gap="xs">
+              <Group justify="space-between" align="center">
+                <Text size="xs" fw={600} c="dimmed">
+                  {t('uploadFilesLabel')} ({files.length})
+                </Text>
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  size="compact-xs"
+                  onClick={clearFiles}
+                  disabled={busy}
+                >
+                  {t('uploadFilesClear')}
+                </Button>
+              </Group>
+
               {files.map((file, index) => (
                 <Group
                   key={fileKey(file, index)}
                   justify="space-between"
-                  align="flex-start"
+                  align="center"
                   wrap="nowrap"
                   gap="sm"
                   p="sm"
-                  style={{
-                    border: '1px solid var(--mantine-color-default-border)',
-                    borderRadius: 'var(--mantine-radius-sm)',
-                    background: 'var(--mantine-color-body)',
-                  }}
+                  className="mp-surface-subtle"
                 >
-                  <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                    <Text size="sm" style={{ wordBreak: 'break-word' }}>
-                      {file.name}
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      {formatFileSize(file.size)}
-                    </Text>
-                  </Stack>
+                  <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                    <Badge variant="light" color="gray" size="sm" style={{ flexShrink: 0 }}>
+                      {fileExtension(file.name)}
+                    </Badge>
+                    <Stack gap={1} style={{ minWidth: 0, flex: 1 }}>
+                      <Text size="sm" fw={500} style={{ wordBreak: 'break-word' }}>
+                        {file.name}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {formatFileSize(file.size)}
+                      </Text>
+                    </Stack>
+                  </Group>
                   <CloseButton
                     aria-label={t('uploadFileRemoveAria', { name: file.name })}
                     onClick={() => removeFile(index)}
@@ -158,27 +265,91 @@ export function MiniAppUploadSection({
             </Stack>
           ) : null}
 
-          <FileInput
-            key={pickerKey}
-            placeholder={files.length > 0 ? t('uploadFilesAddMore') : t('uploadFilesPlaceholder')}
-            multiple
-            onChange={appendFiles}
-            disabled={busy}
-            aria-label={t('uploadFilesLabel')}
-          />
-        </Stack>
+          <div>
+            <Anchor
+              component="button"
+              type="button"
+              size="xs"
+              onClick={() => setShowInstructions((open) => !open)}
+            >
+              {t('instructionsToggle')}
+            </Anchor>
+            <Collapse in={showInstructions}>
+              <Textarea
+                mt="xs"
+                label={t('taskInstructionsLabel')}
+                placeholder={t('taskInstructionsPlaceholder')}
+                minRows={2}
+                value={instructions}
+                onChange={(event) => onInstructionsChange(event.currentTarget.value)}
+              />
+            </Collapse>
+          </div>
 
-        <Textarea
-          label={t('taskInstructionsLabel')}
-          placeholder={t('taskInstructionsPlaceholder')}
-          minRows={3}
-          value={instructions}
-          onChange={(event) => onInstructionsChange(event.currentTarget.value)}
-        />
-        <Button onClick={onSubmit} loading={busy}>
-          {t('uploadSubmit')}
-        </Button>
-      </Stack>
-    </Card>
+          <Button size="md" onClick={onSubmit} loading={busy} disabled={files.length === 0 || busy}>
+            {t('uploadSubmit')}
+          </Button>
+        </Stack>
+      </div>
+
+      {recentUploads.length > 0 ? (
+        <div className="mp-surface" style={{ padding: '18px 24px' }}>
+          <Stack gap="xs">
+            <Text size="sm" fw={600}>
+              {t('recentUploadsTitle')}
+            </Text>
+            {recentUploads.map((item) => (
+              <button
+                key={item.jobId}
+                type="button"
+                className="mp-recent-row"
+                onClick={() => onOpenRecent(item.jobId)}
+                disabled={busy}
+              >
+                <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
+                  <Text size="sm" fw={500} truncate>
+                    {item.label}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t('recentFilesCount', { count: item.fileCount })}
+                  </Text>
+                </Stack>
+                <Text size="xs" fw={600}>
+                  {t('loadJob')}
+                </Text>
+              </button>
+            ))}
+          </Stack>
+        </div>
+      ) : null}
+
+      <Group justify="center">
+        <Anchor
+          component="button"
+          type="button"
+          size="xs"
+          c="dimmed"
+          onClick={() => setShowOpenByCode((open) => !open)}
+        >
+          {showOpenByCode ? t('hideOpenOther') : t('openOtherUpload')}
+        </Anchor>
+      </Group>
+
+      <Collapse in={showOpenByCode}>
+        <div className="mp-surface" style={{ padding: '16px 24px' }}>
+          <Group align="flex-end" grow>
+            <TextInput
+              label={t('jobIdLabel')}
+              placeholder={t('jobIdPlaceholder')}
+              value={jobInput}
+              onChange={(event) => onJobInputChange(event.currentTarget.value)}
+            />
+            <Button onClick={onLoadJob} disabled={busy || !jobInput.trim()}>
+              {t('loadJob')}
+            </Button>
+          </Group>
+        </div>
+      </Collapse>
+    </Stack>
   );
 }

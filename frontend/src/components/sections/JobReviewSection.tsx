@@ -1,25 +1,10 @@
-import { useState } from 'react';
-import {
-  Anchor,
-  Button,
-  Card,
-  Checkbox,
-  Collapse,
-  Group,
-  Progress,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from '@mantine/core';
+import { Badge, Button, Checkbox, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardSummary, JobProgress } from '../../api/client';
+import { getApprovalStatusMeta, getWorkflowStatusMeta } from '../../utils/statusLabels';
 
 interface JobReviewSectionProps {
-  jobInput: string;
-  onJobInputChange: (value: string) => void;
-  onLoadJob: () => void;
   progress: JobProgress | null;
   cards: CardSummary[];
   selectedIds: string[];
@@ -28,12 +13,10 @@ interface JobReviewSectionProps {
   onOpenCard: (cardId: string) => void;
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
+  onResetWorkspace: () => void;
 }
 
 export function JobReviewSection({
-  jobInput,
-  onJobInputChange,
-  onLoadJob,
   progress,
   cards,
   selectedIds,
@@ -42,117 +25,159 @@ export function JobReviewSection({
   onOpenCard,
   busy,
   onBulkReview,
+  onResetWorkspace,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
-  const hasJob = Boolean(progress) || cards.length > 0;
-  const [showOpenOther, setShowOpenOther] = useState(false);
+
+  const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
+  const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
+  const isWaitingCards = cards.length === 0;
 
   return (
-    <Card withBorder radius="md" padding="lg">
-      <Stack gap="sm">
-        <Title order={3}>{t('reviewHeading')}</Title>
-
-        {hasJob ? (
-          <Stack gap="xs">
-            {progress ? (
-              <>
-                <Group justify="space-between">
-                  <Text size="sm">
-                    {t('progressLabel')}: {progress.workflow_status}
-                  </Text>
-                  <Text size="sm" c="dimmed">
-                    {progress.percent}%
-                  </Text>
-                </Group>
-                <Progress value={progress.percent} />
-                <Text size="xs" c="dimmed">
-                  {t('progressDetails', {
-                    succeeded: progress.stages_succeeded,
-                    failed: progress.stages_failed,
-                    cards: progress.cards_total,
-                    approved: progress.cards_approved,
-                  })}
-                </Text>
-              </>
+    <div className="mp-surface" style={{ padding: '24px' }}>
+      <Stack gap="md">
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+          <Group gap="sm" align="center" wrap="wrap">
+            <Title order={2} size="h3">
+              {isWaitingCards ? t('processingHeading') : t('reviewHeading')}
+            </Title>
+            {statusMeta ? (
+              <Badge color={statusMeta.color} variant="light" size="md">
+                {statusMeta.label}
+              </Badge>
             ) : null}
+          </Group>
 
-            {cards.length > 0 ? (
-              <Stack gap="xs">
-                <Group justify="space-between">
-                  <Text fw={600}>{t('cardsListLabel')}</Text>
-                  <Group gap="xs">
-                    <Button
-                      size="xs"
-                      variant="light"
-                      disabled={selectedIds.length === 0 || busy}
-                      onClick={() => onBulkReview('APPROVED')}
-                    >
-                      {t('bulkApprove')}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="light"
-                      color="red"
-                      disabled={selectedIds.length === 0 || busy}
-                      onClick={() => onBulkReview('REJECTED')}
-                    >
-                      {t('bulkReject')}
-                    </Button>
-                  </Group>
-                </Group>
-                {cards.map((card) => (
-                  <Group key={card.card_id} justify="space-between" wrap="nowrap">
-                    <Checkbox
-                      checked={selectedIds.includes(card.card_id)}
-                      onChange={(event) =>
-                        onToggleSelection(card.card_id, event.currentTarget.checked)
-                      }
-                      label={`${card.title ?? card.card_id} · v${card.version}`}
-                    />
-                    <Button
-                      size="compact-xs"
-                      variant={activeCardId === card.card_id ? 'filled' : 'subtle'}
-                      onClick={() => onOpenCard(card.card_id)}
-                    >
-                      {t('openCard')}
-                    </Button>
-                  </Group>
-                ))}
-              </Stack>
-            ) : (
+          <Button
+            variant="subtle"
+            color="gray"
+            size="xs"
+            onClick={onResetWorkspace}
+            disabled={busy}
+          >
+            {t('uploadNewCatalog')}
+          </Button>
+        </Group>
+
+        {progress && (!progress.is_terminal || isWaitingCards) ? (
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
               <Text size="sm" c="dimmed">
-                {t('reviewWaitingCards')}
+                {statusMeta?.description}
               </Text>
-            )}
+              <Text size="sm" fw={600}>
+                {progress.percent}%
+              </Text>
+            </Group>
+            <Progress value={progress.percent} animated={!progress.is_terminal} size="md" />
+            {isWaitingCards ? (
+              <Group justify="space-between" align="center" wrap="wrap">
+                <Text size="xs" c="dimmed">
+                  {t('reviewWaitingCards')}
+                </Text>
+                {progress.stages_total > 0 ? (
+                  <Text size="xs" c="dimmed">
+                    {t('processingStageHint', {
+                      done: progress.stages_succeeded,
+                      total: progress.stages_total,
+                    })}
+                  </Text>
+                ) : null}
+              </Group>
+            ) : null}
           </Stack>
-        ) : (
+        ) : null}
+
+        {cards.length > 0 ? (
+          <Stack gap="sm">
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+              <Stack gap={2}>
+                <Text fw={600} size="sm">
+                  {t('cardsListLabel')}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {t('cardsSummaryLine', { total: cards.length, approved: approvedCount })}
+                </Text>
+              </Stack>
+
+              <Group gap="xs">
+                <Button
+                  size="xs"
+                  variant="light"
+                  disabled={selectedIds.length === 0 || busy}
+                  onClick={() => onBulkReview('APPROVED')}
+                >
+                  {t('bulkApprove')}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="light"
+                  color="red"
+                  disabled={selectedIds.length === 0 || busy}
+                  onClick={() => onBulkReview('REJECTED')}
+                >
+                  {t('bulkReject')}
+                </Button>
+              </Group>
+            </Group>
+
+            <Stack gap="xs">
+              {cards.map((card) => {
+                const approval = getApprovalStatusMeta(card.approval_status, t);
+                const isActive = activeCardId === card.card_id;
+                return (
+                  <Group
+                    key={card.card_id}
+                    justify="space-between"
+                    wrap="nowrap"
+                    gap="sm"
+                    p="sm"
+                    className="mp-surface-subtle"
+                    style={isActive ? { borderColor: 'var(--accent)' } : undefined}
+                  >
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                      <Checkbox
+                        aria-label={card.title ?? t('cardUntitled')}
+                        checked={selectedIds.includes(card.card_id)}
+                        onChange={(event) =>
+                          onToggleSelection(card.card_id, event.currentTarget.checked)
+                        }
+                      />
+                      <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
+                        <Text size="sm" fw={500} truncate>
+                          {card.title ?? t('cardUntitled')}
+                        </Text>
+                        {card.price ? (
+                          <Text size="xs" c="dimmed">
+                            {card.price.amount} {card.price.currency}
+                          </Text>
+                        ) : null}
+                      </Stack>
+                    </Group>
+
+                    <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+                      <Badge color={approval.color} variant="light" size="sm">
+                        {approval.label}
+                      </Badge>
+                      <Button
+                        size="compact-xs"
+                        variant={isActive ? 'filled' : 'default'}
+                        onClick={() => onOpenCard(card.card_id)}
+                      >
+                        {isActive ? t('openCardActive') : t('openCard')}
+                      </Button>
+                    </Group>
+                  </Group>
+                );
+              })}
+            </Stack>
+          </Stack>
+        ) : !progress ? (
           <Text size="sm" c="dimmed">
             {t('reviewEmpty')}
           </Text>
-        )}
-
-        <Anchor
-          component="button"
-          type="button"
-          size="sm"
-          onClick={() => setShowOpenOther((open) => !open)}
-        >
-          {showOpenOther ? t('hideOpenOther') : t('openOtherUpload')}
-        </Anchor>
-        <Collapse in={showOpenOther}>
-          <Group align="flex-end" grow>
-            <TextInput
-              label={t('jobIdLabel')}
-              placeholder={t('jobIdPlaceholder')}
-              value={jobInput}
-              onChange={(event) => onJobInputChange(event.currentTarget.value)}
-            />
-            <Button onClick={onLoadJob} disabled={busy || !jobInput.trim()}>
-              {t('loadJob')}
-            </Button>
-          </Group>
-        </Collapse>
+        ) : null}
       </Stack>
-    </Card>
+    </div>
   );
 }
