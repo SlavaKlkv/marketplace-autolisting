@@ -101,7 +101,7 @@ describe('MiniAppPage', () => {
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Открыть по коду загрузки'));
-    fireEvent.change(screen.getByLabelText('Код загрузки'), {
+    fireEvent.change(screen.getByLabelText('ID загрузки'), {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
     expect(screen.getByDisplayValue('00000000-0000-0000-0000-000000000001')).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('MiniAppPage', () => {
     renderWithProviders(<MiniAppPage />);
 
     fireEvent.click(screen.getByText('Открыть по коду загрузки'));
-    fireEvent.change(screen.getByLabelText('Код загрузки'), {
+    fireEvent.change(screen.getByLabelText('ID загрузки'), {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));

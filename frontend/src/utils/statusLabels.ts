@@ -8,12 +8,25 @@ export interface StatusMeta {
 
 export function getWorkflowStatusMeta(status: string, t: TFunction): StatusMeta {
   switch (status.toUpperCase()) {
+    case 'DRAFT':
+    case 'AWAITING_UPLOAD':
+      return {
+        label: t('wfAwaitingUploadLabel'),
+        description: t('wfPendingDesc'),
+        color: 'gray',
+      };
     case 'CREATED':
     case 'PENDING':
     case 'QUEUED':
       return {
         label: t('wfPendingLabel'),
         description: t('wfPendingDesc'),
+        color: 'gray',
+      };
+    case 'SCANNING':
+      return {
+        label: t('wfScanningLabel'),
+        description: t('wfProcessingDesc'),
         color: 'gray',
       };
     case 'PROCESSING':
@@ -24,25 +37,45 @@ export function getWorkflowStatusMeta(status: string, t: TFunction): StatusMeta 
         description: t('wfProcessingDesc'),
         color: 'gray',
       };
+    case 'AWAITING_CLARIFICATION':
     case 'WAITING_USER':
       return {
         label: t('wfWaitingUserLabel'),
         description: t('wfWaitingUserDesc'),
         color: 'yellow',
       };
+    case 'READY_FOR_REVIEW':
     case 'COMPLETED':
     case 'SUCCEEDED':
-    case 'DONE':
       return {
         label: t('wfCompletedLabel'),
         description: t('wfCompletedDesc'),
         color: 'teal',
       };
+    case 'PARTIALLY_APPROVED':
     case 'PARTIAL':
       return {
         label: t('wfPartialLabel'),
         description: t('wfPartialDesc'),
         color: 'yellow',
+      };
+    case 'APPROVED':
+      return {
+        label: t('wfApprovedLabel'),
+        description: t('wfCompletedDesc'),
+        color: 'teal',
+      };
+    case 'EXPORTING':
+      return {
+        label: t('wfExportingLabel'),
+        description: t('wfProcessingDesc'),
+        color: 'gray',
+      };
+    case 'DONE':
+      return {
+        label: t('wfDoneLabel'),
+        description: t('wfCompletedDesc'),
+        color: 'teal',
       };
     case 'FAILED':
       return {
@@ -80,6 +113,9 @@ export function getStatusColor(status: string): 'teal' | 'yellow' | 'red' | 'gra
   switch (status.toUpperCase()) {
     case 'SUCCEEDED':
     case 'COMPLETED':
+    case 'READY_FOR_REVIEW':
+    case 'APPROVED':
+    case 'DONE':
     case 'OK':
     case 'LINKED':
     case 'CONFIRMED':
@@ -89,8 +125,11 @@ export function getStatusColor(status: string): 'teal' | 'yellow' | 'red' | 'gra
     case 'CRITICAL':
       return 'red';
     case 'PARTIAL':
+    case 'PARTIALLY_APPROVED':
+    case 'COMPLETED_WITH_ERRORS':
     case 'WARNING':
     case 'WAITING_USER':
+    case 'AWAITING_CLARIFICATION':
     case 'UNCONFIRMED':
       return 'yellow';
     case 'RUNNING':

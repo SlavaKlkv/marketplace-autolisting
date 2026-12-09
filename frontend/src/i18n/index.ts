@@ -142,14 +142,14 @@ const sharedReviewKeys = {
     'zh-CN': '收起',
   },
   jobIdLabel: {
-    ru: 'Код загрузки',
-    en: 'Upload code',
-    'zh-CN': '上传编号',
+    ru: 'ID загрузки',
+    en: 'Upload ID',
+    'zh-CN': '上传 ID',
   },
   jobIdPlaceholder: {
-    ru: 'Вставьте код загрузки',
-    en: 'Paste upload code',
-    'zh-CN': '粘贴上传编号',
+    ru: 'Вставьте ID загрузки',
+    en: 'Paste upload ID',
+    'zh-CN': '粘贴上传 ID',
   },
   loadJob: {
     ru: 'Открыть',
@@ -158,6 +158,16 @@ const sharedReviewKeys = {
   },
 
   // Человеческие статусы обработки (workflow_status)
+  wfAwaitingUploadLabel: {
+    ru: 'Ожидает загрузки',
+    en: 'Awaiting upload',
+    'zh-CN': '等待上传',
+  },
+  wfScanningLabel: {
+    ru: 'Проверка файлов',
+    en: 'Scanning files',
+    'zh-CN': '正在扫描文件',
+  },
   wfPendingLabel: {
     ru: 'В очереди',
     en: 'Queued',
@@ -207,6 +217,21 @@ const sharedReviewKeys = {
     ru: 'Часть данных не удалось распознать — проверьте карточки перед публикацией.',
     en: 'Some items could not be parsed — review cards before publishing.',
     'zh-CN': '部分内容未能识别 — 发布前请核对商品卡。',
+  },
+  wfApprovedLabel: {
+    ru: 'Одобрено',
+    en: 'Approved',
+    'zh-CN': '已批准',
+  },
+  wfExportingLabel: {
+    ru: 'Экспорт',
+    en: 'Exporting',
+    'zh-CN': '导出中',
+  },
+  wfDoneLabel: {
+    ru: 'Завершено',
+    en: 'Done',
+    'zh-CN': '已完成',
   },
   wfFailedLabel: {
     ru: 'Не удалось обработать',
@@ -504,6 +529,11 @@ const sharedReviewKeys = {
     en: 'Open',
     'zh-CN': '打开',
   },
+  adminCollapseJob: {
+    ru: 'Свернуть',
+    en: 'Collapse',
+    'zh-CN': '收起',
+  },
   adminJobDetailHeading: {
     ru: 'Детали загрузки',
     en: 'Upload details',
@@ -545,9 +575,9 @@ const sharedReviewKeys = {
     'zh-CN': '暂无价格',
   },
   adminJobIdLabel: {
-    ru: 'Код загрузки',
-    en: 'Upload code',
-    'zh-CN': '上传编号',
+    ru: 'ID загрузки',
+    en: 'Upload ID',
+    'zh-CN': '上传 ID',
   },
   adminJobsLoaded: {
     ru: 'Найдено загрузок: {{count}}',
