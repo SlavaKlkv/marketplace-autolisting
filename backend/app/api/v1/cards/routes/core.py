@@ -189,9 +189,12 @@ def regenerate_card(
 
 @router.post("/{card_id}/requests", response_model=ClarificationOut)
 def user_request(
-    card_id: UUID, body: UserRequestBody, session: Session = Depends(get_sync_session)
+    card_id: UUID,
+    body: UserRequestBody,
+    session: Session = Depends(get_sync_session),
+    agent: CardContentAgent = Depends(get_card_agent),
 ) -> ClarificationOut:
-    """Свободный текстовый запрос пользователя: фиксируется как UserClarification и ставится в очередь обработки."""
+    """Свободный текстовый запрос: фиксируется, ставится в outbox и сразу применяется к карточке."""
     card = versioning.get_latest_card(session, card_id)
     question_id = f"user-request:{card_id}:{uuid4().hex[:12]}"
     create_clarification(
@@ -206,6 +209,13 @@ def user_request(
     )
     answer_clarification(session, question_id, answer_text=body.text)
     item = resolve_clarification(session, question_id)
+    versioning.apply_user_request(
+        session,
+        card_id,
+        body.text,
+        target_field=body.target_field,
+        agent=agent,
+    )
     enqueue_outbox_event(
         session,
         event_type="card.user_request",
