@@ -12,19 +12,21 @@ export function useVersionedCardAction(options: {
   const [busy, setBusy] = useState(false);
 
   const runCardAction = useCallback(
-    async (action: () => Promise<unknown>) => {
+    async (action: () => Promise<unknown>): Promise<boolean> => {
       setBusy(true);
       setStatus(null);
       try {
         await action();
         await options.refreshJob();
         await options.reloadCard();
+        return true;
       } catch (error) {
         if (error instanceof ApiError && error.code === 'STALE_APPROVAL') {
           setStatus(t('staleApproval'));
         } else {
           setStatus(error instanceof Error ? error.message : t('uploadFailed'));
         }
+        return false;
       } finally {
         setBusy(false);
       }
