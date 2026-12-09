@@ -42,6 +42,22 @@ function readFactMap(payload: Record<string, unknown>): Record<string, string> {
   return result;
 }
 
+/** Не показываем description, если он просто повторяет title (типичный артефакт fallback). */
+function distinctDescription(
+  title: string | null | undefined,
+  description: string | null | undefined,
+): string | null {
+  const titleText = (title ?? '').trim();
+  const descriptionText = (description ?? '').trim();
+  if (!descriptionText) {
+    return null;
+  }
+  if (titleText && descriptionText.toLocaleLowerCase() === titleText.toLocaleLowerCase()) {
+    return null;
+  }
+  return descriptionText;
+}
+
 interface CardDetailSectionProps {
   cardDetail: CardDetail;
   guard: VersionGuard;
@@ -80,6 +96,16 @@ export function CardDetailSection({
   const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
   const facts = readFactMap(cardDetail.payload);
   const displayTitle = activeLocale?.title ?? cardDetail.title ?? t('cardUntitled');
+  const originalTitle = activeLocale?.original_title ?? facts.title ?? null;
+  const originalDescription = distinctDescription(
+    originalTitle,
+    activeLocale?.original_description ?? facts.description,
+  );
+  const localizedTitle = activeLocale?.title ?? cardDetail.title ?? null;
+  const localizedDescription = distinctDescription(
+    localizedTitle,
+    activeLocale?.description ?? facts.description,
+  );
   const factRows = (
     [
       ['sku', facts.sku ?? facts.source_product_code],
@@ -156,11 +182,13 @@ export function CardDetailSection({
                 ) : null}
               </Group>
               <Text size="sm" fw={600}>
-                {activeLocale?.original_title ?? facts.title ?? '—'}
+                {originalTitle ?? '—'}
               </Text>
-              <Text size="sm" c="dimmed">
-                {activeLocale?.original_description ?? facts.description ?? '—'}
-              </Text>
+              {originalDescription ? (
+                <Text size="sm" c="dimmed">
+                  {originalDescription}
+                </Text>
+              ) : null}
             </Stack>
           </div>
 
@@ -175,11 +203,13 @@ export function CardDetailSection({
                 </Badge>
               </Group>
               <Text size="sm" fw={600}>
-                {activeLocale?.title ?? cardDetail.title ?? '—'}
+                {localizedTitle ?? '—'}
               </Text>
-              <Text size="sm" c="dimmed">
-                {activeLocale?.description ?? facts.description ?? '—'}
-              </Text>
+              {localizedDescription ? (
+                <Text size="sm" c="dimmed">
+                  {localizedDescription}
+                </Text>
+              ) : null}
             </Stack>
           </div>
         </Group>

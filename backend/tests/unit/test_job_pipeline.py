@@ -147,5 +147,46 @@ def test_pipeline_empty_pdf_pages_create_pending_cards(session: Session) -> None
     assert all(card.approval_status == ApprovalStatus.PENDING.value for card in cards)
     titles = [str((card.payload or {}).get("fields", {}).get("title") or card.payload) for card in cards]
     assert any("scan" in title.lower() or "page" in title.lower() for title in titles)
+    for card in cards:
+        facts = (card.payload or {}).get("facts") or {}
+        fields = (card.payload or {}).get("fields") or {}
+        assert facts.get("description"), "description из страницы должен попасть в facts"
+        assert fields.get("description") != fields.get("title")
+        assert str(facts["description"]).startswith("Source page")
     session.refresh(job)
     assert job.workflow_status == WorkflowStatus.READY_FOR_REVIEW.value
+
+
+def test_facts_for_product_copies_variant_description() -> None:
+    """Атрибуты варианта (в т.ч. description) попадают в confirmed facts карточки."""
+    from types import SimpleNamespace
+
+    from app.services.job_pipeline import _facts_for_product
+
+    product = SimpleNamespace(
+        title_raw="QIXIN Series — page 31",
+        title_normalized=None,
+        brand_name="QIXIN",
+        source_product_code=None,
+        gtin=None,
+        source_price_amount=None,
+        source_price_currency=None,
+        manufacturer_model_code=None,
+        attributes={},
+    )
+    variant = SimpleNamespace(
+        title_raw="QIXIN Series — page 31",
+        source_product_code="P0031",
+        gtin=None,
+        source_price_amount=None,
+        source_price_currency=None,
+        attributes={
+            "description": "Source page 31 from catalog.pdf — scanned page without text layer.",
+            "category": "Bathroom cabinet Series",
+        },
+    )
+    facts = _facts_for_product(product, variant)  # type: ignore[arg-type]
+    assert facts["title"] == "QIXIN Series — page 31"
+    assert facts["description"].startswith("Source page 31")
+    assert facts["category"] == "Bathroom cabinet Series"
+    assert facts["brand"] == "QIXIN"
