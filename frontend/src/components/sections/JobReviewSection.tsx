@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -42,6 +42,46 @@ export function JobReviewSection({
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
+  const targetPercent = Math.max(0, Math.min(100, progress?.percent ?? 0));
+  const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
+  const displayedPercentRef = useRef(displayedPercent);
+  displayedPercentRef.current = displayedPercent;
+  const currentJobId = progress?.job_id ?? null;
+  const hasProgress = progress !== null;
+  const prevJobIdRef = useRef<string | null>(currentJobId);
+
+  useEffect(() => {
+    if (prevJobIdRef.current !== currentJobId) {
+      prevJobIdRef.current = currentJobId;
+      setDisplayedPercent(targetPercent);
+      return;
+    }
+    if (!hasProgress) {
+      setDisplayedPercent(0);
+      return;
+    }
+    const currentDisplayed = displayedPercentRef.current;
+    if (currentDisplayed === targetPercent) {
+      return;
+    }
+    if (currentDisplayed > targetPercent) {
+      setDisplayedPercent(targetPercent);
+      return;
+    }
+    // Плавно догоняем подтверждённый бэкендом процент по +1%, не забегая вперёд.
+    const diff = targetPercent - currentDisplayed;
+    const stepDelayMs = Math.max(25, Math.min(80, Math.floor(600 / diff)));
+    const timer = window.setInterval(() => {
+      setDisplayedPercent((current) => {
+        if (current >= targetPercent) {
+          window.clearInterval(timer);
+          return targetPercent;
+        }
+        return current + 1;
+      });
+    }, stepDelayMs);
+    return () => window.clearInterval(timer);
+  }, [currentJobId, hasProgress, targetPercent]);
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
@@ -102,10 +142,10 @@ export function JobReviewSection({
                 {statusMeta?.description}
               </Text>
               <Text size="sm" fw={600}>
-                {progress.percent}%
+                {displayedPercent}%
               </Text>
             </Group>
-            <Progress value={progress.percent} animated={!progress.is_terminal} size="md" />
+            <Progress value={displayedPercent} animated={!progress.is_terminal} size="md" />
             {isWaitingCards ? (
               <Group justify="space-between" align="center" wrap="wrap">
                 <Text size="xs" c="dimmed">
