@@ -7,6 +7,9 @@ import { useAdminWorkspace } from '../hooks/useAdminWorkspace';
 
 export function AdminPage() {
   const admin = useAdminWorkspace();
+  const isDetailInList = Boolean(
+    admin.detail && admin.jobs.some((job) => job.id === admin.detail?.job.id),
+  );
 
   return (
     <Stack gap="md">
@@ -21,17 +24,25 @@ export function AdminPage() {
         jobs={admin.jobs}
         selectedJobId={admin.selectedJobId}
         onSelectedJobIdChange={admin.setSelectedJobId}
-        busy={admin.busy}
-        onOpenJob={(jobId) => void admin.openJob(jobId)}
-      />
-
-      <AdminJobDetailSection
         detail={admin.detail}
         evidence={admin.evidence}
         prices={admin.prices}
         busy={admin.busy}
+        onOpenJob={(jobId) => void admin.openJob(jobId)}
+        onCloseJob={admin.closeJob}
         onRestart={() => void admin.restart()}
       />
+
+      {!isDetailInList ? (
+        <AdminJobDetailSection
+          detail={admin.detail}
+          evidence={admin.evidence}
+          prices={admin.prices}
+          busy={admin.busy}
+          onRestart={() => void admin.restart()}
+          onCollapse={admin.closeJob}
+        />
+      ) : null}
 
       {admin.status ? (
         <div className="mp-surface-subtle" style={{ padding: '10px 14px' }}>

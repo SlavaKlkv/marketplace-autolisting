@@ -26,44 +26,92 @@ describe('Admin sections', () => {
     expect(onLoadJobs).toHaveBeenCalledOnce();
   });
 
-  it('AdminJobsListSection показывает empty, открывает по коду и из списка', () => {
+  it('AdminJobsListSection показывает empty, открывает по ID и из карточки списка, сворачивает inline-детали', () => {
     const onOpenJob = vi.fn();
+    const onCloseJob = vi.fn();
+    const onRestart = vi.fn();
     const onSelectedJobIdChange = vi.fn();
     const { rerender } = renderWithProviders(
       <AdminJobsListSection
         jobs={[]}
         selectedJobId="job-1"
         onSelectedJobIdChange={onSelectedJobIdChange}
+        detail={null}
+        evidence={[]}
+        prices={[]}
         busy={false}
         onOpenJob={onOpenJob}
+        onCloseJob={onCloseJob}
+        onRestart={onRestart}
       />,
     );
     expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
+    expect(screen.getByLabelText('ID загрузки')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
     expect(onOpenJob).toHaveBeenCalledWith('job-1');
 
+    const job9 = {
+      id: 'job-9',
+      workflow_status: 'READY_FOR_REVIEW',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: 'Stage timed out',
+      created_at: null,
+      updated_at: null,
+    };
+
     rerender(
       <AdminJobsListSection
-        jobs={[
-          {
-            id: 'job-9',
-            workflow_status: 'FAILED',
-            processing_outcome: 'ERROR',
-            external_user_id: null,
-            error_summary: 'Stage timed out',
-            created_at: null,
-            updated_at: null,
-          },
-        ]}
+        jobs={[job9]}
         selectedJobId={null}
         onSelectedJobIdChange={onSelectedJobIdChange}
+        detail={null}
+        evidence={[]}
+        prices={[]}
         busy={false}
         onOpenJob={onOpenJob}
+        onCloseJob={onCloseJob}
+        onRestart={onRestart}
       />,
     );
     expect(screen.getByText('Stage timed out')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть' })[1]);
+    expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
+    // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
+    expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
+    // Нижняя половина карточки (бейджи / ошибка) не кликабельна
+    fireEvent.click(screen.getByText('Stage timed out'));
+    expect(onOpenJob).toHaveBeenCalledTimes(1);
+    // Верхняя половина карточки (кнопка с ID загрузки) открывает детали
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }));
     expect(onOpenJob).toHaveBeenCalledWith('job-9');
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[job9]}
+        selectedJobId="job-9"
+        onSelectedJobIdChange={onSelectedJobIdChange}
+        detail={{
+          job: job9,
+          task_description: null,
+          counts: { cards: 2 },
+          ai_usage_calls: 1,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={onOpenJob}
+        onCloseJob={onCloseJob}
+        onRestart={onRestart}
+      />,
+    );
+
+    expect(screen.getByText('Детали загрузки')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    expect(onCloseJob).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }));
+    expect(onCloseJob).toHaveBeenCalledTimes(2);
   });
 
   it('AdminJobsListSection пагинирует список загрузок по 10 элементов', () => {
@@ -82,8 +130,13 @@ describe('Admin sections', () => {
         jobs={jobs}
         selectedJobId={null}
         onSelectedJobIdChange={vi.fn()}
+        detail={null}
+        evidence={[]}
+        prices={[]}
         busy={false}
         onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
       />,
     );
 

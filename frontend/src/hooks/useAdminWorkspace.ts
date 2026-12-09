@@ -61,6 +61,12 @@ export function useAdminWorkspace() {
     }
   };
 
+  const closeJob = () => {
+    setDetail(null);
+    setEvidence([]);
+    setPrices([]);
+  };
+
   const restart = async () => {
     if (!selectedJobId) {
       return;
@@ -91,6 +97,7 @@ export function useAdminWorkspace() {
     busy,
     loadJobs,
     openJob,
+    closeJob,
     restart,
   };
 }
