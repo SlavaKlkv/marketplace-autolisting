@@ -124,6 +124,9 @@ class Settings(BaseSettings):
     ebay_rate_limit_per_second: int = Field(default=10, ge=1)
     ebay_rate_limit_per_day: int = Field(default=5000, ge=1)
 
+    # Лимит карточек при подготовке после parse (без auto-approve / publish)
+    pipeline_max_cards: int = Field(default=50, ge=1, le=500)
+
     # Этап 6: каталог YAML/JSON-шаблонов MarketplaceListingMapping (пусто — стандартные расположения)
     export_mappings_dir: str = ""
 
