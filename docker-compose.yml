@@ -152,6 +152,12 @@ services:
                     print(f"Bucket exists: {bucket}")
                 else:
                     raise
+        # VersionId обязателен для допуска в pipeline только проверенной версии объекта.
+        s3.put_bucket_versioning(
+            Bucket=os.environ["S3_QUARANTINE_BUCKET"],
+            VersioningConfiguration={"Status": "Enabled"},
+        )
+        print("Versioning enabled:", os.environ["S3_QUARANTINE_BUCKET"])
     restart: "no"
 
   clamav:

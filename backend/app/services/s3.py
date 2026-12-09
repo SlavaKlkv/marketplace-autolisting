@@ -9,6 +9,7 @@ import uuid
 
 import boto3
 from botocore.client import BaseClient
+from botocore.exceptions import ClientError
 
 from app.config import Settings
 from app.errors import AppError, ErrorCategory, UploadErrorCode
@@ -73,6 +74,11 @@ class S3StorageService:
                 self._client.head_bucket(Bucket=bucket)
             except Exception:
                 self._client.create_bucket(Bucket=bucket)
+        # Без versioning у объектов нет VersionId, и допуск «только verified VersionId» не работает.
+        self._client.put_bucket_versioning(
+            Bucket=self._settings.s3_quarantine_bucket,
+            VersioningConfiguration={"Status": "Enabled"},
+        )
 
     def create_upload_session(
         self,
@@ -220,7 +226,19 @@ class S3StorageService:
         expected_size: int | None = None,
     ) -> StoredObjectInfo:
         """Проверяет размер/сигнатуру и фиксирует VersionId + SHA-256."""
-        head = self.head_object(bucket=self._settings.s3_quarantine_bucket, key=key)
+        try:
+            head = self.head_object(bucket=self._settings.s3_quarantine_bucket, key=key)
+        except ClientError as exc:
+            status = int(exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") or 0)
+            if status in (403, 404):
+                raise AppError(
+                    code=UploadErrorCode.INVALID_FILE.value,
+                    message="Загруженный объект не найден в хранилище: повторите загрузку файла.",
+                    category=ErrorCategory.UPLOAD_VALIDATION,
+                    http_status=400,
+                    retryable=True,
+                ) from exc
+            raise
         size_bytes = int(head.get("ContentLength") or 0)
         if expected_size is not None and size_bytes != expected_size:
             raise AppError(
