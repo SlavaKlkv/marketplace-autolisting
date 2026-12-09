@@ -96,7 +96,7 @@ const cardDetail: CardDetail = {
 };
 
 describe('CardDetailSection', () => {
-  it('показывает side-by-side и запускает card actions', async () => {
+  it('показывает сравнение без тех-идентификаторов и запускает card actions', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
     });
@@ -122,11 +122,12 @@ describe('CardDetailSection', () => {
     );
 
     expect(screen.getByText('原文')).toBeInTheDocument();
-    expect(screen.getByText('Локаль')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Локаль' })).toBeInTheDocument();
+    expect(screen.getByText('На проверке')).toBeInTheDocument();
     expect(screen.getByText(/media\/1\.jpg/)).toBeInTheDocument();
-    expect(screen.getByText(/PRICE: нет цены/)).toBeInTheDocument();
+    expect(screen.getByText('нет цены')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Одобрить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Одобрить карточку' }));
     await waitFor(() =>
       expect(reviewCard).toHaveBeenCalledWith('card-1', {
         version: 3,
@@ -144,7 +145,7 @@ describe('CardDetailSection', () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Принять подходящие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Применить подходящие' }));
     await waitFor(() =>
       expect(acceptSuitableCandidates).toHaveBeenCalledWith('card-1', {
         version: 3,
@@ -152,8 +153,7 @@ describe('CardDetailSection', () => {
       }),
     );
 
-    const sendButtons = screen.getAllByRole('button', { name: 'Отправить' });
-    fireEvent.click(sendButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
     await waitFor(() => {
       expect(answerClarification).toHaveBeenCalledWith('q-1', {
         answer_text: 'Acme',
@@ -162,7 +162,7 @@ describe('CardDetailSection', () => {
       expect(onClarificationAnswerClear).toHaveBeenCalledWith('q-1');
     });
 
-    fireEvent.click(sendButtons[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить правку' }));
     await waitFor(() => {
       expect(sendUserRequest).toHaveBeenCalledWith('card-1', { text: 'проверь цену' });
       expect(onRequestTextChange).toHaveBeenCalledWith('');

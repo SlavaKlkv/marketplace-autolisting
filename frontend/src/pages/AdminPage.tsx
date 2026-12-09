@@ -17,23 +17,28 @@ export function AdminPage() {
         onLoadJobs={() => void admin.loadJobs()}
       />
 
-      <AdminJobsListSection jobs={admin.jobs} onOpenJob={(jobId) => void admin.openJob(jobId)} />
+      <AdminJobsListSection
+        jobs={admin.jobs}
+        selectedJobId={admin.selectedJobId}
+        onSelectedJobIdChange={admin.setSelectedJobId}
+        busy={admin.busy}
+        onOpenJob={(jobId) => void admin.openJob(jobId)}
+      />
 
       <AdminJobDetailSection
         detail={admin.detail}
         evidence={admin.evidence}
         prices={admin.prices}
-        selectedJobId={admin.selectedJobId}
-        onSelectedJobIdChange={admin.setSelectedJobId}
         busy={admin.busy}
-        onOpenJob={(jobId) => void admin.openJob(jobId)}
         onRestart={() => void admin.restart()}
       />
 
       {admin.status ? (
-        <Text size="sm" c="dimmed">
-          {admin.status}
-        </Text>
+        <div className="mp-surface-subtle" style={{ padding: '10px 14px' }}>
+          <Text size="xs" c="dimmed">
+            {admin.status}
+          </Text>
+        </div>
       ) : null}
     </Stack>
   );

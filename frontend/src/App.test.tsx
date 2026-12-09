@@ -25,6 +25,7 @@ vi.mock('./adapters/telegram', () => ({
 describe('App shell', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     window.history.pushState({}, '', '/');
     await i18n.changeLanguage('ru');
     fetchMeta.mockResolvedValue({
@@ -46,14 +47,17 @@ describe('App shell', () => {
     });
   });
 
-  it('отображает Mini App, переключает вкладку админ-панели и локаль интерфейса', async () => {
+  it('отображает Mini App, переключает вкладку, локаль и тему оформления', async () => {
     const { render } = await import('@testing-library/react');
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'MP AutoListing' })).toBeInTheDocument();
-    expect(screen.getByText('Загрузка каталога')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'AutoListing' })).toBeInTheDocument();
+    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Админка'));
+    fireEvent.click(screen.getByRole('button', { name: 'Светлая тема' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    fireEvent.click(screen.getByText('Оператор'));
     expect(screen.getByText('Панель оператора')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('EN'));

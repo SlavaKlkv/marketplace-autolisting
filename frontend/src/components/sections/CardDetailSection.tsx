@@ -1,7 +1,7 @@
 import {
   Badge,
   Button,
-  Card,
+  Divider,
   Group,
   SegmentedControl,
   Stack,
@@ -22,6 +22,7 @@ import {
   type CardLocaleCode,
   type VersionGuard,
 } from '../../api/client';
+import { getApprovalStatusMeta } from '../../utils/statusLabels';
 
 interface CardDetailSectionProps {
   cardDetail: CardDetail;
@@ -53,18 +54,30 @@ export function CardDetailSection({
   onCardAction,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
+  const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
+  const displayTitle = activeLocale?.title ?? cardDetail.title ?? t('cardUntitled');
 
   return (
-    <Card withBorder radius="md" padding="lg">
-      <Stack gap="md">
-        <Group justify="space-between" align="flex-start">
-          <div>
-            <Title order={3}>{t('sideBySideHeading')}</Title>
-            <Text size="sm" c="dimmed">
-              {cardDetail.card_id} · v{cardDetail.version} · {cardDetail.approval_status}
+    <div className="mp-surface" style={{ padding: '24px' }}>
+      <Stack gap="lg">
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+          <Stack gap={4}>
+            <Group gap="sm" align="center" wrap="wrap">
+              <Title order={3} size="h4">
+                {displayTitle}
+              </Title>
+              <Badge color={approvalMeta.color} variant="light">
+                {approvalMeta.label}
+              </Badge>
+            </Group>
+            <Text size="xs" c="dimmed">
+              {t('sideBySideHeading')}
+              {cardDetail.category_path ? ` · ${cardDetail.category_path}` : ''}
             </Text>
-          </div>
+          </Stack>
+
           <SegmentedControl
+            aria-label={t('cardLocaleLabel')}
             size="xs"
             value={locale}
             onChange={(value) => onLocaleChange(value as CardLocaleCode)}
@@ -76,36 +89,44 @@ export function CardDetailSection({
           />
         </Group>
 
-        <Group align="flex-start" grow preventGrowOverflow={false}>
-          <Stack gap="xs" style={{ flex: 1, minWidth: 220 }}>
-            <Text fw={600}>{t('originalColumn')}</Text>
-            <Text size="sm">{activeLocale?.original_title ?? '—'}</Text>
-            <Text size="sm" c="dimmed">
-              {activeLocale?.original_description ?? '—'}
-            </Text>
-            {activeLocale?.is_original ? (
-              <Badge color="grape" variant="light">
-                {activeLocale.origin_label || t('originalMarker')}
-              </Badge>
-            ) : null}
-          </Stack>
-          <Stack gap="xs" style={{ flex: 1, minWidth: 220 }}>
-            <Text fw={600}>{t('localizedColumn')}</Text>
-            <Text size="sm">{activeLocale?.title ?? cardDetail.title ?? '—'}</Text>
-            <Text size="sm" c="dimmed">
-              {activeLocale?.description ?? '—'}
-            </Text>
-            <Group gap="xs">
-              {Object.entries(cardDetail.field_origins).map(([field, origin]) => (
-                <Badge key={field} variant="outline" color="gray">
-                  {field}: {origin}
-                </Badge>
-              ))}
-            </Group>
-          </Stack>
+        <Group align="stretch" grow preventGrowOverflow={false} gap="md">
+          <div className="mp-surface-subtle" style={{ padding: '16px', flex: 1, minWidth: 220 }}>
+            <Stack gap="xs">
+              <Group justify="space-between" align="center">
+                <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                  {t('originalColumn')}
+                </Text>
+                {activeLocale?.is_original ? (
+                  <Badge color="gray" variant="light" size="xs">
+                    {activeLocale.origin_label || t('originalMarker')}
+                  </Badge>
+                ) : null}
+              </Group>
+              <Text size="sm" fw={600}>
+                {activeLocale?.original_title ?? '—'}
+              </Text>
+              <Text size="sm" c="dimmed">
+                {activeLocale?.original_description ?? '—'}
+              </Text>
+            </Stack>
+          </div>
+
+          <div className="mp-surface-subtle" style={{ padding: '16px', flex: 1, minWidth: 220 }}>
+            <Stack gap="xs">
+              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                {t('localizedColumn')}
+              </Text>
+              <Text size="sm" fw={600}>
+                {activeLocale?.title ?? cardDetail.title ?? '—'}
+              </Text>
+              <Text size="sm" c="dimmed">
+                {activeLocale?.description ?? '—'}
+              </Text>
+            </Stack>
+          </div>
         </Group>
 
-        <Group>
+        <Group gap="sm">
           <Button
             loading={busy}
             onClick={() =>
@@ -136,70 +157,102 @@ export function CardDetailSection({
           </Button>
         </Group>
 
+        <Divider />
+
         <Stack gap="xs">
-          <Text fw={600}>{t('enrichmentHeading')}</Text>
+          <Group justify="space-between" align="center">
+            <Text fw={600} size="sm">
+              {t('readinessHeading')}
+            </Text>
+            <Badge color={cardDetail.readiness.ready ? 'teal' : 'yellow'} variant="light">
+              {cardDetail.readiness.ready ? t('readinessReady') : t('readinessBlocked')}
+            </Badge>
+          </Group>
+          {cardDetail.readiness.checks.map((check) => (
+            <Group key={check.code} gap="xs" wrap="nowrap">
+              <Text size="xs" c={check.ok ? 'teal' : 'red'} fw={700}>
+                {check.ok ? '✓' : '!'}
+              </Text>
+              <Text size="sm" c={check.ok ? 'dimmed' : 'red'}>
+                {check.message || check.code}
+              </Text>
+            </Group>
+          ))}
+        </Stack>
+
+        <Stack gap="xs">
+          <Text fw={600} size="sm">
+            {t('enrichmentHeading')}
+          </Text>
           {cardDetail.review_items.length === 0 ? (
             <Text size="sm" c="dimmed">
               {t('enrichmentEmpty')}
             </Text>
           ) : (
             cardDetail.review_items.map((item) => (
-              <Group key={item.id} justify="space-between">
+              <Group key={item.id} justify="space-between" className="mp-surface-subtle" p="xs">
                 <Text size="sm">
                   {item.target_field}: {item.candidate_value ?? '—'}
                 </Text>
-                <Badge variant="light">{item.source_type ?? item.status}</Badge>
+                <Badge variant="light" color="gray" size="xs">
+                  {item.source_type ?? item.status}
+                </Badge>
               </Group>
             ))
           )}
-          <Button
-            variant="light"
-            disabled={cardDetail.review_items.length === 0 || busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await acceptSuitableCandidates(cardDetail.card_id, guard);
-              })
-            }
-          >
-            {t('acceptSuitable')}
-          </Button>
+          {cardDetail.review_items.length > 0 ? (
+            <Button
+              variant="light"
+              size="xs"
+              disabled={busy}
+              onClick={() =>
+                void onCardAction(async () => {
+                  await acceptSuitableCandidates(cardDetail.card_id, guard);
+                })
+              }
+            >
+              {t('acceptSuitable')}
+            </Button>
+          ) : null}
         </Stack>
 
         <Stack gap="xs">
-          <Text fw={600}>{t('mediaHeading')}</Text>
+          <Text fw={600} size="sm">
+            {t('mediaHeading')}
+          </Text>
           {cardDetail.media.length === 0 ? (
             <Text size="sm" c="dimmed">
               {t('mediaEmpty')}
             </Text>
           ) : (
             cardDetail.media.map((item) => (
-              <Text key={item.id} size="sm">
-                {item.storage_key}
-                {item.is_primary ? ` · ${t('mediaPrimary')}` : ''}
-                {item.is_excluded ? ` · ${t('mediaExcluded')}` : ''}
-              </Text>
+              <Group key={item.id} justify="space-between" className="mp-surface-subtle" p="xs">
+                <Text size="sm">{item.storage_key}</Text>
+                <Group gap="xs">
+                  {item.is_primary ? (
+                    <Badge size="xs" variant="light">
+                      {t('mediaPrimary')}
+                    </Badge>
+                  ) : null}
+                  {item.is_excluded ? (
+                    <Badge size="xs" color="gray" variant="light">
+                      {t('mediaExcluded')}
+                    </Badge>
+                  ) : null}
+                </Group>
+              </Group>
             ))
           )}
         </Stack>
 
         <Stack gap="xs">
-          <Text fw={600}>{t('readinessHeading')}</Text>
-          <Badge color={cardDetail.readiness.ready ? 'teal' : 'yellow'}>
-            {cardDetail.readiness.ready ? t('readinessReady') : t('readinessBlocked')}
-          </Badge>
-          {cardDetail.readiness.checks.map((check) => (
-            <Text key={check.code} size="sm" c={check.ok ? 'dimmed' : 'red'}>
-              {check.code}: {check.message}
-            </Text>
-          ))}
-        </Stack>
-
-        <Stack gap="xs">
-          <Text fw={600}>{t('clarificationHeading')}</Text>
+          <Text fw={600} size="sm">
+            {t('clarificationHeading')}
+          </Text>
           {cardDetail.clarifications.map((item) => {
             const answer = clarificationAnswers[item.question_id] ?? '';
             return (
-              <Stack key={item.id} gap={4}>
+              <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
                 <Text size="sm">{item.question_text}</Text>
                 <Group align="flex-end">
                   <TextInput
@@ -231,12 +284,14 @@ export function CardDetailSection({
           })}
           <Textarea
             label={t('freeRequestLabel')}
+            placeholder={t('freeRequestPlaceholder')}
             minRows={2}
             value={requestText}
             onChange={(event) => onRequestTextChange(event.currentTarget.value)}
           />
           <Button
             variant="light"
+            size="xs"
             disabled={!requestText.trim() || busy}
             onClick={() =>
               void onCardAction(async () => {
@@ -249,6 +304,6 @@ export function CardDetailSection({
           </Button>
         </Stack>
       </Stack>
-    </Card>
+    </div>
   );
 }

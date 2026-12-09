@@ -1,4 +1,4 @@
-import { Button, Card, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { Button, Flex, PasswordInput, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 interface AdminAuthSectionProps {
@@ -17,22 +17,34 @@ export function AdminAuthSection({
   const { t } = useTranslation();
 
   return (
-    <Card withBorder radius="md" padding="lg">
-      <Stack gap="sm">
-        <Title order={2}>{t('adminHeading')}</Title>
-        <Text size="sm" c="dimmed">
-          {t('adminDescription')}
-        </Text>
-        <PasswordInput
-          label={t('adminTokenLabel')}
-          placeholder={t('adminTokenPlaceholder')}
-          value={token}
-          onChange={(event) => onTokenChange(event.currentTarget.value)}
-        />
-        <Button loading={busy} onClick={onLoadJobs}>
-          {t('adminLoadJobs')}
-        </Button>
+    <div className="mp-surface" style={{ padding: '24px' }}>
+      <Stack gap="md">
+        <div>
+          <Title order={2} size="h3">
+            {t('adminHeading')}
+          </Title>
+          <Text size="sm" c="dimmed" mt={4}>
+            {t('adminDescription')}
+          </Text>
+        </div>
+
+        <Flex
+          direction={{ base: 'column', sm: 'row' }}
+          align={{ base: 'stretch', sm: 'flex-end' }}
+          gap="sm"
+        >
+          <PasswordInput
+            style={{ flex: 1, minWidth: 0 }}
+            label={t('adminTokenLabel')}
+            placeholder={t('adminTokenPlaceholder')}
+            value={token}
+            onChange={(event) => onTokenChange(event.currentTarget.value)}
+          />
+          <Button loading={busy} onClick={onLoadJobs}>
+            {t('adminLoadJobs')}
+          </Button>
+        </Flex>
       </Stack>
-    </Card>
+    </div>
   );
 }

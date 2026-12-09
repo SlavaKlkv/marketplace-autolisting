@@ -13,39 +13,41 @@ const limits = {
 };
 
 describe('MiniAppUploadSection', () => {
-  it('рендерит форматы/лимиты и вызывает колбэки', () => {
-    const onFilesChange = vi.fn();
+  it('рендерит dropzone, форматы/лимиты и отключает отправку без файлов', () => {
     const onInstructionsChange = vi.fn();
-    const onSubmit = vi.fn();
 
     renderWithProviders(
       <MiniAppUploadSection
         formats={['PDF', 'CSV']}
         limits={limits}
         files={[]}
-        onFilesChange={onFilesChange}
+        onFilesChange={vi.fn()}
         instructions=""
         onInstructionsChange={onInstructionsChange}
         busy={false}
-        onSubmit={onSubmit}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
       />,
     );
 
-    expect(screen.getByText('PDF')).toBeInTheDocument();
-    expect(screen.getByText('CSV')).toBeInTheDocument();
+    expect(screen.getByText(/PDF, CSV/)).toBeInTheDocument();
     expect(screen.getByText(/100/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText('Пояснения к обработке'), {
+    fireEvent.click(screen.getByText('Добавить пожелания к карточкам (необязательно)'));
+    fireEvent.change(screen.getByLabelText('Пожелания к карточкам'), {
       target: { value: 'без OCR' },
     });
     expect(onInstructionsChange).toHaveBeenCalledWith('без OCR');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Отправить файлы' }));
-    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
-  it('показывает выбранные файлы списком и позволяет убрать один', () => {
+  it('показывает выбранные файлы списком, позволяет убрать и отправить', () => {
     const onFilesChange = vi.fn();
+    const onSubmit = vi.fn();
     const files = [
       new File(['a'], 'catalog-a.pdf', { type: 'application/pdf' }),
       new File(['bb'], 'catalog-b.pdf', { type: 'application/pdf' }),
@@ -60,7 +62,19 @@ describe('MiniAppUploadSection', () => {
         instructions=""
         onInstructionsChange={vi.fn()}
         busy={false}
-        onSubmit={vi.fn()}
+        onSubmit={onSubmit}
+        recentUploads={[
+          {
+            jobId: 'job-99',
+            label: 'old-catalog.pdf',
+            fileCount: 1,
+            createdAt: '2026-12-09T10:00:00Z',
+          },
+        ]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
       />,
     );
 
@@ -68,13 +82,15 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByText('catalog-b.pdf')).toBeInTheDocument();
     expect(screen.getByText('1 B')).toBeInTheDocument();
     expect(screen.getByText('2 B')).toBeInTheDocument();
-    expect(screen.getByLabelText('Файлы каталога')).toBeInTheDocument();
-    expect(screen.getByText('Добавить ещё файлы')).toBeInTheDocument();
+    expect(screen.getByText('old-catalog.pdf')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Убрать файл catalog-a.pdf' }));
     expect(onFilesChange).toHaveBeenCalledWith([files[1]]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Очистить список' }));
     expect(onFilesChange).toHaveBeenCalledWith([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать карточки' }));
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 });

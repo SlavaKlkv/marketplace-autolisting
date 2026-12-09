@@ -3,25 +3,138 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
 const sharedReviewKeys = {
+  // Навигация и тема
+  navLabel: {
+    ru: 'Режим работы',
+    en: 'Workspace mode',
+    'zh-CN': '工作模式',
+  },
+  themeGroupLabel: {
+    ru: 'Тема оформления',
+    en: 'Color theme',
+    'zh-CN': '主题模式',
+  },
+  themeDark: {
+    ru: 'Тёмная тема',
+    en: 'Dark theme',
+    'zh-CN': '深色主题',
+  },
+  themeLight: {
+    ru: 'Светлая тема',
+    en: 'Light theme',
+    'zh-CN': '浅色主题',
+  },
+  themeSystem: {
+    ru: 'Как в системе',
+    en: 'System theme',
+    'zh-CN': '跟随系统',
+  },
+
+  // Шаги сценария продавца
+  stepUpload: {
+    ru: 'Загрузка каталога',
+    en: 'Upload catalog',
+    'zh-CN': '上传目录',
+  },
+  stepProcessing: {
+    ru: 'Подготовка карточек',
+    en: 'Preparing cards',
+    'zh-CN': '生成商品卡',
+  },
+  stepReview: {
+    ru: 'Проверка и размещение',
+    en: 'Review & publish',
+    'zh-CN': '核对并发布',
+  },
+
+  // Шаг 1: Загрузка
+  dropzoneTitle: {
+    ru: 'Перетащите каталог или прайс-лист сюда',
+    en: 'Drop your catalog or price list here',
+    'zh-CN': '将商品目录或价格表拖放到此处',
+  },
+  dropzoneHint: {
+    ru: 'или нажмите, чтобы выбрать файлы с устройства',
+    en: 'or click to choose files from your device',
+    'zh-CN': '或点击从设备选择文件',
+  },
+  dropzoneAction: {
+    ru: 'Выбрать файлы',
+    en: 'Choose files',
+    'zh-CN': '选择文件',
+  },
+  formatsLine: {
+    ru: 'Форматы: {{formats}}',
+    en: 'Formats: {{formats}}',
+    'zh-CN': '支持格式：{{formats}}',
+  },
+  limitsLine: {
+    ru: 'Лимиты: до {{maxFileSize}} МБ на файл · до {{maxFiles}} файлов · PDF до {{maxPdfPages}} стр.',
+    en: 'Limits: up to {{maxFileSize}} MiB/file · up to {{maxFiles}} files · PDF up to {{maxPdfPages}} pages',
+    'zh-CN':
+      '限制：单文件 ≤ {{maxFileSize}} MiB · ≤ {{maxFiles}} 个文件 · PDF ≤ {{maxPdfPages}} 页',
+  },
+  instructionsToggle: {
+    ru: 'Добавить пожелания к карточкам (необязательно)',
+    en: 'Add notes for card generation (optional)',
+    'zh-CN': '添加生成要求（可选）',
+  },
+  recentUploadsTitle: {
+    ru: 'Недавние загрузки',
+    en: 'Recent uploads',
+    'zh-CN': '最近上传',
+  },
+  recentFilesCount: {
+    ru: 'Файлов: {{count}}',
+    en: '{{count}} file(s)',
+    'zh-CN': '{{count}} 个文件',
+  },
+  uploadNewCatalog: {
+    ru: 'Загрузить новый каталог',
+    en: 'Upload another catalog',
+    'zh-CN': '上传新目录',
+  },
+
+  // Шаг 2 и 3: Статусы и прогресс
   reviewHeading: {
     ru: 'Проверка карточек',
     en: 'Review cards',
     'zh-CN': '核对商品卡',
   },
+  processingHeading: {
+    ru: 'Готовим карточки товаров',
+    en: 'Preparing your product cards',
+    'zh-CN': '正在生成商品卡',
+  },
   reviewEmpty: {
-    ru: 'После отправки файлов статус и карточки появятся здесь автоматически.',
-    en: 'After you send files, status and cards appear here automatically.',
-    'zh-CN': '发送文件后，状态和商品卡会自动显示在这里。',
+    ru: 'После загрузки каталога карточки товаров появятся здесь.',
+    en: 'Once your catalog is uploaded, product cards will appear here.',
+    'zh-CN': '上传目录后，商品卡将显示在这里。',
   },
   reviewWaitingCards: {
-    ru: 'Файлы приняты — карточки появятся, когда обработка дойдёт до этого шага.',
-    en: 'Files received — cards will show up once processing reaches this step.',
-    'zh-CN': '文件已接收 — 处理到此步骤后将显示商品卡。',
+    ru: 'Разбираем страницы каталога и ищем товары — это займёт немного времени.',
+    en: 'Reading catalog pages and extracting products — this may take a moment.',
+    'zh-CN': '正在解析目录页面并识别商品 — 请稍候。',
+  },
+  processingStageHint: {
+    ru: 'Этап {{done}} из {{total}}',
+    en: 'Step {{done}} of {{total}}',
+    'zh-CN': '第 {{done}} / {{total}} 步',
+  },
+  cardsSummaryLine: {
+    ru: 'Найдено товаров: {{total}} · Одобрено: {{approved}}',
+    en: 'Products found: {{total}} · Approved: {{approved}}',
+    'zh-CN': '已识别商品：{{total}} · 已批准：{{approved}}',
+  },
+  cardUntitled: {
+    ru: 'Товар без названия',
+    en: 'Untitled product',
+    'zh-CN': '未命名商品',
   },
   openOtherUpload: {
-    ru: 'Открыть другую загрузку',
-    en: 'Open another upload',
-    'zh-CN': '打开其他上传',
+    ru: 'Открыть по коду загрузки',
+    en: 'Open by upload code',
+    'zh-CN': '通过上传编号打开',
   },
   hideOpenOther: {
     ru: 'Скрыть',
@@ -34,29 +147,110 @@ const sharedReviewKeys = {
     'zh-CN': '上传编号',
   },
   jobIdPlaceholder: {
-    ru: 'Если код уже есть — вставьте сюда',
-    en: 'If you already have a code — paste it here',
-    'zh-CN': '如已有编号，请粘贴到此处',
+    ru: 'Вставьте код загрузки',
+    en: 'Paste upload code',
+    'zh-CN': '粘贴上传编号',
   },
   loadJob: {
     ru: 'Открыть',
     en: 'Open',
     'zh-CN': '打开',
   },
-  progressLabel: {
-    ru: 'Статус',
-    en: 'Status',
-    'zh-CN': '状态',
+
+  // Человеческие статусы обработки (workflow_status)
+  wfPendingLabel: {
+    ru: 'В очереди',
+    en: 'Queued',
+    'zh-CN': '排队中',
   },
-  progressDetails: {
-    ru: 'Готово {{succeeded}} · с ошибкой {{failed}} · карточки {{approved}}/{{cards}}',
-    en: 'Done {{succeeded}} · failed {{failed}} · cards {{approved}}/{{cards}}',
-    'zh-CN': '完成 {{succeeded}} · 失败 {{failed}} · 卡片 {{approved}}/{{cards}}',
+  wfPendingDesc: {
+    ru: 'Файлы приняты, скоро начнём разбор каталога.',
+    en: 'Files received, starting catalog parsing shortly.',
+    'zh-CN': '文件已接收，即将开始解析目录。',
   },
+  wfProcessingLabel: {
+    ru: 'Идёт обработка',
+    en: 'Processing',
+    'zh-CN': '处理中',
+  },
+  wfProcessingDesc: {
+    ru: 'Извлекаем товары, фотографии и характеристики из каталога.',
+    en: 'Extracting products, images, and specs from your catalog.',
+    'zh-CN': '正在从目录中提取商品、图片和规格参数。',
+  },
+  wfWaitingUserLabel: {
+    ru: 'Нужно ваше уточнение',
+    en: 'Needs your input',
+    'zh-CN': '需要您确认',
+  },
+  wfWaitingUserDesc: {
+    ru: 'По некоторым товарам есть вопросы — проверьте карточки ниже.',
+    en: 'Some products need clarification — please check the cards below.',
+    'zh-CN': '部分商品需要您确认，请查看下方商品卡。',
+  },
+  wfCompletedLabel: {
+    ru: 'Готово к проверке',
+    en: 'Ready for review',
+    'zh-CN': '可开始核对',
+  },
+  wfCompletedDesc: {
+    ru: 'Обработка завершена — можно проверить и одобрить карточки.',
+    en: 'Processing finished — you can review and approve cards now.',
+    'zh-CN': '处理完成 — 现在可以核对并批准商品卡。',
+  },
+  wfPartialLabel: {
+    ru: 'Готово с замечаниями',
+    en: 'Completed with notes',
+    'zh-CN': '部分完成',
+  },
+  wfPartialDesc: {
+    ru: 'Часть данных не удалось распознать — проверьте карточки перед публикацией.',
+    en: 'Some items could not be parsed — review cards before publishing.',
+    'zh-CN': '部分内容未能识别 — 发布前请核对商品卡。',
+  },
+  wfFailedLabel: {
+    ru: 'Не удалось обработать',
+    en: 'Processing failed',
+    'zh-CN': '处理失败',
+  },
+  wfFailedDesc: {
+    ru: 'Попробуйте загрузить файл повторно или обратитесь к оператору.',
+    en: 'Please try uploading the file again or contact support.',
+    'zh-CN': '请重新上传文件或联系运营人员。',
+  },
+  wfCancelledLabel: {
+    ru: 'Отменено',
+    en: 'Cancelled',
+    'zh-CN': '已取消',
+  },
+  wfCancelledDesc: {
+    ru: 'Обработка была остановлена.',
+    en: 'Processing was stopped.',
+    'zh-CN': '处理已停止。',
+  },
+
+  // Человеческие статусы карточки (approval_status)
+  cardStatusPending: {
+    ru: 'На проверке',
+    en: 'In review',
+    'zh-CN': '待核对',
+  },
+  cardStatusApproved: {
+    ru: 'Одобрена',
+    en: 'Approved',
+    'zh-CN': '已批准',
+  },
+  cardStatusRejected: {
+    ru: 'Отклонена',
+    en: 'Rejected',
+    'zh-CN': '已拒绝',
+  },
+
+  // Список карточек и детальный просмотр
   cardsListLabel: {
-    ru: 'Карточки',
-    en: 'Cards',
-    'zh-CN': '商品卡',
+    ru: 'Товары из каталога',
+    en: 'Catalog products',
+    'zh-CN': '目录商品',
   },
   bulkApprove: {
     ru: 'Одобрить выбранные',
@@ -69,24 +263,34 @@ const sharedReviewKeys = {
     'zh-CN': '拒绝所选',
   },
   openCard: {
-    ru: 'Открыть',
+    ru: 'Проверить',
+    en: 'Review',
+    'zh-CN': '核对',
+  },
+  openCardActive: {
+    ru: 'Открыта',
     en: 'Open',
-    'zh-CN': '打开',
+    'zh-CN': '已打开',
+  },
+  cardLocaleLabel: {
+    ru: 'Язык карточки',
+    en: 'Card language',
+    'zh-CN': '商品卡语言',
   },
   sideBySideHeading: {
-    ru: 'Сравнение',
-    en: 'Side-by-side',
-    'zh-CN': '对照查看',
+    ru: 'Карточка товара',
+    en: 'Product card',
+    'zh-CN': '商品卡详情',
   },
   originalColumn: {
-    ru: 'Оригинал',
-    en: 'Original',
-    'zh-CN': '原文',
+    ru: 'Из каталога',
+    en: 'From catalog',
+    'zh-CN': '目录原文',
   },
   localizedColumn: {
-    ru: 'Перевод',
-    en: 'Translation',
-    'zh-CN': '译文',
+    ru: 'Для маркетплейса',
+    en: 'For marketplace',
+    'zh-CN': '平台展示',
   },
   originalMarker: {
     ru: 'Оригинал',
@@ -94,9 +298,9 @@ const sharedReviewKeys = {
     'zh-CN': '原文',
   },
   approveCard: {
-    ru: 'Одобрить',
-    en: 'Approve',
-    'zh-CN': '批准',
+    ru: 'Одобрить карточку',
+    en: 'Approve card',
+    'zh-CN': '批准商品卡',
   },
   rejectCard: {
     ru: 'Отклонить',
@@ -104,33 +308,33 @@ const sharedReviewKeys = {
     'zh-CN': '拒绝',
   },
   enrichmentHeading: {
-    ru: 'Предложения к карточке',
-    en: 'Suggested additions',
-    'zh-CN': '补充建议',
+    ru: 'Предложения по улучшению',
+    en: 'Suggested improvements',
+    'zh-CN': '优化建议',
   },
   enrichmentEmpty: {
-    ru: 'Пока нет предложений',
-    en: 'No suggestions yet',
-    'zh-CN': '暂无建议',
+    ru: 'Дополнительных предложений пока нет',
+    en: 'No additional suggestions yet',
+    'zh-CN': '暂无补充建议',
   },
   acceptSuitable: {
-    ru: 'Принять подходящие',
-    en: 'Accept suitable',
-    'zh-CN': '接受合适项',
+    ru: 'Применить подходящие',
+    en: 'Apply suitable',
+    'zh-CN': '采纳合适项',
   },
   mediaHeading: {
-    ru: 'Фото и файлы',
-    en: 'Photos & files',
-    'zh-CN': '图片与文件',
+    ru: 'Фотографии товара',
+    en: 'Product photos',
+    'zh-CN': '商品图片',
   },
   mediaEmpty: {
-    ru: 'Медиа пока нет',
-    en: 'No media yet',
-    'zh-CN': '暂无媒体',
+    ru: 'Фотографии ещё не прикреплены',
+    en: 'No photos attached yet',
+    'zh-CN': '暂无图片',
   },
   mediaPrimary: {
-    ru: 'главное',
-    en: 'main',
+    ru: 'главное фото',
+    en: 'main photo',
     'zh-CN': '主图',
   },
   mediaExcluded: {
@@ -141,27 +345,27 @@ const sharedReviewKeys = {
   readinessHeading: {
     ru: 'Готовность к публикации',
     en: 'Ready to publish',
-    'zh-CN': '发布准备',
+    'zh-CN': '发布准备情况',
   },
   readinessReady: {
-    ru: 'Готово',
-    en: 'Ready',
-    'zh-CN': '就绪',
+    ru: 'Можно публиковать',
+    en: 'Ready to publish',
+    'zh-CN': '可发布',
   },
   readinessBlocked: {
-    ru: 'Нужны правки',
-    en: 'Needs fixes',
-    'zh-CN': '需要修改',
+    ru: 'Нужно доработать',
+    en: 'Needs attention',
+    'zh-CN': '需要完善',
   },
   clarificationHeading: {
-    ru: 'Уточнения',
-    en: 'Questions',
-    'zh-CN': '需要确认',
+    ru: 'Вопросы и правки',
+    en: 'Questions & edits',
+    'zh-CN': '确认与修改',
   },
   clarificationAnswerPlaceholder: {
-    ru: 'Ваш ответ',
-    en: 'Your answer',
-    'zh-CN': '您的回答',
+    ru: 'Напишите ответ',
+    en: 'Write your answer',
+    'zh-CN': '请输入回答',
   },
   sendAnswer: {
     ru: 'Отправить',
@@ -169,20 +373,27 @@ const sharedReviewKeys = {
     'zh-CN': '提交',
   },
   freeRequestLabel: {
-    ru: 'Свой комментарий',
-    en: 'Your note',
-    'zh-CN': '补充说明',
+    ru: 'Что поправить в карточке',
+    en: 'Request a change',
+    'zh-CN': '需要修改的内容',
+  },
+  freeRequestPlaceholder: {
+    ru: 'Например: поправь название, убери лишний цвет или уточни размер',
+    en: 'e.g. shorten title, remove unused color, clarify dimensions',
+    'zh-CN': '例如：精简标题、删除多余颜色或补充尺寸',
   },
   sendRequest: {
-    ru: 'Отправить',
-    en: 'Send',
-    'zh-CN': '发送',
+    ru: 'Отправить правку',
+    en: 'Send request',
+    'zh-CN': '发送修改',
   },
   staleApproval: {
-    ru: 'Карточка обновилась — откройте её снова и повторите решение',
+    ru: 'Карточка обновилась — откройте её снова и повторите действие',
     en: 'The card was updated — open it again and confirm',
-    'zh-CN': '卡片已更新，请重新打开后再确认',
+    'zh-CN': '商品卡已更新，请重新打开后再确认',
   },
+
+  // Админ-панель (сохраняем совместимость)
   adminTokenLabel: {
     ru: 'Токен доступа',
     en: 'Access token',
@@ -273,6 +484,36 @@ const sharedReviewKeys = {
     en: 'Could not load admin data',
     'zh-CN': '管理面板加载失败',
   },
+  adminStagesEmpty: {
+    ru: 'Шагов пока нет',
+    en: 'No steps yet',
+    'zh-CN': '暂无处理步骤',
+  },
+  adminEvidenceEmpty: {
+    ru: 'Источников пока нет',
+    en: 'No field sources yet',
+    'zh-CN': '暂无字段来源',
+  },
+  adminAttemptLabel: {
+    ru: 'Попытка {{count}}',
+    en: 'Attempt {{count}}',
+    'zh-CN': '第 {{count}} 次',
+  },
+  adminAiCallsLabel: {
+    ru: 'AI-вызовов: {{count}}',
+    en: 'AI calls: {{count}}',
+    'zh-CN': 'AI 调用：{{count}}',
+  },
+  adminScopeConfirmed: {
+    ru: 'Подтверждена',
+    en: 'Confirmed',
+    'zh-CN': '已确认',
+  },
+  adminScopeUnconfirmed: {
+    ru: 'Не подтверждена',
+    en: 'Unconfirmed',
+    'zh-CN': '未确认',
+  },
 } as const;
 
 function pick(locale: 'ru' | 'en' | 'zh-CN') {
@@ -284,90 +525,73 @@ function pick(locale: 'ru' | 'en' | 'zh-CN') {
 const resources = {
   ru: {
     translation: {
-      appTitle: 'MP AutoListing',
-      appSubtitle: 'Загрузите каталог — мы подготовим карточки к публикации',
-      navMiniApp: 'Загрузка',
-      navAdmin: 'Админка',
-      miniAppHeading: 'Загрузка каталога',
+      appTitle: 'AutoListing',
+      appSubtitle: 'Карточки для маркетплейсов',
+      navMiniApp: 'Продавец',
+      navAdmin: 'Оператор',
+      miniAppHeading: 'Загрузите каталог или прайс-лист',
       miniAppDescription:
-        'Пришлите файлы каталога, при желании добавьте пояснения — дальше можно проверить готовые карточки.',
+        'Обработаем файлы, сформируем и дополним карточки, а после вашей проверки — разместим на маркетплейсе.',
       adminHeading: 'Панель оператора',
       adminDescription: 'Статус обработок, проблемы и повтор шагов с ошибкой.',
-      supportedFormatsLabel: 'Подходящие форматы',
-      limitsLabel: 'Ограничения',
-      limitsSummary:
-        'до {{maxFileSize}} МБ на файл · до {{maxTaskSize}} ГБ за раз · до {{maxFiles}} файлов · до {{maxPdfPages}} стр. PDF',
-      uploadFilesLabel: 'Файлы каталога',
-      uploadFilesPlaceholder: 'Выберите один или несколько файлов',
+      uploadFilesLabel: 'Каталог или прайс-лист',
       uploadFilesAddMore: 'Добавить ещё файлы',
       uploadFilesClear: 'Очистить список',
       uploadFileRemoveAria: 'Убрать файл {{name}}',
-      taskInstructionsLabel: 'Пояснения к обработке',
+      taskInstructionsLabel: 'Пожелания к карточкам',
       taskInstructionsPlaceholder:
-        'Например: какие бренды важнее, что пропустить, как называть товары',
-      uploadSubmit: 'Отправить файлы',
-      uploadSelectFiles: 'Добавьте хотя бы один файл',
-      uploadSuccess: 'Готово: отправлено {{count}} файл(ов). Статус ниже.',
-      uploadFailed: 'Не удалось отправить файлы',
+        'Например: выделить бренд, пропускать архивные модели, названия писать короче',
+      uploadSubmit: 'Создать карточки',
+      uploadSelectFiles: 'Добавьте хотя бы один файл каталога',
+      uploadFailed: 'Не удалось загрузить файлы. Проверьте соединение и попробуйте снова.',
       localeLabel: 'Язык',
       ...pick('ru'),
     },
   },
   en: {
     translation: {
-      appTitle: 'MP AutoListing',
-      appSubtitle: 'Upload a catalog — we prepare listing-ready product cards',
-      navMiniApp: 'Upload',
-      navAdmin: 'Admin',
-      miniAppHeading: 'Upload catalog',
+      appTitle: 'AutoListing',
+      appSubtitle: 'Marketplace product cards',
+      navMiniApp: 'Seller',
+      navAdmin: 'Operator',
+      miniAppHeading: 'Upload your catalog or price list',
       miniAppDescription:
-        'Send your catalog files, add optional notes, then review the product cards we prepare.',
+        'We process your files, build and enrich product cards, and publish them after your review.',
       adminHeading: 'Operator panel',
       adminDescription: 'Processing status, issues, and retries for failed steps.',
-      supportedFormatsLabel: 'Accepted formats',
-      limitsLabel: 'Limits',
-      limitsSummary:
-        'up to {{maxFileSize}} MiB per file · {{maxTaskSize}} GiB per upload · {{maxFiles}} files · {{maxPdfPages}} PDF pages',
-      uploadFilesLabel: 'Catalog files',
-      uploadFilesPlaceholder: 'Choose one or more files',
+      uploadFilesLabel: 'Catalog or price list',
       uploadFilesAddMore: 'Add more files',
       uploadFilesClear: 'Clear list',
       uploadFileRemoveAria: 'Remove file {{name}}',
-      taskInstructionsLabel: 'Processing notes',
-      taskInstructionsPlaceholder: 'e.g. which brands matter, what to skip, how to name products',
-      uploadSubmit: 'Send files',
-      uploadSelectFiles: 'Add at least one file',
-      uploadSuccess: 'Done: sent {{count}} file(s). See status below.',
-      uploadFailed: 'Could not send files',
+      taskInstructionsLabel: 'Notes for cards',
+      taskInstructionsPlaceholder:
+        'e.g. highlight brand name, skip discontinued SKUs, keep titles concise',
+      uploadSubmit: 'Create cards',
+      uploadSelectFiles: 'Add at least one catalog file',
+      uploadFailed: 'Could not upload files. Please check your connection and try again.',
       localeLabel: 'Language',
       ...pick('en'),
     },
   },
   'zh-CN': {
     translation: {
-      appTitle: 'MP AutoListing',
-      appSubtitle: '上传目录，我们帮您准备可发布的商品卡',
-      navMiniApp: '上传',
-      navAdmin: '管理',
-      miniAppHeading: '上传目录',
-      miniAppDescription: '上传目录文件，可选填写说明，随后核对生成的商品卡。',
+      appTitle: 'AutoListing',
+      appSubtitle: '快速生成商品卡',
+      navMiniApp: '卖家端',
+      navAdmin: '运营端',
+      miniAppHeading: '上传商品目录或价格表',
+      miniAppDescription: '处理文件、生成并完善商品卡，经您确认后发布到平台。',
       adminHeading: '运营面板',
       adminDescription: '查看处理状态、问题，并重试失败步骤。',
-      supportedFormatsLabel: '支持的格式',
-      limitsLabel: '限制',
-      limitsSummary:
-        '单文件 ≤ {{maxFileSize}} MiB · 单次 ≤ {{maxTaskSize}} GiB · ≤ {{maxFiles}} 个文件 · PDF ≤ {{maxPdfPages}} 页',
-      uploadFilesLabel: '目录文件',
-      uploadFilesPlaceholder: '选择一个或多个文件',
+      uploadFilesLabel: '商品目录或价格表',
       uploadFilesAddMore: '继续添加文件',
       uploadFilesClear: '清空列表',
       uploadFileRemoveAria: '移除文件 {{name}}',
-      taskInstructionsLabel: '处理说明',
-      taskInstructionsPlaceholder: '例如：重点品牌、需跳过的内容、命名偏好',
-      uploadSubmit: '发送文件',
-      uploadSelectFiles: '请至少选择一个文件',
-      uploadSuccess: '完成：已发送 {{count}} 个文件。请查看下方状态。',
-      uploadFailed: '发送文件失败',
+      taskInstructionsLabel: '生成要求',
+      taskInstructionsPlaceholder: '例如：突出品牌名、跳过停产款、标题简洁',
+      uploadSubmit: '生成商品卡',
+      uploadSelectFiles: '请至少添加一个目录文件',
+      uploadFailed: '上传失败，请检查网络后重试。',
       localeLabel: '语言',
       ...pick('zh-CN'),
     },
