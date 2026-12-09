@@ -20,6 +20,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.agents.card_content import CardContentAgent
 from app.agents.contracts import CardContentInput
+from app.api.v1.stage5_deps import get_card_agent
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.main import create_app
@@ -115,6 +116,9 @@ def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
             yield db
 
     app.dependency_overrides[get_sync_session] = _session
+    # Unit-тесты не ходят в OpenRouter даже если ключ есть в локальном `.env`.
+    app.dependency_overrides[get_card_agent] = lambda: CardContentAgent(profile=load_profile())
+    app.dependency_overrides[get_settings] = lambda: fixed_settings(openrouter_api_key="")
     yield TestClient(app)
 
 

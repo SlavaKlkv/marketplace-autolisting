@@ -36,7 +36,7 @@ interface CardDetailSectionProps {
   onClarificationAnswerClear: (questionId: string) => void;
   requestText: string;
   onRequestTextChange: (value: string) => void;
-  onCardAction: (action: () => Promise<unknown>) => void;
+  onCardAction: (action: () => Promise<unknown>, successMessage?: string) => void;
 }
 
 export function CardDetailSection({
@@ -297,7 +297,7 @@ export function CardDetailSection({
               void onCardAction(async () => {
                 await sendUserRequest(cardDetail.card_id, { text: requestText });
                 onRequestTextChange('');
-              })
+              }, t('requestSent'))
             }
           >
             {t('sendRequest')}

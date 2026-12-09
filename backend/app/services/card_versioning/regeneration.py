@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.agents.card_content import CardContentAgent
+from app.agents.card_content import GENERATED_TEXT_FIELDS, CardContentAgent
 from app.agents.contracts import CardContentInput
 from app.domain.card_fingerprint import card_fingerprint
 from app.models import ProcessingJob, ProductCard
@@ -18,6 +18,12 @@ from app.services.card_versioning.types import VersionResult
 from app.services.card_versioning.versions import spawn_version
 from app.services.content_profile import ContentProfileContract
 from app.services.localization import build_locales
+
+
+def merge_task_instructions(*parts: str | None) -> str | None:
+    """Склеивает непустые инструкции задачи и пользователя в один текст."""
+    merged = "\n".join(part.strip() for part in parts if part and part.strip())
+    return merged or None
 
 
 def fact_origins_from_payload(payload: dict[str, Any]) -> dict[str, str]:
@@ -148,11 +154,16 @@ def regenerate_fields(
     expected_version: int | None = None,
     expected_fingerprint: str | None = None,
     actor: str | None = None,
+    task_instructions: str | None = None,
+    change_source: str = "REGENERATION",
 ) -> VersionResult:
     """Адресная перегенерация выбранных полей из подтверждённых фактов."""
     current = get_latest_card(session, card_id)
     assert_expected(current, expected_version, expected_fingerprint)
     active_agent = agent or CardContentAgent()
+    instructions = (
+        task_instructions if task_instructions is not None else _job_instructions(session, current.processing_job_id)
+    )
     result = active_agent.run(
         CardContentInput(
             processing_job_id=current.processing_job_id,
@@ -160,7 +171,7 @@ def regenerate_fields(
             variant_id=current.variant_id,
             confirmed_facts=dict(current.payload.get("facts") or {}),
             fact_origins=fact_origins_from_payload(current.payload),
-            task_instructions=_job_instructions(session, current.processing_job_id),
+            task_instructions=instructions,
         ),
         locale=locale,
         previous=current.payload,
@@ -168,4 +179,30 @@ def regenerate_fields(
         card_id=current.card_id,
         version=current.version + 1,
     )
-    return spawn_regenerated(session, current, result.card.payload, active_agent.profile, actor, "REGENERATION", fields)
+    return spawn_regenerated(session, current, result.card.payload, active_agent.profile, actor, change_source, fields)
+
+
+def apply_user_request(
+    session: Session,
+    card_id: UUID,
+    text: str,
+    *,
+    target_field: str | None = None,
+    agent: CardContentAgent | None = None,
+    locale: str = "ru",
+    actor: str | None = None,
+) -> VersionResult:
+    """Применяет свободный запрос пользователя: перегенерация полей с учётом текста правки."""
+    fields = [target_field] if target_field in GENERATED_TEXT_FIELDS else list(GENERATED_TEXT_FIELDS)
+    current = get_latest_card(session, card_id)
+    merged = merge_task_instructions(_job_instructions(session, current.processing_job_id), text)
+    return regenerate_fields(
+        session,
+        card_id,
+        fields,
+        agent=agent,
+        locale=locale,
+        actor=actor,
+        task_instructions=merged,
+        change_source="USER_REQUEST",
+    )
