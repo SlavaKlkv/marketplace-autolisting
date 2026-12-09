@@ -34,8 +34,10 @@ fields:
     transform: strip
   - target: price
     source: payload.price.amount
+    required: true
     transform: decimal2
   - target: currency
+    source: payload.price.currency
     default: USD
     transform: upper
   - target: quantity

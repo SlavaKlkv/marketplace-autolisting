@@ -265,3 +265,20 @@ def test_provider_receives_task_instructions_when_present_and_skips_blank() -> N
     assert "выделить бренд Ergo" in captured[0][0]
     assert captured[0][1]["task_instructions"] == "выделить бренд Ergo"
     assert "task_instructions" not in captured[1][1]
+
+
+def test_provider_http_error_falls_back_to_template() -> None:
+    """Сетевая/HTTP-ошибка провайдера фиксируется в issues и откатывается на шаблон без падения."""
+    import httpx
+
+    class _FailingProvider:
+        provider_name = "openrouter"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt, schema_name, payload
+            raise httpx.ConnectError("upstream down")
+
+    result = CardContentAgent(load_profile(), generator=ProviderCardGenerator(_FailingProvider())).run(_input())
+    codes = [i["code"] for i in result.card.payload["generation"]["issues"]]
+    assert "AI_PROVIDER_ERROR" in codes
+    assert result.card.payload["fields"]["title"].startswith("Ergo")

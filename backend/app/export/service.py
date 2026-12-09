@@ -145,6 +145,17 @@ def export_card_from_orm(card: ProductCard) -> ExportCard:
     locales: dict[str, dict[str, Any]] = {}
     for item in card.locales:
         locales[item.locale] = {**item.fields, "title": item.title, "description": item.description}
+    payload = dict(card.payload or {})
+    facts = payload.get("facts")
+    if isinstance(facts, dict):
+        for target_key, fact_key in (
+            ("brand_name", "brand"),
+            ("manufacturer_model_code", "model_code"),
+            ("gtin", "gtin"),
+        ):
+            fact_val = facts.get(fact_key)
+            if not payload.get(target_key) and fact_val is not None and str(fact_val).strip():
+                payload[target_key] = fact_val
     return ExportCard(
         card_id=card.card_id,
         version=card.version,
@@ -152,7 +163,7 @@ def export_card_from_orm(card: ProductCard) -> ExportCard:
         approval_status=card.approval_status,
         category_code=card.category_code,
         category_path=card.category_path,
-        payload=card.payload,
+        payload=payload,
         locales=locales,
     )
 

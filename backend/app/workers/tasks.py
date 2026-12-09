@@ -52,6 +52,7 @@ def process_document_stage(job_id: str, document_id: str, object_key: str) -> di
                 settings,
                 job_id=UUID(job_id),
                 document_id=UUID(document_id),
+                content=content,
             )
             session.commit()
             return {
