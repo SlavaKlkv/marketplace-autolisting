@@ -14,6 +14,13 @@ from app.config import Settings, get_settings
 logger = logging.getLogger(__name__)
 
 
+def _upload_keyboard(settings: Settings) -> InlineKeyboardBuilder:
+    """Собирает inline-кнопку Web App для загрузки файлов."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text="Открыть загрузку", web_app=WebAppInfo(url=settings.telegram_webapp_url))
+    return builder
+
+
 def build_dispatcher(settings: Settings) -> Dispatcher:
     """Создаёт `Dispatcher` с базовыми обработчиками команд Telegram-бота."""
     dispatcher = Dispatcher()
@@ -21,11 +28,17 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
 
     @router.message(CommandStart())
     async def handle_start(message: Message) -> None:
-        builder = InlineKeyboardBuilder()
-        builder.button(text="Открыть загрузку", web_app=WebAppInfo(url=settings.telegram_webapp_url))
         await message.answer(
             "Добавь каталоги, прайс-листы и изображения через интерфейс загрузки.",
-            reply_markup=builder.as_markup(),
+            reply_markup=_upload_keyboard(settings).as_markup(),
+        )
+
+    @router.message()
+    async def handle_fallback(message: Message) -> None:
+        """Отвечает на любые сообщения кроме /start, снова предлагая Mini App."""
+        await message.answer(
+            "Загрузка идёт через Mini App. Нажми кнопку ниже или отправь /start.",
+            reply_markup=_upload_keyboard(settings).as_markup(),
         )
 
     dispatcher.include_router(router)

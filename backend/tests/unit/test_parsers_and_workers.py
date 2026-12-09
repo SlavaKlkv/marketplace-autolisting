@@ -74,3 +74,15 @@ async def test_telegram_bot_idle_when_token_missing() -> None:
     stop_event = asyncio.Event()
     stop_event.set()
     await run_bot(settings=settings, stop_event=stop_event)
+
+
+def test_telegram_bot_registers_start_and_fallback_handlers() -> None:
+    """Dispatcher должен отвечать и на /start, и на прочие сообщения."""
+    settings = Settings(
+        telegram_bot_token="123:ABC",
+        telegram_webapp_url="https://example.trycloudflare.com",
+        telegram_mode="polling",
+    )
+    dispatcher = build_dispatcher(settings)
+    handler_counts = [len(router.message.handlers) for router in dispatcher.sub_routers]
+    assert sum(handler_counts) >= 2
