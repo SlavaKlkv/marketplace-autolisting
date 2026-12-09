@@ -99,6 +99,8 @@ class Settings(BaseSettings):
     openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
     openrouter_nemotron_super_vl_model: str = "nvidia/nemotron-3.5-super-vl:free"
     openrouter_nemotron_nano_omni_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    # Текстовая модель для Card Content / правок пользователя (пусто — детерминированный генератор)
+    openrouter_text_model: str = "openai/gpt-4o-mini"
     vlm_primary_provider: Literal["openrouter", "local"] = "openrouter"
     vlm_primary_model: str = "nvidia/nemotron-3.5-super-vl:free"
     vlm_fallback_provider: Literal["openrouter", "local"] = "openrouter"

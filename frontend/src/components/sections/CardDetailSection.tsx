@@ -54,7 +54,10 @@ interface CardDetailSectionProps {
   onClarificationAnswerClear: (questionId: string) => void;
   requestText: string;
   onRequestTextChange: (value: string) => void;
-  onCardAction: (action: () => Promise<unknown>) => Promise<boolean | void> | void;
+  onCardAction: (
+    action: () => Promise<unknown>,
+    successMessage?: string,
+  ) => Promise<boolean | void> | void;
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
 }
 
@@ -354,7 +357,7 @@ export function CardDetailSection({
               void onCardAction(async () => {
                 await sendUserRequest(cardDetail.card_id, { text: requestText });
                 onRequestTextChange('');
-              })
+              }, t('requestSent'))
             }
           >
             {t('sendRequest')}

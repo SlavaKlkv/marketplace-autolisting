@@ -171,6 +171,10 @@ describe('CardDetailSection', () => {
     await waitFor(() => {
       expect(sendUserRequest).toHaveBeenCalledWith('card-1', { text: 'проверь цену' });
       expect(onRequestTextChange).toHaveBeenCalledWith('');
+      expect(onCardAction).toHaveBeenCalledWith(
+        expect.any(Function),
+        'Правка применена — карточка обновлена',
+      );
     });
   });
 });

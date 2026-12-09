@@ -41,6 +41,16 @@ describe('useVersionedCardAction', () => {
     expect(result.current.busy).toBe(false);
   });
 
+  it('показывает successMessage после успешного действия', async () => {
+    const { result } = renderHook(() => useVersionedCardAction({ refreshJob, reloadCard }));
+
+    await act(async () => {
+      await result.current.runCardAction(async () => undefined, 'Правка применена');
+    });
+
+    expect(result.current.status).toBe('Правка применена');
+  });
+
   it('показывает staleApproval для STALE_APPROVAL', async () => {
     const { ApiError } = await import('../api/client');
     const { result } = renderHook(() => useVersionedCardAction({ refreshJob, reloadCard }));
