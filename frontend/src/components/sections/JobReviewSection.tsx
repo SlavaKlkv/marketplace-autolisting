@@ -139,7 +139,6 @@ export function JobReviewSection({
               <Group gap="xs">
                 <Button
                   size="xs"
-                  variant="light"
                   disabled={selectedIds.length === 0 || busy}
                   onClick={() => onBulkReview('APPROVED')}
                 >
@@ -147,8 +146,8 @@ export function JobReviewSection({
                 </Button>
                 <Button
                   size="xs"
-                  variant="light"
                   color="red"
+                  variant="light"
                   disabled={selectedIds.length === 0 || busy}
                   onClick={() => onBulkReview('REJECTED')}
                 >
