@@ -127,14 +127,56 @@ def _build_source_product_media(
     )
 
 
+def _attach_media_to_products(
+    session: Session,
+    *,
+    job_id: UUID,
+    document: SourceDocument,
+    mime_type: str,
+    width: int | None,
+    height: int | None,
+    products: list[Product],
+) -> int:
+    """Идемпотентно создаёт ProductMedia для указанного списка товаров."""
+    if not products:
+        return 0
+    product_ids = [product.id for product in products]
+    existing_pairs = set(
+        session.execute(
+            select(ProductMedia.product_id, ProductMedia.content_sha256).where(
+                ProductMedia.product_id.in_(product_ids),
+            )
+        ).all()
+    )
+    created = 0
+    for product in products:
+        if (product.id, document.content_sha256) in existing_pairs:
+            continue
+        session.add(
+            _build_source_product_media(
+                job_id=job_id,
+                product_id=product.id,
+                document=document,
+                mime_type=mime_type,
+                width=width,
+                height=height,
+            )
+        )
+        created += 1
+    if created:
+        session.flush()
+    return created
+
+
 def attach_source_image_media(
     session: Session,
     *,
     job_id: UUID,
     document: SourceDocument,
     blocks: list[dict[str, Any]],
+    target_product_ids: list[UUID] | None = None,
 ) -> int:
-    """Привязывает загруженное изображение к единственному товару или создаёт уточнение при неоднозначности."""
+    """Привязывает фото к распознанным из него товарам или создаёт уточнение при неоднозначности."""
     mime_type = (document.detected_mime_type or document.declared_mime_type or "").strip()
     if not mime_type.lower().startswith("image/"):
         return 0
@@ -147,6 +189,24 @@ def attach_source_image_media(
     width = _parse_optional_int(first_meta.get("width"))
     height = _parse_optional_int(first_meta.get("height"))
 
+    if target_product_ids:
+        target_products = list(
+            session.execute(
+                select(Product)
+                .where(Product.processing_job_id == job_id, Product.id.in_(target_product_ids))
+                .order_by(Product.created_at)
+            ).scalars()
+        )
+        return _attach_media_to_products(
+            session,
+            job_id=job_id,
+            document=document,
+            mime_type=mime_type,
+            width=width,
+            height=height,
+            products=target_products,
+        )
+
     products = list(
         session.execute(
             select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
@@ -156,27 +216,15 @@ def attach_source_image_media(
         return 0
 
     if len(products) == 1:
-        product = products[0]
-        existing = session.execute(
-            select(ProductMedia.id).where(
-                ProductMedia.product_id == product.id,
-                ProductMedia.content_sha256 == document.content_sha256,
-            )
-        ).first()
-        if existing is not None:
-            return 0
-        session.add(
-            _build_source_product_media(
-                job_id=job_id,
-                product_id=product.id,
-                document=document,
-                mime_type=mime_type,
-                width=width,
-                height=height,
-            )
+        return _attach_media_to_products(
+            session,
+            job_id=job_id,
+            document=document,
+            mime_type=mime_type,
+            width=width,
+            height=height,
+            products=products,
         )
-        session.flush()
-        return 1
 
     existing_unlinked = session.execute(
         select(ProductMedia.id).where(

@@ -153,9 +153,11 @@ def continue_after_parse(
         session, job_id=job_id, document_id=document_id, stage_name="product_structuring", input_fp=input_fp
     )
     commit_if_enabled(session, commit_progress)
+    created_product_ids: list[UUID] = []
     if rows_to_structure:
         structured = ProductStructuringAgent().run(job_id, rows_to_structure)
         result.products, result.variants = persist_catalog(session, structured=structured)
+        created_product_ids = [contract.id for contract in structured.products]
         unresolved = len(structured.unresolved_conflicts)
     else:
         unresolved = 0
@@ -177,7 +179,13 @@ def continue_after_parse(
         conflicts=unresolved,
     )
 
-    attach_source_image_media(session, job_id=job_id, document=document, blocks=block_dicts)
+    attach_source_image_media(
+        session,
+        job_id=job_id,
+        document=document,
+        blocks=block_dicts,
+        target_product_ids=created_product_ids or None,
+    )
     commit_if_enabled(session, commit_progress)
 
     result.cards = generate_cards_for_job(

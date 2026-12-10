@@ -241,3 +241,62 @@ def test_attach_source_image_media_creates_clarification_when_multiple_products(
         {"product_id": str(p1.id), "label": "Oak Chair"},
         {"product_id": str(p2.id), "label": "Oak Table"},
     ]
+
+
+def test_attach_source_image_media_attaches_to_all_target_products_from_same_photo(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Если на одном фото распознано несколько товаров, фото привязывается к ним без уточнения и без чужих товаров."""
+    job, document = make_job_and_doc("set_photo.jpg", sha_char="4", mime_type="image/jpeg", size_bytes=2048)
+    p1 = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Sofa",
+        attributes={},
+        source_metadata_raw={},
+    )
+    p2 = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Armchair",
+        attributes={},
+        source_metadata_raw={},
+    )
+    p_other = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Other Catalog Item",
+        attributes={},
+        source_metadata_raw={},
+    )
+    session.add_all([p1, p2, p_other])
+    session.commit()
+
+    blocks: list[dict[str, Any]] = [
+        {"block_type": "image", "metadata": {"width": "1280", "height": "960"}},
+    ]
+    assert (
+        attach_source_image_media(
+            session,
+            job_id=job.id,
+            document=document,
+            blocks=blocks,
+            target_product_ids=[p1.id, p2.id],
+        )
+        == 2
+    )
+    assert (
+        attach_source_image_media(
+            session,
+            job_id=job.id,
+            document=document,
+            blocks=blocks,
+            target_product_ids=[p1.id, p2.id],
+        )
+        == 0
+    )
+
+    media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars())
+    assert {row.product_id for row in media_rows} == {p1.id, p2.id}
+    assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
