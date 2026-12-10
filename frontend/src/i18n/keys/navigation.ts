@@ -4,9 +4,9 @@ import type { LocaleDictionary } from '../types';
 export const navigationKeys = {
   // Базовые заголовки приложения и формы загрузки
   appTitle: {
-    ru: 'AutoListing',
-    en: 'AutoListing',
-    'zh-CN': 'AutoListing',
+    ru: 'MP AutoListing',
+    en: 'MP AutoListing',
+    'zh-CN': 'MP AutoListing',
   },
   appSubtitle: {
     ru: 'Карточки для маркетплейсов',

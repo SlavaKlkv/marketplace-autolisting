@@ -8,10 +8,20 @@ from uuid import UUID, uuid4
 import httpx
 from pydantic import ValidationError
 
-from app.agents.card_content.categorize import categorize, changed_fact_keys, plan_regeneration
-from app.agents.card_content.constants import DEFAULT_FACT_ORIGIN, GENERATED_TEXT_FIELDS, ORIGIN_GENERATED, ORIGIN_USER
+from app.agents.card_content.categorize import (
+    changed_fact_keys,
+    plan_regeneration,
+    resolve_category,
+)
+from app.agents.card_content.constants import (
+    DEFAULT_FACT_ORIGIN,
+    GENERATED_TEXT_FIELDS,
+    ORIGIN_GENERATED,
+    ORIGIN_USER,
+)
 from app.agents.card_content.generators import (
     DeterministicCardGenerator,
+    ProviderCardGenerator,
     attributes_from_facts,
     clean_facts,
 )
@@ -20,6 +30,7 @@ from app.agents.card_content.schemas import CardTextGenerator, GeneratedCardFiel
 from app.agents.contracts import CardContentInput, CardContentResult
 from app.domain.card_fingerprint import card_fingerprint, to_jsonable
 from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.schemas.domain import ProductCardVersionContract
 from app.services.content_profile import ContentProfileContract, default_content_profile
 
@@ -33,10 +44,12 @@ class CardContentAgent:
         self,
         profile: ContentProfileContract | None = None,
         generator: CardTextGenerator | None = None,
+        enrichment_service: SafeEnrichmentService | None = None,
     ) -> None:
         self.profile = profile or default_content_profile()
         self._generator: CardTextGenerator = generator or DeterministicCardGenerator()
         self._fallback = DeterministicCardGenerator()
+        self._enrichment_service = enrichment_service
         self.model_calls = 0
 
     def _validated_candidate(
@@ -148,8 +161,16 @@ class CardContentAgent:
         if category_locked and previous is not None:
             category = dict(previous.get("category") or {})
         else:
-            category = categorize(facts, self.profile).model_dump()
-            origins["category"] = ORIGIN_GENERATED
+            provider = self._generator.provider if isinstance(self._generator, ProviderCardGenerator) else None
+            assignment = resolve_category(
+                facts,
+                self.profile,
+                locale=locale,
+                enrichment_service=self._enrichment_service,
+                provider=provider,
+            )
+            category = assignment.model_dump()
+            origins["category"] = assignment.origin
         price = self._price(facts)
         if price is not None:
             origins["price"] = payload.fact_origins.get("price", DEFAULT_FACT_ORIGIN)

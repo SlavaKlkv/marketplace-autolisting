@@ -43,7 +43,7 @@ def test_load_default_profile_file() -> None:
     assert profile.config.locales == ["ru", "en", "zh-CN"]
     assert profile.config.limits.title_max_length == 120
     assert profile.fingerprint == fingerprint_config(profile.config)
-    assert any(rule.code == "FURNITURE.OFFICE.CHAIRS" for rule in profile.config.categories)
+    assert any(rule.code == "HOME.FURNITURE" for rule in profile.config.categories)
 
 
 def test_profile_rejects_unknown_keys_and_non_objects(tmp_path: Path) -> None:
@@ -121,6 +121,37 @@ def test_english_source_marks_en_as_original() -> None:
     locales = {item["locale"]: item for item in build_locales(_payload(facts), profile=load_profile())}
     assert locales["en"]["is_original"] and locales["en"]["original_language"] == "en"
     assert locales["ru"]["fields"]["original_marker"] is None
+
+
+def test_english_title_is_translated_with_russian_description() -> None:
+    payload = _payload({"title": "Bathroom vanity cabinet", "description": "Тумба из МДФ серого цвета"})
+    translator = ProviderTextTranslator(
+        _Provider(lambda p: "Тумба для ванной комнаты" if p["target_language"] == "ru" else p["text"])
+    )
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+
+    assert locales["ru"]["title"] == "Тумба для ванной комнаты"
+    assert locales["ru"]["description"] == "Тумба из МДФ серого цвета"
+    assert locales["ru"]["original_title"] == "Bathroom vanity cabinet"
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+    assert locales["en"]["title"] == "Bathroom vanity cabinet"
+
+
+def test_untranslated_mixed_language_title_is_flagged() -> None:
+    payload = _payload({"title": "Bathroom vanity cabinet", "description": "Тумба из МДФ серого цвета"})
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["title"] == "Bathroom vanity cabinet"
+    assert locales["ru"]["fields"]["translation_issues"] == ["title"]
+
+
+def test_generated_russian_title_is_used_without_translator() -> None:
+    payload = _payload({"title": "Bathroom vanity cabinet", "description": "Тумба из МДФ серого цвета"})
+    payload["fields"]["title"] = "Тумба для ванной комнаты"
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["title"] == "Тумба для ванной комнаты"
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
 
 
 class _Provider:
@@ -209,6 +240,17 @@ def test_readiness_checks() -> None:
         "approval",
     }
     assert not failing.ready
+    untranslated = compute_readiness(
+        **{
+            **base,
+            "locales": [
+                {**item, "fields": {"translation_issues": ["title"]}} if item["locale"] == "ru" else item
+                for item in locales
+            ],
+        }
+    )
+    assert not untranslated.ready
+    assert any("Не переведено название" in check.message for check in untranslated.checks if not check.ok)
     profile.config.readiness.required_fields = ["bullets"]
     assert compute_readiness(**{**base, "payload": {"fields": {"bullets": ["x"]}}, "profile": profile}).ready
 

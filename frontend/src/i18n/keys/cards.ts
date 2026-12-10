@@ -82,6 +82,36 @@ export const cardKeys = {
     en: 'Category',
     'zh-CN': '类目',
   },
+  categoryOriginDeterministic: {
+    ru: 'По правилу',
+    en: 'Rule-based',
+    'zh-CN': '规则匹配',
+  },
+  categoryOriginExternalWeb: {
+    ru: 'Найдено в сети',
+    en: 'Found on web',
+    'zh-CN': '网络搜索',
+  },
+  categoryOriginGenerated: {
+    ru: 'Сгенерировано ИИ',
+    en: 'AI generated',
+    'zh-CN': 'AI生成',
+  },
+  categoryOriginSourceDocument: {
+    ru: 'Из документа',
+    en: 'From document',
+    'zh-CN': '文档来源',
+  },
+  categoryOriginUserInput: {
+    ru: 'Вручную',
+    en: 'Manual',
+    'zh-CN': '手动填写',
+  },
+  categorySuggestionsLabel: {
+    ru: 'Варианты:',
+    en: 'Suggestions:',
+    'zh-CN': '建议类目：',
+  },
   factLabelTitle: {
     ru: 'Название',
     en: 'Title',
@@ -173,9 +203,9 @@ export const cardKeys = {
     'zh-CN': '请输入有效的非负金额',
   },
   categoryPlaceholder: {
-    ru: 'Например: Электрика / Автоматы',
-    en: 'e.g. Electrical / Circuit breakers',
-    'zh-CN': '例如：电气 / 断路器',
+    ru: 'Например: Электроника / Гаджеты и устройства',
+    en: 'e.g. Electronics / Devices & Gadgets',
+    'zh-CN': '例如：电子产品 / 数码设备',
   },
   fieldPlaceholderEmpty: {
     ru: 'Не указано',
@@ -301,6 +331,16 @@ export const cardKeys = {
     ru: 'Одобрить карточку',
     en: 'Approve card',
     'zh-CN': '批准商品卡',
+  },
+  previousCard: {
+    ru: 'Предыдущая карточка',
+    en: 'Previous card',
+    'zh-CN': '上一张商品卡',
+  },
+  nextCard: {
+    ru: 'Следующая карточка',
+    en: 'Next card',
+    'zh-CN': '下一张商品卡',
   },
   rejectCard: {
     ru: 'Отклонить',

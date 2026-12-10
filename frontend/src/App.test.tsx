@@ -51,7 +51,7 @@ describe('App shell', () => {
     const { render } = await import('@testing-library/react');
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'AutoListing' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'MP AutoListing' })).toBeInTheDocument();
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Светлая тема' }));

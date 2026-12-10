@@ -262,8 +262,13 @@ services:
       WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-http://localhost:8081}
       WORDPRESS_CONFIG_EXTRA: |
         define('WP_ENVIRONMENT_TYPE', 'local');
-        define('WP_HOME', getenv('WOOCOMMERCE_PUBLIC_URL') ?: 'http://localhost:8081');
-        define('WP_SITEURL', getenv('WOOCOMMERCE_PUBLIC_URL') ?: 'http://localhost:8081');
+        $$default_url = getenv('WOOCOMMERCE_PUBLIC_URL') ?: 'http://localhost:8081';
+        $$req_host = $$_SERVER['HTTP_HOST'] ?? '';
+        $$is_internal = ($$req_host === '' || $$req_host === 'woocommerce' || strpos($$req_host, 'woocommerce:') === 0 || $$req_host === '127.0.0.1');
+        $$scheme = ((!empty($$_SERVER['HTTPS']) && $$_SERVER['HTTPS'] !== 'off') || (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')) ? 'https' : 'http';
+        $$dynamic_url = $$is_internal ? $$default_url : ($$scheme . '://' . $$req_host);
+        define('WP_HOME', $$dynamic_url);
+        define('WP_SITEURL', $$dynamic_url);
     ports:
       - "0.0.0.0:${WOOCOMMERCE_PORT:-8081}:80"
     volumes:

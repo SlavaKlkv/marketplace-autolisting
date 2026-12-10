@@ -146,6 +146,16 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
   };
 
   const busy = upload.busy || actions.busy || cancelling;
+  const activeCardIndex = workspace.cards.findIndex(
+    (card) => card.card_id === workspace.activeCardId,
+  );
+  const navigateCard = (direction: -1 | 1) => {
+    const nextCard = workspace.cards[activeCardIndex + direction];
+    if (nextCard && !busy) {
+      workspace.setActiveCardId(nextCard.card_id);
+    }
+  };
+
   const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
   const currentStep = !hasActiveJob
     ? 1
@@ -251,6 +261,12 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
             onRequestTextChange={setRequestText}
             onCardAction={actions.runCardAction}
             onAfterReview={handleAfterReview}
+            onPreviousCard={activeCardIndex > 0 ? () => navigateCard(-1) : undefined}
+            onNextCard={
+              activeCardIndex >= 0 && activeCardIndex < workspace.cards.length - 1
+                ? () => navigateCard(1)
+                : undefined
+            }
             marketplaceStatus={market.marketplaceStatus}
             marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
             marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
