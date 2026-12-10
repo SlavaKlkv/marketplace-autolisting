@@ -211,3 +211,70 @@ def test_readiness_checks() -> None:
     assert not failing.ready
     profile.config.readiness.required_fields = ["bullets"]
     assert compute_readiness(**{**base, "payload": {"fields": {"bullets": ["x"]}}, "profile": profile}).ready
+
+
+def test_translator_prompt_includes_target_language_and_brand_rule() -> None:
+    """Промпт переводчика требует целевой язык и сохранение брендов/артикулов."""
+    captured: list[tuple[str, dict[str, Any]]] = []
+
+    class _CapturingTranslatorProvider:
+        provider_name = "capture"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            assert schema_name == "TranslationResult"
+            captured.append((prompt, payload))
+            return {"text": "УЗО Schneider"}
+
+    translator = ProviderTextTranslator(_CapturingTranslatorProvider())
+    out = translator.translate(text="Schneider Leakage Circuit Breaker", source_language="en", target_language="ru")
+    assert out == "УЗО Schneider"
+    assert "русском языке (ru)" in captured[0][0]
+    assert "брендов" in captured[0][0]
+    assert '{"text": "<перевод>"}' in captured[0][0]
+
+
+def test_build_locales_uses_generated_fields_for_generation_locale_without_retranslating() -> None:
+    """Если карточка уже сгенерирована на ru (при источнике на en), ru локаль берёт fields без вызова translator."""
+    calls: list[str] = []
+
+    class _CountingProvider:
+        provider_name = "counting"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt, schema_name
+            calls.append(str(payload["target_language"]))
+            return {"text": f"[{payload['target_language']}] {payload['text']}"}
+
+    payload = {
+        "facts": {"title": "Leakage Circuit Breaker", "description": "White breaker with purple switch"},
+        "fields": {
+            "title": "УЗО (выключатель дифференциального тока)",
+            "description": "Белый корпус с фиолетовым переключателем",
+            "bullets": [],
+        },
+        "generation": {"locale": "ru", "fallback_fields": []},
+    }
+    translator = ProviderTextTranslator(_CountingProvider())
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+    assert locales["en"]["is_original"] is True
+    assert locales["en"]["title"] == "Leakage Circuit Breaker"
+    assert locales["ru"]["title"] == "УЗО (выключатель дифференциального тока)"
+    assert locales["ru"]["description"] == "Белый корпус с фиолетовым переключателем"
+    assert locales["ru"]["original_title"] == "Leakage Circuit Breaker"
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+    assert "ru" not in calls
+    assert "zh-CN" in calls
+
+
+def test_translation_failure_logs_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ошибка провайдера при переводе логируется как warning, а не теряется молча."""
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        "app.services.localization.logger.warning",
+        lambda msg, *args: warnings.append(msg % args),
+    )
+    failing = ProviderTextTranslator(_Provider(RuntimeError("402 Payment Required")))
+    locales = {i["locale"]: i for i in build_locales(_payload(), profile=load_profile(), translator=failing)}
+
+    assert locales["en"]["fields"]["translation_status"] == "TEMPLATE"
+    assert any("Ошибка перевода (ru -> en): RuntimeError: 402 Payment Required" in item for item in warnings)
