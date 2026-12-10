@@ -82,6 +82,36 @@ export const cardKeys = {
     en: 'Category',
     'zh-CN': '类目',
   },
+  categoryOriginDeterministic: {
+    ru: 'По правилу',
+    en: 'Rule-based',
+    'zh-CN': '规则匹配',
+  },
+  categoryOriginExternalWeb: {
+    ru: 'Найдено в сети',
+    en: 'Found on web',
+    'zh-CN': '网络搜索',
+  },
+  categoryOriginGenerated: {
+    ru: 'Сгенерировано ИИ',
+    en: 'AI generated',
+    'zh-CN': 'AI生成',
+  },
+  categoryOriginSourceDocument: {
+    ru: 'Из документа',
+    en: 'From document',
+    'zh-CN': '文档来源',
+  },
+  categoryOriginUserInput: {
+    ru: 'Вручную',
+    en: 'Manual',
+    'zh-CN': '手动填写',
+  },
+  categorySuggestionsLabel: {
+    ru: 'Варианты:',
+    en: 'Suggestions:',
+    'zh-CN': '建议类目：',
+  },
   factLabelTitle: {
     ru: 'Название',
     en: 'Title',
