@@ -180,6 +180,7 @@ services:
     image: marketplace-autolisting-frontend:dev
     environment:
       VITE_BACKEND_PROXY_TARGET: http://backend:8000
+      VITE_S3_PROXY_TARGET: http://s3:9000
       CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
       VITE_USE_POLLING: ${VITE_USE_POLLING:-true}
     ports: !override

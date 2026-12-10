@@ -16,7 +16,7 @@ vi.mock('./http', async () => {
   };
 });
 
-import { putToPresignedUrl, request } from './http';
+import { putToPresignedUrl, request, resolvePresignedUploadUrl } from './http';
 
 const mockedRequest = vi.mocked(request);
 const mockedPut = vi.mocked(putToPresignedUrl);
@@ -153,5 +153,17 @@ describe('uploads API', () => {
         upload_id: 'up-1',
       }),
     ).rejects.toThrow('missing ETag');
+  });
+
+  it('resolvePresignedUploadUrl перенаправляет локальный MinIO на /s3 в dev и сохраняет внешний URL', () => {
+    expect(resolvePresignedUploadUrl('http://127.0.0.1:9000/quarantine/a.pdf?X-Amz=1')).toBe(
+      '/s3/quarantine/a.pdf?X-Amz=1',
+    );
+    expect(resolvePresignedUploadUrl('http://localhost:9000/quarantine/b.pdf?X-Amz=2')).toBe(
+      '/s3/quarantine/b.pdf?X-Amz=2',
+    );
+    expect(resolvePresignedUploadUrl('https://s3.example.com/quarantine/c.pdf?X-Amz=3')).toBe(
+      'https://s3.example.com/quarantine/c.pdf?X-Amz=3',
+    );
   });
 });

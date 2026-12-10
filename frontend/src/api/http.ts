@@ -67,13 +67,29 @@ export async function uploadBinary<T>(path: string, body: Blob, contentType: str
   return (await response.json()) as T;
 }
 
+/** Перенаправляет локальный S3 presigned URL на dev-прокси `/s3` (для LAN/туннелей). */
+export function resolvePresignedUploadUrl(uploadUrl: string): string {
+  if (!import.meta.env.DEV) {
+    return uploadUrl;
+  }
+  try {
+    const parsed = new URL(uploadUrl);
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      return `/s3${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    // некорректный или уже относительный URL оставляем как есть
+  }
+  return uploadUrl;
+}
+
 /** Прямой PUT в pre-signed URL (S3), вне JSON API. */
 export async function putToPresignedUrl(
   uploadUrl: string,
   headers: Record<string, string>,
   body: Blob,
 ): Promise<string | null> {
-  const put = await fetch(uploadUrl, {
+  const put = await fetch(resolvePresignedUploadUrl(uploadUrl), {
     method: 'PUT',
     headers,
     body,
