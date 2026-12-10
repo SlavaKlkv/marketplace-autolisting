@@ -9,13 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.catalog_extraction import CatalogExtractionAgent
+from app.agents.header_mapper import infer_header_mapping
 from app.agents.product_structuring import ProductStructuringAgent
 from app.config import Settings
 from app.logging_config import get_logger
 from app.models import DocumentBlock, ProcessingJob, Product, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
-from app.services.job_pipeline.cards import generate_cards_for_job
+from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.persistence import (
     blocks_as_dicts,
     persist_catalog,
@@ -69,8 +70,14 @@ def continue_after_parse(
     )
     commit_if_enabled(session, commit_progress)
     extract_agent = CatalogExtractionAgent()
-    extraction = extract_agent.run(job_id, block_dicts)
-    table_extraction, _ = extract_agent.extract_rows(block_dicts)
+    header_mapping = infer_header_mapping(
+        block_dicts,
+        provider=build_text_provider(settings),
+        known_lookup=extract_agent.known_headers,
+    )
+    resolved_mapping = header_mapping or None
+    extraction = extract_agent.run(job_id, block_dicts, header_mapping=resolved_mapping)
+    table_extraction, _ = extract_agent.extract_rows(block_dicts, header_mapping=resolved_mapping)
     result.evidence = persist_evidence(
         session, job_id=job_id, document_id=document_id, stage_run_id=extract_run.id, agent_result=extraction
     )

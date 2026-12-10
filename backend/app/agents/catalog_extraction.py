@@ -87,6 +87,11 @@ class CatalogExtractionAgent:
         synonyms = header_synonyms or DEFAULT_HEADER_SYNONYMS
         self._lookup = {alias.lower(): field for field, aliases in synonyms.items() for alias in aliases}
 
+    @property
+    def known_headers(self) -> Mapping[str, str]:
+        """Возвращает словарь известных заголовков в нижнем регистре → каноническое поле."""
+        return self._lookup
+
     def map_header(self, header: str, header_mapping: dict[str, str] | None = None) -> str | None:
         """Каноническое поле для заголовка: сначала подтверждённый mapping, затем синонимы."""
         key = header.strip().lower()
