@@ -16,6 +16,11 @@ import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
 import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
+import { ListPagination } from '../ListPagination';
+import { useListPagination } from '../../hooks/useListPagination';
+
+const FILES_PER_PAGE = 5;
+const RECENT_UPLOADS_PER_PAGE = 5;
 
 interface MiniAppUploadSectionProps {
   formats: string[];
@@ -72,6 +77,8 @@ export function MiniAppUploadSection({
   const [dragging, setDragging] = useState(false);
   const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
   const [showOpenByCode, setShowOpenByCode] = useState(false);
+  const filesPagination = useListPagination(files, FILES_PER_PAGE);
+  const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
 
   const appendFiles = (incomingList: FileList | File[] | null) => {
     if (!incomingList) {
@@ -232,36 +239,46 @@ export function MiniAppUploadSection({
                 </Button>
               </Group>
 
-              {files.map((file, index) => (
-                <Group
-                  key={fileKey(file, index)}
-                  justify="space-between"
-                  align="center"
-                  wrap="nowrap"
-                  gap="sm"
-                  p="sm"
-                  className="mp-surface-subtle"
-                >
-                  <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
-                    <Badge variant="light" color="gray" size="sm" style={{ flexShrink: 0 }}>
-                      {fileExtension(file.name)}
-                    </Badge>
-                    <Stack gap={1} style={{ minWidth: 0, flex: 1 }}>
-                      <Text size="sm" fw={500} style={{ wordBreak: 'break-word' }}>
-                        {file.name}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {formatFileSize(file.size)}
-                      </Text>
-                    </Stack>
+              {filesPagination.pageItems.map((file, index) => {
+                const absoluteIndex = filesPagination.startIndex + index;
+                return (
+                  <Group
+                    key={fileKey(file, absoluteIndex)}
+                    justify="space-between"
+                    align="center"
+                    wrap="nowrap"
+                    gap="sm"
+                    p="sm"
+                    className="mp-surface-subtle"
+                  >
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                      <Badge variant="light" color="gray" size="sm" style={{ flexShrink: 0 }}>
+                        {fileExtension(file.name)}
+                      </Badge>
+                      <Stack gap={1} style={{ minWidth: 0, flex: 1 }}>
+                        <Text size="sm" fw={500} style={{ wordBreak: 'break-word' }}>
+                          {file.name}
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {formatFileSize(file.size)}
+                        </Text>
+                      </Stack>
+                    </Group>
+                    <CloseButton
+                      aria-label={t('uploadFileRemoveAria', { name: file.name })}
+                      onClick={() => removeFile(absoluteIndex)}
+                      disabled={busy}
+                    />
                   </Group>
-                  <CloseButton
-                    aria-label={t('uploadFileRemoveAria', { name: file.name })}
-                    onClick={() => removeFile(index)}
-                    disabled={busy}
-                  />
-                </Group>
-              ))}
+                );
+              })}
+              <ListPagination
+                page={filesPagination.page}
+                totalPages={filesPagination.totalPages}
+                pageSize={filesPagination.pageSize}
+                onChange={filesPagination.setPage}
+                ariaLabel={t('uploadFilesLabel')}
+              />
             </Stack>
           ) : null}
 
@@ -300,7 +317,7 @@ export function MiniAppUploadSection({
             <Text size="sm" fw={600}>
               {t('recentUploadsTitle')}
             </Text>
-            {recentUploads.map((item) => (
+            {recentPagination.pageItems.map((item) => (
               <button
                 key={item.jobId}
                 type="button"
@@ -321,6 +338,13 @@ export function MiniAppUploadSection({
                 </Text>
               </button>
             ))}
+            <ListPagination
+              page={recentPagination.page}
+              totalPages={recentPagination.totalPages}
+              pageSize={recentPagination.pageSize}
+              onChange={recentPagination.setPage}
+              ariaLabel={t('recentUploadsTitle')}
+            />
           </Stack>
         </div>
       ) : null}

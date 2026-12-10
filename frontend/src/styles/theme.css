@@ -63,6 +63,19 @@ body {
   border-radius: var(--radius-md);
 }
 
+.mp-surface-clickable {
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.mp-surface-clickable:hover,
+.mp-surface-clickable:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
 .mp-shell-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

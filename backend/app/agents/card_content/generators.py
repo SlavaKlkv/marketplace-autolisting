@@ -8,6 +8,12 @@ from app.domain.card_fingerprint import to_jsonable
 from app.providers.contracts import ModelProvider
 from app.services.content_profile import ContentProfileContract
 
+LOCALE_LANGUAGE_NAMES: dict[str, str] = {
+    "ru": "русском языке (ru)",
+    "en": "английском языке (en)",
+    "zh-CN": "упрощённом китайском языке (zh-CN)",
+}
+
 
 def clean_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
     """JSON-совместимые факты без пустых значений."""
@@ -107,6 +113,11 @@ class ProviderCardGenerator:
         self._provider = provider
         self.calls = 0
 
+    @property
+    def provider(self) -> ModelProvider:
+        """Возвращает провайдер генерации текста."""
+        return self._provider
+
     def generate(
         self,
         *,
@@ -118,8 +129,13 @@ class ProviderCardGenerator:
     ) -> dict[str, Any]:
         self.calls += 1
         instructions = (task_instructions or "").strip()
+        language_name = LOCALE_LANGUAGE_NAMES.get(locale, locale)
         prompt = (
-            "Сгенерируй поля товарной карточки ТОЛЬКО из переданных подтверждённых фактов. "
+            f"Сгенерируй поля товарной карточки ({', '.join(fields)}) на {language_name} "
+            "ТОЛЬКО из переданных подтверждённых фактов. "
+            "Все названия, краткие описания, полные описания и характеристики должны быть написаны "
+            f"на {language_name}, кроме названий брендов, моделей/артикулов, кодов и устоявшихся терминов, "
+            "которые должны оставаться на английском или языке оригинала. "
             "Не добавляй чисел, характеристик и утверждений, которых нет в фактах."
         )
         request_payload: dict[str, Any] = {

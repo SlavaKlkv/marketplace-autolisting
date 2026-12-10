@@ -282,3 +282,27 @@ def test_provider_http_error_falls_back_to_template() -> None:
     codes = [i["code"] for i in result.card.payload["generation"]["issues"]]
     assert "AI_PROVIDER_ERROR" in codes
     assert result.card.payload["fields"]["title"].startswith("Ergo")
+
+
+def test_provider_prompt_specifies_target_language_and_brand_preservation() -> None:
+    """Промпт генератора требует выбранный язык и сохранение брендов/кодов без перевода."""
+    captured: list[tuple[str, dict[str, Any]]] = []
+
+    class _CapturingProvider:
+        provider_name = "capture"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            captured.append((prompt, payload))
+            return {"title": "Автоматический выключатель дифференциального тока", "used_facts": ["title"]}
+
+    generator = ProviderCardGenerator(_CapturingProvider())
+    generator.generate(
+        facts={"title": "Leakage Circuit Breaker", "brand": "Schneider Electric"},
+        fields=["title", "description"],
+        profile=load_profile(),
+        locale="ru",
+    )
+    prompt_text, req_payload = captured[0]
+    assert "русском языке (ru)" in prompt_text
+    assert "брендов" in prompt_text
+    assert req_payload["locale"] == "ru"

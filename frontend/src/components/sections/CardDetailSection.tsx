@@ -16,7 +16,12 @@ import {
   type CardLocaleCode,
   type VersionGuard,
 } from '../../api/client';
+import { ListPagination } from '../ListPagination';
+import { useListPagination } from '../../hooks/useListPagination';
 import { ProductCardPreview, type CardEditPatch } from './ProductCardPreview';
+
+const REVIEW_ITEMS_PER_PAGE = 5;
+const CLARIFICATIONS_PER_PAGE = 5;
 
 /** Заменяет сырые технические имена полей («title», «price» и т.п.) в текстах проверок. */
 function humanizeCheckMessage(message: string, t: TFunction): string {
@@ -72,6 +77,16 @@ export function CardDetailSection({
   const { t } = useTranslation();
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
     null,
+  );
+  const reviewItemsPagination = useListPagination(
+    cardDetail.review_items,
+    REVIEW_ITEMS_PER_PAGE,
+    cardDetail.card_id,
+  );
+  const clarificationsPagination = useListPagination(
+    cardDetail.clarifications,
+    CLARIFICATIONS_PER_PAGE,
+    cardDetail.card_id,
   );
 
   const runReview = (decision: 'APPROVED' | 'REJECTED') => {
@@ -209,7 +224,7 @@ export function CardDetailSection({
                 {t('acceptSuitable')}
               </Button>
             </Group>
-            {cardDetail.review_items.map((item) => (
+            {reviewItemsPagination.pageItems.map((item) => (
               <Group key={item.id} justify="space-between" className="mp-surface-subtle" p="xs">
                 <Text size="sm">
                   {item.target_field}: {item.candidate_value ?? '—'}
@@ -219,6 +234,13 @@ export function CardDetailSection({
                 </Badge>
               </Group>
             ))}
+            <ListPagination
+              page={reviewItemsPagination.page}
+              totalPages={reviewItemsPagination.totalPages}
+              pageSize={reviewItemsPagination.pageSize}
+              onChange={reviewItemsPagination.setPage}
+              ariaLabel={t('enrichmentHeading')}
+            />
           </Stack>
         ) : null}
 
@@ -227,7 +249,7 @@ export function CardDetailSection({
           <Text fw={600} size="sm">
             {t('clarificationHeading')}
           </Text>
-          {cardDetail.clarifications.map((item) => {
+          {clarificationsPagination.pageItems.map((item) => {
             const answer = clarificationAnswers[item.question_id] ?? '';
             return (
               <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
@@ -260,6 +282,13 @@ export function CardDetailSection({
               </Stack>
             );
           })}
+          <ListPagination
+            page={clarificationsPagination.page}
+            totalPages={clarificationsPagination.totalPages}
+            pageSize={clarificationsPagination.pageSize}
+            onChange={clarificationsPagination.setPage}
+            ariaLabel={t('clarificationHeading')}
+          />
           <Textarea
             label={t('freeRequestLabel')}
             placeholder={t('freeRequestPlaceholder')}

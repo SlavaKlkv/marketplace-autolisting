@@ -488,9 +488,9 @@ const sharedReviewKeys = {
     'zh-CN': '商品字段',
   },
   cardsPaginationLabel: {
-    ru: 'Страница {{page}} из {{total}}',
-    en: 'Page {{page}} of {{total}}',
-    'zh-CN': '第 {{page}} / {{total}} 页',
+    ru: 'Страница {{page}} из {{total}} · по {{perPage}} на странице',
+    en: 'Page {{page}} of {{total}} · {{perPage}} per page',
+    'zh-CN': '第 {{page}} / {{total}} 页 · 每页 {{perPage}} 项',
   },
   originalMarker: {
     ru: 'Оригинал',

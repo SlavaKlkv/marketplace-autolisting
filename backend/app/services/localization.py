@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal
+import logging
 import re
 from typing import Any, Protocol
 
 from app.agents.card_content import DeterministicCardGenerator, extract_numbers
+from app.agents.card_content.generators import LOCALE_LANGUAGE_NAMES
 from app.providers.contracts import ModelProvider
 from app.providers.fx import ExchangeRateError, SnapshotExchangeRates
 from app.schemas.enums import SupportedLocale
 from app.services.content_profile import ContentProfileContract, default_content_profile
+
+logger = logging.getLogger(__name__)
 
 # Метка оригинала на каждом языке интерфейса (основная — «Оригинал»)
 ORIGINAL_LABELS: dict[str, str] = {"ru": "Оригинал", "en": "Original", "zh-CN": "原文"}
@@ -37,8 +41,15 @@ class ProviderTextTranslator:
         self._provider = provider
 
     def translate(self, *, text: str, source_language: str, target_language: str) -> str:
+        target_name = LOCALE_LANGUAGE_NAMES.get(target_language, target_language)
         raw = self._provider.generate_structured(
-            prompt="Переведи текст точно, не добавляя и не меняя числа и характеристики.",
+            prompt=(
+                f"Переведи текст с {source_language} на {target_name} точно, "
+                "не добавляя и не меняя числа и характеристики. "
+                "Названия брендов, моделей/артикулов, кодов и устоявшиеся термины, которые должны "
+                "оставаться на английском или языке оригинала, не переводи. "
+                'Верни JSON-объект вида {"text": "<перевод>"}.'
+            ),
             schema_name="TranslationResult",
             payload={"text": text, "source_language": source_language, "target_language": target_language},
         )
@@ -99,11 +110,44 @@ def _translate_safely(
         return None, False
     try:
         translated = translator.translate(text=text, source_language=source, target_language=target).strip()
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "Ошибка перевода (%s -> %s): %s: %s",
+            source,
+            target,
+            type(exc).__name__,
+            exc,
+        )
         return None, False
     if not translated or extract_numbers(translated) != extract_numbers(text):
         return None, False
     return translated, True
+
+
+def _resolve_locale_text(
+    *,
+    field_name: str,
+    locale: str,
+    gen_locale: Any,
+    regenerated_fields: set[str] | None,
+    fallback_fields: set[str],
+    generated_value: Any,
+    original_value: str | None,
+    translator: TextTranslator | None,
+    source_language: str,
+) -> tuple[str | None, bool]:
+    """Использует сгенерированное LLM поле целевой локали или переводит оригинал."""
+    if (
+        translator is not None
+        and locale == gen_locale
+        and (regenerated_fields is None or field_name in regenerated_fields)
+        and isinstance(generated_value, str)
+        and generated_value
+        and field_name not in fallback_fields
+        and generated_value != original_value
+    ):
+        return generated_value, True
+    return _translate_safely(translator, original_value, source_language, locale)
 
 
 def build_locales(
@@ -118,6 +162,11 @@ def build_locales(
     active_profile = profile or default_content_profile()
     facts: Mapping[str, Any] = payload.get("facts") or {}
     fields: Mapping[str, Any] = payload.get("fields") or {}
+    generation: Mapping[str, Any] = payload.get("generation") or {}
+    gen_locale = generation.get("locale")
+    raw_regenerated = generation.get("regenerated_fields")
+    regenerated_fields = set(raw_regenerated) if raw_regenerated is not None else None
+    fallback_fields = set(generation.get("fallback_fields") or [])
     original_title = str(facts["title"]) if facts.get("title") else (fields.get("title") or None)
     original_description = (
         str(facts["description"]) if facts.get("description") else (fields.get("description") or None)
@@ -140,8 +189,29 @@ def build_locales(
             extra["translation_status"] = "ORIGINAL"
             bullets = list(fields.get("bullets") or [])
         else:
-            title_tr, title_ok = _translate_safely(translator, original_title, language, locale)
-            desc_tr, desc_ok = _translate_safely(translator, original_description, language, locale)
+            title_tr, title_ok = _resolve_locale_text(
+                field_name="title",
+                locale=locale,
+                gen_locale=gen_locale,
+                regenerated_fields=regenerated_fields,
+                fallback_fields=fallback_fields,
+                generated_value=fields.get("title"),
+                original_value=original_title,
+                translator=translator,
+                source_language=language,
+            )
+            desc_tr, desc_ok = _resolve_locale_text(
+                field_name="description",
+                locale=locale,
+                gen_locale=gen_locale,
+                regenerated_fields=regenerated_fields,
+                fallback_fields=fallback_fields,
+                generated_value=fields.get("description"),
+                original_value=original_description,
+                translator=translator,
+                source_language=language,
+            )
+
             template = generator.generate(
                 facts=dict(facts), fields=["title", "description", "bullets"], profile=active_profile, locale=locale
             )

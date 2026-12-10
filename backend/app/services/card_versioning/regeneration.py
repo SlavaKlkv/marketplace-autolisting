@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.agents.card_content import GENERATED_TEXT_FIELDS, CardContentAgent
+from app.agents.card_content import GENERATED_TEXT_FIELDS, CardContentAgent, ProviderCardGenerator
 from app.agents.contracts import CardContentInput
 from app.domain.card_fingerprint import card_fingerprint
 from app.models import ProcessingJob, ProductCard
@@ -17,7 +17,7 @@ from app.services.card_versioning.queries import assert_expected, current_locale
 from app.services.card_versioning.types import VersionResult
 from app.services.card_versioning.versions import spawn_version
 from app.services.content_profile import ContentProfileContract
-from app.services.localization import build_locales
+from app.services.localization import ProviderTextTranslator, TextTranslator, build_locales
 
 
 def merge_task_instructions(*parts: str | None) -> str | None:
@@ -38,6 +38,14 @@ def merge_locales(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[
     return [kept.get(item["locale"], item) for item in new]
 
 
+def _translator_for_agent(agent: CardContentAgent) -> ProviderTextTranslator | None:
+    """Возвращает переводчик поверх провайдера, если агент использует LLM-генератор."""
+    generator = getattr(agent, "_generator", None)
+    if isinstance(generator, ProviderCardGenerator):
+        return ProviderTextTranslator(generator.provider)
+    return None
+
+
 def spawn_regenerated(
     session: Session,
     current: ProductCard,
@@ -46,13 +54,14 @@ def spawn_regenerated(
     actor: str | None,
     change_source: str,
     changed: list[str],
+    translator: TextTranslator | None = None,
 ) -> VersionResult:
     """Сохраняет результат агента как новую PENDING-версию, если fingerprint изменился."""
     payload = copy.deepcopy(new_payload)
     snapshot = SnapshotExchangeRates.load_latest(session, current.processing_job_id)
     locales = merge_locales(
         current_locales(session, current),
-        build_locales(payload, profile=profile, snapshot=snapshot),
+        build_locales(payload, profile=profile, translator=translator, snapshot=snapshot),
     )
     if card_fingerprint(payload, locales) == current.fingerprint:
         return VersionResult(current, created=False)
@@ -113,6 +122,7 @@ def update_facts_for_card(
         actor,
         change_source,
         sorted(facts_patch),
+        translator=_translator_for_agent(active_agent),
     )
 
 
@@ -179,7 +189,16 @@ def regenerate_fields(
         card_id=current.card_id,
         version=current.version + 1,
     )
-    return spawn_regenerated(session, current, result.card.payload, active_agent.profile, actor, change_source, fields)
+    return spawn_regenerated(
+        session,
+        current,
+        result.card.payload,
+        active_agent.profile,
+        actor,
+        change_source,
+        fields,
+        translator=_translator_for_agent(active_agent),
+    )
 
 
 def apply_user_request(
