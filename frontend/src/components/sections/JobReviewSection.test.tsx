@@ -266,4 +266,94 @@ describe('JobReviewSection', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Разбираем страницы каталога/)).not.toBeInTheDocument();
   });
+
+  it('показывает статус eBay Sandbox, запускает массовую публикацию и выводит итоговую сводку', () => {
+    const onBulkPublish = vi.fn();
+    const onDismissPublishSummary = vi.fn();
+
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'APPROVED',
+          percent: 100,
+          is_terminal: true,
+        }}
+        cards={cards}
+        selectedIds={['card-1']}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+        ebayStatus={{
+          environment: 'sandbox',
+          host: 'https://api.sandbox.ebay.com',
+          marketplace_id: 'EBAY_US',
+          application_credentials: true,
+          user_authorization: true,
+          connected: true,
+        }}
+        publicationsByCard={{
+          'card-1': {
+            card_id: 'card-1',
+            title: 'Камера',
+            status: 'PUBLISHED',
+            confirmed_via_readback: true,
+            listing_id: '1100556677',
+            listing_url: 'https://www.sandbox.ebay.com/itm/1100556677',
+            offer_id: 'offer-1',
+            sku: 'SKU-1',
+            marketplace_id: 'EBAY_US',
+            error_code: null,
+            error_message: null,
+            issues: [],
+            warnings: [],
+            updated_at: null,
+          },
+        }}
+        bulkPublishSummary={{
+          total: 1,
+          published: 1,
+          unconfirmed: 0,
+          failed: 0,
+          results: [
+            {
+              card_id: 'card-1',
+              title: 'Камера',
+              status: 'PUBLISHED',
+              confirmed_via_readback: true,
+              listing_id: '1100556677',
+              listing_url: 'https://www.sandbox.ebay.com/itm/1100556677',
+              offer_id: 'offer-1',
+              sku: 'SKU-1',
+              marketplace_id: 'EBAY_US',
+              error_code: null,
+              error_message: null,
+              issues: [],
+              warnings: [],
+              updated_at: null,
+            },
+          ],
+        }}
+        onBulkPublish={onBulkPublish}
+        onDismissPublishSummary={onDismissPublishSummary}
+      />,
+    );
+
+    expect(screen.getByText('eBay Sandbox подключён')).toBeInTheDocument();
+    expect(screen.getByText('Результат публикации на eBay Sandbox')).toBeInTheDocument();
+    expect(
+      screen.getByText('Всего: 1 · Опубликовано: 1 · Не подтверждено: 0 · С ошибкой: 0'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '1100556677' })).toHaveAttribute(
+      'href',
+      'https://www.sandbox.ebay.com/itm/1100556677',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать выбранные на eBay Sandbox' }));
+    expect(onBulkPublish).toHaveBeenCalledOnce();
+  });
 });

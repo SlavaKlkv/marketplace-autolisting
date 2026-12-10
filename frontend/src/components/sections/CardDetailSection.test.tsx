@@ -428,4 +428,78 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('Вопрос 6?')).toBeInTheDocument();
     expect(screen.queryByText('Вопрос 1?')).not.toBeInTheDocument();
   });
+
+  it('показывает секцию публикации на eBay Sandbox и итоговый результат со ссылкой', () => {
+    const onCheckEbayReadiness = vi.fn();
+    const onPublishToEbay = vi.fn();
+    const onRefreshEbayPublication = vi.fn();
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'APPROVED' }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+        ebayStatus={{
+          environment: 'sandbox',
+          host: 'https://api.sandbox.ebay.com',
+          marketplace_id: 'EBAY_US',
+          application_credentials: true,
+          user_authorization: true,
+          connected: true,
+        }}
+        ebayReadiness={{
+          ready: true,
+          issues: [],
+          computed_fingerprint: 'fp',
+          checked_remote: true,
+        }}
+        ebayPublication={{
+          card_id: 'card-1',
+          title: 'Локаль',
+          status: 'PUBLISHED',
+          confirmed_via_readback: true,
+          listing_id: '1100998877',
+          listing_url: 'https://www.sandbox.ebay.com/itm/1100998877',
+          offer_id: 'offer-1',
+          sku: 'SKU-1',
+          marketplace_id: 'EBAY_US',
+          error_code: null,
+          error_message: null,
+          issues: [],
+          warnings: [],
+          updated_at: null,
+        }}
+        onCheckEbayReadiness={onCheckEbayReadiness}
+        onPublishToEbay={onPublishToEbay}
+        onRefreshEbayPublication={onRefreshEbayPublication}
+      />,
+    );
+
+    expect(screen.getByText('Публикация на eBay Sandbox')).toBeInTheDocument();
+    expect(screen.getByText('Карточка готова к публикации на eBay Sandbox')).toBeInTheDocument();
+    expect(screen.getByText('Listing ID: 1100998877')).toBeInTheDocument();
+    expect(screen.getByText(/Подтверждено чтением с eBay/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть листинг в Sandbox' })).toHaveAttribute(
+      'href',
+      'https://www.sandbox.ebay.com/itm/1100998877',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить готовность' }));
+    expect(onCheckEbayReadiness).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать на eBay Sandbox' }));
+    expect(onPublishToEbay).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
+    expect(onRefreshEbayPublication).toHaveBeenCalledOnce();
+  });
 });
