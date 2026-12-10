@@ -36,6 +36,7 @@ export function JobReviewSection({
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const targetPercent = Math.max(0, Math.min(100, progress?.percent ?? 0));
   const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
   const displayedPercentRef = useRef(displayedPercent);
@@ -80,7 +81,7 @@ export function JobReviewSection({
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
   const isWaitingCards = cards.length === 0;
-  const totalPages = Math.max(1, Math.ceil(cards.length / CARDS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
 
   useEffect(() => {
     if (!activeCardId || cards.length === 0) {
@@ -88,9 +89,9 @@ export function JobReviewSection({
     }
     const index = cards.findIndex((card) => card.card_id === activeCardId);
     if (index >= 0) {
-      setPage(Math.floor(index / CARDS_PER_PAGE) + 1);
+      setPage(Math.floor(index / pageSize) + 1);
     }
-  }, [activeCardId, cards]);
+  }, [activeCardId, cards, pageSize]);
 
   useEffect(() => {
     if (page > totalPages) {
@@ -99,9 +100,9 @@ export function JobReviewSection({
   }, [page, totalPages]);
 
   const pageCards = useMemo(() => {
-    const start = (page - 1) * CARDS_PER_PAGE;
-    return cards.slice(start, start + CARDS_PER_PAGE);
-  }, [cards, page]);
+    const start = (page - 1) * pageSize;
+    return cards.slice(start, start + pageSize);
+  }, [cards, page, pageSize]);
 
   const selectedCount = cards.filter((card) => selectedIds.includes(card.card_id)).length;
   const allSelected = cards.length > 0 && selectedCount === cards.length;
@@ -270,8 +271,13 @@ export function JobReviewSection({
             <ListPagination
               page={page}
               totalPages={totalPages}
-              pageSize={CARDS_PER_PAGE}
+              pageSize={pageSize}
+              totalItems={cards.length}
               onChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
               size="sm"
               ariaLabel={t('cardsListLabel')}
             />

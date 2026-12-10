@@ -238,7 +238,9 @@ export function CardDetailSection({
               page={reviewItemsPagination.page}
               totalPages={reviewItemsPagination.totalPages}
               pageSize={reviewItemsPagination.pageSize}
+              totalItems={reviewItemsPagination.totalItems}
               onChange={reviewItemsPagination.setPage}
+              onPageSizeChange={reviewItemsPagination.setPageSize}
               ariaLabel={t('enrichmentHeading')}
             />
           </Stack>
@@ -286,7 +288,9 @@ export function CardDetailSection({
             page={clarificationsPagination.page}
             totalPages={clarificationsPagination.totalPages}
             pageSize={clarificationsPagination.pageSize}
+            totalItems={clarificationsPagination.totalItems}
             onChange={clarificationsPagination.setPage}
+            onPageSizeChange={clarificationsPagination.setPageSize}
             ariaLabel={t('clarificationHeading')}
           />
           <Textarea

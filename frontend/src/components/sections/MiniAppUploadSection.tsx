@@ -276,7 +276,9 @@ export function MiniAppUploadSection({
                 page={filesPagination.page}
                 totalPages={filesPagination.totalPages}
                 pageSize={filesPagination.pageSize}
+                totalItems={filesPagination.totalItems}
                 onChange={filesPagination.setPage}
+                onPageSizeChange={filesPagination.setPageSize}
                 ariaLabel={t('uploadFilesLabel')}
               />
             </Stack>
@@ -342,7 +344,9 @@ export function MiniAppUploadSection({
               page={recentPagination.page}
               totalPages={recentPagination.totalPages}
               pageSize={recentPagination.pageSize}
+              totalItems={recentPagination.totalItems}
               onChange={recentPagination.setPage}
+              onPageSizeChange={recentPagination.setPageSize}
               ariaLabel={t('recentUploadsTitle')}
             />
           </Stack>
