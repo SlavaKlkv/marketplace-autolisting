@@ -16,28 +16,39 @@ from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.enrichment.url_policy import UrlPolicy
 from app.logging_config import get_logger
 from app.models import ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
+from app.providers.contracts import ModelProvider
 from app.providers.openrouter import OpenRouterChatProvider
 from app.providers.page_fetcher import PolicyPageFetcher
+from app.providers.text_router import ResilientTextRouter
 from app.providers.web_search import build_search_provider
 from app.schemas.enums import ProductEntityRole, StageRunStatus
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
+from app.services.job_pipeline.matching import choose_primary_media_id
 from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
 from app.services.localization import ProviderTextTranslator, build_locales
 
 logger = get_logger(__name__)
 
 
-def build_text_provider(settings: Settings) -> OpenRouterChatProvider | None:
-    """Создаёт OpenRouterChatProvider при настроенных ключе и текстовой модели."""
-    api_key = settings.openrouter_api_key.strip()
-    model = settings.openrouter_text_model.strip()
-    if api_key and model:
-        return OpenRouterChatProvider(
-            api_key=api_key,
-            model=model,
-            url=settings.openrouter_chat_completions_url,
-        )
+def build_text_provider(settings: Settings) -> ModelProvider | None:
+    """Создаёт текстовый роутер по `VLM_MODEL_PRIORITY` (Gemini + OpenRouter)."""
+    if not settings.openrouter_text_model.strip() and not settings.gemini_api_key.strip():
+        return None
+    router = ResilientTextRouter(
+        gemini_api_key=settings.gemini_api_key,
+        gemini_base_url=settings.gemini_base_url,
+        openrouter_api_key=settings.openrouter_api_key,
+        openrouter_url=settings.openrouter_chat_completions_url,
+        model_priority=settings.vlm_model_priority,
+        openrouter_fallback_model=settings.openrouter_text_model,
+        timeout_seconds=settings.vlm_request_timeout_seconds,
+        cooldown_seconds=settings.vlm_cooldown_seconds,
+        timeout_cooldown_seconds=settings.vlm_timeout_cooldown_seconds,
+        openrouter_cls=OpenRouterChatProvider,
+    )
+    if router.has_candidates:
+        return router
     return None
 
 
@@ -196,7 +207,7 @@ def generate_cards_for_job(
     job_instructions = job.task_instructions
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
-    primary_media_by_product: dict[UUID, UUID] = {}
+    media_by_product: dict[UUID, list[ProductMedia]] = defaultdict(list)
     if card_targets:
         target_product_ids = {product_row.id for product_row, _, _ in card_targets}
         for media_row in session.execute(
@@ -204,8 +215,8 @@ def generate_cards_for_job(
             .where(ProductMedia.product_id.in_(target_product_ids))
             .order_by(ProductMedia.created_at)
         ).scalars():
-            if media_row.product_id is not None and media_row.product_id not in primary_media_by_product:
-                primary_media_by_product[media_row.product_id] = media_row.id
+            if media_row.product_id is not None:
+                media_by_product[media_row.product_id].append(media_row)
 
     total_cards = len(card_targets)
     logger.info(
@@ -229,7 +240,7 @@ def generate_cards_for_job(
                 task_instructions=job_instructions,
             )
         )
-        primary_media_id = primary_media_by_product.get(product_row.id)
+        primary_media_id = choose_primary_media_id(media_by_product.get(product_row.id, []))
         if primary_media_id is not None:
             media_cfg = dict(generated_card.card.payload.get("media") or {})
             if not media_cfg.get("primary"):

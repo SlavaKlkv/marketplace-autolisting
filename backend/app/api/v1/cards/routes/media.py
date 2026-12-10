@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from botocore.exceptions import ClientError
 from fastapi import Depends, Query, Request, Response, status
+from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ from app.models import Product, ProductCard, ProductMedia
 from app.schemas.enums import ProductEntityRole, ScanStatus
 from app.services import card_versioning as versioning
 from app.services.clamav import ClamAVScanner, rejection_message_for_scan
+from app.services.job_pipeline.matching import _sync_target_cards_media, merge_products
 from app.services.mime_sniff import sniff_format
 from app.services.s3 import S3StorageService
 
@@ -31,6 +33,67 @@ _FORMAT_EXTENSIONS: dict[str, str] = {
     "WEBP": "webp",
     "TIFF": "tiff",
 }
+
+
+class MoveMediaRequest(BaseModel):
+    """Целевая карточка для ручного переноса фотографии."""
+
+    target_card_id: UUID
+
+
+class MergeCardsRequest(BaseModel):
+    """Целевая карточка для ручного объединения товаров."""
+
+    target_card_id: UUID
+
+
+@router.post("/{card_id}/merge")
+def merge_card_products(
+    card_id: UUID,
+    body: MergeCardsRequest,
+    session: Session = Depends(get_sync_session),
+) -> dict[str, str]:
+    """Объединяет две карточки одной задачи и переносит все фотографии."""
+    source_card = versioning.get_latest_card(session, card_id)
+    target_card = versioning.get_latest_card(session, body.target_card_id)
+    if (
+        source_card.processing_job_id != target_card.processing_job_id
+        or source_card.product_id is None
+        or target_card.product_id is None
+    ):
+        raise _media_not_found()
+    source = session.get(Product, source_card.product_id)
+    target = session.get(Product, target_card.product_id)
+    if source is None or target is None:
+        raise _media_not_found()
+    merge_products(session, target=target, duplicate=source)
+    session.commit()
+    return {"card_id": str(target_card.card_id)}
+
+
+@router.post("/{card_id}/media/{media_id}/move")
+def move_card_media(
+    card_id: UUID,
+    media_id: UUID,
+    body: MoveMediaRequest,
+    session: Session = Depends(get_sync_session),
+) -> dict[str, str]:
+    """Переносит фото в другую карточку той же задачи с обновлением главных фото."""
+    source_card = versioning.get_latest_card(session, card_id)
+    target_card = versioning.get_latest_card(session, body.target_card_id)
+    if source_card.processing_job_id != target_card.processing_job_id or target_card.product_id is None:
+        raise _media_not_found()
+    media = _get_card_media_row(session, source_card, media_id)
+    if media.product_id == target_card.product_id:
+        return {"card_id": str(target_card.card_id)}
+    source_product_id = media.product_id
+    media.product_id = target_card.product_id
+    session.flush()
+    if source_product_id is not None:
+        _sync_target_cards_media(session, target_id=source_product_id, duplicate_id=source_product_id)
+    _sync_target_cards_media(session, target_id=target_card.product_id, duplicate_id=target_card.product_id)
+    session.commit()
+    return {"card_id": str(target_card.card_id)}
 
 
 def _ensure_card_product(session: Session, card: ProductCard) -> UUID:

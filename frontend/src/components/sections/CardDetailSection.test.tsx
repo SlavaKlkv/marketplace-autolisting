@@ -15,6 +15,7 @@ vi.mock('../../api/client', async () => {
     deleteCardMedia: vi.fn().mockResolvedValue({}),
     acceptSuitableCandidates: vi.fn().mockResolvedValue({}),
     answerClarification: vi.fn().mockResolvedValue({}),
+    moveCardMedia: vi.fn().mockResolvedValue({}),
     sendUserRequest: vi.fn().mockResolvedValue({}),
   };
 });
@@ -505,5 +506,49 @@ describe('CardDetailSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
     expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
+  });
+  it('показывает действия уточнения как кнопки', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{
+          ...cardDetail,
+          clarifications: [
+            {
+              ...cardDetail.clarifications[0],
+              question_id: 'merge-q',
+              target_field: 'product_merge',
+              question_text: 'Это один товар?',
+              answer_options: [
+                { label: 'Объединить в один товар', action: 'merge' },
+                { label: 'Оставить разными товарами', action: 'keep_separate' },
+              ],
+            },
+          ],
+        }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Объединить в один товар' }));
+    await waitFor(() =>
+      expect(answerClarification).toHaveBeenCalledWith('merge-q', {
+        answer_text: 'merge',
+        question_version: 1,
+      }),
+    );
   });
 });

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Any
 from uuid import UUID
 
@@ -112,6 +113,19 @@ def _build_source_product_media(
     height: int | None,
 ) -> ProductMedia:
     """Создаёт запись ProductMedia на основе загруженного исходного изображения."""
+    filename = (document.original_filename or "").lower()
+    role = "product"
+    for pattern, candidate in (
+        (r"(?:^|[_\-. ])(?:barcode|ean|штрихкод)(?:[_\-. ]|$)", "barcode"),
+        (r"(?:^|[_\-. ])(?:label|tag|этикетка|бирка)(?:[_\-. ]|$)", "label"),
+        (r"(?:^|[_\-. ])(?:box|package|упаковка)(?:[_\-. ]|$)", "packaging"),
+        (r"(?:^|[_\-. ])(?:detail|closeup|деталь)(?:[_\-. ]|$)", "detail"),
+        (r"(?:^|[_\-. ])(?:side|angle|back|сбоку)(?:[_\-. ]|$)", "angle"),
+        (r"(?:^|[_\-. ])(?:front|hero|main|главное)(?:[_\-. ]|$)", "hero"),
+    ):
+        if re.search(pattern, filename):
+            role = candidate
+            break
     return ProductMedia(
         processing_job_id=job_id,
         product_id=product_id,
@@ -123,7 +137,7 @@ def _build_source_product_media(
         width=width,
         height=height,
         is_exact_duplicate=False,
-        metadata_json={"original_filename": document.original_filename, "source": "SOURCE_DOCUMENT"},
+        metadata_json={"original_filename": document.original_filename, "source": "SOURCE_DOCUMENT", "role": role},
     )
 
 

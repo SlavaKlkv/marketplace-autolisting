@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.cards.mappers import media_for_card
+from app.api.v1.cards.routes.media import MoveMediaRequest, move_card_media
 from app.config import Settings
 from app.models import (
     DocumentBlock,
@@ -23,8 +24,11 @@ from app.models import (
     UserClarification,
 )
 from app.schemas.enums import ProductEntityRole, WorkflowStatus
+from app.services.clarification import answer_clarification, resolve_clarification
 from app.services.job_pipeline import _facts_for_product, continue_after_parse
 from app.services.job_pipeline.cards import generate_cards_for_job
+from app.services.job_pipeline.embedded_media import attach_embedded_images, iter_embedded_images
+from app.services.job_pipeline.matching import match_and_merge_job_products
 from app.services.job_pipeline.persistence import attach_source_image_media
 
 
@@ -194,6 +198,286 @@ def test_attach_source_image_media_is_idempotent(
     assert attach_source_image_media(session, job_id=job.id, document=document, blocks=blocks) == 0
     media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).scalars())
     assert len(media_rows) == 1
+
+
+def test_label_photo_is_not_chosen_over_hero(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Бирка может дать факты, но витринное фото остаётся главным."""
+    from app.services.job_pipeline.matching import choose_primary_media_id
+
+    job, label_doc = make_job_and_doc("lamp_label.jpg", sha_char="a", mime_type="image/jpeg", size_bytes=512)
+    hero_doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="lamp_front.jpg",
+        detected_mime_type="image/jpeg",
+        content_sha256="b" * 64,
+        storage_key="quarantine/lamp_front.jpg",
+        size_bytes=512,
+    )
+    session.add(hero_doc)
+    product = Product(processing_job_id=job.id, entity_role="STANDALONE_SELLABLE", title_raw="Lamp")
+    session.add(product)
+    session.flush()
+    blocks = [{"block_type": "image", "metadata": {"width": "1000", "height": "1000"}}]
+    attach_source_image_media(session, job_id=job.id, document=label_doc, blocks=blocks)
+    attach_source_image_media(session, job_id=job.id, document=hero_doc, blocks=blocks)
+    media = list(session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).scalars())
+    assert {item.metadata_json["role"] for item in media} == {"label", "hero"}
+    assert choose_primary_media_id(media) == next(item.id for item in media if item.metadata_json["role"] == "hero")
+
+
+def test_cross_document_matching_merges_sku_and_media(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Текстовая строка и фото с тем же SKU становятся одним товаром с общей галереей."""
+    job, document = make_job_and_doc("lamp.jpg", sha_char="4", mime_type="image/jpeg", size_bytes=512)
+    text_product = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Desk Lamp",
+        source_product_code="LAMP-12",
+        attributes={"description": "Adjustable desk lamp"},
+    )
+    photo_product = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Lamp side view",
+        source_product_code="LAMP-12",
+    )
+    session.add_all([text_product, photo_product])
+    session.flush()
+    media = ProductMedia(
+        processing_job_id=job.id,
+        product_id=photo_product.id,
+        source_document_id=document.id,
+        storage_key=document.storage_key,
+        content_sha256=document.content_sha256,
+    )
+    session.add(media)
+    session.flush()
+
+    summary = match_and_merge_job_products(session, job_id=job.id, new_product_ids=[photo_product.id])
+    assert summary.auto_merged == 1
+    assert session.get(Product, photo_product.id) is None
+    assert media.product_id == text_product.id
+    assert text_product.attributes["description"] == "Adjustable desk lamp"
+
+
+def test_similar_titles_require_user_decision(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Одинаковые названия без артикула требуют подтверждения и ответ действительно сливает товары."""
+    job, _ = make_job_and_doc("items.txt", sha_char="5", size_bytes=512)
+    first = Product(processing_job_id=job.id, entity_role="STANDALONE_SELLABLE", title_raw="Blue Chair")
+    second = Product(processing_job_id=job.id, entity_role="STANDALONE_SELLABLE", title_raw="Blue Chair")
+    session.add_all([first, second])
+    session.flush()
+
+    summary = match_and_merge_job_products(session, job_id=job.id, new_product_ids=[second.id])
+    assert summary.conflicts == 1
+    question = session.execute(
+        select(UserClarification).where(UserClarification.processing_job_id == job.id)
+    ).scalar_one()
+    assert len(question.question_id) <= 64
+    assert session.get(Product, second.id) is not None
+
+    answer_clarification(session, question.question_id, answer_text="merge")
+    resolve_clarification(session, question.question_id)
+    assert session.get(Product, second.id) is None
+
+
+def test_image_filename_sku_matches_text_product(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Фото с артикулом в имени связывается с товаром из текстового файла."""
+    job, document = make_job_and_doc("LAMP-12_side.jpg", sha_char="6", mime_type="image/jpeg", size_bytes=512)
+    text_product = Product(
+        processing_job_id=job.id,
+        entity_role="STANDALONE_SELLABLE",
+        title_raw="Desk Lamp",
+        source_product_code="LAMP-12",
+    )
+    photo_product = Product(
+        processing_job_id=job.id,
+        entity_role="STANDALONE_SELLABLE",
+        title_raw="Lamp side view",
+        source_product_code="IMG0001",
+    )
+    session.add_all([text_product, photo_product])
+    session.flush()
+    session.add(
+        ProductMedia(
+            processing_job_id=job.id,
+            product_id=photo_product.id,
+            source_document_id=document.id,
+            storage_key=document.storage_key,
+            content_sha256=document.content_sha256,
+            metadata_json={"original_filename": "LAMP-12_side.jpg"},
+        )
+    )
+    session.flush()
+
+    result = match_and_merge_job_products(session, job_id=job.id, new_product_ids=[photo_product.id])
+    assert result.auto_merged == 1
+    assert session.get(Product, photo_product.id) is None
+
+
+def test_text_uploaded_after_photo_matches_filename_sku(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Порядок загрузки файлов не влияет на сопоставление по артикулу в имени фото."""
+    job, document = make_job_and_doc("LAMP-12_side.jpg", sha_char="8", mime_type="image/jpeg", size_bytes=512)
+    photo_product = Product(
+        processing_job_id=job.id,
+        entity_role="STANDALONE_SELLABLE",
+        title_raw="Lamp side view",
+        source_product_code="IMG0001",
+    )
+    text_product = Product(
+        processing_job_id=job.id,
+        entity_role="STANDALONE_SELLABLE",
+        title_raw="Desk Lamp",
+        source_product_code="LAMP-12",
+    )
+    session.add_all([photo_product, text_product])
+    session.flush()
+    session.add(
+        ProductMedia(
+            processing_job_id=job.id,
+            product_id=photo_product.id,
+            source_document_id=document.id,
+            storage_key=document.storage_key,
+            content_sha256=document.content_sha256,
+            metadata_json={"original_filename": "LAMP-12_side.jpg"},
+        )
+    )
+    session.flush()
+
+    result = match_and_merge_job_products(session, job_id=job.id, new_product_ids=[text_product.id])
+    assert result.auto_merged == 1
+    assert session.get(Product, text_product.id) is None
+    assert photo_product.source_product_code == "LAMP-12"
+
+
+def test_pdf_embedded_image_attaches_to_single_product(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Встроенное изображение PDF сохраняется в хранилище и галерее товара."""
+    from io import BytesIO
+
+    from PIL import Image
+    import pymupdf
+
+    job, document = make_job_and_doc("catalog.pdf", sha_char="7", mime_type="application/pdf", size_bytes=512)
+    product = Product(processing_job_id=job.id, entity_role="STANDALONE_SELLABLE", title_raw="Lamp")
+    session.add(product)
+    session.flush()
+    image_buffer = BytesIO()
+    Image.new("RGB", (40, 40), "red").save(image_buffer, format="PNG")
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    page.insert_image(pymupdf.Rect(0, 0, 100, 100), stream=image_buffer.getvalue())
+    content = pdf.tobytes()
+    pdf.close()
+
+    class _Storage:
+        saved: list[str] = []
+
+        def put_object_bytes(self, *, bucket: str, key: str, data: bytes, content_type: str) -> None:
+            assert data and content_type == "image/png" and bucket
+            self.saved.append(key)
+
+    storage = _Storage()
+    result = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=document,
+        content=content,
+        new_product_ids=[product.id],
+        storage=storage,  # type: ignore[arg-type]
+    )
+    assert result == 1
+    assert len(storage.saved) == 1
+    media = session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).scalar_one()
+    assert media.width == 40 and media.height == 40
+
+
+@pytest.mark.parametrize(
+    ("mime_type", "member"),
+    [
+        ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "word/media/image1.png"),
+        ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "ppt/media/image1.png"),
+    ],
+)
+def test_office_embedded_images_are_extracted(mime_type: str, member: str) -> None:
+    """Встроенные изображения DOCX и PPTX доступны этапу привязки медиа."""
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    archive_buffer = BytesIO()
+    with ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(member, b"photo bytes")
+    images = list(iter_embedded_images(archive_buffer.getvalue(), mime_type, Settings(_env_file=None)))  # type: ignore[call-arg]
+    assert len(images) == 1
+    assert images[0].locator == member
+
+
+def test_manual_move_media_updates_both_card_galleries(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Ручной перенос фото обновляет связь и версии обеих карточек."""
+    from uuid import uuid4
+
+    job, document = make_job_and_doc("lamp.jpg", sha_char="9", mime_type="image/jpeg", size_bytes=512)
+    first = Product(processing_job_id=job.id, entity_role="STANDALONE_SELLABLE", title_raw="Lamp")
+    second = Product(processing_job_id=job.id, entity_role="STANDALONE_SELLABLE", title_raw="Chair")
+    session.add_all([first, second])
+    session.flush()
+    media = ProductMedia(
+        processing_job_id=job.id,
+        product_id=first.id,
+        source_document_id=document.id,
+        storage_key=document.storage_key,
+        content_sha256=document.content_sha256,
+    )
+    source_card = ProductCard(
+        card_id=uuid4(),
+        version=1,
+        fingerprint="source",
+        processing_job_id=job.id,
+        product_id=first.id,
+        payload={"media": {"primary": str(media.id), "excluded": []}},
+    )
+    target_card = ProductCard(
+        card_id=uuid4(),
+        version=1,
+        fingerprint="target",
+        processing_job_id=job.id,
+        product_id=second.id,
+        payload={"media": {"primary": None, "excluded": []}},
+    )
+    session.add_all([media, source_card, target_card])
+    session.flush()
+
+    move_card_media(source_card.card_id, media.id, MoveMediaRequest(target_card_id=target_card.card_id), session)
+    session.expire_all()
+    source_latest = session.execute(
+        select(ProductCard).where(ProductCard.card_id == source_card.card_id, ProductCard.is_latest.is_(True))
+    ).scalar_one()
+    target_latest = session.execute(
+        select(ProductCard).where(ProductCard.card_id == target_card.card_id, ProductCard.is_latest.is_(True))
+    ).scalar_one()
+    assert media.product_id == second.id
+    assert source_latest.payload["media"]["primary"] is None
+    assert target_latest.payload["media"]["primary"] == str(media.id)
 
 
 def test_attach_source_image_media_creates_clarification_when_multiple_products(

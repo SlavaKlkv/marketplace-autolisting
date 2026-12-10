@@ -59,7 +59,7 @@ export interface Clarification {
   reason: string | null;
   question_text: string;
   is_blocking: boolean;
-  answer_options: string[];
+  answer_options: Array<string | { label: string; action?: string; product_id?: string }>;
   answer_text: string | null;
   status: string;
 }
@@ -133,6 +133,18 @@ export const uploadCardMedia = (cardId: string, file: File) =>
 export const deleteCardMedia = (cardId: string, mediaId: string) =>
   request<{ deleted: boolean; card: CardSummary }>(`/api/v1/cards/${cardId}/media/${mediaId}`, {
     method: 'DELETE',
+  });
+
+export const moveCardMedia = (cardId: string, mediaId: string, targetCardId: string) =>
+  request<{ card_id: string }>(`/api/v1/cards/${cardId}/media/${mediaId}/move`, {
+    method: 'POST',
+    body: { target_card_id: targetCardId },
+  });
+
+export const mergeCards = (cardId: string, targetCardId: string) =>
+  request<{ card_id: string }>(`/api/v1/cards/${cardId}/merge`, {
+    method: 'POST',
+    body: { target_card_id: targetCardId },
   });
 
 export const regenerateCard = (

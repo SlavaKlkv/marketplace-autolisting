@@ -31,6 +31,8 @@ export {
   editCard,
   uploadCardMedia,
   deleteCardMedia,
+  moveCardMedia,
+  mergeCards,
   regenerateCard,
   decideFieldReview,
   acceptSuitableCandidates,
