@@ -152,12 +152,12 @@ describe('Admin sections', () => {
       />,
     );
 
-    expect(screen.getByText('Страница 1 из 2')).toBeInTheDocument();
+    expect(screen.getByText(/^Показаны 1–10 из /)).toBeInTheDocument();
     expect(screen.getByText('job-1')).toBeInTheDocument();
     expect(screen.queryByText('job-11')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }));
-    expect(screen.getByText('Страница 2 из 2')).toBeInTheDocument();
+    expect(screen.getByText(/^Показаны 11–\d+ из /)).toBeInTheDocument();
     expect(screen.getByText('job-11')).toBeInTheDocument();
     expect(screen.queryByText('job-1')).not.toBeInTheDocument();
   });
@@ -391,7 +391,7 @@ describe('Admin sections', () => {
       />,
     );
 
-    expect(screen.getAllByText('Страница 1 из 2')).toHaveLength(4);
+    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(4);
     expect(screen.getByText('stage-name-1')).toBeInTheDocument();
     expect(screen.queryByText('stage-name-11')).not.toBeInTheDocument();
     fireEvent.click(

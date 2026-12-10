@@ -409,7 +409,7 @@ describe('CardDetailSection', () => {
       />,
     );
 
-    expect(screen.getAllByText('Страница 1 из 2')).toHaveLength(2);
+    expect(screen.getAllByText(/^Показаны 1–5 из /)).toHaveLength(2);
     expect(screen.getByText('attr_1: cand_1')).toBeInTheDocument();
     expect(screen.queryByText('attr_6: cand_6')).not.toBeInTheDocument();
     fireEvent.click(
