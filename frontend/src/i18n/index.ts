@@ -302,6 +302,11 @@ const sharedReviewKeys = {
     en: 'Open',
     'zh-CN': '已打开',
   },
+  backToCatalog: {
+    ru: 'Назад к списку',
+    en: 'Back to list',
+    'zh-CN': '返回列表',
+  },
   cardLocaleLabel: {
     ru: 'Язык карточки',
     en: 'Card language',

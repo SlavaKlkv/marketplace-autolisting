@@ -117,11 +117,14 @@ describe('MiniAppPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
 
     await waitFor(() => expect(fetchJobProgress).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
+    expect(screen.queryByText('Проверка карточек')).not.toBeInTheDocument();
     expect(screen.getByText('Из каталога')).toBeInTheDocument();
     expect(screen.getByText('Без категории')).toBeInTheDocument();
     expect(screen.queryByText('eBay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
+    await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
   });
 
   it('использует meta для форматов и лимитов', () => {

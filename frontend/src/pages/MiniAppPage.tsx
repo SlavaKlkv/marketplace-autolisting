@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Alert, Group, Stack } from '@mantine/core';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { bulkReviewCards, type MetaPayload } from '../api/client';
@@ -57,6 +57,12 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     reloadCardDetail,
     loadError,
   } = useCardDetail(workspace.activeCardId);
+
+  useEffect(() => {
+    if (workspace.activeCardId) {
+      window.scrollTo?.({ top: 0 });
+    }
+  }, [workspace.activeCardId]);
 
   const { refreshJobData } = workspace;
   const refreshJob = useCallback(async () => {
@@ -184,6 +190,34 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           onJobInputChange={workspace.setJobInput}
           onLoadJob={() => handleLoadJobById(workspace.jobInput)}
         />
+      ) : workspace.activeCardId && cardDetail && guard ? (
+        <Stack gap="md">
+          <Group justify="flex-start">
+            <Button
+              variant="subtle"
+              color="gray"
+              size="sm"
+              onClick={() => workspace.setActiveCardId(null)}
+            >
+              ← {t('backToCatalog')}
+            </Button>
+          </Group>
+          <CardDetailSection
+            cardDetail={cardDetail}
+            guard={guard}
+            locale={locale}
+            onLocaleChange={setLocale}
+            activeLocale={activeLocale}
+            busy={busy}
+            clarificationAnswers={clarificationAnswers}
+            onClarificationAnswerChange={setClarificationAnswer}
+            onClarificationAnswerClear={clearClarificationAnswer}
+            requestText={requestText}
+            onRequestTextChange={setRequestText}
+            onCardAction={actions.runCardAction}
+            onAfterReview={handleAfterReview}
+          />
+        </Stack>
       ) : (
         <JobReviewSection
           progress={workspace.progress}
@@ -201,24 +235,6 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           }}
         />
       )}
-
-      {currentStep !== 1 && cardDetail && guard ? (
-        <CardDetailSection
-          cardDetail={cardDetail}
-          guard={guard}
-          locale={locale}
-          onLocaleChange={setLocale}
-          activeLocale={activeLocale}
-          busy={busy}
-          clarificationAnswers={clarificationAnswers}
-          onClarificationAnswerChange={setClarificationAnswer}
-          onClarificationAnswerClear={clearClarificationAnswer}
-          requestText={requestText}
-          onRequestTextChange={setRequestText}
-          onCardAction={actions.runCardAction}
-          onAfterReview={handleAfterReview}
-        />
-      ) : null}
     </Stack>
   );
 }
