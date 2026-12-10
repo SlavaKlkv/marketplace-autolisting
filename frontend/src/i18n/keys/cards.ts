@@ -227,6 +227,21 @@ export const cardKeys = {
     en: '{{perPage}} per page',
     'zh-CN': '每页 {{perPage}} 项',
   },
+  paginationSummary: {
+    ru: 'Показаны {{from}}–{{to}} из {{total}}',
+    en: 'Showing {{from}}–{{to}} of {{total}}',
+    'zh-CN': '显示第 {{from}}–{{to}} 项，共 {{total}} 项',
+  },
+  paginationPerPageLabel: {
+    ru: 'На странице',
+    en: 'Per page',
+    'zh-CN': '每页',
+  },
+  paginationPerPageAriaLabel: {
+    ru: 'Записей на странице',
+    en: 'Items per page',
+    'zh-CN': '每页条数',
+  },
   paginationPrevPage: {
     ru: 'Предыдущая страница',
     en: 'Previous page',
