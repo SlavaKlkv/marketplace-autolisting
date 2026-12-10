@@ -372,6 +372,31 @@ export const cardKeys = {
     en: 'Set as main',
     'zh-CN': '设为主图',
   },
+  mediaOrganizeHeading: {
+    ru: 'Разложить фото и товары',
+    en: 'Organize photos and products',
+    'zh-CN': '整理照片和商品',
+  },
+  mediaTargetCard: {
+    ru: 'Другая карточка',
+    en: 'Target card',
+    'zh-CN': '目标商品卡',
+  },
+  mediaToMove: {
+    ru: 'Фото для переноса',
+    en: 'Photo to move',
+    'zh-CN': '要移动的照片',
+  },
+  mediaMove: {
+    ru: 'Перенести фото',
+    en: 'Move photo',
+    'zh-CN': '移动照片',
+  },
+  cardsMerge: {
+    ru: 'Объединить карточки',
+    en: 'Merge cards',
+    'zh-CN': '合并商品卡',
+  },
   mediaDelete: {
     ru: 'Удалить',
     en: 'Delete',

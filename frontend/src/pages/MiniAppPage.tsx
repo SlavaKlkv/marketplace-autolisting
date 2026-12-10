@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import { bulkReviewCards, type MetaPayload } from '../api/client';
+import { bulkReviewCards, mergeCards, type MetaPayload } from '../api/client';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
@@ -214,6 +214,17 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           </Group>
           <CardDetailSection
             cardDetail={cardDetail}
+            otherCards={workspace.cards.filter((card) => card.card_id !== cardDetail.card_id)}
+            onMergeCards={async (targetCardId) => {
+              try {
+                await mergeCards(cardDetail.card_id, targetCardId);
+                workspace.setActiveCardId(null);
+                await workspace.refreshJobData();
+                workspace.setActiveCardId(targetCardId);
+              } catch (error) {
+                setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+              }
+            }}
             guard={guard}
             locale={locale}
             onLocaleChange={setLocale}

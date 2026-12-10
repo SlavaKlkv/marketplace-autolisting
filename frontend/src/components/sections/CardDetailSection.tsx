@@ -6,6 +6,8 @@ import {
   Button,
   Divider,
   Group,
+  Image,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -17,12 +19,14 @@ import { useTranslation } from 'react-i18next';
 import {
   acceptSuitableCandidates,
   answerClarification,
+  moveCardMedia,
   deleteCardMedia,
   editCard,
   reviewCard,
   sendUserRequest,
   uploadCardMedia,
   type CardDetail,
+  type CardSummary,
   type CardLocale,
   type CardLocaleCode,
   type CardPublicationSummary,
@@ -57,6 +61,8 @@ function humanizeCheckMessage(message: string, t: TFunction): string {
 
 interface CardDetailSectionProps {
   cardDetail: CardDetail;
+  otherCards?: CardSummary[];
+  onMergeCards?: (targetCardId: string) => Promise<void>;
   guard: VersionGuard;
   locale: CardLocaleCode;
   onLocaleChange: (locale: CardLocaleCode) => void;
@@ -83,6 +89,8 @@ interface CardDetailSectionProps {
 
 export function CardDetailSection({
   cardDetail,
+  otherCards = [],
+  onMergeCards,
   guard,
   locale,
   onLocaleChange,
@@ -107,6 +115,8 @@ export function CardDetailSection({
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
     null,
   );
+  const [targetCardId, setTargetCardId] = useState<string | null>(null);
+  const [mediaToMove, setMediaToMove] = useState<string | null>(null);
   const reviewItemsPagination = useListPagination(
     cardDetail.review_items,
     REVIEW_ITEMS_PER_PAGE,
@@ -209,6 +219,58 @@ export function CardDetailSection({
           onSetPrimaryPhoto={handleSetPrimaryPhoto}
           onDeletePhoto={handleDeletePhoto}
         />
+
+        {otherCards.length > 0 && (
+          <Stack gap="xs">
+            <Text fw={600} size="sm">
+              {t('mediaOrganizeHeading')}
+            </Text>
+            <Select
+              label={t('mediaTargetCard')}
+              value={targetCardId}
+              onChange={setTargetCardId}
+              data={otherCards.map((card) => ({
+                value: card.card_id,
+                label: card.title || card.card_id,
+              }))}
+            />
+            {cardDetail.media.length > 0 && (
+              <Select
+                label={t('mediaToMove')}
+                value={mediaToMove}
+                onChange={setMediaToMove}
+                data={cardDetail.media.map((media, index) => ({
+                  value: media.id,
+                  label: `${t('mediaHeading')} #${index + 1}`,
+                }))}
+              />
+            )}
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="default"
+                disabled={busy || !targetCardId || !mediaToMove}
+                onClick={() =>
+                  void onCardAction(() =>
+                    moveCardMedia(cardDetail.card_id, mediaToMove!, targetCardId!),
+                  )
+                }
+              >
+                {t('mediaMove')}
+              </Button>
+              {onMergeCards && (
+                <Button
+                  size="xs"
+                  variant="default"
+                  disabled={busy || !targetCardId}
+                  onClick={() => void onMergeCards(targetCardId!)}
+                >
+                  {t('cardsMerge')}
+                </Button>
+              )}
+            </Group>
+          </Stack>
+        )}
 
         <Divider />
 
@@ -438,34 +500,92 @@ export function CardDetailSection({
           </Text>
           {clarificationsPagination.pageItems.map((item) => {
             const answer = clarificationAnswers[item.question_id] ?? '';
+            const options = item.answer_options.filter(
+              (option): option is { label: string; action?: string; product_id?: string } =>
+                typeof option === 'object' && option !== null && 'label' in option,
+            );
             return (
               <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
                 <Text size="sm">{item.question_text}</Text>
-                <Group align="flex-end">
-                  <TextInput
-                    style={{ flex: 1 }}
-                    value={answer}
-                    onChange={(event) =>
-                      onClarificationAnswerChange(item.question_id, event.currentTarget.value)
-                    }
-                    placeholder={t('clarificationAnswerPlaceholder')}
+                {item.scope_type === 'media' && (
+                  <Image
+                    src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`}
+                    alt={item.question_text}
+                    w={120}
+                    h={120}
+                    fit="contain"
                   />
-                  <Button
-                    size="xs"
-                    disabled={!answer.trim() || busy}
-                    onClick={() =>
-                      void onCardAction(async () => {
-                        await answerClarification(item.question_id, {
-                          answer_text: answer,
-                          question_version: item.question_version,
-                        });
-                        onClarificationAnswerClear(item.question_id);
-                      })
-                    }
-                  >
-                    {t('sendAnswer')}
-                  </Button>
-                </Group>
+                )}
+                {item.target_field === 'product_merge' && (
+                  <Group gap="xs">
+                    {(['left', 'right'] as const).map((side) => (
+                      <Image
+                        key={side}
+                        src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview?side=${side}`}
+                        alt={side === 'left' ? 'Первый товар' : 'Второй товар'}
+                        w={120}
+                        h={120}
+                        fit="contain"
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ))}
+                  </Group>
+                )}
+                {options.length > 0 && (
+                  <Group gap="xs">
+                    {options.map((option) => {
+                      const value = option.action ?? option.product_id ?? '';
+                      return (
+                        <Button
+                          key={value}
+                          size="xs"
+                          variant="light"
+                          disabled={busy || !value || item.status === 'RESOLVED'}
+                          onClick={() =>
+                            void onCardAction(async () => {
+                              await answerClarification(item.question_id, {
+                                answer_text: value,
+                                question_version: item.question_version,
+                              });
+                              onClarificationAnswerClear(item.question_id);
+                            })
+                          }
+                        >
+                          {option.label}
+                        </Button>
+                      );
+                    })}
+                  </Group>
+                )}
+                {options.length === 0 && (
+                  <Group align="flex-end">
+                    <TextInput
+                      style={{ flex: 1 }}
+                      value={answer}
+                      onChange={(event) =>
+                        onClarificationAnswerChange(item.question_id, event.currentTarget.value)
+                      }
+                      placeholder={t('clarificationAnswerPlaceholder')}
+                    />
+                    <Button
+                      size="xs"
+                      disabled={!answer.trim() || busy}
+                      onClick={() =>
+                        void onCardAction(async () => {
+                          await answerClarification(item.question_id, {
+                            answer_text: answer,
+                            question_version: item.question_version,
+                          });
+                          onClarificationAnswerClear(item.question_id);
+                        })
+                      }
+                    >
+                      {t('sendAnswer')}
+                    </Button>
+                  </Group>
+                )}
               </Stack>
             );
           })}
