@@ -60,13 +60,25 @@ def compute_readiness(
         for loc in profile.config.locales
         if not any(item["locale"] == loc and item.get("title") for item in locales)
     ]
+    untranslated_titles = [
+        str(item["locale"]) for item in locales if "title" in (item.get("fields") or {}).get("translation_issues", [])
+    ]
     checks.append(
         ReadinessCheck(
             code="locales",
-            ok=not missing_locales,
+            ok=not missing_locales and not untranslated_titles,
             message="Все локали заполнены"
-            if not missing_locales
-            else f"Нет заголовка для локалей: {', '.join(missing_locales)}",
+            if not missing_locales and not untranslated_titles
+            else "; ".join(
+                part
+                for part in (
+                    f"Нет заголовка для локалей: {', '.join(missing_locales)}" if missing_locales else "",
+                    f"Не переведено название для локалей: {', '.join(untranslated_titles)}"
+                    if untranslated_titles
+                    else "",
+                )
+                if part
+            ),
         )
     )
     excluded = set((payload.get("media") or {}).get("excluded") or [])
