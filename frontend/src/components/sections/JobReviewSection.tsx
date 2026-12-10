@@ -220,21 +220,36 @@ export function JobReviewSection({
                 return (
                   <Group
                     key={card.card_id}
+                    role="button"
+                    tabIndex={0}
+                    aria-current={isActive ? 'true' : undefined}
                     justify="space-between"
                     wrap="nowrap"
                     gap="sm"
                     p="sm"
-                    className="mp-surface-subtle"
+                    className="mp-surface-subtle mp-surface-clickable"
                     style={isActive ? { borderColor: 'var(--accent)' } : undefined}
+                    onClick={() => onOpenCard(card.card_id)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === 'Enter' || event.key === ' ')
+                      ) {
+                        event.preventDefault();
+                        onOpenCard(card.card_id);
+                      }
+                    }}
                   >
                     <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
-                      <Checkbox
-                        aria-label={card.title ?? t('cardUntitled')}
-                        checked={selectedIds.includes(card.card_id)}
-                        onChange={(event) =>
-                          onToggleSelection(card.card_id, event.currentTarget.checked)
-                        }
-                      />
+                      <div onClick={(event) => event.stopPropagation()}>
+                        <Checkbox
+                          aria-label={card.title ?? t('cardUntitled')}
+                          checked={selectedIds.includes(card.card_id)}
+                          onChange={(event) =>
+                            onToggleSelection(card.card_id, event.currentTarget.checked)
+                          }
+                        />
+                      </div>
                       <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
                         <Text size="sm" fw={500} truncate>
                           {card.title ?? t('cardUntitled')}
@@ -247,18 +262,14 @@ export function JobReviewSection({
                       </Stack>
                     </Group>
 
-                    <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-                      <Badge color={approval.color} variant="light" size="sm">
-                        {approval.label}
-                      </Badge>
-                      <Button
-                        size="compact-xs"
-                        variant={isActive ? 'filled' : 'default'}
-                        onClick={() => onOpenCard(card.card_id)}
-                      >
-                        {isActive ? t('openCardActive') : t('openCard')}
-                      </Button>
-                    </Group>
+                    <Badge
+                      color={approval.color}
+                      variant="light"
+                      size="sm"
+                      style={{ flexShrink: 0 }}
+                    >
+                      {approval.label}
+                    </Badge>
                   </Group>
                 );
               })}
