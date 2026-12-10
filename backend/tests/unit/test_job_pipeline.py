@@ -20,6 +20,7 @@ from app.models import (
     ProcessingStageRun,
     Product,
     ProductCard,
+    ProductMedia,
     ProductVariant,
     SourceDocument,
 )
@@ -623,3 +624,106 @@ def test_pipeline_deduplicates_duplicate_variant_sku_rows(session: Session) -> N
     variants = list(session.execute(select(ProductVariant)).scalars())
     assert len(variants) == 1
     assert variants[0].source_product_code == "TBL-410"
+
+
+def test_pipeline_attaches_uploaded_image_as_primary_card_media(session: Session) -> None:
+    """Загруженное фото привязывается как ProductMedia и подставляется в primary медиа карточки."""
+    from app.api.v1.cards.mappers import media_for_card
+
+    job = ProcessingJob(
+        workflow_status=WorkflowStatus.PROCESSING.value,
+        max_ai_budget=Decimal("5"),
+        ai_budget_currency="USD",
+    )
+    session.add(job)
+    session.flush()
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="modern_chair.jpg",
+        detected_mime_type="image/jpeg",
+        content_sha256="1" * 64,
+        storage_key="quarantine/modern_chair.jpg",
+        size_bytes=2048,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    session.flush()
+    session.add(
+        DocumentBlock(
+            source_document_id=document.id,
+            block_family="media",
+            block_type="image",
+            source_locator="modern_chair.jpg:image:0",
+            reading_order=0,
+            raw_content="",
+            metadata_json={"mime_type": "image/jpeg", "width": "1200", "height": "900"},
+        )
+    )
+    session.commit()
+
+    settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
+    result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
+    session.commit()
+    session.refresh(job)
+
+    assert result.cards == 1
+    assert job.workflow_status == WorkflowStatus.READY_FOR_REVIEW.value
+
+    media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars())
+    assert len(media_rows) == 1
+    media = media_rows[0]
+    assert media.storage_key == document.storage_key
+    assert media.source_document_id == document.id
+    assert media.mime_type == "image/jpeg"
+    assert media.width == 1200
+    assert media.height == 900
+
+    card = session.execute(select(ProductCard).where(ProductCard.processing_job_id == job.id)).scalar_one()
+    assert card.payload["media"]["primary"] == str(media.id)
+
+    mapped_media = media_for_card(session, card)
+    assert len(mapped_media) == 1
+    assert mapped_media[0].is_primary is True
+    assert mapped_media[0].content_url == f"/api/v1/cards/{card.card_id}/media/{media.id}/content"
+
+
+def test_attach_source_image_media_is_idempotent(session: Session) -> None:
+    """Повторный вызов attach_source_image_media не создаёт дубликаты ProductMedia."""
+    from app.services.job_pipeline.persistence import attach_source_image_media
+
+    job = ProcessingJob(
+        workflow_status=WorkflowStatus.PROCESSING.value,
+        max_ai_budget=Decimal("5"),
+        ai_budget_currency="USD",
+    )
+    session.add(job)
+    session.flush()
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="lamp.png",
+        detected_mime_type="image/png",
+        content_sha256="2" * 64,
+        storage_key="quarantine/lamp.png",
+        size_bytes=512,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    product = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Desk Lamp",
+        attributes={},
+        source_metadata_raw={},
+    )
+    session.add(product)
+    session.commit()
+
+    blocks: list[dict[str, Any]] = [
+        {"block_type": "image", "metadata": {"width": "800", "height": "600"}},
+    ]
+    assert attach_source_image_media(session, job_id=job.id, document=document, blocks=blocks) == 1
+    assert attach_source_image_media(session, job_id=job.id, document=document, blocks=blocks) == 0
+    media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).scalars())
+    assert len(media_rows) == 1

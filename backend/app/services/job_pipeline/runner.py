@@ -19,6 +19,7 @@ from app.parsers.fingerprint import content_fingerprint
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.persistence import (
+    attach_source_image_media,
     blocks_as_dicts,
     persist_catalog,
     persist_evidence,
@@ -175,6 +176,9 @@ def continue_after_parse(
         variants=result.variants,
         conflicts=unresolved,
     )
+
+    attach_source_image_media(session, job_id=job_id, document=document, blocks=block_dicts)
+    commit_if_enabled(session, commit_progress)
 
     result.cards = generate_cards_for_job(
         session,

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -14,7 +15,9 @@ from app.models import (
     ProcessingIssue,
     Product,
     ProductComponent,
+    ProductMedia,
     ProductVariant,
+    SourceDocument,
 )
 
 
@@ -51,30 +54,33 @@ def synthetic_rows_from_pages(
     brand, catalog_title = catalog_hint_from_filename(filename)
     rows: list[dict[str, Any]] = []
     for index, block in enumerate(blocks):
-        if block.get("block_type") not in {"pdf_page", "paragraph", "document"} and block.get("block_family") not in {
+        block_type = block.get("block_type")
+        if block_type not in {"pdf_page", "paragraph", "document", "image"} and block.get("block_family") not in {
             "page",
             "text",
         }:
             continue
+        is_image = block_type == "image"
         text = str(block.get("raw_content") or "").strip()
         meta = block.get("metadata") or {}
         page_no = meta.get("page_number") or (index + 1)
         locator = str(block.get("source_locator") or f"page={page_no}")
         title = next((line.strip() for line in text.splitlines() if line.strip()), "")
         if not title:
-            title = f"{catalog_title} — page {page_no}"
-        description = (
-            text[:2000]
-            if text
-            else (
+            title = catalog_title if is_image else f"{catalog_title} — page {page_no}"
+        if text:
+            description = text[:2000]
+        elif is_image:
+            description = f"Source image {filename or 'photo'} ({locator}). Review and enrich before eBay publish."
+        else:
+            description = (
                 f"Source page {page_no} from {filename or 'catalog'} ({locator}). "
                 "Scanned page without text layer — review and enrich before eBay publish."
             )
-        )
         rows.append(
             {
                 "title": title[:240],
-                "source_product_code": f"P{int(page_no):04d}",
+                "source_product_code": f"IMG{index + 1:04d}" if is_image else f"P{int(page_no):04d}",
                 "brand": brand,
                 "description": description,
                 "category": catalog_title,
@@ -83,6 +89,79 @@ def synthetic_rows_from_pages(
         if len(rows) >= limit:
             break
     return rows
+
+
+def _parse_optional_int(value: Any) -> int | None:
+    """Преобразует значение метаданных в int или возвращает None."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except TypeError, ValueError:
+        return None
+
+
+def attach_source_image_media(
+    session: Session,
+    *,
+    job_id: UUID,
+    document: SourceDocument,
+    blocks: list[dict[str, Any]],
+) -> int:
+    """Привязывает загруженное изображение как ProductMedia ко всем товарам задачи."""
+    mime_type = (document.detected_mime_type or document.declared_mime_type or "").strip()
+    if not mime_type.lower().startswith("image/"):
+        return 0
+
+    image_blocks = [block for block in blocks if block.get("block_type") == "image"]
+    if not image_blocks and any(block.get("block_type") == "image_error" for block in blocks):
+        return 0
+
+    first_meta = (image_blocks[0].get("metadata") or {}) if image_blocks else {}
+    width = _parse_optional_int(first_meta.get("width"))
+    height = _parse_optional_int(first_meta.get("height"))
+
+    products = list(
+        session.execute(
+            select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
+        ).scalars()
+    )
+    if not products:
+        return 0
+
+    product_ids = [product.id for product in products]
+    existing_pairs = set(
+        session.execute(
+            select(ProductMedia.product_id, ProductMedia.content_sha256).where(
+                ProductMedia.product_id.in_(product_ids),
+            )
+        ).all()
+    )
+
+    created = 0
+    for product in products:
+        if (product.id, document.content_sha256) in existing_pairs:
+            continue
+        session.add(
+            ProductMedia(
+                processing_job_id=job_id,
+                product_id=product.id,
+                variant_id=None,
+                source_document_id=document.id,
+                storage_key=document.storage_key,
+                content_sha256=document.content_sha256,
+                mime_type=mime_type,
+                width=width,
+                height=height,
+                is_exact_duplicate=False,
+                metadata_json={"original_filename": document.original_filename, "source": "SOURCE_DOCUMENT"},
+            )
+        )
+        created += 1
+
+    if created:
+        session.flush()
+    return created
 
 
 def persist_evidence(

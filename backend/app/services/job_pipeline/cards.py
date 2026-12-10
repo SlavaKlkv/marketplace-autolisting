@@ -13,7 +13,7 @@ from app.agents.card_content import CardContentAgent, ProviderCardGenerator
 from app.agents.contracts import CardContentInput
 from app.config import Settings
 from app.logging_config import get_logger
-from app.models import ProcessingJob, Product, ProductCard, ProductVariant
+from app.models import ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
 from app.providers.openrouter import OpenRouterChatProvider
 from app.schemas.enums import ProductEntityRole, StageRunStatus
 from app.services.card_versioning import create_card, refresh_job_review_status
@@ -173,6 +173,17 @@ def generate_cards_for_job(
     job_instructions = job.task_instructions
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
+    primary_media_by_product: dict[UUID, UUID] = {}
+    if card_targets:
+        target_product_ids = {product_row.id for product_row, _, _ in card_targets}
+        for media_row in session.execute(
+            select(ProductMedia)
+            .where(ProductMedia.product_id.in_(target_product_ids))
+            .order_by(ProductMedia.created_at)
+        ).scalars():
+            if media_row.product_id is not None and media_row.product_id not in primary_media_by_product:
+                primary_media_by_product[media_row.product_id] = media_row.id
+
     total_cards = len(card_targets)
     logger.info(
         "card_generation_started",
@@ -195,6 +206,14 @@ def generate_cards_for_job(
                 task_instructions=job_instructions,
             )
         )
+        primary_media_id = primary_media_by_product.get(product_row.id)
+        if primary_media_id is not None:
+            media_cfg = dict(generated_card.card.payload.get("media") or {})
+            if not media_cfg.get("primary"):
+                generated_card.card.payload["media"] = {
+                    "primary": str(primary_media_id),
+                    "excluded": list(media_cfg.get("excluded") or []),
+                }
         locales = build_locales(generated_card.card.payload, profile=profile, translator=translator)
         card = create_card(
             session,
