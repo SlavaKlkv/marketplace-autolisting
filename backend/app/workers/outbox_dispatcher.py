@@ -55,6 +55,11 @@ def _celery_call_for_event(event: OutboxEvent) -> tuple[str, list[Any]] | None:
                 str(payload["storage_key"]),
             ],
         )
+    if event.event_type == "job.resume_card_generation":
+        return (
+            "app.workers.tasks.resume_card_generation_stage",
+            [str(payload["processing_job_id"]), str(payload["source_document_id"])],
+        )
     return None
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from threading import Barrier
 from types import SimpleNamespace
 from typing import Any
 
@@ -23,6 +24,7 @@ from app.models import (
     SourceDocument,
     UserClarification,
 )
+from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProductEntityRole, WorkflowStatus
 from app.services.clarification import answer_clarification, resolve_clarification
 from app.services.job_pipeline import _facts_for_product, continue_after_parse
@@ -128,6 +130,90 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
     assert locales["ru"].original_title == "Leakage Circuit Breaker"
     assert locales["en"].title == "Leakage Circuit Breaker"
     assert locales["zh-CN"].title == "[zh-CN] Leakage Circuit Breaker"
+
+
+def test_generate_cards_for_job_limits_parallel_model_requests(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Две карточки готовятся параллельно, а их сохранение остаётся последовательным."""
+    job, document = make_job_and_doc("parallel.csv", sha_char="f")
+    session.add_all(
+        [
+            Product(
+                processing_job_id=job.id,
+                entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+                title_raw=f"Product {number}",
+            )
+            for number in (1, 2)
+        ]
+    )
+    session.commit()
+    barrier = Barrier(2)
+
+    class _Provider:
+        provider_name = "test"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt
+            if schema_name == "GeneratedCardFields":
+                barrier.wait(timeout=2)
+                return {"title": payload["facts"]["title"], "used_facts": ["title"]}
+            return {"path": "Other", "alternatives": []}
+
+    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", lambda _settings: _Provider())
+    monkeypatch.setattr("app.services.job_pipeline.cards.build_locales", lambda *_args, **_kwargs: [])
+    settings = Settings(_env_file=None, openrouter_text_model="test", pipeline_max_cards=2)  # type: ignore[call-arg]
+    count = generate_cards_for_job(
+        session,
+        settings,
+        job=job,
+        document_id=document.id,
+        input_fp="parallel",
+        max_cards=2,
+        commit_progress=True,
+    )
+    assert count == 2
+    assert session.query(ProductCard).count() == 2
+
+
+def test_generate_cards_for_job_pauses_instead_of_using_template(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """После исчерпания моделей карточка не создаётся автоматически по шаблону."""
+    job, document = make_job_and_doc("rate-limit.csv", sha_char="g")
+    session.add(
+        Product(
+            processing_job_id=job.id,
+            entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+            title_raw="Rate limited product",
+        )
+    )
+    session.commit()
+
+    class _UnavailableProvider:
+        provider_name = "test"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt, schema_name, payload
+            raise ProviderCycleExhausted("models unavailable")
+
+    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", lambda _settings: _UnavailableProvider())
+    settings = Settings(_env_file=None, openrouter_text_model="test", pipeline_max_cards=1)  # type: ignore[call-arg]
+    with pytest.raises(ProviderCycleExhausted):
+        generate_cards_for_job(
+            session,
+            settings,
+            job=job,
+            document_id=document.id,
+            input_fp="rate-limit",
+            max_cards=1,
+            commit_progress=True,
+        )
+    assert session.query(ProductCard).count() == 0
 
 
 def test_pipeline_attaches_uploaded_image_as_primary_card_media(

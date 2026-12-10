@@ -13,6 +13,32 @@ export const statusKeys = {
     en: 'Cancel processing',
     'zh-CN': '取消处理',
   },
+  aiDecisionTitle: {
+    ru: 'Нужно выбрать способ продолжения',
+    en: 'Choose how to continue',
+    'zh-CN': '请选择继续方式',
+  },
+  aiDecisionShort: {
+    ru: 'AI-модели временно недоступны.',
+    en: 'AI models are temporarily unavailable.',
+    'zh-CN': 'AI 模型暂时不可用。',
+  },
+  aiDecisionDescription: {
+    ru: 'Попыток обращения ко всем доступным AI-моделям: {{rounds}}. Можно повторить запрос или создать оставшиеся карточки по подтверждённым данным без AI.',
+    en: 'Attempts across all available AI models: {{rounds}}. Retry or create the remaining cards from confirmed facts without AI.',
+    'zh-CN':
+      '已尝试所有可用 AI 模型 {{rounds}} 次。您可以重试，或仅根据已确认的数据生成剩余商品卡。',
+  },
+  aiDecisionRetry: {
+    ru: 'Повторить запрос к AI',
+    en: 'Retry AI',
+    'zh-CN': '重试 AI',
+  },
+  aiDecisionDeterministic: {
+    ru: 'Создать без AI',
+    en: 'Create without AI',
+    'zh-CN': '不使用 AI 生成',
+  },
   processingHeading: {
     ru: 'Готовим карточки товаров',
     en: 'Preparing your product cards',

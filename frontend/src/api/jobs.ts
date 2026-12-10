@@ -22,6 +22,7 @@ export interface JobProgress {
   open_clarifications: number;
   current_clarification_id: string | null;
   is_terminal: boolean;
+  ai_provider_rounds?: number;
 }
 
 export interface QualityReport {
@@ -49,6 +50,12 @@ export const createJob = (body: { task_description?: string; task_instructions?:
 
 export const cancelJob = (jobId: string) =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+
+export const decideAIFallback = (jobId: string, decision: 'retry_ai' | 'deterministic') =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/ai-decision`, {
+    method: 'POST',
+    body: { decision },
+  });
 
 export const fetchJobProgress = (jobId: string) =>
   request<JobProgress>(`/api/v1/jobs/${jobId}/progress`);

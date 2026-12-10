@@ -4,19 +4,52 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.config import get_settings
 from app.database import create_sync_engine_and_session
 from app.logging_config import bind_log_context, clear_log_context, get_logger
-from app.models import ProcessingJob, SourceDocument
+from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.parsers.factory import build_parser_registry
-from app.schemas.enums import WorkflowStatus
+from app.providers.text_router import ProviderCycleExhausted
+from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.document_parse import parse_source_document
 from app.services.job_pipeline import continue_after_parse
+from app.services.job_pipeline.cards import generate_cards_for_job
 from app.services.job_pipeline.stages import JobCancelled, check_job_cancelled
 from app.services.s3 import S3StorageService
 from app.workers.celery_app import celery_app
 
 logger = get_logger(__name__)
+
+
+def _pause_for_ai_decision(session: Session, *, job_id: UUID, document_id: UUID) -> None:
+    """Сохраняет остановку генерации и номер неудачного цикла провайдеров."""
+    session.rollback()
+    job = session.execute(select(ProcessingJob).where(ProcessingJob.id == job_id).with_for_update()).scalar_one()
+    snapshot = dict(job.settings_snapshot or {})
+    pending = set(snapshot.get("ai_pending_documents") or [])
+    pending.add(str(document_id))
+    snapshot["ai_pending_documents"] = sorted(pending)
+    snapshot["ai_provider_rounds"] = int(snapshot.get("ai_provider_rounds") or 0) + 1
+    job.settings_snapshot = snapshot
+    job.workflow_status = WorkflowStatus.AWAITING_AI_DECISION.value
+    job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
+    run = session.execute(
+        select(ProcessingStageRun)
+        .where(
+            ProcessingStageRun.processing_job_id == job_id,
+            ProcessingStageRun.source_document_id == document_id,
+            ProcessingStageRun.stage_name == "card_content",
+        )
+        .order_by(ProcessingStageRun.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if run is not None:
+        run.status = StageRunStatus.PAUSED.value
+        run.error_code = "AI_PROVIDERS_UNAVAILABLE"
+    session.commit()
 
 
 @celery_app.task(
@@ -74,14 +107,18 @@ def process_document_stage(
                 mime_type=mime_type,
             )
             check_job_cancelled(session, UUID(job_id))
-            pipeline = continue_after_parse(
-                session,
-                settings,
-                job_id=UUID(job_id),
-                document_id=UUID(document_id),
-                content=content,
-                commit_progress=True,
-            )
+            try:
+                pipeline = continue_after_parse(
+                    session,
+                    settings,
+                    job_id=UUID(job_id),
+                    document_id=UUID(document_id),
+                    content=content,
+                    commit_progress=True,
+                )
+            except ProviderCycleExhausted:
+                _pause_for_ai_decision(session, job_id=UUID(job_id), document_id=UUID(document_id))
+                return {"status": "awaiting_ai_decision", "job_id": job_id, "document_id": document_id}
             resume_scheduled = False
             if pipeline.needs_vlm_resume and resume_attempt < settings.vlm_max_resume_attempts:
                 job = session.get(ProcessingJob, UUID(job_id))
@@ -120,6 +157,40 @@ def process_document_stage(
         raise
     finally:
         clear_log_context()
+        engine.dispose()
+
+
+@celery_app.task(name="app.workers.tasks.resume_card_generation_stage", soft_time_limit=1800, time_limit=1860)
+def resume_card_generation_stage(job_id: str, document_id: str) -> dict[str, str]:
+    """Продолжает генерацию оставшихся карточек после решения пользователя."""
+    settings = get_settings()
+    engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    try:
+        with session_factory() as session:
+            session.info["processing_job_id"] = UUID(job_id)
+            job = session.get(ProcessingJob, UUID(job_id))
+            if job is None or job.workflow_status == WorkflowStatus.CANCELLED.value:
+                return {"status": "cancelled", "job_id": job_id, "document_id": document_id}
+            try:
+                cards = generate_cards_for_job(
+                    session,
+                    settings,
+                    job=job,
+                    document_id=UUID(document_id),
+                    input_fp="ai_decision_resume",
+                    max_cards=settings.pipeline_max_cards,
+                    commit_progress=True,
+                )
+            except ProviderCycleExhausted:
+                _pause_for_ai_decision(session, job_id=UUID(job_id), document_id=UUID(document_id))
+                return {"status": "awaiting_ai_decision", "job_id": job_id, "document_id": document_id}
+            session.refresh(job)
+            if job.workflow_status != WorkflowStatus.AWAITING_AI_DECISION.value:
+                job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
+                job.processing_outcome = ProcessingOutcome.COMPLETED.value
+            session.commit()
+            return {"status": "completed", "job_id": job_id, "document_id": document_id, "cards": str(cards)}
+    finally:
         engine.dispose()
 
 

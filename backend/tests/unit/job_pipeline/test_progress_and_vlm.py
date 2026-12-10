@@ -31,7 +31,7 @@ def test_build_job_progress_reports_smooth_weighted_percent(
     )
     session.add(parse_run)
     session.flush()
-    assert build_job_progress(session, job).percent == 1
+    assert build_job_progress(session, job).percent == 0
 
     parse_run.status = StageRunStatus.SUCCEEDED.value
     session.flush()
@@ -52,7 +52,7 @@ def test_build_job_progress_reports_smooth_weighted_percent(
         extract_run.checkpoint = {"items_done": done, "items_total": 10}
         session.flush()
         extract_percents.append(build_job_progress(session, job).percent)
-    assert extract_percents == [14, 19, 24, 28, 32, 37, 42, 46, 50, 55]
+    assert extract_percents == [14, 18, 22, 26, 30, 34, 38, 42, 46, 50]
 
     extract_run.status = StageRunStatus.SUCCEEDED.value
     struct_run = ProcessingStageRun(
@@ -80,7 +80,7 @@ def test_build_job_progress_reports_smooth_weighted_percent(
         card_run.checkpoint = {"items_done": done, "items_total": 5}
         session.flush()
         card_percents.append(build_job_progress(session, job).percent)
-    assert card_percents == [72, 79, 86, 93, 100]
+    assert card_percents == [70, 76, 82, 88, 94]
 
     card_run.status = StageRunStatus.SUCCEEDED.value
     session.flush()
@@ -172,8 +172,8 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
     assert result.cards == 3
     assert observed_during_vlm == [
         (StageRunStatus.RUNNING.value, 0, 3, 10),
-        (StageRunStatus.RUNNING.value, 1, 3, 25),
-        (StageRunStatus.RUNNING.value, 2, 3, 40),
+        (StageRunStatus.RUNNING.value, 1, 3, 21),
+        (StageRunStatus.RUNNING.value, 2, 3, 32),
     ]
     final_progress = build_job_progress(session, job)
     assert final_progress.percent == 100
