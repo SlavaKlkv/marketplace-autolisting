@@ -7,7 +7,7 @@ import logging
 
 from fastapi import Depends, Header
 
-from app.agents.card_content import CardContentAgent, ProviderCardGenerator
+from app.agents.card_content import CardContentAgent
 from app.config import Settings, get_settings
 from app.errors import AppError, ErrorCategory
 from app.providers.fx import (
@@ -16,9 +16,9 @@ from app.providers.fx import (
     StaticOrHttpExchangeRateProvider,
     parse_static_rates,
 )
-from app.providers.openrouter import OpenRouterChatProvider
 from app.services.clamav import ClamAVScanner
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
+from app.services.job_pipeline.cards import build_card_agent
 from app.services.s3 import S3StorageService
 
 audit_logger = logging.getLogger("app.audit")
@@ -34,16 +34,7 @@ def get_card_agent(
     settings: Settings = Depends(get_settings),
 ) -> CardContentAgent:
     """Card Content Agent: OpenRouter при наличии ключа, иначе детерминированный генератор."""
-    api_key = settings.openrouter_api_key.strip()
-    model = settings.openrouter_text_model.strip()
-    if api_key and model:
-        provider = OpenRouterChatProvider(
-            api_key=api_key,
-            model=model,
-            url=settings.openrouter_chat_completions_url,
-        )
-        return CardContentAgent(profile=profile, generator=ProviderCardGenerator(provider))
-    return CardContentAgent(profile=profile)
+    return build_card_agent(settings, profile)
 
 
 def get_exchange_rate_provider(settings: Settings = Depends(get_settings)) -> StaticOrHttpExchangeRateProvider:

@@ -235,6 +235,52 @@ def _execute_vlm_batch(
     return results
 
 
+def _build_vlm_targets_iter(
+    session: Session,
+    *,
+    job_id: UUID,
+    document: SourceDocument,
+    stage_run_id: UUID,
+    raw_bytes: bytes,
+    pdf_pages: list[tuple[int, str]],
+    image_blocks: list[dict[str, Any]],
+    completed_pages: set[int],
+) -> tuple[Iterator[tuple[int | None, bytes, str, str]], int]:
+    """Формирует потоковый итератор целей для VLM (неотработанные страницы PDF или изображение)."""
+    if pdf_pages:
+        total_targets = len(pdf_pages)
+        pending_pages = [(page_no, locator) for page_no, locator in pdf_pages if page_no not in completed_pages]
+        if not pending_pages:
+            return iter(()), total_targets
+
+        locator_by_page = dict(pending_pages)
+
+        def _iter_pdf_targets() -> Iterator[tuple[int | None, bytes, str, str]]:
+            try:
+                for page_no, img_bytes in iter_pdf_pages_jpeg(
+                    raw_bytes,
+                    page_numbers=[page_no for page_no, _ in pending_pages],
+                ):
+                    if img_bytes:
+                        yield page_no, img_bytes, "image/jpeg", locator_by_page.get(page_no, f"page={page_no}")
+            except Exception as exc:  # noqa: BLE001
+                record_pipeline_issue(
+                    session,
+                    job_id=job_id,
+                    document_id=document.id,
+                    stage_run_id=stage_run_id,
+                    scope_type="document",
+                    code="VLM_PDF_RENDER_FAILED",
+                    message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
+                )
+
+        return _iter_pdf_targets(), total_targets
+
+    mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
+    locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
+    return iter([(None, raw_bytes, mime, locator)]), 1
+
+
 def extract_rows_via_vlm(
     session: Session,
     settings: Settings,
@@ -278,54 +324,30 @@ def extract_rows_via_vlm(
 
     budget = AIBudgetService(session)
     call_cost = vlm_call_cost(settings.vlm_primary_model)
-    target_iter: Iterator[tuple[int | None, bytes, str, str]]
-
-    if pdf_pages:
-        total_targets = len(pdf_pages)
-        pending_pages = [(page_no, locator) for page_no, locator in pdf_pages if page_no not in completed_pages]
-        if not pending_pages:
-            _update_vlm_checkpoint(
-                session,
-                extract_run,
-                items_done=total_targets,
-                items_total=total_targets,
-                vlm_rows=len(extracted_rows),
-                completed_pages=completed_pages,
-                extracted_rows=extracted_rows,
-                vlm_incomplete=False,
-                prev_rows_count=prev_rows_count,
-                commit_progress=commit_progress,
-            )
-            return extracted_rows
-
-        locator_by_page = dict(pending_pages)
-        pdf_bytes = raw_bytes
-
-        def _iter_pdf_targets() -> Iterator[tuple[int | None, bytes, str, str]]:
-            try:
-                for page_no, img_bytes in iter_pdf_pages_jpeg(
-                    pdf_bytes,
-                    page_numbers=[page_no for page_no, _ in pending_pages],
-                ):
-                    if img_bytes:
-                        yield page_no, img_bytes, "image/jpeg", locator_by_page.get(page_no, f"page={page_no}")
-            except Exception as exc:  # noqa: BLE001
-                record_pipeline_issue(
-                    session,
-                    job_id=job_id,
-                    document_id=document.id,
-                    stage_run_id=stage_run_id,
-                    scope_type="document",
-                    code="VLM_PDF_RENDER_FAILED",
-                    message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
-                )
-
-        target_iter = _iter_pdf_targets()
-    else:
-        mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
-        locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
-        total_targets = 1
-        target_iter = iter([(None, raw_bytes, mime, locator)])
+    target_iter, total_targets = _build_vlm_targets_iter(
+        session,
+        job_id=job_id,
+        document=document,
+        stage_run_id=stage_run_id,
+        raw_bytes=raw_bytes,
+        pdf_pages=pdf_pages,
+        image_blocks=image_blocks,
+        completed_pages=completed_pages,
+    )
+    if pdf_pages and all(page_no in completed_pages for page_no, _ in pdf_pages):
+        _update_vlm_checkpoint(
+            session,
+            extract_run,
+            items_done=total_targets,
+            items_total=total_targets,
+            vlm_rows=len(extracted_rows),
+            completed_pages=completed_pages,
+            extracted_rows=extracted_rows,
+            vlm_incomplete=False,
+            prev_rows_count=prev_rows_count,
+            commit_progress=commit_progress,
+        )
+        return extracted_rows
 
     vlm, sequential_only = _build_vlm_provider(settings)
     processed_count = len(completed_pages) if pdf_pages else 0
