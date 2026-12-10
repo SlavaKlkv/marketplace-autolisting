@@ -9,12 +9,16 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agents.card_content import CardContentAgent, ProviderCardGenerator
+from app.agents.card_content import CATEGORY_FIELD_ALIASES, CardContentAgent, ProviderCardGenerator
 from app.agents.contracts import CardContentInput
 from app.config import Settings
+from app.enrichment.safe_enrichment import SafeEnrichmentService
+from app.enrichment.url_policy import UrlPolicy
 from app.logging_config import get_logger
 from app.models import ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
 from app.providers.openrouter import OpenRouterChatProvider
+from app.providers.page_fetcher import PolicyPageFetcher
+from app.providers.web_search import build_search_provider
 from app.schemas.enums import ProductEntityRole, StageRunStatus
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
@@ -37,12 +41,31 @@ def build_text_provider(settings: Settings) -> OpenRouterChatProvider | None:
     return None
 
 
+def build_category_enrichment_service(settings: Settings) -> SafeEnrichmentService | None:
+    """Создаёт `SafeEnrichmentService` для поиска категорий в открытых источниках."""
+    if not settings.external_search_enabled or not settings.enrichment_search_api_key.strip():
+        return None
+    policy = UrlPolicy()
+    return SafeEnrichmentService(
+        search=build_search_provider(settings),
+        fetcher=PolicyPageFetcher(policy),
+        policy=policy,
+        external_search_enabled=settings.external_search_enabled,
+        field_aliases=CATEGORY_FIELD_ALIASES,
+    )
+
+
 def build_card_agent(settings: Settings, profile: ContentProfileContract) -> CardContentAgent:
-    """Создаёт CardContentAgent с OpenRouter-провайдером или детерминированным фолбэком."""
+    """Создаёт CardContentAgent с веб-обогащением категорий и OpenRouter/детерминированным фолбэком."""
     provider = build_text_provider(settings)
+    enrichment_service = build_category_enrichment_service(settings)
     if provider is not None:
-        return CardContentAgent(profile=profile, generator=ProviderCardGenerator(provider))
-    return CardContentAgent(profile=profile)
+        return CardContentAgent(
+            profile=profile,
+            generator=ProviderCardGenerator(provider),
+            enrichment_service=enrichment_service,
+        )
+    return CardContentAgent(profile=profile, enrichment_service=enrichment_service)
 
 
 def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[str, Any]:

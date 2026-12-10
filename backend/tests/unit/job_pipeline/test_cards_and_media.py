@@ -93,6 +93,8 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
                     "bullets": [],
                     "used_facts": ["title", "description", "brand"],
                 }
+            if schema_name == "GeneratedCategory":
+                return {"path": "Электрика / Автоматические выключатели", "alternatives": []}
             if schema_name == "TranslationResult":
                 target = payload["target_language"]
                 return {"text": f"[{target}] {payload['text']}"}
