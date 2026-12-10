@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../test-utils';
@@ -92,5 +92,59 @@ describe('MiniAppUploadSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Создать карточки' }));
     expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('пагинирует выбранные файлы и недавние загрузки по 5 элементов, удаляя файл по абсолютному индексу', () => {
+    const onFilesChange = vi.fn();
+    const files = Array.from({ length: 7 }, (_, idx) => {
+      return new File(['x'], `file-${idx + 1}.pdf`, { type: 'application/pdf' });
+    });
+    const recentUploads = Array.from({ length: 6 }, (_, idx) => ({
+      jobId: `job-${idx + 1}`,
+      label: `recent-${idx + 1}.pdf`,
+      fileCount: 1,
+      createdAt: '2026-12-09T10:00:00Z',
+    }));
+
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={recentUploads}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Страница 1 из 2 · по 5 на странице')).toHaveLength(2);
+    expect(screen.getByText('file-1.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('file-6.pdf')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Каталог или прайс-лист' })).getByRole(
+        'button',
+        { name: '2' },
+      ),
+    );
+    expect(screen.getByText('file-6.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('file-1.pdf')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать файл file-6.pdf' }));
+    expect(onFilesChange).toHaveBeenCalledWith(files.filter((_, idx) => idx !== 5));
+
+    expect(screen.getByText('recent-1.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('recent-6.pdf')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Недавние загрузки')).getByRole('button', { name: '2' }),
+    );
+    expect(screen.getByText('recent-6.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('recent-1.pdf')).not.toBeInTheDocument();
   });
 });

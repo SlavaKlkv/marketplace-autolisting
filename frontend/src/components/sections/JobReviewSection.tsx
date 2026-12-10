@@ -267,7 +267,11 @@ export function JobReviewSection({
             {totalPages > 1 ? (
               <Group justify="space-between" align="center" wrap="wrap">
                 <Text size="xs" c="dimmed">
-                  {t('cardsPaginationLabel', { page, total: totalPages })}
+                  {t('cardsPaginationLabel', {
+                    page,
+                    total: totalPages,
+                    perPage: CARDS_PER_PAGE,
+                  })}
                 </Text>
                 <Pagination
                   total={totalPages}

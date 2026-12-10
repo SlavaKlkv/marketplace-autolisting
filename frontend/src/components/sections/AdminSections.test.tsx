@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../test-utils';
@@ -152,12 +152,12 @@ describe('Admin sections', () => {
       />,
     );
 
-    expect(screen.getByText('Страница 1 из 2')).toBeInTheDocument();
+    expect(screen.getByText('Страница 1 из 2 · по 10 на странице')).toBeInTheDocument();
     expect(screen.getByText('job-1')).toBeInTheDocument();
     expect(screen.queryByText('job-11')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.getByText('Страница 2 из 2')).toBeInTheDocument();
+    expect(screen.getByText('Страница 2 из 2 · по 10 на странице')).toBeInTheDocument();
     expect(screen.getByText('job-11')).toBeInTheDocument();
     expect(screen.queryByText('job-1')).not.toBeInTheDocument();
   });
@@ -328,5 +328,94 @@ describe('Admin sections', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+  });
+
+  it('AdminJobDetailSection пагинирует stages, issues, evidence (включая >12 элементов) и prices по 10', () => {
+    const stages = Array.from({ length: 12 }, (_, idx) => ({
+      id: `stage-${idx + 1}`,
+      stage_name: `stage-name-${idx + 1}`,
+      status: 'SUCCEEDED',
+      attempt: 1,
+      source_document_id: null,
+      page_id: null,
+      cache_hit: false,
+      error_code: null,
+      error_message: null,
+    }));
+    const issues = Array.from({ length: 11 }, (_, idx) => ({
+      id: `issue-${idx + 1}`,
+      scope_type: 'JOB',
+      severity: 'WARNING',
+      code: `W${idx + 1}`,
+      message: `issue-msg-${idx + 1}`,
+      retryable: false,
+    }));
+    const evidence = Array.from({ length: 13 }, (_, idx) => ({
+      id: `ev-${idx + 1}`,
+      target_field: `field-${idx + 1}`,
+      association_status: 'LINKED',
+      source_type: 'catalog',
+      raw_value: `val-${idx + 1}`,
+      normalized_candidate: `norm-${idx + 1}`,
+    }));
+    const prices = Array.from({ length: 11 }, (_, idx) => ({
+      id: `price-${idx + 1}`,
+      amount: `${100 + idx + 1}`,
+      currency_code: 'RUB',
+      scope_confirmed: true,
+      raw_text: `${100 + idx + 1} RUB`,
+    }));
+
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-paginated',
+            workflow_status: 'READY_FOR_REVIEW',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages,
+          issues,
+        }}
+        evidence={evidence}
+        prices={prices}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Страница 1 из 2 · по 10 на странице')).toHaveLength(4);
+    expect(screen.getByText('stage-name-1')).toBeInTheDocument();
+    expect(screen.queryByText('stage-name-11')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Шаги обработки')).getByRole('button', { name: '2' }),
+    );
+    expect(screen.getByText('stage-name-11')).toBeInTheDocument();
+    expect(screen.queryByText('stage-name-1')).not.toBeInTheDocument();
+
+    expect(screen.getByText('W1: issue-msg-1')).toBeInTheDocument();
+    expect(screen.queryByText('W11: issue-msg-11')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByLabelText('Проблемы')).getByRole('button', { name: '2' }));
+    expect(screen.getByText('W11: issue-msg-11')).toBeInTheDocument();
+
+    expect(screen.getByText('field-1')).toBeInTheDocument();
+    expect(screen.queryByText('field-13')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Источники полей')).getByRole('button', { name: '2' }),
+    );
+    expect(screen.getByText('field-13')).toBeInTheDocument();
+    expect(screen.getByText('norm-13')).toBeInTheDocument();
+
+    expect(screen.getByText('101 RUB')).toBeInTheDocument();
+    expect(screen.queryByText('111 RUB')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByLabelText('Цены')).getByRole('button', { name: '2' }));
+    expect(screen.getByText('111 RUB')).toBeInTheDocument();
   });
 });

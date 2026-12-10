@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CardDetail } from '../../api/client';
@@ -176,5 +176,69 @@ describe('CardDetailSection', () => {
         'Правка применена — карточка обновлена',
       );
     });
+  });
+
+  it('пагинирует review_items и clarifications по 5 элементов', () => {
+    const richCard: CardDetail = {
+      ...cardDetail,
+      review_items: Array.from({ length: 7 }, (_, idx) => ({
+        id: `ri-${idx + 1}`,
+        target_field: `attr_${idx + 1}`,
+        status: 'PENDING',
+        reason: null,
+        candidate_value: `cand_${idx + 1}`,
+        evidence_id: null,
+        source_type: 'web',
+        publisher_domain: null,
+        canonical_url: null,
+      })),
+      clarifications: Array.from({ length: 6 }, (_, idx) => ({
+        id: `cl-${idx + 1}`,
+        question_id: `q-${idx + 1}`,
+        question_version: 1,
+        scope_type: 'CARD',
+        target_field: 'brand',
+        reason: null,
+        question_text: `Вопрос ${idx + 1}?`,
+        is_blocking: true,
+        answer_options: [],
+        answer_text: null,
+        status: 'OPEN',
+      })),
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={richCard}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={richCard.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Страница 1 из 2 · по 5 на странице')).toHaveLength(2);
+    expect(screen.getByText('attr_1: cand_1')).toBeInTheDocument();
+    expect(screen.queryByText('attr_6: cand_6')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Предложения по улучшению')).getByRole('button', { name: '2' }),
+    );
+    expect(screen.getByText('attr_6: cand_6')).toBeInTheDocument();
+    expect(screen.queryByText('attr_1: cand_1')).not.toBeInTheDocument();
+
+    expect(screen.getByText('Вопрос 1?')).toBeInTheDocument();
+    expect(screen.queryByText('Вопрос 6?')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Вопросы и правки')).getByRole('button', { name: '2' }),
+    );
+    expect(screen.getByText('Вопрос 6?')).toBeInTheDocument();
+    expect(screen.queryByText('Вопрос 1?')).not.toBeInTheDocument();
   });
 });

@@ -3,6 +3,13 @@ import { useTranslation } from 'react-i18next';
 
 import type { AdminEvidence, AdminJobDetail, AdminPrice, AdminStageRun } from '../../api/client';
 import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
+import { ListPagination } from '../ListPagination';
+import { useListPagination } from '../../hooks/useListPagination';
+
+const STAGES_PER_PAGE = 10;
+const ISSUES_PER_PAGE = 10;
+const EVIDENCE_PER_PAGE = 10;
+const PRICES_PER_PAGE = 10;
 
 function hasRestartableFailedStages(stages: AdminStageRun[]): boolean {
   const latestByKey = new Map<string, AdminStageRun>();
@@ -41,6 +48,14 @@ export function AdminJobDetailSection({
   onCollapse,
 }: AdminJobDetailSectionProps) {
   const { t } = useTranslation();
+  const jobId = detail?.job.id ?? null;
+  const stages = detail?.stages ?? [];
+  const issues = detail?.issues ?? [];
+
+  const stagesPagination = useListPagination(stages, STAGES_PER_PAGE, jobId);
+  const issuesPagination = useListPagination(issues, ISSUES_PER_PAGE, jobId);
+  const evidencePagination = useListPagination(evidence, EVIDENCE_PER_PAGE, jobId);
+  const pricesPagination = useListPagination(prices, PRICES_PER_PAGE, jobId);
 
   if (!detail) {
     return null;
@@ -109,26 +124,35 @@ export function AdminJobDetailSection({
               {t('adminStagesEmpty')}
             </Text>
           ) : (
-            detail.stages.map((stage) => (
-              <Group key={stage.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                  <Text size="sm" fw={500}>
-                    {stage.stage_name}
-                  </Text>
-                  <Badge color={getStatusColor(stage.status)} variant="light" size="xs">
-                    {stage.status}
-                  </Badge>
-                  {stage.error_code ? (
-                    <Badge color="red" variant="outline" size="xs">
-                      {stage.error_code}
+            <>
+              {stagesPagination.pageItems.map((stage) => (
+                <Group key={stage.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500}>
+                      {stage.stage_name}
+                    </Text>
+                    <Badge color={getStatusColor(stage.status)} variant="light" size="xs">
+                      {stage.status}
                     </Badge>
-                  ) : null}
+                    {stage.error_code ? (
+                      <Badge color="red" variant="outline" size="xs">
+                        {stage.error_code}
+                      </Badge>
+                    ) : null}
+                  </Group>
+                  <Text size="xs" c="dimmed">
+                    {t('adminAttemptLabel', { count: stage.attempt })}
+                  </Text>
                 </Group>
-                <Text size="xs" c="dimmed">
-                  {t('adminAttemptLabel', { count: stage.attempt })}
-                </Text>
-              </Group>
-            ))
+              ))}
+              <ListPagination
+                page={stagesPagination.page}
+                totalPages={stagesPagination.totalPages}
+                pageSize={stagesPagination.pageSize}
+                onChange={stagesPagination.setPage}
+                ariaLabel={t('adminStagesHeading')}
+              />
+            </>
           )}
         </Stack>
       </div>
@@ -148,20 +172,29 @@ export function AdminJobDetailSection({
               {t('adminIssuesEmpty')}
             </Text>
           ) : (
-            detail.issues.map((issue) => (
-              <Group key={issue.id} align="flex-start" gap="xs" wrap="wrap">
-                <Badge color={getStatusColor(issue.severity)} variant="light" size="xs">
-                  {issue.severity}
-                </Badge>
-                <Text
-                  size="sm"
-                  c={issue.severity === 'ERROR' ? 'red' : undefined}
-                  style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
-                >
-                  {issue.code}: {issue.message}
-                </Text>
-              </Group>
-            ))
+            <>
+              {issuesPagination.pageItems.map((issue) => (
+                <Group key={issue.id} align="flex-start" gap="xs" wrap="wrap">
+                  <Badge color={getStatusColor(issue.severity)} variant="light" size="xs">
+                    {issue.severity}
+                  </Badge>
+                  <Text
+                    size="sm"
+                    c={issue.severity === 'ERROR' ? 'red' : undefined}
+                    style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
+                  >
+                    {issue.code}: {issue.message}
+                  </Text>
+                </Group>
+              ))}
+              <ListPagination
+                page={issuesPagination.page}
+                totalPages={issuesPagination.totalPages}
+                pageSize={issuesPagination.pageSize}
+                onChange={issuesPagination.setPage}
+                ariaLabel={t('adminIssuesHeading')}
+              />
+            </>
           )}
         </Stack>
       </div>
@@ -181,24 +214,37 @@ export function AdminJobDetailSection({
               {t('adminEvidenceEmpty')}
             </Text>
           ) : (
-            evidence.slice(0, 12).map((item) => (
-              <Group key={item.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                  <Text size="sm" fw={500}>
-                    {item.target_field}
+            <>
+              {evidencePagination.pageItems.map((item) => (
+                <Group key={item.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500}>
+                      {item.target_field}
+                    </Text>
+                    <Badge
+                      color={getStatusColor(item.association_status)}
+                      variant="light"
+                      size="xs"
+                    >
+                      {item.association_status}
+                    </Badge>
+                    <Badge color="gray" variant="outline" size="xs">
+                      {item.source_type}
+                    </Badge>
+                  </Group>
+                  <Text size="xs" c="dimmed" style={{ wordBreak: 'break-word' }}>
+                    {item.normalized_candidate ?? item.raw_value ?? '—'}
                   </Text>
-                  <Badge color={getStatusColor(item.association_status)} variant="light" size="xs">
-                    {item.association_status}
-                  </Badge>
-                  <Badge color="gray" variant="outline" size="xs">
-                    {item.source_type}
-                  </Badge>
                 </Group>
-                <Text size="xs" c="dimmed" style={{ wordBreak: 'break-word' }}>
-                  {item.normalized_candidate ?? item.raw_value ?? '—'}
-                </Text>
-              </Group>
-            ))
+              ))}
+              <ListPagination
+                page={evidencePagination.page}
+                totalPages={evidencePagination.totalPages}
+                pageSize={evidencePagination.pageSize}
+                onChange={evidencePagination.setPage}
+                ariaLabel={t('adminEvidenceHeading')}
+              />
+            </>
           )}
         </Stack>
       </div>
@@ -218,16 +264,29 @@ export function AdminJobDetailSection({
               {t('adminPricesEmpty')}
             </Text>
           ) : (
-            prices.map((price) => (
-              <Group key={price.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                <Text size="sm" fw={500}>
-                  {price.amount ?? '—'} {price.currency_code ?? ''}
-                </Text>
-                <Badge color={price.scope_confirmed ? 'teal' : 'yellow'} variant="light" size="xs">
-                  {price.scope_confirmed ? t('adminScopeConfirmed') : t('adminScopeUnconfirmed')}
-                </Badge>
-              </Group>
-            ))
+            <>
+              {pricesPagination.pageItems.map((price) => (
+                <Group key={price.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Text size="sm" fw={500}>
+                    {price.amount ?? '—'} {price.currency_code ?? ''}
+                  </Text>
+                  <Badge
+                    color={price.scope_confirmed ? 'teal' : 'yellow'}
+                    variant="light"
+                    size="xs"
+                  >
+                    {price.scope_confirmed ? t('adminScopeConfirmed') : t('adminScopeUnconfirmed')}
+                  </Badge>
+                </Group>
+              ))}
+              <ListPagination
+                page={pricesPagination.page}
+                totalPages={pricesPagination.totalPages}
+                pageSize={pricesPagination.pageSize}
+                onChange={pricesPagination.setPage}
+                ariaLabel={t('adminPricesHeading')}
+              />
+            </>
           )}
         </Stack>
       </div>
