@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.agents.catalog_extraction import CatalogExtractionAgent
 from app.agents.product_structuring import ProductStructuringAgent
 from app.config import Settings
-from app.models import DocumentBlock, ProcessingJob, SourceDocument
+from app.models import DocumentBlock, ProcessingJob, Product, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import generate_cards_for_job
@@ -43,7 +43,8 @@ def continue_after_parse(
     if job is None or document is None:
         return result
 
-    max_cards = getattr(settings, "pipeline_max_cards", _DEFAULT_MAX_CARDS) or _DEFAULT_MAX_CARDS
+    raw_max_cards = getattr(settings, "pipeline_max_cards", 0)
+    max_cards = raw_max_cards if isinstance(raw_max_cards, int) and raw_max_cards >= 0 else _DEFAULT_MAX_CARDS
     blocks = list(
         session.execute(
             select(DocumentBlock)
@@ -82,10 +83,11 @@ def continue_after_parse(
     if not rows:
         rows = synthetic_rows_from_pages(
             block_dicts,
-            limit=max_cards,
+            limit=max_cards if max_cards > 0 else 10_000,
             filename=document.original_filename,
         )
-    rows = rows[:max_cards]
+    if max_cards > 0:
+        rows = rows[:max_cards]
     extract_checkpoint: dict[str, Any] = {
         **dict(extract_run.checkpoint or {}),
         "evidence": result.evidence,
@@ -94,6 +96,7 @@ def continue_after_parse(
     }
     if vlm_rows:
         extract_checkpoint["vlm_rows"] = len(vlm_rows)
+    result.needs_vlm_resume = bool(extract_checkpoint.get("vlm_incomplete"))
     finish_stage(
         extract_run,
         status=StageRunStatus.SUCCEEDED,
@@ -101,19 +104,29 @@ def continue_after_parse(
     )
     commit_if_enabled(session, commit_progress)
 
+    prev_rows_count = int(extract_checkpoint.get("vlm_prev_rows_count") or 0)
+    has_existing_products = (
+        session.execute(select(Product.id).where(Product.processing_job_id == job_id).limit(1)).first() is not None
+    )
+    rows_to_structure = rows[prev_rows_count:] if (has_existing_products and prev_rows_count > 0) else rows
+
     struct_run = start_stage(
         session, job_id=job_id, document_id=document_id, stage_name="product_structuring", input_fp=input_fp
     )
     commit_if_enabled(session, commit_progress)
-    structured = ProductStructuringAgent().run(job_id, rows)
-    result.products, result.variants = persist_catalog(session, structured=structured)
+    if rows_to_structure:
+        structured = ProductStructuringAgent().run(job_id, rows_to_structure)
+        result.products, result.variants = persist_catalog(session, structured=structured)
+        unresolved = len(structured.unresolved_conflicts)
+    else:
+        unresolved = 0
     finish_stage(
         struct_run,
         status=StageRunStatus.SUCCEEDED,
         checkpoint={
             "products": result.products,
             "variants": result.variants,
-            "conflicts": len(structured.unresolved_conflicts),
+            "conflicts": unresolved,
         },
     )
     commit_if_enabled(session, commit_progress)
@@ -128,7 +141,7 @@ def continue_after_parse(
         commit_progress=commit_progress,
     )
 
-    if result.cards > 0:
+    if result.cards > 0 or (not result.needs_vlm_resume and has_existing_products):
         job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
         job.processing_outcome = ProcessingOutcome.COMPLETED.value
     commit_if_enabled(session, commit_progress)

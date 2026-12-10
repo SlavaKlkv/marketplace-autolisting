@@ -21,6 +21,7 @@ class PipelineResult:
     products: int = 0
     variants: int = 0
     cards: int = 0
+    needs_vlm_resume: bool = False
 
 
 def commit_if_enabled(session: Session, commit_progress: bool) -> None:

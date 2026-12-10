@@ -14,9 +14,23 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.config import Settings
-from app.models import AIUsageRecord, Base, DocumentBlock, ProcessingIssue, ProcessingJob, ProductCard, SourceDocument
+from app.models import (
+    AIUsageRecord,
+    Base,
+    DocumentBlock,
+    ProcessingIssue,
+    ProcessingJob,
+    Product,
+    ProductCard,
+    SourceDocument,
+)
 from app.providers.vlm import (
+    AIMDThrottle,
+    GeminiVisionProvider,
+    ModelCooldownTracker,
+    OpenRouterFreeModelDiscovery,
     OpenRouterVisionProvider,
+    ResilientVisionRouter,
     _clean_vlm_product,
     iter_pdf_pages_jpeg,
     render_pdf_pages_jpeg,
@@ -396,5 +410,309 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(monkeypatch: 
             issues = session.execute(select(ProcessingIssue)).scalars().all()
             assert [issue.code for issue in issues] == ["VLM_TIME_BUDGET_EXCEEDED"]
             assert issues[0].retryable is True
+            assert result.needs_vlm_resume is True
+    finally:
+        engine.dispose()
+
+
+def test_gemini_vision_provider_extracts_products_and_handles_errors() -> None:
+    """GeminiVisionProvider отправляет inline_data, парсит JSON и отклоняет битые ответы."""
+    captured: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["api_key"] = request.headers.get("x-goog-api-key")
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {"products": [{"title": "Oak Table", "price": "150", "currency": "eur"}]}
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    with GeminiVisionProvider(
+        api_key="gemini-key",
+        model="gemini-4-hydrogen",
+        client=_mock_client(handler),
+    ) as provider:
+        items = provider.extract_products_from_image(b"\xff\xd8\xff\xe0", filename="cat.pdf", page_number=2)
+
+    assert captured["url"].endswith("/models/gemini-4-hydrogen:generateContent")
+    assert captured["api_key"] == "gemini-key"
+    assert items == [{"title": "Oak Table", "price": "150", "currency": "EUR"}]
+    assert provider.last_model_used == "gemini-4-hydrogen"
+
+    bad_provider = GeminiVisionProvider(
+        api_key="gemini-key",
+        client=_mock_client(lambda _req: httpx.Response(200, json={"candidates": []})),
+    )
+    try:
+        bad_provider.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        raise AssertionError("Expected ValueError for empty candidates")
+    except ValueError:
+        pass
+
+
+def test_openrouter_free_model_discovery_filters_and_caches() -> None:
+    """Discovery выбирает только бесплатные модели с image-входом и кэширует результат по TTL."""
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "paid/vl-model",
+                        "architecture": {"input_modalities": ["text", "image"]},
+                        "pricing": {"prompt": "0.001", "completion": "0.002"},
+                    },
+                    {
+                        "id": "free/text-only:free",
+                        "architecture": {"input_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "openrouter/free",
+                        "architecture": {"input_modalities": ["text", "image"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "google/lyria-3-pro-preview",
+                        "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["audio"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "qwen/qwen-vl-free:free",
+                        "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                ]
+            },
+        )
+
+    discovery = OpenRouterFreeModelDiscovery(
+        api_key="or-key",
+        cache_seconds=300,
+        client=_mock_client(handler),
+    )
+    first = discovery.list_free_vision_models()
+    second = discovery.list_free_vision_models()
+    assert first == ["qwen/qwen-vl-free:free"]
+    assert second == ["qwen/qwen-vl-free:free"]
+    assert calls == 1
+
+
+def test_model_cooldown_tracker_and_aimd_throttle() -> None:
+    """Cooldown различает таймаут и обычный сбой; AIMD режет ёмкость при 429 и растит после серии успехов."""
+    tracker = ModelCooldownTracker(cooldown_seconds=10.0, timeout_cooldown_seconds=50.0)
+    assert tracker.mark_failed("gemini:gemini-4-hydrogen") == 10.0
+    assert tracker.is_cooling_down("gemini:gemini-4-hydrogen")
+    assert tracker.mark_failed("openrouter:m", is_timeout=True) == 50.0
+    assert tracker.remaining("openrouter:m") > 10.0
+    tracker.mark_success("gemini:gemini-4-hydrogen")
+    assert not tracker.is_cooling_down("gemini:gemini-4-hydrogen")
+
+    throttle = AIMDThrottle(max_concurrency=4, min_concurrency=1, increase_after_successes=5)
+    assert throttle.current_limit == 4
+    assert throttle.record_rate_limited() == 2
+    assert throttle.record_rate_limited() == 1
+    for _ in range(4):
+        assert throttle.record_success() == 1
+    assert throttle.record_success() == 2
+
+
+def test_resilient_vision_router_priority_fallback_cooldown_and_auto_free() -> None:
+    """Роутер обходит модели строго по приоритету, затем найденную free-модель и openrouter/free."""
+    call_sequence: list[str] = []
+
+    def gemini_handler(request: httpx.Request) -> httpx.Response:
+        model = str(request.url).split("/models/")[1].split(":")[0]
+        call_sequence.append(f"gemini:{model}")
+        if model == "gemini-4-hydrogen":
+            return httpx.Response(429, json={"error": "rate_limit"}, headers={"Retry-After": "15"})
+        return httpx.Response(503, json={"error": "unavailable"})
+
+    def openrouter_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        model = body["model"]
+        call_sequence.append(f"openrouter:{model}")
+        if model == "openrouter/free":
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": json.dumps({"products": [{"title": "Auto Sofa"}]})}}]},
+            )
+        return httpx.Response(502, json={"error": "bad gateway"})
+
+    def models_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "vendor/free-vision:free",
+                        "architecture": {"input_modalities": ["text", "image"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    }
+                ]
+            },
+        )
+
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    with ResilientVisionRouter(
+        gemini_api_key="g-key",
+        openrouter_api_key="or-key",
+        model_priority=settings.vlm_model_priority,
+        gemini_provider=GeminiVisionProvider(api_key="g-key", client=_mock_client(gemini_handler)),
+        openrouter_provider=OpenRouterVisionProvider(
+            api_key="or-key", primary_model="m", client=_mock_client(openrouter_handler)
+        ),
+        discovery=OpenRouterFreeModelDiscovery(api_key="or-key", client=_mock_client(models_handler)),
+    ) as router:
+        items = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        assert items == [{"title": "Auto Sofa"}]
+        assert router.last_provider_used == "openrouter"
+        assert router.last_model_used == "openrouter/free"
+        assert call_sequence == [
+            "gemini:gemini-4-hydrogen",
+            "gemini:gemini-3.8-flash",
+            "openrouter:nvidia/nemotron-3.5-super-vl:free",
+            "gemini:gemini-3.5-flash-lite",
+            "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            "openrouter:vendor/free-vision:free",
+            "openrouter:openrouter/free",
+        ]
+        # На следующем вызове упавшие модели в cooldown, поэтому роутер сразу бьёт в openrouter/free
+        call_sequence.clear()
+        items_second = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        assert items_second == [{"title": "Auto Sofa"}]
+        assert call_sequence == ["openrouter:openrouter/free"]
+
+
+def test_pipeline_resumes_incomplete_vlm_from_checkpoint(monkeypatch: MonkeyPatch) -> None:
+    """Повторный вызов continue_after_parse пропускает уже завершённые страницы и добирает остаток."""
+    engine, session = _create_memory_session()
+    try:
+        with session:
+            job, document = _seed_pdf_job(session, page_count=3)
+            monkeypatch.setattr(
+                "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
+                lambda _b, *, page_numbers, **_kw: ((p, b"\xff\xd8\xff\xe0") for p in page_numbers),
+            )
+
+            seen_pages: list[int | None] = []
+
+            class _FakeVLM:
+                provider_name = "openrouter"
+
+                def __init__(self, **_kwargs: Any) -> None:
+                    pass
+
+                def extract_products_from_image(
+                    self, *_args: Any, page_number: int | None = None, **_kwargs: Any
+                ) -> list[dict[str, Any]]:
+                    seen_pages.append(page_number)
+                    return [{"title": f"Chair {page_number}", "brand": "QIXIN"}]
+
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
+
+            first_ticks = iter([100.0, 110.0, 170.0])
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(first_ticks))
+
+            first_settings = Settings(
+                _env_file=None,  # type: ignore[call-arg]
+                openrouter_api_key="test-key",
+                openrouter_text_model="",
+                vlm_stage_max_seconds=60,
+                pipeline_max_cards=0,
+            )
+            first_result = continue_after_parse(
+                session, first_settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4"
+            )
+            session.commit()
+            assert first_result.cards == 1
+            assert first_result.needs_vlm_resume is True
+            assert seen_pages == [1]
+
+            second_ticks = iter([200.0, 205.0, 210.0])
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(second_ticks))
+
+            second_settings = Settings(
+                _env_file=None,  # type: ignore[call-arg]
+                openrouter_api_key="test-key",
+                openrouter_text_model="",
+                vlm_stage_max_seconds=1200,
+                pipeline_max_cards=0,
+            )
+            second_result = continue_after_parse(
+                session, second_settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4"
+            )
+            session.commit()
+
+            assert seen_pages == [1, 2, 3]
+            assert second_result.needs_vlm_resume is False
+            assert second_result.cards == 2
+            products = session.execute(select(Product).where(Product.processing_job_id == job.id)).scalars().all()
+            cards = (
+                session.execute(
+                    select(ProductCard).where(ProductCard.processing_job_id == job.id, ProductCard.is_latest.is_(True))
+                )
+                .scalars()
+                .all()
+            )
+            assert len(products) == 3
+            assert len(cards) == 3
+    finally:
+        engine.dispose()
+
+
+def test_pipeline_max_cards_zero_keeps_all_rows(monkeypatch: MonkeyPatch) -> None:
+    """При pipeline_max_cards=0 карточки создаются для всех извлечённых товаров без обрезки."""
+    engine, session = _create_memory_session()
+    try:
+        with session:
+            job, document = _seed_pdf_job(session, page_count=55)
+            monkeypatch.setattr(
+                "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
+                lambda _b, *, page_numbers, **_kw: ((p, b"\xff\xd8\xff\xe0") for p in page_numbers),
+            )
+
+            class _FakeVLM:
+                provider_name = "openrouter"
+
+                def __init__(self, **_kwargs: Any) -> None:
+                    pass
+
+                def extract_products_from_image(
+                    self, *_args: Any, page_number: int | None = None, **_kwargs: Any
+                ) -> list[dict[str, Any]]:
+                    return [{"title": f"Catalog Item {page_number}", "brand": "QIXIN"}]
+
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
+            settings = Settings(
+                _env_file=None,  # type: ignore[call-arg]
+                openrouter_api_key="test-key",
+                openrouter_text_model="",
+                pipeline_max_cards=0,
+            )
+            result = continue_after_parse(
+                session, settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4"
+            )
+            session.commit()
+            assert result.cards == 55
     finally:
         engine.dispose()

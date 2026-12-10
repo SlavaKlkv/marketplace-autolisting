@@ -6,8 +6,9 @@ from uuid import UUID
 
 from app.config import get_settings
 from app.database import create_sync_engine_and_session
-from app.models import SourceDocument
+from app.models import ProcessingJob, SourceDocument
 from app.parsers.factory import build_parser_registry
+from app.schemas.enums import WorkflowStatus
 from app.services.document_parse import parse_source_document
 from app.services.job_pipeline import continue_after_parse
 from app.services.s3 import S3StorageService
@@ -19,7 +20,13 @@ from app.workers.celery_app import celery_app
     soft_time_limit=1800,
     time_limit=1860,
 )
-def process_document_stage(job_id: str, document_id: str, object_key: str) -> dict[str, str]:
+def process_document_stage(
+    job_id: str,
+    document_id: str,
+    object_key: str,
+    *,
+    resume_attempt: int = 0,
+) -> dict[str, str]:
     """`source_parse`, затем подготовка карточек до READY_FOR_REVIEW (без publish)."""
     settings = get_settings()
     engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
@@ -56,6 +63,17 @@ def process_document_stage(job_id: str, document_id: str, object_key: str) -> di
                 content=content,
                 commit_progress=True,
             )
+            resume_scheduled = False
+            if pipeline.needs_vlm_resume and resume_attempt < settings.vlm_max_resume_attempts:
+                job = session.get(ProcessingJob, UUID(job_id))
+                if job is not None:
+                    job.workflow_status = WorkflowStatus.PROCESSING.value
+                process_document_stage.apply_async(
+                    args=[job_id, document_id, object_key],
+                    kwargs={"resume_attempt": resume_attempt + 1},
+                    countdown=30,
+                )
+                resume_scheduled = True
             session.commit()
             return {
                 "status": "parsed" if not parsed.cache_hit else "cache_hit",
@@ -66,6 +84,7 @@ def process_document_stage(job_id: str, document_id: str, object_key: str) -> di
                 "blocks_created": str(parsed.blocks_created),
                 "cards": str(pipeline.cards),
                 "products": str(pipeline.products),
+                "resume_scheduled": "true" if resume_scheduled else "false",
             }
     finally:
         engine.dispose()

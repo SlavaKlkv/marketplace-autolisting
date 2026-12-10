@@ -94,7 +94,9 @@ class Settings(BaseSettings):
     telegram_webapp_url: str = "http://localhost:5173"
     telegram_mode: Literal["polling", "webhook", "disabled"] = "polling"
 
-    # Облачные VLM через OpenRouter (Stage 3.2: Super VL primary, Nano Omni spare)
+    # Облачные VLM: Gemini API и OpenRouter (приоритетная цепочка с авто-подбором free-моделей)
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     openrouter_api_key: str = ""
     openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
     openrouter_nemotron_super_vl_model: str = "nvidia/nemotron-3.5-super-vl:free"
@@ -105,6 +107,20 @@ class Settings(BaseSettings):
     vlm_primary_model: str = "nvidia/nemotron-3.5-super-vl:free"
     vlm_fallback_provider: Literal["openrouter", "local"] = "openrouter"
     vlm_fallback_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    vlm_model_priority: str = (
+        "gemini:gemini-4-hydrogen,"
+        "gemini:gemini-3.8-flash,"
+        "openrouter:nvidia/nemotron-3.5-super-vl:free,"
+        "gemini:gemini-3.5-flash-lite,"
+        "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    )
+    vlm_openrouter_discover_free: bool = True
+    vlm_openrouter_models_cache_seconds: int = Field(default=900, ge=60)
+    vlm_openrouter_auto_free_fallback: bool = True
+    vlm_concurrency: int = Field(default=3, ge=1, le=8)
+    vlm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
+    vlm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
+    vlm_max_resume_attempts: int = Field(default=3, ge=0)
     vlm_request_timeout_seconds: float = Field(default=60.0, gt=0)
     vlm_max_consecutive_failures: int = Field(default=5, ge=1)
     vlm_stage_max_seconds: int = Field(default=1200, ge=60)
@@ -129,8 +145,8 @@ class Settings(BaseSettings):
     ebay_rate_limit_per_second: int = Field(default=10, ge=1)
     ebay_rate_limit_per_day: int = Field(default=5000, ge=1)
 
-    # Лимит карточек при подготовке после parse (без auto-approve / publish)
-    pipeline_max_cards: int = Field(default=50, ge=1, le=500)
+    # Лимит карточек при подготовке после parse (0 — без ограничения)
+    pipeline_max_cards: int = Field(default=0, ge=0, le=5000)
 
     # Этап 6: каталог YAML/JSON-шаблонов MarketplaceListingMapping (пусто — стандартные расположения)
     export_mappings_dir: str = ""

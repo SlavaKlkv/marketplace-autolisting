@@ -110,6 +110,15 @@ def collect_card_targets(
     ).scalars():
         variants_by_product[variant.product_id].append(variant)
 
+    existing_card_keys = set(
+        session.execute(
+            select(ProductCard.product_id, ProductCard.variant_id).where(
+                ProductCard.processing_job_id == job_id,
+                ProductCard.is_latest.is_(True),
+            )
+        ).all()
+    )
+
     card_targets: list[tuple[Product, ProductVariant | None, dict[str, Any]]] = []
     for product in products:
         variants = variants_by_product.get(product.id, [])
@@ -120,11 +129,14 @@ def collect_card_targets(
         else:
             targets = [(product, variants[0] if variants else None)]
         for product_row, target_variant in targets:
+            variant_id = target_variant.id if target_variant else None
+            if (product_row.id, variant_id) in existing_card_keys:
+                continue
             facts = facts_for_product(product_row, target_variant)
             if not facts.get("title"):
                 continue
             card_targets.append((product_row, target_variant, facts))
-            if len(card_targets) >= max_cards:
+            if max_cards > 0 and len(card_targets) >= max_cards:
                 return card_targets
     return card_targets
 
