@@ -203,9 +203,9 @@ export const cardKeys = {
     'zh-CN': '请输入有效的非负金额',
   },
   categoryPlaceholder: {
-    ru: 'Например: Электрика / Автоматы',
-    en: 'e.g. Electrical / Circuit breakers',
-    'zh-CN': '例如：电气 / 断路器',
+    ru: 'Например: Электроника / Гаджеты и устройства',
+    en: 'e.g. Electronics / Devices & Gadgets',
+    'zh-CN': '例如：电子产品 / 数码设备',
   },
   fieldPlaceholderEmpty: {
     ru: 'Не указано',
