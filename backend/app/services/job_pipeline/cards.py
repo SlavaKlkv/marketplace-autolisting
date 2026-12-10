@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.agents.card_content import CardContentAgent, ProviderCardGenerator
 from app.agents.contracts import CardContentInput
 from app.config import Settings
+from app.logging_config import get_logger
 from app.models import ProcessingJob, Product, ProductCard, ProductVariant
 from app.providers.openrouter import OpenRouterChatProvider
 from app.schemas.enums import ProductEntityRole, StageRunStatus
@@ -19,6 +20,8 @@ from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
 from app.services.localization import ProviderTextTranslator, build_locales
+
+logger = get_logger(__name__)
 
 
 def build_text_provider(settings: Settings) -> OpenRouterChatProvider | None:
@@ -171,6 +174,12 @@ def generate_cards_for_job(
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
     total_cards = len(card_targets)
+    logger.info(
+        "card_generation_started",
+        job_id=str(job_id),
+        generator="openrouter" if provider is not None else "deterministic_fallback",
+        targets_count=total_cards,
+    )
     card_run.checkpoint = {"items_done": 0, "items_total": total_cards, "cards": 0}
     commit_if_enabled(session, commit_progress)
 
@@ -206,4 +215,5 @@ def generate_cards_for_job(
         status=StageRunStatus.SUCCEEDED,
         checkpoint={"items_done": total_cards, "items_total": total_cards, "cards": cards_count},
     )
+    logger.info("card_generation_completed", job_id=str(job_id), cards_created=cards_count)
     return cards_count

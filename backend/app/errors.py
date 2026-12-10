@@ -7,6 +7,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 class ErrorCategory(StrEnum):
     """Классы ошибок для маршрутизации повторов и безопасных ответов пользователю."""
@@ -61,7 +65,10 @@ class AppError(Exception):
 
 
 def _resolve_request_id(request: Request) -> str:
-    """Извлекает `X-Request-ID` из заголовка или генерирует новый идентификатор."""
+    """Извлекает `request_id` из `request.state`, заголовка `X-Request-ID` или генерирует новый."""
+    state_request_id = getattr(request.state, "request_id", None)
+    if isinstance(state_request_id, str) and state_request_id.strip():
+        return state_request_id.strip()
     header_value = request.headers.get("X-Request-ID")
     return header_value.strip() if header_value and header_value.strip() else str(uuid4())
 
@@ -72,6 +79,15 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
         request_id = _resolve_request_id(request)
+        log_method = logger.error if exc.http_status >= 500 else logger.warning
+        log_method(
+            "app_error",
+            code=exc.code,
+            category=exc.category.value,
+            http_status=exc.http_status,
+            retryable=exc.retryable,
+            request_id=request_id,
+        )
         return JSONResponse(
             status_code=exc.http_status,
             content={
@@ -87,8 +103,13 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def handle_validation_error(request: Request, _exc: RequestValidationError) -> JSONResponse:
+    async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         request_id = _resolve_request_id(request)
+        logger.warning(
+            "request_validation_failed",
+            errors_count=len(exc.errors()),
+            request_id=request_id,
+        )
         return JSONResponse(
             status_code=422,
             content={
@@ -104,8 +125,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         request_id = _resolve_request_id(request)
+        logger.exception("unhandled_exception", request_id=request_id, exc_info=exc)
         return JSONResponse(
             status_code=500,
             content={
