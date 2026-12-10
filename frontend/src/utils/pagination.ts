@@ -17,7 +17,7 @@ function pageItems(current: number, total: number): PaginationItem[] {
 /**
  * Полоса пагинации (всегда <= 5 слотов).
  * total <= 5 — все номера;
- * total >= 6 и C <= 4 — `1 2 3 4 5` в ряд (в стрелочном режиме центр не ниже 5);
+ * total >= 6 — первая и последняя страницы всегда по краям;
  * total >= 6 и C = T — [1] [<] [T-1] [>] [T/ввод], стрелка вперёд приглушена;
  * иначе — [1] [<] [C/ввод] [>] [T].
  * Подсветка только у текущей цифры; стрелки не подсвечиваются.
@@ -30,9 +30,14 @@ export function buildPaginationItems(current: number, total: number): Pagination
     return pageItems(page, total);
   }
 
-  // У начала — пять цифр в ряд; в стрелочном режиме центр >= 5.
-  if (page < 5) {
-    return pageItems(page, 5);
+  if (page === 1) {
+    return [
+      { type: 'current', page: 1 },
+      { type: 'prev', page: 1 },
+      { type: 'page', page: 2 },
+      { type: 'next', page: 2 },
+      { type: 'edge', page: total },
+    ];
   }
 
   // На последней: в центре предпоследняя, текущая справа, «>» приглушена.

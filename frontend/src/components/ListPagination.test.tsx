@@ -64,10 +64,10 @@ describe('buildPaginationItems', () => {
     }
   });
 
-  it('6+ и C <= 4: первые пять цифр в ряд', () => {
-    expect(itemLabels(buildPaginationItems(1, 6))).toEqual([1, 2, 3, 4, 5]);
-    expect(itemLabels(buildPaginationItems(3, 6))).toEqual([1, 2, 3, 4, 5]);
-    expect(itemLabels(buildPaginationItems(4, 15))).toEqual([1, 2, 3, 4, 5]);
+  it('6+ страниц: первая и последняя всегда видны по краям', () => {
+    expect(itemLabels(buildPaginationItems(1, 6))).toEqual([1, '<', 2, '>', 6]);
+    expect(itemLabels(buildPaginationItems(3, 6))).toEqual([1, '<', 3, '>', 6]);
+    expect(itemLabels(buildPaginationItems(4, 15))).toEqual([1, '<', 4, '>', 15]);
   });
 
   it('6+ на последней: центр предпоследняя, текущая справа', () => {
@@ -144,7 +144,7 @@ describe('ListPagination', () => {
     expect(onChange).toHaveBeenCalledWith(2);
   });
 
-  it('6+ у начала (C <= 4): 1–5 в ряд без поля ввода', () => {
+  it('6+ у начала: края и стрелки вокруг текущей страницы', () => {
     renderWithProviders(
       <ListPagination
         page={4}
@@ -155,9 +155,11 @@ describe('ListPagination', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Страница 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Страница 5' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Страница 15' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Предыдущая страница' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Следующая страница' })).toBeInTheDocument();
     expect(screen.getByText('4').closest("[aria-current='page']")).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Ввести номер страницы/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Ввести номер страницы/ })).toBeInTheDocument();
   });
 
   it('6+ в середине: края 1 и T, стрелки вокруг центра', () => {
