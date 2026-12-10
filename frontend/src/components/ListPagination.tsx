@@ -1,4 +1,4 @@
-import { Group, Pagination, Text } from '@mantine/core';
+import { Group, Pagination, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 interface ListPaginationProps {
@@ -26,10 +26,15 @@ export function ListPagination({
   }
 
   return (
-    <Group justify="space-between" align="center" wrap="wrap">
-      <Text size="xs" c="dimmed">
-        {t('cardsPaginationLabel', { page, total: totalPages, perPage: pageSize })}
-      </Text>
+    <Stack gap="xs">
+      <Group justify="space-between" align="center" wrap="nowrap" gap="xs">
+        <Text size="xs" c="dimmed">
+          {t('cardsPaginationLabel', { page, total: totalPages })}
+        </Text>
+        <Text size="xs" c="dimmed" ta="right">
+          {t('cardsPerPageLabel', { perPage: pageSize })}
+        </Text>
+      </Group>
       <Pagination
         role="navigation"
         total={totalPages}
@@ -38,6 +43,6 @@ export function ListPagination({
         size={size}
         aria-label={ariaLabel}
       />
-    </Group>
+    </Stack>
   );
 }

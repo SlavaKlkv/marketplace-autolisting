@@ -1,6 +1,8 @@
-import { Badge, Button, Group, Pagination, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Badge, Button, Group, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { ListPagination } from '../ListPagination';
 
 import type { AdminEvidence, AdminJobDetail, AdminJobRow, AdminPrice } from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
@@ -194,24 +196,14 @@ export function AdminJobsListSection({
               })}
             </Stack>
 
-            {totalPages > 1 ? (
-              <Group justify="space-between" align="center" wrap="wrap">
-                <Text size="xs" c="dimmed">
-                  {t('cardsPaginationLabel', {
-                    page,
-                    total: totalPages,
-                    perPage: JOBS_PER_PAGE,
-                  })}
-                </Text>
-                <Pagination
-                  total={totalPages}
-                  value={page}
-                  onChange={setPage}
-                  size="sm"
-                  aria-label={t('adminJobsHeading')}
-                />
-              </Group>
-            ) : null}
+            <ListPagination
+              page={page}
+              totalPages={totalPages}
+              pageSize={JOBS_PER_PAGE}
+              onChange={setPage}
+              size="sm"
+              ariaLabel={t('adminJobsHeading')}
+            />
           </Stack>
         )}
       </Stack>
