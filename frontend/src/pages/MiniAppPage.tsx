@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import { bulkReviewCards, mergeCards, type MetaPayload } from '../api/client';
+import { bulkReviewCards, cancelJob, mergeCards, type MetaPayload } from '../api/client';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
@@ -44,6 +44,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
   const upload = useFileUpload();
   const market = useMarketplacePublishing(workspace.jobId);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const {
     cardDetail,
@@ -133,13 +134,26 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     }
   }, [workspace]);
 
-  const busy = upload.busy || actions.busy;
+  const handleCancelProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void cancelJob(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const busy = upload.busy || actions.busy || cancelling;
   const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
   const currentStep = !hasActiveJob
     ? 1
-    : workspace.cards.length > 0 || workspace.progress?.is_terminal
-      ? 3
-      : 2;
+    : workspace.progress?.workflow_status === 'CANCELLED'
+      ? 2
+      : workspace.cards.length > 0 || workspace.progress?.is_terminal
+        ? 3
+        : 2;
 
   const steps = [
     { num: 1, label: t('stepUpload') },
@@ -259,6 +273,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           onOpenCard={workspace.setActiveCardId}
           busy={busy}
           onBulkReview={handleBulkReview}
+          onCancelProcessing={handleCancelProcessing}
           onResetWorkspace={() => {
             setUploadError(null);
             market.setPublishError(null);

@@ -5,6 +5,7 @@ import { renderWithProviders } from '../test-utils';
 import { MiniAppPage } from './MiniAppPage';
 
 const createJob = vi.fn();
+const cancelJob = vi.fn();
 const createUploadSession = vi.fn();
 const uploadFileForSession = vi.fn();
 const completeUpload = vi.fn();
@@ -21,6 +22,7 @@ vi.mock('../api/client', async () => {
   return {
     ...actual,
     createJob: (...args: unknown[]) => createJob(...args),
+    cancelJob: (...args: unknown[]) => cancelJob(...args),
     createUploadSession: (...args: unknown[]) => createUploadSession(...args),
     uploadFileForSession: (...args: unknown[]) => uploadFileForSession(...args),
     completeUpload: (...args: unknown[]) => completeUpload(...args),
@@ -145,6 +147,54 @@ describe('MiniAppPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
     await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
     expect(screen.queryByText('Карточка товара')).not.toBeInTheDocument();
+  });
+
+  it('отменяет обработку и показывает конечный статус', async () => {
+    const jobId = '00000000-0000-0000-0000-000000000001';
+    fetchCards.mockResolvedValue([]);
+    fetchJobProgress
+      .mockResolvedValueOnce({
+        job_id: jobId,
+        workflow_status: 'PROCESSING',
+        processing_outcome: 'IN_PROGRESS',
+        stages_total: 1,
+        stages_succeeded: 0,
+        stages_failed: 0,
+        stages_running: 1,
+        percent: 20,
+        cards_total: 0,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        is_terminal: false,
+      })
+      .mockResolvedValue({
+        job_id: jobId,
+        workflow_status: 'CANCELLED',
+        processing_outcome: 'CANCELLED',
+        stages_total: 1,
+        stages_succeeded: 0,
+        stages_failed: 0,
+        stages_running: 0,
+        percent: 20,
+        cards_total: 0,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        is_terminal: true,
+      });
+    cancelJob.mockResolvedValue({ id: jobId, workflow_status: 'CANCELLED' });
+    renderWithProviders(<MiniAppPage />);
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: jobId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    const button = await screen.findByRole('button', { name: 'Отменить обработку' });
+    fireEvent.click(button);
+    await waitFor(() => expect(cancelJob).toHaveBeenCalledWith(jobId));
+    await waitFor(() =>
+      expect(screen.getByText('Обработка была остановлена.')).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('button', { name: 'Отменить обработку' })).not.toBeInTheDocument();
   });
 
   it('использует meta для форматов и лимитов', () => {

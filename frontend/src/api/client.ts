@@ -6,7 +6,7 @@ export type { SystemLimits, MetaPayload } from './meta';
 export { fetchMeta } from './meta';
 
 export type { JobPayload, JobProgress, QualityReport } from './jobs';
-export { createJob, fetchJobProgress, fetchQualityReport } from './jobs';
+export { cancelJob, createJob, fetchJobProgress, fetchQualityReport } from './jobs';
 
 export type { UploadSessionPayload } from './uploads';
 export { createUploadSession, completeUpload, uploadFileForSession } from './uploads';

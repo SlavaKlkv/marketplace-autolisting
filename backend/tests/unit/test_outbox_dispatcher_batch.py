@@ -18,6 +18,7 @@ def test_process_outbox_batch_success_and_retry(monkeypatch: pytest.MonkeyPatch)
     event_ok = SimpleNamespace(
         id=uuid4(),
         event_type="document.ready_for_processing",
+        processing_job_id=None,
         payload={"a": 1},
         idempotency_key="ok",
         status=OutboxStatus.PENDING.value,
@@ -33,6 +34,7 @@ def test_process_outbox_batch_success_and_retry(monkeypatch: pytest.MonkeyPatch)
     event_fail = SimpleNamespace(
         id=uuid4(),
         event_type="document.ready_for_processing",
+        processing_job_id=None,
         payload={"a": 2},
         idempotency_key="fail",
         status=OutboxStatus.PENDING.value,
@@ -81,3 +83,34 @@ def test_process_outbox_batch_success_and_retry(monkeypatch: pytest.MonkeyPatch)
     assert event_fail.status == OutboxStatus.PENDING.value
     assert event_fail.next_attempt_at is not None
     assert "ok" in calls and "fail" in calls
+
+
+def test_cancelled_job_is_not_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    event = SimpleNamespace(
+        id=uuid4(),
+        event_type="document.ready_for_processing",
+        processing_job_id=uuid4(),
+        status=OutboxStatus.PENDING.value,
+        published_at=None,
+    )
+
+    class _Result:
+        def scalars(self) -> object:
+            return iter([event])
+
+    class _Session:
+        def execute(self, _stmt: object) -> _Result:
+            return _Result()
+
+        def get(self, _model: object, _id: object) -> object:
+            return SimpleNamespace(workflow_status="CANCELLED")
+
+        def commit(self) -> None:
+            return None
+
+    def fail_publish(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("cancelled job was published")
+
+    monkeypatch.setattr("app.workers.outbox_dispatcher._publish_outbox_event", fail_publish)
+    assert process_outbox_batch(_Session(), Settings()) == 0  # type: ignore[arg-type]
+    assert event.status == OutboxStatus.PUBLISHED.value

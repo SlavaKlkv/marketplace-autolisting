@@ -8,6 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api.v1.job_access import get_processing_job_or_404
@@ -134,6 +135,50 @@ class JobProgressResponse(BaseModel):
     open_clarifications: int
     current_clarification_id: UUID | None
     is_terminal: bool
+
+
+@router.post("/{job_id}/cancel", response_model=JobResponse)
+def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
+    """Останавливает дальнейшую обработку загруженных документов."""
+    job = get_processing_job_or_404(session, job_id)
+    if job.workflow_status != WorkflowStatus.CANCELLED.value:
+        result = session.execute(
+            update(ProcessingJob)
+            .where(
+                ProcessingJob.id == job_id,
+                ProcessingJob.workflow_status.in_(
+                    (
+                        WorkflowStatus.AWAITING_UPLOAD.value,
+                        WorkflowStatus.SCANNING.value,
+                        WorkflowStatus.PROCESSING.value,
+                        WorkflowStatus.AWAITING_CLARIFICATION.value,
+                    )
+                ),
+            )
+            .values(
+                workflow_status=WorkflowStatus.CANCELLED.value, processing_outcome=ProcessingOutcome.CANCELLED.value
+            )
+            .returning(ProcessingJob.id)
+        )
+        if result.scalar_one_or_none() is None:
+            from app.errors import AppError, ErrorCategory
+
+            raise AppError(
+                code="JOB_NOT_CANCELLABLE",
+                message="Обработка уже завершена.",
+                category=ErrorCategory.BUSINESS_VALIDATION,
+                http_status=409,
+                retryable=False,
+            )
+        session.commit()
+        session.refresh(job)
+    return JobResponse(
+        id=job.id,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+        task_description=job.task_description,
+        task_instructions=job.task_instructions,
+    )
 
 
 @router.get("/{job_id}/progress", response_model=JobProgressResponse)

@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.database import create_sync_engine_and_session
 from app.logging_config import configure_logging
-from app.models import OutboxEvent
-from app.schemas.enums import OutboxStatus
+from app.models import OutboxEvent, ProcessingJob
+from app.schemas.enums import OutboxStatus, WorkflowStatus
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -137,6 +137,12 @@ def process_outbox_batch(session: Session, settings: Settings, *, limit: int = 2
     events = list(session.execute(stmt).scalars())
     published = 0
     for event in events:
+        if event.event_type == "document.ready_for_processing" and event.processing_job_id is not None:
+            job = session.get(ProcessingJob, event.processing_job_id)
+            if job is not None and job.workflow_status == WorkflowStatus.CANCELLED.value:
+                event.status = OutboxStatus.PUBLISHED.value
+                event.published_at = now
+                continue
         event.status = OutboxStatus.LEASED.value
         event.leased_by = worker_id
         event.leased_until = now + timedelta(seconds=LEASE_SECONDS)

@@ -8,6 +8,11 @@ export const statusKeys = {
     en: 'Review cards',
     'zh-CN': '核对商品卡',
   },
+  cancelProcessing: {
+    ru: 'Отменить обработку',
+    en: 'Cancel processing',
+    'zh-CN': '取消处理',
+  },
   processingHeading: {
     ru: 'Готовим карточки товаров',
     en: 'Preparing your product cards',

@@ -53,6 +53,27 @@ describe('JobReviewSection', () => {
     vi.useRealTimers();
   });
 
+  it('предлагает остановить активную обработку', () => {
+    const onCancelProcessing = vi.fn();
+    renderWithProviders(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'PROCESSING' }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+        onCancelProcessing={onCancelProcessing}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить обработку' }));
+    expect(onCancelProcessing).toHaveBeenCalledOnce();
+  });
+
   it('показывает человеческий статус, открывает карточку и делает bulk review', () => {
     const onToggleSelection = vi.fn();
     const onOpenCard = vi.fn();
