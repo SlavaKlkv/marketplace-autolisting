@@ -72,11 +72,11 @@ def synthetic_rows_from_pages(
         if text:
             description = text[:2000]
         elif is_image:
-            description = f"Source image {filename or 'photo'} ({locator}). Review and enrich before eBay publish."
+            description = f"Source image {filename or 'photo'} ({locator}). Review and enrich before publishing."
         else:
             description = (
                 f"Source page {page_no} from {filename or 'catalog'} ({locator}). "
-                "Scanned page without text layer — review and enrich before eBay publish."
+                "Scanned page without text layer — review and enrich before publishing."
             )
         rows.append(
             {

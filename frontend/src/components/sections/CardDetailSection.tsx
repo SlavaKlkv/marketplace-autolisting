@@ -26,8 +26,8 @@ import {
   type CardLocale,
   type CardLocaleCode,
   type CardPublicationSummary,
-  type EbayReadinessReport,
-  type EbayStatus,
+  type MarketplaceReadinessReport,
+  type MarketplaceStatus,
   type VersionGuard,
 } from '../../api/client';
 import { ListPagination } from '../ListPagination';
@@ -72,13 +72,13 @@ interface CardDetailSectionProps {
     successMessage?: string,
   ) => Promise<boolean | void> | void;
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
-  ebayStatus?: EbayStatus | null;
-  ebayPublication?: CardPublicationSummary | null;
-  ebayReadiness?: EbayReadinessReport | null;
-  onCheckEbayReadiness?: () => void;
-  onPublishToEbay?: () => void;
-  onRefreshEbayPublication?: () => void;
-  publishingEbay?: boolean;
+  marketplaceStatus?: MarketplaceStatus | null;
+  marketplacePublication?: CardPublicationSummary | null;
+  marketplaceReadiness?: MarketplaceReadinessReport | null;
+  onCheckMarketplaceReadiness?: () => void;
+  onPublishToMarketplace?: () => void;
+  onRefreshMarketplacePublication?: () => void;
+  publishingMarketplace?: boolean;
 }
 
 export function CardDetailSection({
@@ -95,13 +95,13 @@ export function CardDetailSection({
   onRequestTextChange,
   onCardAction,
   onAfterReview,
-  ebayStatus = null,
-  ebayPublication = null,
-  ebayReadiness = null,
-  onCheckEbayReadiness,
-  onPublishToEbay,
-  onRefreshEbayPublication,
-  publishingEbay = false,
+  marketplaceStatus = null,
+  marketplacePublication = null,
+  marketplaceReadiness = null,
+  onCheckMarketplaceReadiness,
+  onPublishToMarketplace,
+  onRefreshMarketplacePublication,
+  publishingMarketplace = false,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
@@ -182,10 +182,15 @@ export function CardDetailSection({
 
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
   const passedChecks = cardDetail.readiness.checks.filter((check) => check.ok);
-  const showEbaySection = Boolean(
-    onCheckEbayReadiness || onPublishToEbay || ebayPublication || ebayReadiness,
+  const showMarketSection = Boolean(
+    onCheckMarketplaceReadiness ||
+    onPublishToMarketplace ||
+    marketplacePublication ||
+    marketplaceReadiness,
   );
-  const ebayPubMeta = ebayPublication ? getPublicationStatusMeta(ebayPublication.status, t) : null;
+  const marketPubMeta = marketplacePublication
+    ? getPublicationStatusMeta(marketplacePublication.status, t)
+    : null;
   const isApproved = cardDetail.approval_status === 'APPROVED';
 
   return (
@@ -238,82 +243,90 @@ export function CardDetailSection({
           ) : null}
         </Stack>
 
-        {showEbaySection ? (
+        {showMarketSection ? (
           <Stack gap="xs" className="mp-surface-subtle" p="sm">
             <Group justify="space-between" align="center" wrap="wrap" gap="xs">
               <Text fw={600} size="sm">
-                {t('ebaySandboxTitle')}
+                {t('marketTitle')}
               </Text>
               <Group gap="xs">
-                {ebayStatus ? (
-                  <Badge color={ebayStatus.connected ? 'teal' : 'gray'} variant="light" size="xs">
-                    {ebayStatus.connected ? t('ebayConnected') : t('ebayDisconnected')}
+                {marketplaceStatus ? (
+                  <Badge
+                    color={marketplaceStatus.connected ? 'teal' : 'gray'}
+                    variant="light"
+                    size="xs"
+                  >
+                    {marketplaceStatus.connected ? t('marketConnected') : t('marketDisconnected')}
                   </Badge>
                 ) : null}
-                {ebayPubMeta ? (
-                  <Badge color={ebayPubMeta.color} variant="light" size="sm">
-                    {ebayPubMeta.label}
+                {marketPubMeta ? (
+                  <Badge color={marketPubMeta.color} variant="light" size="sm">
+                    {marketPubMeta.label}
                   </Badge>
                 ) : null}
               </Group>
             </Group>
 
-            {ebayStatus && !ebayStatus.connected ? (
+            {marketplaceStatus && !marketplaceStatus.connected ? (
               <Text size="xs" c="dimmed">
-                {t('ebayDisconnectedHint')}
+                {t('marketDisconnectedHint')}
               </Text>
             ) : null}
 
             {!isApproved ? (
               <Text size="xs" c="dimmed">
-                {t('ebayPublishRequiresApproval')}
+                {t('marketPublishRequiresApproval')}
               </Text>
             ) : null}
 
             <Group gap="xs" wrap="wrap">
-              {onCheckEbayReadiness ? (
+              {onCheckMarketplaceReadiness ? (
                 <Button
                   size="xs"
                   variant="default"
-                  disabled={busy || publishingEbay}
-                  loading={publishingEbay}
-                  onClick={onCheckEbayReadiness}
+                  disabled={busy || publishingMarketplace}
+                  loading={publishingMarketplace}
+                  onClick={onCheckMarketplaceReadiness}
                 >
-                  {t('ebayCheckReadiness')}
+                  {t('marketCheckReadiness')}
                 </Button>
               ) : null}
-              {onPublishToEbay ? (
+              {onPublishToMarketplace ? (
                 <Button
                   size="xs"
                   color="blue"
-                  disabled={!isApproved || busy || publishingEbay}
-                  loading={publishingEbay}
-                  onClick={onPublishToEbay}
+                  disabled={!isApproved || busy || publishingMarketplace}
+                  loading={publishingMarketplace}
+                  onClick={onPublishToMarketplace}
                 >
-                  {t('ebayPublishCard')}
+                  {t('marketPublishCard')}
                 </Button>
               ) : null}
-              {onRefreshEbayPublication && ebayPublication ? (
+              {onRefreshMarketplacePublication && marketplacePublication ? (
                 <Button
                   size="xs"
                   variant="subtle"
-                  disabled={busy || publishingEbay}
-                  onClick={onRefreshEbayPublication}
+                  disabled={busy || publishingMarketplace}
+                  onClick={onRefreshMarketplacePublication}
                 >
-                  {t('ebayRefreshStatus')}
+                  {t('marketRefreshStatus')}
                 </Button>
               ) : null}
             </Group>
 
-            {ebayReadiness ? (
+            {marketplaceReadiness ? (
               <Alert
-                color={ebayReadiness.ready ? 'teal' : 'yellow'}
+                color={marketplaceReadiness.ready ? 'teal' : 'yellow'}
                 variant="light"
-                title={ebayReadiness.ready ? t('ebayReadinessReady') : t('ebayReadinessBlocked')}
+                title={
+                  marketplaceReadiness.ready
+                    ? t('marketReadinessReady')
+                    : t('marketReadinessBlocked')
+                }
               >
-                {ebayReadiness.issues.length > 0 ? (
+                {marketplaceReadiness.issues.length > 0 ? (
                   <Stack gap={4}>
-                    {ebayReadiness.issues.map((issue, idx) => (
+                    {marketplaceReadiness.issues.map((issue, idx) => (
                       <Text key={`${issue.code}-${idx}`} size="xs">
                         [{issue.code}] {issue.message}
                       </Text>
@@ -323,38 +336,48 @@ export function CardDetailSection({
               </Alert>
             ) : null}
 
-            {ebayPublication ? (
+            {marketplacePublication ? (
               <Stack gap={4}>
-                {ebayPublication.listing_id ? (
+                {marketplacePublication.listing_id ? (
                   <Group gap="xs" wrap="wrap">
                     <Text size="xs" fw={500}>
-                      {t('ebayListingIdLabel')}: {ebayPublication.listing_id}
+                      {t('marketListingIdLabel')}: {marketplacePublication.listing_id}
                     </Text>
-                    {ebayPublication.listing_url ? (
+                    {marketplacePublication.listing_url ? (
                       <Anchor
-                        href={ebayPublication.listing_url}
+                        href={marketplacePublication.listing_url}
                         target="_blank"
                         rel="noreferrer"
                         size="xs"
                       >
-                        {t('ebayOpenListing')}
+                        {t('marketOpenListing')}
+                      </Anchor>
+                    ) : null}
+                    {marketplacePublication.admin_url ? (
+                      <Anchor
+                        href={marketplacePublication.admin_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        size="xs"
+                      >
+                        {t('marketOpenAdmin')}
                       </Anchor>
                     ) : null}
                   </Group>
                 ) : null}
-                {ebayPublication.confirmed_via_readback ? (
+                {marketplacePublication.confirmed_via_readback ? (
                   <Text size="xs" c="teal">
-                    ✓ {t('ebayConfirmedReadback')}
+                    ✓ {t('marketConfirmedReadback')}
                   </Text>
                 ) : null}
-                {ebayPublication.error_message ? (
+                {marketplacePublication.error_message ? (
                   <Text size="xs" c="red">
-                    {ebayPublication.error_message}
+                    {marketplacePublication.error_message}
                   </Text>
                 ) : null}
-                {ebayPublication.issues.length > 0 ? (
+                {marketplacePublication.issues.length > 0 ? (
                   <Stack gap={2}>
-                    {ebayPublication.issues.map((issue, idx) => (
+                    {marketplacePublication.issues.map((issue, idx) => (
                       <Text key={`${issue.code}-${idx}`} size="xs" c="red">
                         [{issue.code}] {issue.message}
                       </Text>

@@ -228,8 +228,8 @@ class MarketplacePublication(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         index=True,
     )
     product_card_version: Mapped[int] = mapped_column(Integer, nullable=False)
-    adapter_key: Mapped[str] = mapped_column(String(64), nullable=False, default="ebay")
-    marketplace_id: Mapped[str] = mapped_column(String(64), nullable=False, default="EBAY_US")
+    adapter_key: Mapped[str] = mapped_column(String(64), nullable=False, default="woocommerce")
+    marketplace_id: Mapped[str] = mapped_column(String(64), nullable=False, default="WOOCOMMERCE")
     external_category_id: Mapped[str | None] = mapped_column(String(128))
     mapping_version: Mapped[str | None] = mapped_column(String(64))
     external_item_id: Mapped[str | None] = mapped_column(String(128))

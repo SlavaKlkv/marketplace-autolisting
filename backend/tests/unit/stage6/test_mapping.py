@@ -26,8 +26,8 @@ def _raw(**overrides: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "code": "test_map",
         "version": "1",
-        "adapter_key": "ebay",
-        "marketplace_id": "EBAY_US",
+        "adapter_key": "woocommerce",
+        "marketplace_id": "WOOCOMMERCE",
         "fields": [
             {
                 "target": "title",
@@ -48,7 +48,7 @@ def test_default_mapping_loads_and_fingerprint_is_stable() -> None:
     """Файл из configs/ валидируется, fingerprint — SHA-256 и не меняется между загрузками."""
     first = load_mapping(DEFAULT_MAPPING_PATH)
     second = load_mapping(DEFAULT_MAPPING_PATH)
-    assert first.code == "default_ebay_sandbox"
+    assert first.code == "default_woocommerce"
     assert first.version == "1"
     assert len(first.fingerprint) == 64
     assert first.fingerprint == second.fingerprint

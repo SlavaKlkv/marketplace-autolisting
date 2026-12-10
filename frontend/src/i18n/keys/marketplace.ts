@@ -1,110 +1,119 @@
 import type { LocaleDictionary } from '../types';
 
 export const marketplaceKeys = {
-  ebaySandboxTitle: {
-    ru: 'Публикация на eBay Sandbox',
-    en: 'eBay Sandbox Publishing',
-    'zh-CN': 'eBay Sandbox 发布',
+  marketTitle: {
+    ru: 'Публикация в WooCommerce',
+    en: 'WooCommerce Publishing',
+    'zh-CN': 'WooCommerce 发布',
   },
-  ebayConnected: {
-    ru: 'eBay Sandbox подключён',
-    en: 'eBay Sandbox connected',
-    'zh-CN': 'eBay Sandbox 已连接',
+  marketConnected: {
+    ru: 'Магазин WooCommerce подключён',
+    en: 'WooCommerce store connected',
+    'zh-CN': 'WooCommerce 商店已连接',
   },
-  ebayDisconnected: {
-    ru: 'eBay Sandbox не настроен',
-    en: 'eBay Sandbox not configured',
-    'zh-CN': 'eBay Sandbox 未配置',
+  marketDisconnected: {
+    ru: 'Магазин WooCommerce недоступен',
+    en: 'WooCommerce store unavailable',
+    'zh-CN': 'WooCommerce 商店不可用',
   },
-  ebayDisconnectedHint: {
-    ru: 'Задайте EBAY_SANDBOX_CLIENT_ID, EBAY_SANDBOX_CLIENT_SECRET и EBAY_SANDBOX_REFRESH_TOKEN в .env для реальной публикации.',
-    en: 'Set EBAY_SANDBOX_CLIENT_ID, EBAY_SANDBOX_CLIENT_SECRET and EBAY_SANDBOX_REFRESH_TOKEN in .env for live publishing.',
-    'zh-CN':
-      '请在 .env 中设置 EBAY_SANDBOX_CLIENT_ID、EBAY_SANDBOX_CLIENT_SECRET 和 EBAY_SANDBOX_REFRESH_TOKEN 以启用发布。',
+  marketDisconnectedHint: {
+    ru: 'Запустите make dev — магазин и ключ доступа поднимутся автоматически (http://localhost:8081).',
+    en: 'Run make dev — the store and API credentials will start automatically (http://localhost:8081).',
+    'zh-CN': '运行 make dev 后商店和访问凭据将自动启动（http://localhost:8081）。',
   },
-  ebayBulkPublish: {
-    ru: 'Опубликовать выбранные на eBay Sandbox',
-    en: 'Publish selected to eBay Sandbox',
-    'zh-CN': '将所选发布到 eBay Sandbox',
+  marketBulkPublish: {
+    ru: 'Опубликовать выбранные в магазин',
+    en: 'Publish selected to store',
+    'zh-CN': '将所选发布到商店',
   },
-  ebayPublishCard: {
-    ru: 'Опубликовать на eBay Sandbox',
-    en: 'Publish to eBay Sandbox',
-    'zh-CN': '发布到 eBay Sandbox',
+  marketPublishCard: {
+    ru: 'Опубликовать в магазин',
+    en: 'Publish to store',
+    'zh-CN': '发布到商店',
   },
-  ebayCheckReadiness: {
+  marketCheckReadiness: {
     ru: 'Проверить готовность',
     en: 'Check readiness',
     'zh-CN': '检查发布就绪度',
   },
-  ebayRefreshStatus: {
+  marketRefreshStatus: {
     ru: 'Проверить статус',
     en: 'Refresh status',
     'zh-CN': '刷新状态',
   },
-  ebayOpenListing: {
-    ru: 'Открыть листинг в Sandbox',
-    en: 'Open listing in Sandbox',
-    'zh-CN': '在 Sandbox 中打开商品',
+  marketOpenStore: {
+    ru: 'Открыть магазин',
+    en: 'Open store',
+    'zh-CN': '打开商店',
   },
-  ebayStatusPublished: {
+  marketOpenListing: {
+    ru: 'Открыть в магазине',
+    en: 'Open in store',
+    'zh-CN': '在商店中打开',
+  },
+  marketOpenAdmin: {
+    ru: 'Открыть в админке',
+    en: 'Open in admin',
+    'zh-CN': '在后台打开',
+  },
+  marketStatusPublished: {
     ru: 'Опубликовано',
     en: 'Published',
     'zh-CN': '已发布',
   },
-  ebayStatusUnconfirmed: {
+  marketStatusUnconfirmed: {
     ru: 'Не подтверждено',
     en: 'Unconfirmed',
     'zh-CN': '待确认',
   },
-  ebayStatusSubmitted: {
+  marketStatusSubmitted: {
     ru: 'Отправлено',
     en: 'Submitted',
     'zh-CN': '已提交',
   },
-  ebayStatusFailed: {
+  marketStatusFailed: {
     ru: 'Ошибка публикации',
     en: 'Publish failed',
     'zh-CN': '发布失败',
   },
-  ebayStatusNotSubmitted: {
+  marketStatusNotSubmitted: {
     ru: 'Не опубликовано',
     en: 'Not published',
     'zh-CN': '未发布',
   },
-  ebayBulkSummaryTitle: {
-    ru: 'Результат публикации на eBay Sandbox',
-    en: 'eBay Sandbox publish result',
-    'zh-CN': 'eBay Sandbox 发布结果',
+  marketBulkSummaryTitle: {
+    ru: 'Результат публикации в WooCommerce',
+    en: 'WooCommerce publish result',
+    'zh-CN': 'WooCommerce 发布结果',
   },
-  ebayBulkSummaryCounts: {
+  marketBulkSummaryCounts: {
     ru: 'Всего: {{total}} · Опубликовано: {{published}} · Не подтверждено: {{unconfirmed}} · С ошибкой: {{failed}}',
     en: 'Total: {{total}} · Published: {{published}} · Unconfirmed: {{unconfirmed}} · Failed: {{failed}}',
     'zh-CN': '总计: {{total}} · 已发布: {{published}} · 待确认: {{unconfirmed}} · 失败: {{failed}}',
   },
-  ebayReadinessReady: {
-    ru: 'Карточка готова к публикации на eBay Sandbox',
-    en: 'Card is ready for eBay Sandbox publishing',
-    'zh-CN': '商品卡片已准备好发布到 eBay Sandbox',
+  marketReadinessReady: {
+    ru: 'Карточка готова к публикации в магазин',
+    en: 'Card is ready for store publishing',
+    'zh-CN': '商品卡片已准备好发布到商店',
   },
-  ebayReadinessBlocked: {
+  marketReadinessBlocked: {
     ru: 'Перед публикацией нужно устранить замечания',
     en: 'Resolve issues before publishing',
     'zh-CN': '发布前请先解决以下问题',
   },
-  ebayListingIdLabel: {
-    ru: 'Listing ID',
-    en: 'Listing ID',
-    'zh-CN': 'Listing ID',
+  marketListingIdLabel: {
+    ru: 'ID товара',
+    en: 'Product ID',
+    'zh-CN': '商品 ID',
   },
-  ebayConfirmedReadback: {
-    ru: 'Подтверждено чтением с eBay (read-back)',
-    en: 'Confirmed via eBay read-back',
-    'zh-CN': '已通过 eBay 回读确认',
+  marketConfirmedReadback: {
+    ru: 'Подтверждено чтением из магазина',
+    en: 'Confirmed via store read-back',
+    'zh-CN': '已通过商店回读确认',
   },
-  ebayPublishRequiresApproval: {
-    ru: 'Сначала одобрите карточку, затем публикуйте на eBay Sandbox.',
-    en: 'Approve the card first before publishing to eBay Sandbox.',
-    'zh-CN': '请先批准卡片，然后再发布到 eBay Sandbox。',
+  marketPublishRequiresApproval: {
+    ru: 'Сначала одобрите карточку, затем публикуйте в магазин.',
+    en: 'Approve the card first before publishing to the store.',
+    'zh-CN': '请先批准卡片，然后再发布到商店。',
   },
 } satisfies LocaleDictionary;

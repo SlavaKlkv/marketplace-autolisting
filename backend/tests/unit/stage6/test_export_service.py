@@ -123,7 +123,7 @@ def test_persist_is_idempotent(
     assert session.query(ExportArtifact).count() == 2
     for result in first:
         key = result.artifact.storage_key
-        assert key.startswith(f"exports/{job.id}/default_ebay_sandbox/1/")
+        assert key.startswith(f"exports/{job.id}/default_woocommerce/1/")
         assert sha256_hex(storage.objects[key]) == result.artifact.content_sha256
         assert result.artifact.metadata_json["size_bytes"] == len(storage.objects[key])
 

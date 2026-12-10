@@ -1,4 +1,4 @@
-"""Базовый контракт `MarketplaceAdapter` (раздел 5.10 ТЗ) и общие модели публикации.
+"""Базовый контракт `MarketplaceAdapter` и общие модели публикации.
 
 Контракт не зависит от конкретной площадки: адаптер принимает `ListingDraft` (согласованная версия
 карточки + явно подтверждённая цена), проверяет готовность (`readiness`), публикует (`publish`) и умеет
@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -20,9 +21,14 @@ from pydantic import BaseModel, Field
 from app.errors import AppError, ErrorCategory
 from app.schemas.enums import PublicationStatus
 
-# ---------------------------------------------------------------------------
-# Коды ошибок и исключения
-# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True, slots=True)
+class ImageBlob:
+    """Бинарное изображение карточки для прямой загрузки в медиатеку площадки."""
+
+    filename: str
+    content: bytes
+    mime_type: str
 
 
 class MarketplaceErrorCode(StrEnum):
@@ -33,38 +39,22 @@ class MarketplaceErrorCode(StrEnum):
     FINGERPRINT_CONFLICT = "FINGERPRINT_CONFLICT"
     VERSION_CONFLICT = "VERSION_CONFLICT"
     MEDIA_REJECTED = "MEDIA_REJECTED"
-    PARTIAL_SUCCESS = "PARTIAL_SUCCESS"
     PUBLISH_UNCONFIRMED = "PUBLISH_UNCONFIRMED"
     READBACK_MISMATCH = "READBACK_MISMATCH"
     RATE_LIMITED = "RATE_LIMITED"
     TIMEOUT = "TIMEOUT"
     API_ERROR = "API_ERROR"
-    PRODUCTION_HOST_BLOCKED = "PRODUCTION_HOST_BLOCKED"
 
 
 class ConnectionRequiredError(AppError):
-    """Подключение к площадке не настроено (нет ключей / user authorization)."""
+    """Подключение к площадке не настроено (нет кредов / магазин недоступен)."""
 
-    def __init__(
-        self, message: str = "Подключение к eBay не настроено: задайте Sandbox-ключи и refresh token."
-    ) -> None:
+    def __init__(self, message: str = "Подключение к магазину WooCommerce не настроено.") -> None:
         super().__init__(
             code=MarketplaceErrorCode.CONNECTION_REQUIRED.value,
             message=message,
             category=ErrorCategory.AUTH_CONFIG,
             http_status=409,
-        )
-
-
-class ProductionHostBlockedError(AppError):
-    """Попытка использовать production-хост/ключи eBay: в MVP разрешён только Sandbox."""
-
-    def __init__(self, message: str = "Production-хост eBay заблокирован: разрешён только Sandbox.") -> None:
-        super().__init__(
-            code=MarketplaceErrorCode.PRODUCTION_HOST_BLOCKED.value,
-            message=message,
-            category=ErrorCategory.AUTH_CONFIG,
-            http_status=403,
         )
 
 
@@ -116,83 +106,27 @@ class MarketplaceTimeoutError(AppError):
         self.request_sent = request_sent
 
 
-class RateLimitExceededError(AppError):
-    """Локальный лимитер не смог выдать резерв за отведённое время."""
-
-    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
-        super().__init__(
-            code=MarketplaceErrorCode.RATE_LIMITED.value,
-            message=message,
-            category=ErrorCategory.RATE_LIMIT,
-            http_status=429,
-            retryable=True,
-        )
-        self.retry_after = retry_after
-
-
-# ---------------------------------------------------------------------------
-# Модели черновика листинга
-# ---------------------------------------------------------------------------
-
-
-class ListingPolicies(BaseModel):
-    """Идентификаторы Business Policies продавца."""
-
-    fulfillment_policy_id: str | None = None
-    payment_policy_id: str | None = None
-    return_policy_id: str | None = None
-
-
-class ListingVariant(BaseModel):
-    """Вариант (отдельный SKU) внутри вариативного листинга."""
-
-    sku: str
-    aspects: dict[str, list[str]] = Field(default_factory=dict)
-    price: Decimal | None = None
-    price_confirmed: bool = False
-    quantity: int = 0
-    image_urls: list[str] = Field(default_factory=list)
-    gtin: str | None = None
-    mpn: str | None = None
-
-
 class ListingDraft(BaseModel):
-    """Согласованная версия карточки, готовая к проверке и публикации.
+    """Согласованная версия карточки, готовая к проверке и публикации."""
 
-    Для вариативного листинга `sku` — ключ группы (`inventoryItemGroupKey`), а `variants` — отдельные SKU.
-    Цена продажи и количество — только явно подтверждённые пользователем значения.
-    """
-
-    marketplace_id: str = "EBAY_US"
+    marketplace_id: str = "WOOCOMMERCE"
     sku: str
     title: str
     description: str = ""
     category_id: str | None = None
-    condition: str | None = None
+    categories: list[str] = Field(default_factory=list)
     brand: str | None = None
     mpn: str | None = None
     gtin: str | None = None
-    epid: str | None = None
-    epid_confirmed: bool = False
     aspects: dict[str, list[str]] = Field(default_factory=dict)
+    attributes: dict[str, str] = Field(default_factory=dict)
     price: Decimal | None = None
-    currency: str = "USD"
+    currency: str = "RUB"
     price_confirmed: bool = False
-    quantity: int = 0
+    quantity: int = 1
     image_urls: list[str] = Field(default_factory=list)
-    variants: list[ListingVariant] = Field(default_factory=list)
-    varies_by: list[str] = Field(default_factory=list)
-    aspects_image_varies_by: list[str] = Field(default_factory=list)
-    policies: ListingPolicies = Field(default_factory=ListingPolicies)
-    merchant_location_key: str | None = None
-    content_language: str = "en-US"
     card_version: int = 1
     approved_fingerprint: str | None = None
-
-    @property
-    def is_variation(self) -> bool:
-        """Листинг вариативный, если заданы варианты."""
-        return bool(self.variants)
 
 
 def _canonical_default(value: Any) -> Any:
@@ -207,11 +141,6 @@ def compute_fingerprint(draft: ListingDraft) -> str:
     payload = draft.model_dump(mode="python", exclude={"approved_fingerprint", "card_version"})
     raw = json.dumps(payload, default=_canonical_default, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
-
-
-# ---------------------------------------------------------------------------
-# Readiness и результат публикации
-# ---------------------------------------------------------------------------
 
 
 class IssueSeverity(StrEnum):
@@ -231,7 +160,7 @@ class ReadinessIssue(BaseModel):
 
 
 class ReadinessReport(BaseModel):
-    """Итог `eBay Listing Readiness`: `ready=True` только при отсутствии блокирующих замечаний."""
+    """Итог проверки готовности: `ready=True` только при отсутствии блокирующих замечаний."""
 
     ready: bool
     issues: list[ReadinessIssue] = Field(default_factory=list)
@@ -252,17 +181,6 @@ class ReadinessReport(BaseModel):
         return cls(ready=ready, issues=issues, computed_fingerprint=fingerprint, checked_remote=checked_remote)
 
 
-class SkuOutcome(BaseModel):
-    """Результат шага публикации для отдельного SKU (нужен для `partial success`)."""
-
-    sku: str
-    step: str
-    ok: bool
-    offer_id: str | None = None
-    error_code: str | None = None
-    message: str | None = None
-
-
 class PublishResult(BaseModel):
     """Результат `publish`. Подтверждённой считается только публикация с `confirmed_via_readback=True`."""
 
@@ -271,29 +189,26 @@ class PublishResult(BaseModel):
     message: str | None = None
     retryable: bool = False
     partial: bool = False
-    marketplace_id: str = "EBAY_US"
+    marketplace_id: str = "WOOCOMMERCE"
     idempotency_key: str | None = None
     fingerprint: str | None = None
     inventory_item_skus: list[str] = Field(default_factory=list)
-    inventory_item_group_key: str | None = None
-    offer_ids: dict[str, str] = Field(default_factory=dict)
     listing_id: str | None = None
+    listing_url: str | None = None
+    admin_url: str | None = None
     image_urls: list[str] = Field(default_factory=list)
-    sku_results: list[SkuOutcome] = Field(default_factory=list)
     issues: list[ReadinessIssue] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
-    listing_fees: list[dict[str, Any]] = Field(default_factory=list)
     confirmed_via_readback: bool = False
 
     def to_publication_fields(self, draft: ListingDraft) -> dict[str, Any]:
-        """Поля для записи `MarketplacePublication` (без привязки к job/card, их задаёт вызывающий код)."""
-        first_offer = next(iter(self.offer_ids.values()), None)
+        """Поля для записи `MarketplacePublication` (без привязки к job/card)."""
         return {
-            "adapter_key": "ebay",
+            "adapter_key": "woocommerce",
             "marketplace_id": self.marketplace_id,
             "external_category_id": draft.category_id,
-            "external_item_id": self.inventory_item_group_key or next(iter(self.inventory_item_skus), None),
-            "external_offer_id": first_offer,
+            "external_item_id": next(iter(self.inventory_item_skus), None) or draft.sku,
+            "external_offer_id": None,
             "external_listing_id": self.listing_id,
             "idempotency_key": self.idempotency_key,
             "approved_fingerprint": self.fingerprint,
@@ -307,12 +222,11 @@ class PublishResult(BaseModel):
 
 
 class PublicationRef(BaseModel):
-    """Внешние идентификаторы для read-back/восстановления после потери worker."""
+    """Внешние идентификаторы для read-back/восстановления после сбоя."""
 
     sku: str | None = None
-    offer_id: str | None = None
-    inventory_item_group_key: str | None = None
-    marketplace_id: str = "EBAY_US"
+    external_id: str | None = None
+    marketplace_id: str = "WOOCOMMERCE"
 
 
 class PublicationSnapshot(BaseModel):
@@ -321,37 +235,37 @@ class PublicationSnapshot(BaseModel):
     found: bool
     status: PublicationStatus
     listing_id: str | None = None
-    offers: list[dict[str, Any]] = Field(default_factory=list)
+    listing_url: str | None = None
     image_urls: list[str] = Field(default_factory=list)
     quantity: int | None = None
     checked_at: datetime | None = None
 
 
-# ---------------------------------------------------------------------------
-# Контракт
-# ---------------------------------------------------------------------------
-
-
 @runtime_checkable
 class MarketplaceAdapter(Protocol):
-    """Унифицированный интерфейс передачи карточек в целевой маркетплейс."""
+    """Унифицированный интерфейс передачи карточек в целевую площадку."""
 
     marketplace_code: str
 
     def validate_listing(self, draft: ListingDraft, *, current_card_version: int | None = None) -> ReadinessReport:
-        """Локальная проверка без сетевых вызовов (цена, версия/fingerprint, медиа-URL, структура)."""
+        """Локальная проверка без сетевых вызовов."""
         ...
 
     def readiness(self, draft: ListingDraft, *, current_card_version: int | None = None) -> ReadinessReport:
-        """Полная проверка готовности: локальная + данные площадки (aspects, policies, locations)."""
+        """Полная проверка готовности."""
         ...
 
     def publish(
-        self, draft: ListingDraft, *, idempotency_key: str, current_card_version: int | None = None
+        self,
+        draft: ListingDraft,
+        *,
+        idempotency_key: str,
+        current_card_version: int | None = None,
+        images: list[ImageBlob] | None = None,
     ) -> PublishResult:
         """Публикует карточку; повтор с тем же `idempotency_key` безопасен."""
         ...
 
     def get_publication(self, ref: PublicationRef) -> PublicationSnapshot:
-        """Читает фактическое состояние публикации (read-back / реконсиляция `UNCONFIRMED`)."""
+        """Читает фактическое состояние публикации (read-back)."""
         ...

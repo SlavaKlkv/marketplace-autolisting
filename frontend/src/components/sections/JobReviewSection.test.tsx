@@ -267,7 +267,7 @@ describe('JobReviewSection', () => {
     expect(screen.queryByText(/Разбираем страницы каталога/)).not.toBeInTheDocument();
   });
 
-  it('показывает статус eBay Sandbox, запускает массовую публикацию и выводит итоговую сводку', () => {
+  it('показывает статус WooCommerce, запускает массовую публикацию и выводит итоговую сводку', () => {
     const onBulkPublish = vi.fn();
     const onDismissPublishSummary = vi.fn();
 
@@ -288,12 +288,12 @@ describe('JobReviewSection', () => {
         busy={false}
         onBulkReview={vi.fn()}
         onResetWorkspace={vi.fn()}
-        ebayStatus={{
-          environment: 'sandbox',
-          host: 'https://api.sandbox.ebay.com',
-          marketplace_id: 'EBAY_US',
-          application_credentials: true,
-          user_authorization: true,
+        marketplaceStatus={{
+          provider: 'woocommerce',
+          store_url: 'http://localhost:8081',
+          admin_url: 'http://localhost:8081/wp-admin/',
+          currency: 'RUB',
+          credentials: true,
           connected: true,
         }}
         publicationsByCard={{
@@ -302,11 +302,11 @@ describe('JobReviewSection', () => {
             title: 'Камера',
             status: 'PUBLISHED',
             confirmed_via_readback: true,
-            listing_id: '1100556677',
-            listing_url: 'https://www.sandbox.ebay.com/itm/1100556677',
-            offer_id: 'offer-1',
+            listing_id: '42',
+            listing_url: 'http://localhost:8081/product/kamera/',
+            admin_url: 'http://localhost:8081/wp-admin/post.php?post=42&action=edit',
             sku: 'SKU-1',
-            marketplace_id: 'EBAY_US',
+            marketplace_id: 'WOOCOMMERCE',
             error_code: null,
             error_message: null,
             issues: [],
@@ -325,11 +325,11 @@ describe('JobReviewSection', () => {
               title: 'Камера',
               status: 'PUBLISHED',
               confirmed_via_readback: true,
-              listing_id: '1100556677',
-              listing_url: 'https://www.sandbox.ebay.com/itm/1100556677',
-              offer_id: 'offer-1',
+              listing_id: '42',
+              listing_url: 'http://localhost:8081/product/kamera/',
+              admin_url: 'http://localhost:8081/wp-admin/post.php?post=42&action=edit',
               sku: 'SKU-1',
-              marketplace_id: 'EBAY_US',
+              marketplace_id: 'WOOCOMMERCE',
               error_code: null,
               error_message: null,
               issues: [],
@@ -343,17 +343,17 @@ describe('JobReviewSection', () => {
       />,
     );
 
-    expect(screen.getByText('eBay Sandbox подключён')).toBeInTheDocument();
-    expect(screen.getByText('Результат публикации на eBay Sandbox')).toBeInTheDocument();
+    expect(screen.getByText('Магазин WooCommerce подключён')).toBeInTheDocument();
+    expect(screen.getByText('Результат публикации в WooCommerce')).toBeInTheDocument();
     expect(
       screen.getByText('Всего: 1 · Опубликовано: 1 · Не подтверждено: 0 · С ошибкой: 0'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '1100556677' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '#42 · Открыть в магазине' })).toHaveAttribute(
       'href',
-      'https://www.sandbox.ebay.com/itm/1100556677',
+      'http://localhost:8081/product/kamera/',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать выбранные на eBay Sandbox' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать выбранные в магазин' }));
     expect(onBulkPublish).toHaveBeenCalledOnce();
   });
 });

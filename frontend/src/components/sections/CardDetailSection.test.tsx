@@ -138,7 +138,7 @@ describe('CardDetailSection', () => {
     expect(screen.getByLabelText('Название')).toHaveValue('Локаль');
     expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
     expect(screen.getByText('На проверке')).toBeInTheDocument();
-    expect(screen.queryByText('eBay')).not.toBeInTheDocument();
+    expect(screen.queryByText('WooCommerce')).not.toBeInTheDocument();
     expect(screen.getByText(/media\/1\.jpg/)).toBeInTheDocument();
     expect(screen.getByText('нет цены')).toBeInTheDocument();
 
@@ -429,10 +429,10 @@ describe('CardDetailSection', () => {
     expect(screen.queryByText('Вопрос 1?')).not.toBeInTheDocument();
   });
 
-  it('показывает секцию публикации на eBay Sandbox и итоговый результат со ссылкой', () => {
-    const onCheckEbayReadiness = vi.fn();
-    const onPublishToEbay = vi.fn();
-    const onRefreshEbayPublication = vi.fn();
+  it('показывает секцию публикации в WooCommerce и итоговый результат со ссылкой', () => {
+    const onCheckMarketplaceReadiness = vi.fn();
+    const onPublishToMarketplace = vi.fn();
+    const onRefreshMarketplacePublication = vi.fn();
 
     renderWithProviders(
       <CardDetailSection
@@ -448,58 +448,62 @@ describe('CardDetailSection', () => {
         requestText=""
         onRequestTextChange={vi.fn()}
         onCardAction={vi.fn()}
-        ebayStatus={{
-          environment: 'sandbox',
-          host: 'https://api.sandbox.ebay.com',
-          marketplace_id: 'EBAY_US',
-          application_credentials: true,
-          user_authorization: true,
+        marketplaceStatus={{
+          provider: 'woocommerce',
+          store_url: 'http://localhost:8081',
+          admin_url: 'http://localhost:8081/wp-admin/',
+          currency: 'RUB',
+          credentials: true,
           connected: true,
         }}
-        ebayReadiness={{
+        marketplaceReadiness={{
           ready: true,
           issues: [],
           computed_fingerprint: 'fp',
-          checked_remote: true,
+          checked_remote: false,
         }}
-        ebayPublication={{
+        marketplacePublication={{
           card_id: 'card-1',
           title: 'Локаль',
           status: 'PUBLISHED',
           confirmed_via_readback: true,
-          listing_id: '1100998877',
-          listing_url: 'https://www.sandbox.ebay.com/itm/1100998877',
-          offer_id: 'offer-1',
+          listing_id: '42',
+          listing_url: 'http://localhost:8081/product/lokal/',
+          admin_url: 'http://localhost:8081/wp-admin/post.php?post=42&action=edit',
           sku: 'SKU-1',
-          marketplace_id: 'EBAY_US',
+          marketplace_id: 'WOOCOMMERCE',
           error_code: null,
           error_message: null,
           issues: [],
           warnings: [],
           updated_at: null,
         }}
-        onCheckEbayReadiness={onCheckEbayReadiness}
-        onPublishToEbay={onPublishToEbay}
-        onRefreshEbayPublication={onRefreshEbayPublication}
+        onCheckMarketplaceReadiness={onCheckMarketplaceReadiness}
+        onPublishToMarketplace={onPublishToMarketplace}
+        onRefreshMarketplacePublication={onRefreshMarketplacePublication}
       />,
     );
 
-    expect(screen.getByText('Публикация на eBay Sandbox')).toBeInTheDocument();
-    expect(screen.getByText('Карточка готова к публикации на eBay Sandbox')).toBeInTheDocument();
-    expect(screen.getByText('Listing ID: 1100998877')).toBeInTheDocument();
-    expect(screen.getByText(/Подтверждено чтением с eBay/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Открыть листинг в Sandbox' })).toHaveAttribute(
+    expect(screen.getByText('Публикация в WooCommerce')).toBeInTheDocument();
+    expect(screen.getByText('Карточка готова к публикации в магазин')).toBeInTheDocument();
+    expect(screen.getByText('ID товара: 42')).toBeInTheDocument();
+    expect(screen.getByText(/Подтверждено чтением из магазина/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть в магазине' })).toHaveAttribute(
       'href',
-      'https://www.sandbox.ebay.com/itm/1100998877',
+      'http://localhost:8081/product/lokal/',
+    );
+    expect(screen.getByRole('link', { name: 'Открыть в админке' })).toHaveAttribute(
+      'href',
+      'http://localhost:8081/wp-admin/post.php?post=42&action=edit',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Проверить готовность' }));
-    expect(onCheckEbayReadiness).toHaveBeenCalledOnce();
+    expect(onCheckMarketplaceReadiness).toHaveBeenCalledOnce();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать на eBay Sandbox' }));
-    expect(onPublishToEbay).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать в магазин' }));
+    expect(onPublishToMarketplace).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
-    expect(onRefreshEbayPublication).toHaveBeenCalledOnce();
+    expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
   });
 });

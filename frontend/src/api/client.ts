@@ -56,19 +56,18 @@ export {
 } from './admin';
 
 export type {
-  EbayStatus,
-  EbayPublicationStatus,
-  EbayReadinessIssue,
-  EbayReadinessReport,
+  MarketplaceStatus,
+  MarketplacePublicationStatus,
+  MarketplaceReadinessIssue,
+  MarketplaceReadinessReport,
   CardPublicationSummary,
   BulkPublishResponse,
 } from './marketplace';
 export {
-  getEbayStatus,
-  getEbayConsentUrl,
-  getJobEbayPublications,
-  checkCardEbayReadiness,
-  publishCardToEbay,
-  publishCardsBulkToEbay,
-  refreshCardEbayPublication,
+  getMarketplaceStatus,
+  getJobPublications,
+  checkCardReadiness,
+  publishCard,
+  publishCardsBulk,
+  refreshCardPublication,
 } from './marketplace';
