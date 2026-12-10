@@ -413,7 +413,9 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('attr_1: cand_1')).toBeInTheDocument();
     expect(screen.queryByText('attr_6: cand_6')).not.toBeInTheDocument();
     fireEvent.click(
-      within(screen.getByLabelText('Предложения по улучшению')).getByRole('button', { name: '2' }),
+      within(screen.getByLabelText('Предложения по улучшению')).getByRole('button', {
+        name: 'Страница 2',
+      }),
     );
     expect(screen.getByText('attr_6: cand_6')).toBeInTheDocument();
     expect(screen.queryByText('attr_1: cand_1')).not.toBeInTheDocument();
@@ -421,7 +423,7 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('Вопрос 1?')).toBeInTheDocument();
     expect(screen.queryByText('Вопрос 6?')).not.toBeInTheDocument();
     fireEvent.click(
-      within(screen.getByLabelText('Вопросы и правки')).getByRole('button', { name: '2' }),
+      within(screen.getByLabelText('Вопросы и правки')).getByRole('button', { name: 'Страница 2' }),
     );
     expect(screen.getByText('Вопрос 6?')).toBeInTheDocument();
     expect(screen.queryByText('Вопрос 1?')).not.toBeInTheDocument();
