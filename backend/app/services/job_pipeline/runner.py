@@ -18,6 +18,8 @@ from app.models import DocumentBlock, ProcessingJob, Product, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
+from app.services.job_pipeline.embedded_media import attach_embedded_images
+from app.services.job_pipeline.matching import match_and_merge_job_products
 from app.services.job_pipeline.persistence import (
     attach_source_image_media,
     blocks_as_dicts,
@@ -185,6 +187,19 @@ def continue_after_parse(
         document=document,
         blocks=block_dicts,
         target_product_ids=created_product_ids or None,
+    )
+    attach_embedded_images(
+        session,
+        settings,
+        document=document,
+        content=content,
+        new_product_ids=created_product_ids,
+    )
+    match_and_merge_job_products(
+        session,
+        job_id=job_id,
+        new_product_ids=created_product_ids,
+        provider=text_provider,
     )
     commit_if_enabled(session, commit_progress)
 

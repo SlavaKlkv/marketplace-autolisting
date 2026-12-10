@@ -172,6 +172,57 @@ def resolve_clarification(session: Session, question_id: str) -> UserClarificati
         return item
     if item.status != ClarificationStatus.ANSWERED.value or not item.answer_text:
         raise _error("CLARIFICATION_NOT_ANSWERED", "Сначала необходимо ответить на уточнение.")
+    if item.target_field == "product_merge":
+        from app.models import Product, ProductMatchCandidate
+        from app.services.job_pipeline.matching import merge_products
+
+        options = [option for option in item.answer_options if isinstance(option, dict)]
+        selected = next((option for option in options if option.get("action") == item.answer_text), None)
+        if selected is None:
+            raise _error("CLARIFICATION_INVALID_ANSWER", "Выберите один из предложенных вариантов.", 422)
+        left_id, right_id = (UUID(str(value)) for value in item.scope_entity_ids[:2])
+        candidate = session.execute(
+            select(ProductMatchCandidate).where(
+                ProductMatchCandidate.processing_job_id == item.processing_job_id,
+                ProductMatchCandidate.left_entity_id == left_id,
+                ProductMatchCandidate.right_entity_id == right_id,
+            )
+        ).scalar_one_or_none()
+        if selected["action"] == "merge":
+            target = session.get(Product, left_id)
+            duplicate = session.get(Product, right_id)
+            if target is None or duplicate is None or target.processing_job_id != item.processing_job_id:
+                raise _error("CLARIFICATION_STALE", "Товары изменились. Обновите страницу.")
+            merge_products(session, target=target, duplicate=duplicate)
+            if candidate is not None:
+                candidate.status = "USER_MERGED"
+        elif candidate is not None:
+            candidate.status = "REJECTED"
+    elif item.target_field == "media" and item.reason == "AMBIGUOUS_MEDIA_ASSOCIATION":
+        from app.models import Product, ProductMedia
+        from app.services.job_pipeline.matching import _sync_target_cards_media
+
+        valid_ids = {str(option.get("product_id")) for option in item.answer_options if isinstance(option, dict)}
+        if item.answer_text not in valid_ids:
+            raise _error("CLARIFICATION_INVALID_ANSWER", "Выберите товар из списка.", 422)
+        product_id = UUID(item.answer_text)
+        product = session.get(Product, product_id)
+        scope_id = _single_uuid(item.scope_entity_ids)
+        if product is None or product.processing_job_id != item.processing_job_id or scope_id is None:
+            raise _error("CLARIFICATION_STALE", "Товар или фото изменились. Обновите страницу.")
+        media_filter = (
+            ProductMedia.id == scope_id if item.scope_type == "media" else ProductMedia.source_document_id == scope_id
+        )
+        for media in session.execute(
+            select(ProductMedia).where(
+                ProductMedia.processing_job_id == item.processing_job_id,
+                media_filter,
+                ProductMedia.product_id.is_(None),
+            )
+        ).scalars():
+            media.product_id = product_id
+        session.flush()
+        _sync_target_cards_media(session, target_id=product_id, duplicate_id=product_id)
     item.status = ClarificationStatus.RESOLVED.value
     item.resolved_at = datetime.now(UTC)
     if item.target_field:
