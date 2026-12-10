@@ -12,9 +12,9 @@ const fetchJobProgress = vi.fn();
 const fetchCards = vi.fn();
 const fetchCard = vi.fn();
 const bulkReviewCards = vi.fn();
-const getEbayStatus = vi.fn();
-const getJobEbayPublications = vi.fn();
-const publishCardsBulkToEbay = vi.fn();
+const getMarketplaceStatus = vi.fn();
+const getJobPublications = vi.fn();
+const publishCardsBulk = vi.fn();
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
@@ -28,9 +28,9 @@ vi.mock('../api/client', async () => {
     fetchCards: (...args: unknown[]) => fetchCards(...args),
     fetchCard: (...args: unknown[]) => fetchCard(...args),
     bulkReviewCards: (...args: unknown[]) => bulkReviewCards(...args),
-    getEbayStatus: (...args: unknown[]) => getEbayStatus(...args),
-    getJobEbayPublications: (...args: unknown[]) => getJobEbayPublications(...args),
-    publishCardsBulkToEbay: (...args: unknown[]) => publishCardsBulkToEbay(...args),
+    getMarketplaceStatus: (...args: unknown[]) => getMarketplaceStatus(...args),
+    getJobPublications: (...args: unknown[]) => getJobPublications(...args),
+    publishCardsBulk: (...args: unknown[]) => publishCardsBulk(...args),
   };
 });
 
@@ -38,15 +38,15 @@ describe('MiniAppPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    getEbayStatus.mockResolvedValue({
-      environment: 'sandbox',
-      host: 'https://api.sandbox.ebay.com',
-      marketplace_id: 'EBAY_US',
-      application_credentials: true,
-      user_authorization: true,
+    getMarketplaceStatus.mockResolvedValue({
+      provider: 'woocommerce',
+      store_url: 'http://localhost:8081',
+      admin_url: 'http://localhost:8081/wp-admin/',
+      currency: 'RUB',
+      credentials: true,
       connected: true,
     });
-    getJobEbayPublications.mockResolvedValue([]);
+    getJobPublications.mockResolvedValue([]);
     fetchJobProgress.mockResolvedValue({
       job_id: '00000000-0000-0000-0000-000000000001',
       workflow_status: 'RUNNING',
@@ -140,7 +140,7 @@ describe('MiniAppPage', () => {
     expect(screen.queryByText('Проверка карточек')).not.toBeInTheDocument();
     expect(screen.getByText('Из каталога')).toBeInTheDocument();
     expect(screen.getByText('Без категории')).toBeInTheDocument();
-    expect(screen.queryByText('eBay')).not.toBeInTheDocument();
+    expect(screen.queryByText('WooCommerce')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
     await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());

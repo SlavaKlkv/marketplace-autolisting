@@ -28,7 +28,7 @@ from app.services.s3 import S3StorageService
 
 router = APIRouter(prefix="/exports", tags=["exports"])
 
-DEFAULT_MAPPING_CODE = "default_ebay_sandbox"
+DEFAULT_MAPPING_CODE = "default_woocommerce"
 
 
 class ExportCreateRequest(BaseModel):

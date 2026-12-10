@@ -1,27 +1,27 @@
 import { request } from './http';
 
-export interface EbayStatus {
-  environment: string;
-  host: string;
-  marketplace_id: string;
-  application_credentials: boolean;
-  user_authorization: boolean;
+export interface MarketplaceStatus {
+  provider: string;
+  store_url: string;
+  admin_url: string;
+  currency: string;
+  credentials: boolean;
   connected: boolean;
 }
 
-export type EbayPublicationStatus =
+export type MarketplacePublicationStatus =
   'NOT_SUBMITTED' | 'SUBMITTED' | 'PUBLISHED' | 'UNCONFIRMED' | 'FAILED';
 
-export interface EbayReadinessIssue {
+export interface MarketplaceReadinessIssue {
   code: string;
   severity: 'BLOCKING' | 'WARNING';
   message: string;
   field: string | null;
 }
 
-export interface EbayReadinessReport {
+export interface MarketplaceReadinessReport {
   ready: boolean;
-  issues: EbayReadinessIssue[];
+  issues: MarketplaceReadinessIssue[];
   computed_fingerprint: string | null;
   checked_remote: boolean;
 }
@@ -29,16 +29,16 @@ export interface EbayReadinessReport {
 export interface CardPublicationSummary {
   card_id: string;
   title: string | null;
-  status: EbayPublicationStatus;
+  status: MarketplacePublicationStatus;
   confirmed_via_readback: boolean;
   listing_id: string | null;
   listing_url: string | null;
-  offer_id: string | null;
+  admin_url: string | null;
   sku: string | null;
   marketplace_id: string;
   error_code: string | null;
   error_message: string | null;
-  issues: EbayReadinessIssue[];
+  issues: MarketplaceReadinessIssue[];
   warnings: string[];
   updated_at: string | null;
 }
@@ -51,39 +51,46 @@ export interface BulkPublishResponse {
   results: CardPublicationSummary[];
 }
 
-export function getEbayStatus(): Promise<EbayStatus> {
-  return request<EbayStatus>('/api/v1/marketplace/ebay/status');
+export function getMarketplaceStatus(): Promise<MarketplaceStatus> {
+  return request<MarketplaceStatus>('/api/v1/marketplace/woocommerce/status');
 }
 
-export function getEbayConsentUrl(): Promise<{ url: string; state: string }> {
-  return request<{ url: string; state: string }>('/api/v1/marketplace/ebay/consent-url');
+export function getJobPublications(jobId: string): Promise<CardPublicationSummary[]> {
+  return request<CardPublicationSummary[]>(
+    `/api/v1/marketplace/woocommerce/jobs/${jobId}/publications`,
+  );
 }
 
-export function getJobEbayPublications(jobId: string): Promise<CardPublicationSummary[]> {
-  return request<CardPublicationSummary[]>(`/api/v1/marketplace/ebay/jobs/${jobId}/publications`);
+export function checkCardReadiness(cardId: string): Promise<MarketplaceReadinessReport> {
+  return request<MarketplaceReadinessReport>(
+    `/api/v1/marketplace/woocommerce/cards/${cardId}/readiness`,
+    {
+      method: 'POST',
+    },
+  );
 }
 
-export function checkCardEbayReadiness(cardId: string): Promise<EbayReadinessReport> {
-  return request<EbayReadinessReport>(`/api/v1/marketplace/ebay/cards/${cardId}/readiness`, {
-    method: 'POST',
-  });
+export function publishCard(cardId: string): Promise<CardPublicationSummary> {
+  return request<CardPublicationSummary>(
+    `/api/v1/marketplace/woocommerce/cards/${cardId}/publish`,
+    {
+      method: 'POST',
+    },
+  );
 }
 
-export function publishCardToEbay(cardId: string): Promise<CardPublicationSummary> {
-  return request<CardPublicationSummary>(`/api/v1/marketplace/ebay/cards/${cardId}/publish`, {
-    method: 'POST',
-  });
-}
-
-export function publishCardsBulkToEbay(cardIds: string[]): Promise<BulkPublishResponse> {
-  return request<BulkPublishResponse>('/api/v1/marketplace/ebay/cards/publish-bulk', {
+export function publishCardsBulk(cardIds: string[]): Promise<BulkPublishResponse> {
+  return request<BulkPublishResponse>('/api/v1/marketplace/woocommerce/cards/publish-bulk', {
     method: 'POST',
     body: { card_ids: cardIds },
   });
 }
 
-export function refreshCardEbayPublication(cardId: string): Promise<CardPublicationSummary> {
-  return request<CardPublicationSummary>(`/api/v1/marketplace/ebay/cards/${cardId}/refresh`, {
-    method: 'POST',
-  });
+export function refreshCardPublication(cardId: string): Promise<CardPublicationSummary> {
+  return request<CardPublicationSummary>(
+    `/api/v1/marketplace/woocommerce/cards/${cardId}/refresh`,
+    {
+      method: 'POST',
+    },
+  );
 }

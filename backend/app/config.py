@@ -131,18 +131,14 @@ class Settings(BaseSettings):
     local_vision_api_key: str = ""
     local_vision_model: str = ""
 
-    # eBay Sandbox (Этап 7)
-    ebay_env: Literal["sandbox", "production"] = "sandbox"
-    ebay_sandbox_client_id: str = ""
-    ebay_sandbox_client_secret: str = ""
-    ebay_sandbox_dev_id: str = ""
-    ebay_sandbox_redirect_uri: str = ""
-    ebay_sandbox_refresh_token: str = ""
-    ebay_sandbox_marketplace_id: str = "EBAY_US"
-    ebay_http_timeout_seconds: float = Field(default=15.0, gt=0)
-    ebay_media_min_remaining_seconds: int = Field(default=900, ge=0)
-    ebay_rate_limit_per_second: int = Field(default=10, ge=1)
-    ebay_rate_limit_per_day: int = Field(default=5000, ge=1)
+    # WooCommerce (локальный магазин DEV)
+    woocommerce_base_url: str = "http://woocommerce"
+    woocommerce_public_url: str = "http://localhost:8081"
+    woocommerce_username: str = ""
+    woocommerce_app_password: str = ""
+    woocommerce_credentials_file: str = "/run/woocommerce/credentials.json"
+    woocommerce_currency: str = "RUB"
+    woocommerce_http_timeout_seconds: float = Field(default=20.0, gt=0)
 
     # Лимит карточек при подготовке после parse (0 — без ограничения)
     pipeline_max_cards: int = Field(default=0, ge=0, le=5000)

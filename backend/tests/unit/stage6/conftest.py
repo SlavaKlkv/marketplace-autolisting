@@ -18,7 +18,7 @@ from app.models import Base, ProcessingJob
 
 # В Docker TEST доступен только `backend/` (`/app`); mapping лежит в test fixtures.
 FIXTURES_ROOT = Path(__file__).resolve().parents[2] / "fixtures"
-DEFAULT_MAPPING_PATH = FIXTURES_ROOT / "marketplace_mappings" / "default_ebay_sandbox.yaml"
+DEFAULT_MAPPING_PATH = FIXTURES_ROOT / "marketplace_mappings" / "default_woocommerce.yaml"
 REPO_ROOT = Path(__file__).resolve().parents[4]  # локально — корень репо; в Docker — `/`
 
 
@@ -59,7 +59,7 @@ def job(session: Session) -> ProcessingJob:
 
 @pytest.fixture
 def mapping() -> ListingMapping:
-    """Стандартный mapping eBay Sandbox из configs/."""
+    """Стандартный mapping WooCommerce из configs/."""
     return load_mapping(DEFAULT_MAPPING_PATH)
 
 

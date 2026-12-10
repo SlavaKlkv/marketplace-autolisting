@@ -19,8 +19,8 @@ import type {
   BulkPublishResponse,
   CardPublicationSummary,
   CardSummary,
-  EbayStatus,
   JobProgress,
+  MarketplaceStatus,
 } from '../../api/client';
 import {
   getApprovalStatusMeta,
@@ -41,7 +41,7 @@ interface JobReviewSectionProps {
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onResetWorkspace: () => void;
-  ebayStatus?: EbayStatus | null;
+  marketplaceStatus?: MarketplaceStatus | null;
   publicationsByCard?: Record<string, CardPublicationSummary>;
   bulkPublishSummary?: BulkPublishResponse | null;
   onBulkPublish?: () => void;
@@ -60,7 +60,7 @@ export function JobReviewSection({
   busy,
   onBulkReview,
   onResetWorkspace,
-  ebayStatus = null,
+  marketplaceStatus = null,
   publicationsByCard = {},
   bulkPublishSummary = null,
   onBulkPublish,
@@ -235,22 +235,42 @@ export function JobReviewSection({
                     loading={publishing}
                     onClick={onBulkPublish}
                   >
-                    {t('ebayBulkPublish')}
+                    {t('marketBulkPublish')}
                   </Button>
                 ) : null}
               </Group>
             </Group>
 
-            {ebayStatus ? (
+            {marketplaceStatus ? (
               <Group gap="xs" align="center" wrap="wrap">
-                <Badge color={ebayStatus.connected ? 'teal' : 'gray'} variant="light" size="sm">
-                  {ebayStatus.connected ? t('ebayConnected') : t('ebayDisconnected')}
+                <Badge
+                  color={marketplaceStatus.connected ? 'teal' : 'gray'}
+                  variant="light"
+                  size="sm"
+                >
+                  {marketplaceStatus.connected ? t('marketConnected') : t('marketDisconnected')}
                 </Badge>
-                <Text size="xs" c="dimmed">
-                  {ebayStatus.connected
-                    ? `${ebayStatus.marketplace_id} · ${ebayStatus.environment}`
-                    : t('ebayDisconnectedHint')}
-                </Text>
+                {marketplaceStatus.connected ? (
+                  <>
+                    <Text size="xs" c="dimmed">
+                      {marketplaceStatus.currency}
+                    </Text>
+                    {marketplaceStatus.store_url ? (
+                      <Anchor
+                        href={marketplaceStatus.store_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        size="xs"
+                      >
+                        {t('marketOpenStore')}
+                      </Anchor>
+                    ) : null}
+                  </>
+                ) : (
+                  <Text size="xs" c="dimmed">
+                    {t('marketDisconnectedHint')}
+                  </Text>
+                )}
               </Group>
             ) : null}
 
@@ -264,13 +284,13 @@ export function JobReviewSection({
                       : 'teal'
                 }
                 variant="light"
-                title={t('ebayBulkSummaryTitle')}
+                title={t('marketBulkSummaryTitle')}
                 withCloseButton={Boolean(onDismissPublishSummary)}
                 onClose={onDismissPublishSummary}
               >
                 <Stack gap="xs">
                   <Text size="xs" fw={500}>
-                    {t('ebayBulkSummaryCounts', {
+                    {t('marketBulkSummaryCounts', {
                       total: bulkPublishSummary.total,
                       published: bulkPublishSummary.published,
                       unconfirmed: bulkPublishSummary.unconfirmed,
@@ -296,7 +316,19 @@ export function JobReviewSection({
                               rel="noreferrer"
                               size="xs"
                             >
-                              {item.listing_id ?? t('ebayOpenListing')}
+                              {item.listing_id
+                                ? `#${item.listing_id} · ${t('marketOpenListing')}`
+                                : t('marketOpenListing')}
+                            </Anchor>
+                          ) : null}
+                          {item.admin_url ? (
+                            <Anchor
+                              href={item.admin_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              size="xs"
+                            >
+                              {t('marketOpenAdmin')}
                             </Anchor>
                           ) : null}
                         </Group>
@@ -385,7 +417,7 @@ export function JobReviewSection({
                           size="xs"
                           onClick={(event) => event.stopPropagation()}
                         >
-                          {t('ebayOpenListing')}
+                          {t('marketOpenListing')}
                         </Anchor>
                       ) : null}
                       <Badge

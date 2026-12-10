@@ -22,7 +22,7 @@
 
 Канал ввода — Telegram Mini App (и HTTP API). Файлы сначала попадают в S3 quarantine
 и проходят ClamAV fail-closed; в pipeline допускаются только verified `VersionId`.
-Карточки версионируются (`PENDING` / `APPROVED` / `REJECTED`); публикация на eBay
+Карточки версионируются (`PENDING` / `APPROVED` / `REJECTED`); публикация в магазин
 не подменяется экспортом.
 
 <p align="center">
@@ -38,14 +38,14 @@
 | **AI budget** | Перед платным вызовом резервируется бюджет (`MAX_AI_BUDGET_PER_JOB`); без записи `AIUsageRecord` вызов не идёт |
 | **Версии карточек** | Правка или смена курса создаёт новую версию со статусом `PENDING`; устаревший fingerprint отклоняется |
 | **Export ≠ publish** | `ExportArtifact` (JSON/CSV) — аудит и диагностика; публикация только через `MarketplaceAdapter` |
-| **eBay только Sandbox** | Production host и production keys блокируются; без OAuth — `CONNECTION_REQUIRED` (409), без подмены mock/export |
+| **WooCommerce** | Без внешней регистрации и платежей; без кредов — `CONNECTION_REQUIRED` (409), без подмены mock/export |
 
 ## Как это работает
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/pipeline-light.svg">
-  <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или eBay Sandbox; админка с X-Admin-Token">
+  <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или WooCommerce; админка с X-Admin-Token">
 </picture>
 
 ## Возможности
@@ -59,7 +59,7 @@
 | **Карточки** | Локали `ru` / `en` / `zh-CN`, Field Review, массовое согласование, Live Progress (polling) |
 | **Админка** | Заголовок `X-Admin-Token`; без токена в `prod` — `ADMIN_DISABLED` (403) |
 | **Экспорт** | Воспроизводимый `MarketplaceListingMapping`, spreadsheet-safe CSV, checksum в S3 |
-| **eBay Sandbox** | OAuth, readiness, Inventory/Media API, read-back; детали — [`docs/ebay-sandbox.md`](docs/ebay-sandbox.md) |
+| **WooCommerce** | Локальный магазин в DEV, загрузка фото в WordPress Media, upsert по SKU, read-back; детали — [`docs/woocommerce.md`](docs/woocommerce.md) |
 
 <br>
 
@@ -91,8 +91,8 @@ marketplace-autolisting/
 ├── backend/                 # FastAPI, Celery, Outbox, TelegramAdapter, Alembic, тесты
 ├── frontend/                # SPA: Mini App + админ-панель
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
-├── deploy/                  # ClamAV, S3 CORS, Caddy
-├── docs/                    # eBay Sandbox notes, SVG-схемы
+├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup
+├── docs/                    # Документация WooCommerce, SVG-схемы
 ├── .github/workflows/ci.yml
 ├── docker-compose*.yml
 ├── Makefile
@@ -108,7 +108,7 @@ make dev
 
 | Окружение | Команда | Порты |
 | --- | --- | --- |
-| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, RabbitMQ UI `:15672`, S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
+| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, WooCommerce `:8081`, RabbitMQ UI `:15672`, S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
 | **TEST** | `make test` | Изолированный прогон без публикации портов |
 | **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
 
@@ -132,7 +132,7 @@ make dev
 | `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
 | `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
 | `OPENROUTER_API_KEY` | Облачный VLM не вызывается |
-| `EBAY_SANDBOX_*` + refresh token | Публикация → `CONNECTION_REQUIRED`; export остаётся доступен |
+| `WOOCOMMERCE_*` | В DEV поднимается автоматически через `woocommerce-setup`; без кредов публикация → `CONNECTION_REQUIRED`, export остаётся доступен |
 | `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |
 | `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |
 | `CLAMAV_ENABLED=false` | Только для отладки; в PROD сканирование должно быть включено |
@@ -151,7 +151,7 @@ make dev
 | **Cards** | список, версии, локали, media, review, regenerate, field-reviews, clarifications |
 | **Exports** | `POST /exports`, `GET /exports`, `GET /exports/{id}`, `GET …/download` |
 | **Admin** | `/admin/jobs…` (+ restart) — заголовок `X-Admin-Token` |
-| **eBay** | `/marketplace/ebay/{status,consent-url,readiness,publish,publications}` |
+| **WooCommerce** | `/marketplace/woocommerce/{status,jobs/{id}/publications,cards/…}` |
 
 ## Экспорт
 

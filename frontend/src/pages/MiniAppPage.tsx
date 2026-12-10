@@ -7,9 +7,9 @@ import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
 import { useCardDetail } from '../hooks/useCardDetail';
-import { useEbayPublishing } from '../hooks/useEbayPublishing';
 import { useFileUpload } from '../hooks/useFileUpload';
 import { useJobWorkspace } from '../hooks/useJobWorkspace';
+import { useMarketplacePublishing } from '../hooks/useMarketplacePublishing';
 import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 
 interface MiniAppPageProps {
@@ -42,7 +42,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
 
   const workspace = useJobWorkspace();
   const upload = useFileUpload();
-  const ebay = useEbayPublishing(workspace.jobId);
+  const market = useMarketplacePublishing(workspace.jobId);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const {
@@ -147,7 +147,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     { num: 3, label: t('stepReview') },
   ];
 
-  const errorMessage = uploadError ?? loadError ?? ebay.publishError;
+  const errorMessage = uploadError ?? loadError ?? market.publishError;
 
   return (
     <Stack gap="md">
@@ -171,7 +171,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           withCloseButton
           onClose={() => {
             setUploadError(null);
-            ebay.setPublishError(null);
+            market.setPublishError(null);
           }}
         >
           {errorMessage}
@@ -226,13 +226,15 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
             onRequestTextChange={setRequestText}
             onCardAction={actions.runCardAction}
             onAfterReview={handleAfterReview}
-            ebayStatus={ebay.ebayStatus}
-            ebayPublication={ebay.publicationsByCard[cardDetail.card_id] ?? null}
-            ebayReadiness={ebay.readinessByCard[cardDetail.card_id] ?? null}
-            onCheckEbayReadiness={() => void ebay.checkReadiness(cardDetail.card_id)}
-            onPublishToEbay={() => void ebay.publishSingle(cardDetail.card_id)}
-            onRefreshEbayPublication={() => void ebay.refreshPublication(cardDetail.card_id)}
-            publishingEbay={ebay.publishing}
+            marketplaceStatus={market.marketplaceStatus}
+            marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
+            marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
+            onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
+            onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
+            onRefreshMarketplacePublication={() =>
+              void market.refreshPublication(cardDetail.card_id)
+            }
+            publishingMarketplace={market.publishing}
           />
         </Stack>
       ) : (
@@ -248,15 +250,15 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           onBulkReview={handleBulkReview}
           onResetWorkspace={() => {
             setUploadError(null);
-            ebay.setPublishError(null);
+            market.setPublishError(null);
             workspace.resetWorkspace();
           }}
-          ebayStatus={ebay.ebayStatus}
-          publicationsByCard={ebay.publicationsByCard}
-          bulkPublishSummary={ebay.bulkSummary}
-          onBulkPublish={() => void ebay.bulkPublish(workspace.selectedIds)}
-          onDismissPublishSummary={() => ebay.setBulkSummary(null)}
-          publishing={ebay.publishing}
+          marketplaceStatus={market.marketplaceStatus}
+          publicationsByCard={market.publicationsByCard}
+          bulkPublishSummary={market.bulkSummary}
+          onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
+          onDismissPublishSummary={() => market.setBulkSummary(null)}
+          publishing={market.publishing}
         />
       )}
     </Stack>

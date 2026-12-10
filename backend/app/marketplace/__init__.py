@@ -1,1 +1,1 @@
-"""Адаптеры маркетплейсов (общий контракт, MockMarketplaceAdapter и eBay Sandbox)."""
+"""Адаптеры маркетплейсов (общий контракт, `MockMarketplaceAdapter` и `WooCommerceAdapter`)."""

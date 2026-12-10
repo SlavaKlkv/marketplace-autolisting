@@ -65,8 +65,8 @@ def test_csv_header_is_safe_for_hostile_mapping_targets(job: ProcessingJob) -> N
         {
             "code": "hostile",
             "version": "1",
-            "adapter_key": "ebay",
-            "marketplace_id": "EBAY_US",
+            "adapter_key": "woocommerce",
+            "marketplace_id": "WOOCOMMERCE",
             "fields": [{"target": "=evil", "source": "payload.brand_name"}],
         }
     )

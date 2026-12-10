@@ -1,9 +1,4 @@
-"""`MockMarketplaceAdapter` — детерминированный адаптер ТОЛЬКО для unit-тестов.
-
-Не используется как runtime-fallback: при отсутствии подключения к реальной площадке API возвращает
-`CONNECTION_REQUIRED`, а не публикует через mock. Адаптер повторяет ключевые гарантии контракта:
-локальный readiness, идемпотентность по `idempotency_key`, конфликт fingerprint и сценарные сбои.
-"""
+"""`MockMarketplaceAdapter` — детерминированный адаптер ТОЛЬКО для unit-тестов."""
 
 from __future__ import annotations
 
@@ -11,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from app.marketplace.base import (
+    ImageBlob,
     ListingDraft,
     MarketplaceErrorCode,
     PublicationRef,
@@ -19,14 +15,14 @@ from app.marketplace.base import (
     ReadinessReport,
     compute_fingerprint,
 )
-from app.marketplace.ebay.readiness import ReadinessContext, check_readiness
+from app.marketplace.readiness import check_readiness
 from app.schemas.enums import PublicationStatus
 
-MockScenario = Literal["ok", "timeout", "partial", "readback_mismatch", "api_error"]
+MockScenario = Literal["ok", "timeout", "readback_mismatch", "api_error"]
 
 
 class MockMarketplaceAdapter:
-    """In-memory адаптер: хранит публикации по SKU/ключу группы и умеет имитировать сбои."""
+    """In-memory адаптер: хранит публикации по SKU и имитирует сбои для тестов."""
 
     marketplace_code = "mock"
 
@@ -38,19 +34,23 @@ class MockMarketplaceAdapter:
         self._published: dict[str, PublishResult] = {}
 
     def validate_listing(self, draft: ListingDraft, *, current_card_version: int | None = None) -> ReadinessReport:
-        """Локальная проверка теми же правилами, что и у eBay-адаптера."""
-        return check_readiness(
-            draft, ReadinessContext(now=datetime.now(UTC)), current_card_version=current_card_version
-        )
+        """Локальная проверка готовности."""
+        return check_readiness(draft, current_card_version=current_card_version)
 
     def readiness(self, draft: ListingDraft, *, current_card_version: int | None = None) -> ReadinessReport:
         """Mock не имеет удалённых данных: совпадает с `validate_listing`."""
         return self.validate_listing(draft, current_card_version=current_card_version)
 
     def publish(
-        self, draft: ListingDraft, *, idempotency_key: str, current_card_version: int | None = None
+        self,
+        draft: ListingDraft,
+        *,
+        idempotency_key: str,
+        current_card_version: int | None = None,
+        images: list[ImageBlob] | None = None,
     ) -> PublishResult:
         """Публикует in-memory; повтор с тем же ключом возвращает прежний результат."""
+        del images
         fingerprint = compute_fingerprint(draft)
         base: dict[str, Any] = {
             "marketplace_id": draft.marketplace_id,
@@ -80,22 +80,12 @@ class MockMarketplaceAdapter:
                 **base,
             )
         self.publish_calls += 1
-        skus = [v.sku for v in draft.variants] or [draft.sku]
         if self.scenario == "timeout":
             return PublishResult(
                 status=PublicationStatus.UNCONFIRMED,
                 error_code=MarketplaceErrorCode.PUBLISH_UNCONFIRMED.value,
                 retryable=True,
-                inventory_item_skus=skus,
-                **base,
-            )
-        if self.scenario == "partial" and len(skus) > 1:
-            return PublishResult(
-                status=PublicationStatus.FAILED,
-                error_code=MarketplaceErrorCode.PARTIAL_SUCCESS.value,
-                partial=True,
-                retryable=True,
-                inventory_item_skus=skus,
+                inventory_item_skus=[draft.sku],
                 **base,
             )
         if self.scenario == "api_error":
@@ -103,13 +93,13 @@ class MockMarketplaceAdapter:
                 status=PublicationStatus.FAILED, error_code=MarketplaceErrorCode.API_ERROR.value, **base
             )
         mismatch = self.scenario == "readback_mismatch"
+        listing_id = str(len(self._published) + 1)
         result = PublishResult(
             status=PublicationStatus.UNCONFIRMED if mismatch else PublicationStatus.PUBLISHED,
             error_code=MarketplaceErrorCode.READBACK_MISMATCH.value if mismatch else None,
-            listing_id=f"mock-{len(self._published) + 1}",
-            inventory_item_skus=skus,
-            inventory_item_group_key=draft.sku if draft.is_variation else None,
-            offer_ids={sku: f"offer-{sku}" for sku in skus},
+            listing_id=listing_id,
+            listing_url=f"http://localhost:8081/product/{draft.sku.lower()}/",
+            inventory_item_skus=[draft.sku],
             image_urls=list(draft.image_urls),
             confirmed_via_readback=not mismatch,
             **base,
@@ -119,15 +109,19 @@ class MockMarketplaceAdapter:
         return result
 
     def get_publication(self, ref: PublicationRef) -> PublicationSnapshot:
-        """Состояние по SKU/ключу группы из памяти."""
-        result = self._published.get(ref.inventory_item_group_key or ref.sku or "")
+        """Read-back сохранённой in-memory публикации."""
+        result = self._published.get(ref.sku or "")
+        if result is None and ref.external_id:
+            result = next((item for item in self._published.values() if item.listing_id == ref.external_id), None)
         if result is None:
-            return PublicationSnapshot(found=False, status=PublicationStatus.NOT_SUBMITTED)
+            return PublicationSnapshot(
+                found=False, status=PublicationStatus.NOT_SUBMITTED, checked_at=datetime.now(UTC)
+            )
         return PublicationSnapshot(
             found=True,
             status=result.status,
             listing_id=result.listing_id,
-            offers=[{"offer_id": oid, "sku": sku} for sku, oid in result.offer_ids.items()],
-            image_urls=result.image_urls,
+            listing_url=result.listing_url,
+            image_urls=list(result.image_urls),
             checked_at=datetime.now(UTC),
         )
