@@ -8,7 +8,7 @@
 # --- Конфигурации Compose по окружениям ---
 COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compose.dev.yml  --env-file .env.dev
 COMPOSE_TEST = docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test
-COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml --env-file .env.prod
+COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod
 
 # Сообщение для make migration-dev MSG="описание"
 MSG ?= auto

@@ -1,4 +1,4 @@
-# WooCommerce: локальный магазин для публикации в DEV
+# WooCommerce: магазин для публикации
 
 Документ описывает интеграцию `WooCommerceAdapter` (`backend/app/marketplace/woocommerce/`) с локальным WordPress + WooCommerce в Docker Compose.
 
@@ -36,6 +36,7 @@
 
 ## Ограничения
 
-- Магазин поднимается только в `DEV`-окружении и не предназначен для production.
+- В PROD магазин поднимается через `docker-compose.prod.yml` с отдельными томами MariaDB и WordPress. Caddy публикует его по `https://<APP_DOMAIN>/store/`; backend обращается к нему по внутреннему адресу `http://woocommerce` и читает автоматически созданный Application Password из тома `woocommerce_secrets`.
+- Перед первым запуском PROD задайте `WOOCOMMERCE_DB_PASSWORD` и `WOOCOMMERCE_ADMIN_PASSWORD` в `.env.prod`. Данные магазина сохраняются в томах при обычном перезапуске.
 - Используется одна базовая валюта магазина (`WOOCOMMERCE_CURRENCY`, по умолчанию `RUB`).
 - Категории на стороне WooCommerce автоматически не создаются — товар публикуется как `simple` со статусом `publish`, SKU, ценой, остатком, описанием, атрибутами и изображениями.

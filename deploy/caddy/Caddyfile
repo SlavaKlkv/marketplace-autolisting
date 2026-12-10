@@ -1,6 +1,10 @@
 # Конфигурация Caddy reverse proxy и автоматического TLS для целевого VPS (Ubuntu 24.04 LTS)
 {$APP_DOMAIN:localhost} {
 	encode gzip
+	redir /store /store/
+	handle_path /store/* {
+		reverse_proxy woocommerce:80
+	}
 
 	handle /api/* {
 		reverse_proxy backend:8000

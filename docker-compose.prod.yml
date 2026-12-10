@@ -1,0 +1,76 @@
+services:
+  backend:
+    environment:
+      WOOCOMMERCE_BASE_URL: http://woocommerce
+      WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
+      WOOCOMMERCE_CREDENTIALS_FILE: /run/woocommerce/credentials.json
+    volumes:
+      - woocommerce_secrets:/run/woocommerce:ro
+
+  woocommerce-db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in .env.prod}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - woocommerce_db:/var/lib/mysql
+    networks: [app_net]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  woocommerce:
+    image: wordpress:6-php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      woocommerce-db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: woocommerce-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in .env.prod}
+      WORDPRESS_DB_NAME: wordpress
+      WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', getenv('WOOCOMMERCE_PUBLIC_URL'));
+        define('WP_SITEURL', getenv('WOOCOMMERCE_PUBLIC_URL'));
+    volumes:
+      - woocommerce_html:/var/www/html
+    networks: [app_net]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/wp-login.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  woocommerce-setup:
+    image: wordpress:cli-php8.3
+    user: "0:0"
+    restart: "no"
+    depends_on:
+      woocommerce:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: woocommerce-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in .env.prod}
+      WORDPRESS_DB_NAME: wordpress
+      WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
+      WOOCOMMERCE_ADMIN_PASSWORD: ${WOOCOMMERCE_ADMIN_PASSWORD:?Set WOOCOMMERCE_ADMIN_PASSWORD in .env.prod}
+      WOOCOMMERCE_CURRENCY: ${WOOCOMMERCE_CURRENCY:-RUB}
+    entrypoint: ["sh", "-c", "mkdir -p /var/www/html/wp-content/upgrade && chown 82:82 /run/woocommerce /var/www/html/wp-content/upgrade /var/www/html/wp-content/themes && exec su www-data -s /bin/sh -c 'sh /setup/setup.sh'"]
+    volumes:
+      - woocommerce_html:/var/www/html
+      - woocommerce_secrets:/run/woocommerce
+      - ./deploy/woocommerce/setup.sh:/setup/setup.sh:ro
+    networks: [app_net]
+
+volumes:
+  woocommerce_db:
+  woocommerce_html:
+  woocommerce_secrets:
