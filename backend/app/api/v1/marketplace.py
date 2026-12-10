@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.deps import get_sync_session
 from app.marketplace.base import (
     ConnectionRequiredError,
     ListingDraft,
@@ -21,6 +23,15 @@ from app.marketplace.base import (
 )
 from app.marketplace.ebay.adapter import EbayMarketplaceAdapter, build_ebay_adapter
 from app.marketplace.ebay.auth import SANDBOX_API_BASE
+from app.services.ebay_publishing import (
+    BulkCardPublishResult,
+    CardPublicationResult,
+    check_card_readiness,
+    get_job_publications,
+    publish_card_to_ebay,
+    publish_cards_bulk,
+    refresh_card_publication,
+)
 
 router = APIRouter(prefix="/marketplace/ebay", tags=["marketplace"])
 
@@ -49,6 +60,31 @@ class EbayStatusResponse(BaseModel):
     application_credentials: bool
     user_authorization: bool
     connected: bool
+
+
+class ExchangeCodeRequest(BaseModel):
+    """Запрос обмена OAuth authorization code на refresh token."""
+
+    code: str = Field(min_length=1)
+
+
+class ExchangeCodeResponse(BaseModel):
+    """Результат обмена authorization code для сохранения в `EBAY_SANDBOX_REFRESH_TOKEN`."""
+
+    refresh_token: str | None = None
+    expires_in: int | None = None
+
+
+class BulkPublishCardsRequest(BaseModel):
+    """Запрос массовой публикации карточек в eBay Sandbox."""
+
+    card_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class PublishCardRequest(BaseModel):
+    """Параметры одиночной публикации карточки."""
+
+    idempotency_key: str | None = Field(default=None, max_length=255)
 
 
 def get_ebay_adapter(settings: Settings = Depends(get_settings)) -> Iterator[EbayMarketplaceAdapter]:
@@ -116,3 +152,90 @@ def ebay_get_publication(
         "marketplace_id": adapter.marketplace_id,
     }
     return adapter.get_publication(PublicationRef(**ref))
+
+
+@router.post("/exchange-code", response_model=ExchangeCodeResponse, summary="Обмен OAuth code на refresh token")
+def ebay_exchange_code(
+    body: ExchangeCodeRequest,
+    adapter: EbayMarketplaceAdapter = Depends(get_ebay_adapter),
+) -> ExchangeCodeResponse:
+    """Обменивает authorization code из Sandbox OAuth на `refresh_token` для `.env`."""
+    payload = adapter.tokens.exchange_authorization_code(body.code)
+    return ExchangeCodeResponse(
+        refresh_token=payload.get("refresh_token"),
+        expires_in=payload.get("expires_in"),
+    )
+
+
+@router.get(
+    "/jobs/{job_id}/publications",
+    response_model=list[CardPublicationResult],
+    summary="Статусы публикаций карточек задачи на eBay Sandbox",
+)
+def ebay_job_publications(
+    job_id: UUID,
+    session: Session = Depends(get_sync_session),
+) -> list[CardPublicationResult]:
+    """Возвращает последние статусы публикаций по всем карточкам задачи."""
+    return get_job_publications(session, job_id)
+
+
+@router.post(
+    "/cards/publish-bulk",
+    response_model=BulkCardPublishResult,
+    summary="Массовая публикация карточек на eBay Sandbox",
+)
+def ebay_publish_cards_bulk(
+    body: BulkPublishCardsRequest,
+    session: Session = Depends(get_sync_session),
+    adapter: EbayMarketplaceAdapter = Depends(get_ebay_adapter),
+    settings: Settings = Depends(get_settings),
+) -> BulkCardPublishResult:
+    """Публикует выбранные одобренные карточки в eBay Sandbox и возвращает сводку итогов."""
+    return publish_cards_bulk(session, body.card_ids, adapter, settings)
+
+
+@router.post(
+    "/cards/{card_id}/readiness",
+    response_model=ReadinessReport,
+    summary="Проверка готовности карточки к публикации на eBay Sandbox",
+)
+def ebay_card_readiness(
+    card_id: UUID,
+    session: Session = Depends(get_sync_session),
+    adapter: EbayMarketplaceAdapter = Depends(get_ebay_adapter),
+    settings: Settings = Depends(get_settings),
+) -> ReadinessReport:
+    """Проверяет готовность конкретной карточки (структура, цена, медиа, политики и аспекты eBay)."""
+    return check_card_readiness(session, card_id, adapter, settings)
+
+
+@router.post(
+    "/cards/{card_id}/publish",
+    response_model=CardPublicationResult,
+    summary="Публикация карточки в eBay Sandbox",
+)
+def ebay_publish_card(
+    card_id: UUID,
+    body: PublishCardRequest | None = None,
+    session: Session = Depends(get_sync_session),
+    adapter: EbayMarketplaceAdapter = Depends(get_ebay_adapter),
+    settings: Settings = Depends(get_settings),
+) -> CardPublicationResult:
+    """Публикует одну одобренную карточку в eBay Sandbox с read-back подтверждением."""
+    key = body.idempotency_key if body is not None else None
+    return publish_card_to_ebay(session, card_id, adapter, settings, idempotency_key=key)
+
+
+@router.post(
+    "/cards/{card_id}/refresh",
+    response_model=CardPublicationResult,
+    summary="Read-back проверка публикации карточки на eBay Sandbox",
+)
+def ebay_refresh_card_publication(
+    card_id: UUID,
+    session: Session = Depends(get_sync_session),
+    adapter: EbayMarketplaceAdapter = Depends(get_ebay_adapter),
+) -> CardPublicationResult:
+    """Сверяет фактический статус публикации на eBay Sandbox и обновляет запись в БД."""
+    return refresh_card_publication(session, card_id, adapter)
