@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Pagination,
-  Progress,
-  Stack,
-  Text,
-  Title,
-} from '@mantine/core';
+import { Badge, Button, Checkbox, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+
+import { ListPagination } from '../ListPagination';
 
 import type { CardSummary, JobProgress } from '../../api/client';
 import { getApprovalStatusMeta, getWorkflowStatusMeta } from '../../utils/statusLabels';
@@ -275,24 +267,14 @@ export function JobReviewSection({
               })}
             </Stack>
 
-            {totalPages > 1 ? (
-              <Group justify="space-between" align="center" wrap="wrap">
-                <Text size="xs" c="dimmed">
-                  {t('cardsPaginationLabel', {
-                    page,
-                    total: totalPages,
-                    perPage: CARDS_PER_PAGE,
-                  })}
-                </Text>
-                <Pagination
-                  total={totalPages}
-                  value={page}
-                  onChange={setPage}
-                  size="sm"
-                  aria-label={t('cardsListLabel')}
-                />
-              </Group>
-            ) : null}
+            <ListPagination
+              page={page}
+              totalPages={totalPages}
+              pageSize={CARDS_PER_PAGE}
+              onChange={setPage}
+              size="sm"
+              ariaLabel={t('cardsListLabel')}
+            />
           </Stack>
         ) : !progress ? (
           <Text size="sm" c="dimmed">

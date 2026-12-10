@@ -118,7 +118,7 @@ describe('JobReviewSection', () => {
       expect(screen.getByText(/Товар 12/)).toBeInTheDocument();
     });
     expect(screen.queryByText(/^Товар 1$/)).not.toBeInTheDocument();
-    expect(screen.getByText('Страница 2 из 2 · по 10 на странице')).toBeInTheDocument();
+    expect(screen.getByText('Страница 2 из 2')).toBeInTheDocument();
   });
 
   it('плавно докручивает проценты по +1% до подтверждённого значения', () => {
