@@ -8,7 +8,8 @@ test.beforeEach(async ({ page }) => {
 
 test('стартовый экран Mini App', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'AutoListing' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'MP AutoListing' })).toBeVisible();
+  await expect(page).toHaveTitle('MP AutoListing — Карточки для маркетплейсов');
   await expect(page.getByText('Загрузка каталога')).toBeVisible();
   await expect(page.getByText('Форматы: PDF, CSV')).toBeVisible();
 });
