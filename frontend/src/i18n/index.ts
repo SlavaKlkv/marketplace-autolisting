@@ -362,6 +362,96 @@ const sharedReviewKeys = {
     en: 'Description',
     'zh-CN': '描述',
   },
+  factLabelModel: {
+    ru: 'Модель',
+    en: 'Model',
+    'zh-CN': '型号',
+  },
+  factLabelColor: {
+    ru: 'Цвет',
+    en: 'Color',
+    'zh-CN': '颜色',
+  },
+  factLabelMaterial: {
+    ru: 'Материал',
+    en: 'Material',
+    'zh-CN': '材质',
+  },
+  factLabelDimensions: {
+    ru: 'Размеры',
+    en: 'Dimensions',
+    'zh-CN': '尺寸',
+  },
+  factLabelWeight: {
+    ru: 'Вес',
+    en: 'Weight',
+    'zh-CN': '重量',
+  },
+  factLabelWarranty: {
+    ru: 'Гарантия',
+    en: 'Warranty',
+    'zh-CN': '保修',
+  },
+  saveChanges: {
+    ru: 'Сохранить изменения',
+    en: 'Save changes',
+    'zh-CN': '保存修改',
+  },
+  resetChanges: {
+    ru: 'Сбросить',
+    en: 'Reset',
+    'zh-CN': '重置',
+  },
+  cardSaved: {
+    ru: 'Изменения сохранены',
+    en: 'Changes saved',
+    'zh-CN': '修改已保存',
+  },
+  unsavedChangesHint: {
+    ru: 'Сохраните правки перед одобрением карточки',
+    en: 'Save changes before approving the card',
+    'zh-CN': '批准商品卡前请先保存修改',
+  },
+  titlePlaceholder: {
+    ru: 'Введите название товара',
+    en: 'Enter product title',
+    'zh-CN': '请输入商品标题',
+  },
+  descriptionPlaceholder: {
+    ru: 'Добавьте описание товара',
+    en: 'Add product description',
+    'zh-CN': '请输入商品描述',
+  },
+  priceAmountLabel: {
+    ru: 'Цена',
+    en: 'Price',
+    'zh-CN': '价格',
+  },
+  priceAmountPlaceholder: {
+    ru: 'Не указана',
+    en: 'Not set',
+    'zh-CN': '未填写',
+  },
+  priceCurrencyLabel: {
+    ru: 'Валюта',
+    en: 'Currency',
+    'zh-CN': '币种',
+  },
+  priceInvalidError: {
+    ru: 'Введите корректную неотрицательную сумму',
+    en: 'Enter a valid non-negative amount',
+    'zh-CN': '请输入有效的非负金额',
+  },
+  categoryPlaceholder: {
+    ru: 'Например: Электрика / Автоматы',
+    en: 'e.g. Electrical / Circuit breakers',
+    'zh-CN': '例如：电气 / 断路器',
+  },
+  fieldPlaceholderEmpty: {
+    ru: 'Не указано',
+    en: 'Not specified',
+    'zh-CN': '未填写',
+  },
   priceNotSet: {
     ru: 'Цена не указана',
     en: 'Price not set',
@@ -456,6 +546,56 @@ const sharedReviewKeys = {
     ru: 'скрыто',
     en: 'hidden',
     'zh-CN': '已隐藏',
+  },
+  mediaTapToAdd: {
+    ru: 'Нажмите, чтобы выбрать фото',
+    en: 'Tap to choose photos',
+    'zh-CN': '点击选择照片',
+  },
+  mediaTapHint: {
+    ru: 'Можно выбрать одно или несколько фото (JPEG, PNG, WEBP)',
+    en: 'Select one or multiple photos (JPEG, PNG, WEBP)',
+    'zh-CN': '可选择一张或多张照片（JPEG、PNG、WEBP）',
+  },
+  mediaAddMore: {
+    ru: 'Добавить фото',
+    en: 'Add photos',
+    'zh-CN': '添加照片',
+  },
+  mediaUploading: {
+    ru: 'Загружаем фото {{current}} из {{total}}…',
+    en: 'Uploading photo {{current}} of {{total}}…',
+    'zh-CN': '正在上传第 {{current}} / {{total}} 张照片…',
+  },
+  mediaUploaded: {
+    ru: 'Фотографии добавлены',
+    en: 'Photos added',
+    'zh-CN': '照片已添加',
+  },
+  mediaSetPrimary: {
+    ru: 'Сделать главным',
+    en: 'Set as main',
+    'zh-CN': '设为主图',
+  },
+  mediaDelete: {
+    ru: 'Удалить',
+    en: 'Delete',
+    'zh-CN': '删除',
+  },
+  mediaDeleted: {
+    ru: 'Фото удалено',
+    en: 'Photo deleted',
+    'zh-CN': '照片已删除',
+  },
+  mediaPrimaryUpdated: {
+    ru: 'Главное фото обновлено',
+    en: 'Main photo updated',
+    'zh-CN': '主图已更新',
+  },
+  mediaGalleryAria: {
+    ru: 'Выбрать фотографии товара',
+    en: 'Choose product photos',
+    'zh-CN': '选择商品照片',
   },
   readinessHeading: {
     ru: 'Готовность к публикации',

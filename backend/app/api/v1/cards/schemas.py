@@ -63,6 +63,14 @@ class MediaOut(BaseModel):
     is_exact_duplicate: bool
     is_primary: bool
     is_excluded: bool
+    content_url: str | None = None
+
+
+class DeleteMediaResponse(BaseModel):
+    """Результат удаления фотографии карточки."""
+
+    deleted: bool = True
+    card: CardSummary
 
 
 class ClarificationOut(BaseModel):
@@ -118,13 +126,22 @@ class VersionGuard(BaseModel):
     fingerprint: str = Field(min_length=8)
 
 
+class LocaleTextEdit(BaseModel):
+    """Правка заголовка и описания одной локали внутри PATCH карточки."""
+
+    title: str | None = None
+    description: str | None = None
+
+
 class EditCardRequest(BaseModel):
     """Правка карточки: любая правка порождает новую PENDING-версию."""
 
     expected_version: int | None = Field(default=None, ge=1)
     expected_fingerprint: str | None = None
     fields: dict[str, Any] = Field(default_factory=dict)
+    locale_edits: dict[Literal["ru", "en", "zh-CN"], LocaleTextEdit] | None = None
     price: dict[str, Any] | None = None
+    clear_price: bool = False
     category: dict[str, str] | None = None
     media: dict[str, Any] | None = None
     actor: str | None = None

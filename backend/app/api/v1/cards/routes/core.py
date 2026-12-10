@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import Depends, Query
@@ -116,12 +116,22 @@ def card_readiness(
 
 @router.patch("/{card_id}", response_model=EditResponse)
 def edit_card(card_id: UUID, body: EditCardRequest, session: Session = Depends(get_sync_session)) -> EditResponse:
-    """Правка полей/цены/категории/медиа → новая версия `PENDING`; устаревший `expected_*` → 409."""
+    """Правка полей/локалей/цены/категории/медиа → новая версия `PENDING`; устаревший `expected_*` → 409."""
+    locale_edits: dict[str, dict[str, Any]] | None = None
+    if body.locale_edits:
+        parsed: dict[str, dict[str, Any]] = {}
+        for loc, patch in body.locale_edits.items():
+            fields_patch = patch.model_dump(exclude_none=True)
+            if fields_patch:
+                parsed[loc] = fields_patch
+        locale_edits = parsed or None
     result = versioning.edit_card(
         session,
         card_id,
         field_edits=body.fields,
+        locale_edits=locale_edits,
         price=body.price,
+        clear_price=body.clear_price,
         category=body.category,
         media=body.media,
         expected_version=body.expected_version,

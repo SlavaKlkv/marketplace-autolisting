@@ -29,6 +29,8 @@ export {
   reviewCard,
   bulkReviewCards,
   editCard,
+  uploadCardMedia,
+  deleteCardMedia,
   regenerateCard,
   decideFieldReview,
   acceptSuitableCandidates,

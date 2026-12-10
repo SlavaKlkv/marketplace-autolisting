@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Badge, Button, Divider, Group, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -5,8 +6,11 @@ import { useTranslation } from 'react-i18next';
 import {
   acceptSuitableCandidates,
   answerClarification,
+  deleteCardMedia,
+  editCard,
   reviewCard,
   sendUserRequest,
+  uploadCardMedia,
   type CardDetail,
   type CardLocale,
   type CardLocaleCode,
@@ -14,7 +18,7 @@ import {
 } from '../../api/client';
 import { ListPagination } from '../ListPagination';
 import { useListPagination } from '../../hooks/useListPagination';
-import { ProductCardPreview } from './ProductCardPreview';
+import { ProductCardPreview, type CardEditPatch } from './ProductCardPreview';
 
 const REVIEW_ITEMS_PER_PAGE = 5;
 const CLARIFICATIONS_PER_PAGE = 5;
@@ -71,6 +75,9 @@ export function CardDetailSection({
   onAfterReview,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
+    null,
+  );
   const reviewItemsPagination = useListPagination(
     cardDetail.review_items,
     REVIEW_ITEMS_PER_PAGE,
@@ -97,6 +104,53 @@ export function CardDetailSection({
     })();
   };
 
+  const handleSaveEdit = async (patch: CardEditPatch): Promise<boolean> => {
+    if (Object.keys(patch).length === 0) {
+      return true;
+    }
+    const result = await onCardAction(async () => {
+      await editCard(cardDetail.card_id, {
+        expected_version: guard.version,
+        expected_fingerprint: guard.fingerprint,
+        ...patch,
+      });
+    }, t('cardSaved'));
+    return result !== false;
+  };
+
+  const handleUploadPhotos = (files: File[]) => {
+    if (files.length === 0) {
+      return;
+    }
+    void onCardAction(async () => {
+      try {
+        for (let index = 0; index < files.length; index += 1) {
+          setUploadProgress({ current: index + 1, total: files.length });
+          await uploadCardMedia(cardDetail.card_id, files[index]);
+        }
+      } finally {
+        setUploadProgress(null);
+      }
+    }, t('mediaUploaded'));
+  };
+
+  const handleSetPrimaryPhoto = (mediaId: string) => {
+    const excluded = cardDetail.media.filter((item) => item.is_excluded).map((item) => item.id);
+    void onCardAction(async () => {
+      await editCard(cardDetail.card_id, {
+        expected_version: guard.version,
+        expected_fingerprint: guard.fingerprint,
+        media: { primary: mediaId, excluded },
+      });
+    }, t('mediaPrimaryUpdated'));
+  };
+
+  const handleDeletePhoto = (mediaId: string) => {
+    void onCardAction(async () => {
+      await deleteCardMedia(cardDetail.card_id, mediaId);
+    }, t('mediaDeleted'));
+  };
+
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
   const passedChecks = cardDetail.readiness.checks.filter((check) => check.ok);
 
@@ -109,7 +163,12 @@ export function CardDetailSection({
           onLocaleChange={onLocaleChange}
           activeLocale={activeLocale}
           busy={busy}
+          uploadProgress={uploadProgress}
           onReview={runReview}
+          onSaveEdit={handleSaveEdit}
+          onUploadPhotos={handleUploadPhotos}
+          onSetPrimaryPhoto={handleSetPrimaryPhoto}
+          onDeletePhoto={handleDeletePhoto}
         />
 
         <Divider />

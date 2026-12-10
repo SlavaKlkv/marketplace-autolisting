@@ -76,6 +76,7 @@ def media_for_card(session: Session, card: ProductCard) -> list[MediaOut]:
             is_exact_duplicate=row.is_exact_duplicate,
             is_primary=str(row.id) == str(primary),
             is_excluded=str(row.id) in excluded,
+            content_url=f"/api/v1/cards/{card.card_id}/media/{row.id}/content",
         )
         for row in rows
     ]

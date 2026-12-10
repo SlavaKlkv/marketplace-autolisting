@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CardDetail } from '../../api/client';
 import { renderWithProviders } from '../../test-utils';
@@ -10,6 +10,9 @@ vi.mock('../../api/client', async () => {
   return {
     ...actual,
     reviewCard: vi.fn().mockResolvedValue({}),
+    editCard: vi.fn().mockResolvedValue({}),
+    uploadCardMedia: vi.fn().mockResolvedValue({}),
+    deleteCardMedia: vi.fn().mockResolvedValue({}),
     acceptSuitableCandidates: vi.fn().mockResolvedValue({}),
     answerClarification: vi.fn().mockResolvedValue({}),
     sendUserRequest: vi.fn().mockResolvedValue({}),
@@ -19,8 +22,11 @@ vi.mock('../../api/client', async () => {
 import {
   acceptSuitableCandidates,
   answerClarification,
+  deleteCardMedia,
+  editCard,
   reviewCard,
   sendUserRequest,
+  uploadCardMedia,
 } from '../../api/client';
 
 const cardDetail: CardDetail = {
@@ -96,7 +102,11 @@ const cardDetail: CardDetail = {
 };
 
 describe('CardDetailSection', () => {
-  it('показывает сравнение без тех-идентификаторов и запускает card actions', async () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('показывает редактируемые поля, сравнение и запускает card actions', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
       return true;
@@ -125,7 +135,8 @@ describe('CardDetailSection', () => {
     );
 
     expect(screen.getByText('原文')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Локаль' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Название')).toHaveValue('Локаль');
+    expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
     expect(screen.getByText('На проверке')).toBeInTheDocument();
     expect(screen.queryByText('eBay')).not.toBeInTheDocument();
     expect(screen.getByText(/media\/1\.jpg/)).toBeInTheDocument();
@@ -178,6 +189,180 @@ describe('CardDetailSection', () => {
     });
   });
 
+  it('сохраняет редактируемые поля, валидирует цену и сбрасывает черновик', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    const titleInput = screen.getByLabelText('Название');
+    fireEvent.change(titleInput, { target: { value: 'Автомат 16А' } });
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeDisabled();
+    expect(screen.getByText('Сохраните правки перед одобрением карточки')).toBeInTheDocument();
+
+    // Сброс возвращает исходное значение и разблокирует одобрение
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    expect(titleInput).toHaveValue('Локаль');
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+
+    // Невалидная цена показывает ошибку и не отправляет PATCH
+    fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '-10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    expect(screen.getByText('Введите корректную неотрицательную сумму')).toBeInTheDocument();
+    expect(editCard).not.toHaveBeenCalled();
+
+    // Валидное редактирование всех основных полей
+    fireEvent.change(titleInput, { target: { value: 'Автомат дифференциальный' } });
+    fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '1490.50' } });
+    fireEvent.change(screen.getByLabelText('Валюта'), { target: { value: 'USD' } });
+    fireEvent.change(screen.getByLabelText('Описание'), { target: { value: 'Белый корпус 16А' } });
+    fireEvent.change(screen.getByLabelText('Категория'), {
+      target: { value: 'Электрика / Автоматы' },
+    });
+    fireEvent.change(screen.getByLabelText('Бренд'), { target: { value: 'Chint' } });
+    fireEvent.change(screen.getByLabelText('Артикул'), { target: { value: 'DZ47-16' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    await waitFor(() =>
+      expect(editCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: {
+          title: 'Автомат дифференциальный',
+          description: 'Белый корпус 16А',
+          attributes: { brand: 'Chint', sku: 'DZ47-16' },
+        },
+        locale_edits: {
+          ru: {
+            title: 'Автомат дифференциальный',
+            description: 'Белый корпус 16А',
+          },
+        },
+        price: { amount: '1490.50', currency: 'USD' },
+        category: { code: 'MANUAL', path: 'Электрика / Автоматы' },
+      }),
+    );
+  });
+
+  it('позволяет выбрать одно или несколько фото по тапу и управлять галереей', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    const multiMediaCard: CardDetail = {
+      ...cardDetail,
+      media: [
+        {
+          id: 'm1',
+          storage_key: 'media/1.jpg',
+          mime_type: 'image/jpeg',
+          width: 100,
+          height: 100,
+          is_exact_duplicate: false,
+          is_primary: true,
+          is_excluded: false,
+          content_url: '/api/v1/cards/card-1/media/m1/content',
+        },
+        {
+          id: 'm2',
+          storage_key: 'media/2.png',
+          mime_type: 'image/png',
+          width: 200,
+          height: 200,
+          is_exact_duplicate: false,
+          is_primary: false,
+          is_excluded: false,
+          content_url: '/api/v1/cards/card-1/media/m2/content',
+        },
+      ],
+    };
+
+    const { rerender } = renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, media: [] }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    expect(screen.getByText('Нажмите, чтобы выбрать фото')).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText('Выбрать фотографии товара', {
+      selector: 'input',
+    }) as HTMLInputElement;
+    expect(fileInput).toHaveAttribute('multiple');
+    const clickSpy = vi.spyOn(fileInput, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать фотографии товара' }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    const fileA = new File(['a'], 'a.png', { type: 'image/png' });
+    const fileB = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+    fireEvent.change(fileInput, { target: { files: [fileA, fileB] } });
+
+    await waitFor(() => {
+      expect(uploadCardMedia).toHaveBeenCalledTimes(2);
+      expect(uploadCardMedia).toHaveBeenNthCalledWith(1, 'card-1', fileA);
+      expect(uploadCardMedia).toHaveBeenNthCalledWith(2, 'card-1', fileB);
+    });
+
+    // После загрузки переключаемся на второе фото и назначаем его главным / удаляем
+    rerender(
+      <CardDetailSection
+        cardDetail={multiMediaCard}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Фотографии товара #2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сделать главным' }));
+    await waitFor(() =>
+      expect(editCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        media: { primary: 'm2', excluded: [] },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(deleteCardMedia).toHaveBeenCalledWith('card-1', 'm2'));
+  });
   it('пагинирует review_items и clarifications по 5 элементов', () => {
     const richCard: CardDetail = {
       ...cardDetail,

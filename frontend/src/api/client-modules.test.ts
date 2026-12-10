@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./http', () => ({
   request: vi.fn(),
+  uploadBinary: vi.fn(),
   ApiError: class ApiError extends Error {
     status: number;
     code: string | null;
@@ -14,11 +15,13 @@ vi.mock('./http', () => ({
   putToPresignedUrl: vi.fn(),
 }));
 
-import { request } from './http';
+import { request, uploadBinary } from './http';
 import {
   answerClarification,
   bulkReviewCards,
   createJob,
+  deleteCardMedia,
+  editCard,
   fetchAdminEvidence,
   fetchAdminJob,
   fetchAdminJobs,
@@ -31,9 +34,11 @@ import {
   restartFailedScope,
   reviewCard,
   sendUserRequest,
+  uploadCardMedia,
 } from './client';
 
 const mockedRequest = vi.mocked(request);
+const mockedUploadBinary = vi.mocked(uploadBinary);
 
 describe('API client modules', () => {
   afterEach(() => {
@@ -77,6 +82,35 @@ describe('API client modules', () => {
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/cards/clarifications/q1/answer', {
       method: 'POST',
       body: { answer_text: 'yes' },
+    });
+
+    const photo = new File(['png-bytes'], 'front photo.png', { type: 'image/png' });
+    mockedUploadBinary.mockResolvedValue({});
+    await editCard('card-1', {
+      expected_version: 1,
+      expected_fingerprint: 'fp',
+      fields: { title: 'Updated' },
+      clear_price: true,
+    });
+    await uploadCardMedia('card-1', photo);
+    await deleteCardMedia('card-1', 'm1');
+
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/cards/card-1', {
+      method: 'PATCH',
+      body: {
+        expected_version: 1,
+        expected_fingerprint: 'fp',
+        fields: { title: 'Updated' },
+        clear_price: true,
+      },
+    });
+    expect(mockedUploadBinary).toHaveBeenCalledWith(
+      '/api/v1/cards/card-1/media?filename=front%20photo.png',
+      photo,
+      'image/png',
+    );
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/cards/card-1/media/m1', {
+      method: 'DELETE',
     });
   });
 
