@@ -59,7 +59,7 @@
 | **Карточки** | Локали `ru` / `en` / `zh-CN`, Field Review, массовое согласование, Live Progress (polling) |
 | **Админка** | Заголовок `X-Admin-Token`; без токена в `prod` — `ADMIN_DISABLED` (403) |
 | **Экспорт** | Воспроизводимый `MarketplaceListingMapping`, spreadsheet-safe CSV, checksum в S3 |
-| **WooCommerce** | Локальный магазин в DEV, загрузка фото в WordPress Media, upsert по SKU, read-back; детали — [`docs/woocommerce.md`](docs/woocommerce.md) |
+| **WooCommerce** | Магазин в DEV и PROD, загрузка фото в WordPress Media, upsert по SKU, read-back; детали — [`docs/woocommerce.md`](docs/woocommerce.md) |
 
 <br>
 
