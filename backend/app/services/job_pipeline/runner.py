@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.agents.catalog_extraction import CatalogExtractionAgent
 from app.agents.header_mapper import infer_header_mapping
 from app.agents.product_structuring import ProductStructuringAgent
+from app.agents.text_extractor import extract_rows_from_text_blocks
 from app.config import Settings
 from app.logging_config import get_logger
 from app.models import DocumentBlock, ProcessingJob, Product, SourceDocument
@@ -70,9 +71,10 @@ def continue_after_parse(
     )
     commit_if_enabled(session, commit_progress)
     extract_agent = CatalogExtractionAgent()
+    text_provider = build_text_provider(settings)
     header_mapping = infer_header_mapping(
         block_dicts,
-        provider=build_text_provider(settings),
+        provider=text_provider,
         known_lookup=extract_agent.known_headers,
     )
     resolved_mapping = header_mapping or None
@@ -86,6 +88,12 @@ def continue_after_parse(
     table_rows_count = len(rows)
     vlm_rows: list[dict[str, Any]] = []
     synthetic_rows_count = 0
+    if not rows:
+        rows = extract_rows_from_text_blocks(
+            block_dicts,
+            provider=text_provider,
+            max_items=max_cards if max_cards > 0 else 50,
+        )
     if not rows:
         vlm_rows = extract_rows_via_vlm(
             session,

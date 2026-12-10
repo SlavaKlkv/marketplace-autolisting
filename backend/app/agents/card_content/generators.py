@@ -40,9 +40,24 @@ def label(key: str, locale: str) -> str:
     return labels.get(locale) or labels.get("ru") or key
 
 
+_NON_ATTRIBUTE_FACT_KEYS: frozenset[str] = frozenset(
+    {"title", "description", "price", "currency", "sku", "source_product_code", "gtin", "category", "language"}
+)
+
+
 def attributes_from_facts(facts: Mapping[str, Any]) -> dict[str, str]:
-    """Атрибуты карточки берутся из подтверждённых фактов дословно."""
-    return {key: str(facts[key]) for key in ATTRIBUTE_KEYS if key in facts}
+    """Атрибуты карточки берутся из подтверждённых фактов дословно, включая произвольные поля."""
+    result: dict[str, str] = {}
+    for key in ATTRIBUTE_KEYS:
+        if key in facts and str(facts[key]).strip():
+            result[key] = str(facts[key])
+    for key, value in facts.items():
+        if key in result or key in _NON_ATTRIBUTE_FACT_KEYS or value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            result[key] = text
+    return result
 
 
 class DeterministicCardGenerator:
