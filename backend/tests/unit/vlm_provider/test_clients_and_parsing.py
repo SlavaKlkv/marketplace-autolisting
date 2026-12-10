@@ -1,0 +1,173 @@
+"""Тесты VLM-клиентов (OpenRouter, Gemini), нормализации товаров и рендеринга PDF."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from unittest.mock import MagicMock
+
+import httpx
+
+from app.providers.vlm import (
+    GeminiVisionProvider,
+    OpenRouterVisionProvider,
+    _clean_vlm_product,
+    iter_pdf_pages_jpeg,
+    render_pdf_pages_jpeg,
+)
+from tests.unit.vlm_provider.conftest import mock_httpx_client
+
+
+def test_clean_vlm_product_filters_invalid_price_and_missing_title() -> None:
+    """Пустой title отбрасывается, невалидная цена сбрасывается, валюта без цены удаляется."""
+    assert _clean_vlm_product("not-a-dict") is None
+    assert _clean_vlm_product({"title": "   ", "price": "10"}) is None
+    cleaned = _clean_vlm_product(
+        {
+            "title": "  Modern Sofa ",
+            "price": "по запросу",
+            "currency": "usd",
+            "brand": "QIXIN",
+            "model_code": "null",
+        }
+    )
+    assert cleaned == {"title": "Modern Sofa", "brand": "QIXIN"}
+
+    priced = _clean_vlm_product({"title": "Desk", "price": "199.5", "currency": "usd"})
+    assert priced == {"title": "Desk", "price": "199.5", "currency": "USD"}
+
+
+def test_vlm_provider_extracts_and_falls_back_to_spare_model() -> None:
+    """При ошибке primary_model провайдер автоматически пробует fallback_model."""
+    models_called: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        model = body["model"]
+        models_called.append(model)
+        if model == "primary-vl":
+            return httpx.Response(503, json={"error": "overloaded"})
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "products": [
+                                        {
+                                            "title": "Yellow Sofa",
+                                            "brand": "QIXIN",
+                                            "color": "Yellow",
+                                            "price": "",
+                                        },
+                                        {"title": ""},
+                                    ]
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    provider = OpenRouterVisionProvider(
+        api_key="test-key",
+        primary_model="primary-vl",
+        fallback_model="fallback-vl",
+        client=mock_httpx_client(handler),
+    )
+    items = provider.extract_products_from_image(b"\xff\xd8\xff\xe0", filename="sofa.pdf", page_number=1)
+    assert models_called == ["primary-vl", "fallback-vl"]
+    assert provider.last_model_used == "fallback-vl"
+    assert items == [{"title": "Yellow Sofa", "brand": "QIXIN", "color": "Yellow"}]
+
+
+def test_iter_pdf_pages_jpeg_streams_pages_and_respects_bounds() -> None:
+    """Потоковый рендер отдаёт выбранные страницы по одной и пропускает несуществующие номера."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    for idx in range(3):
+        page = doc.new_page()
+        page.insert_text((72, 72), f"Page {idx + 1}")
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    gen = iter_pdf_pages_jpeg(pdf_bytes, page_numbers=[1, 99, 3], dpi=72, jpg_quality=60)
+    first_page, first_bytes = next(gen)
+    assert first_page == 1
+    assert first_bytes.startswith(b"\xff\xd8")
+    rest = list(gen)
+    assert len(rest) == 1
+    assert rest[0][0] == 3
+    assert rest[0][1].startswith(b"\xff\xd8")
+
+    rendered_dict = render_pdf_pages_jpeg(pdf_bytes, page_numbers=[2], dpi=72)
+    assert list(rendered_dict.keys()) == [2]
+
+
+def test_vlm_provider_close_respects_external_client() -> None:
+    """Контекстный менеджер закрывает только внутренний httpx.Client, не трогая внешний."""
+    external = MagicMock(spec=httpx.Client)
+    with OpenRouterVisionProvider(api_key="k", primary_model="m", client=external):
+        pass
+    external.close.assert_not_called()
+
+    internal_provider = OpenRouterVisionProvider(api_key="k", primary_model="m")
+    internal_client = MagicMock(spec=httpx.Client)
+    internal_provider._client = internal_client
+    with internal_provider:
+        pass
+    internal_client.close.assert_called_once()
+
+
+def test_gemini_vision_provider_extracts_products_and_handles_errors() -> None:
+    """GeminiVisionProvider отправляет inline_data, парсит JSON и отклоняет битые ответы."""
+    captured: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["api_key"] = request.headers.get("x-goog-api-key")
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {"products": [{"title": "Oak Table", "price": "150", "currency": "eur"}]}
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    with GeminiVisionProvider(
+        api_key="gemini-key",
+        model="gemini-4-hydrogen",
+        client=mock_httpx_client(handler),
+    ) as provider:
+        items = provider.extract_products_from_image(b"\xff\xd8\xff\xe0", filename="cat.pdf", page_number=2)
+
+    assert captured["url"].endswith("/models/gemini-4-hydrogen:generateContent")
+    assert captured["api_key"] == "gemini-key"
+    assert items == [{"title": "Oak Table", "price": "150", "currency": "EUR"}]
+    assert provider.last_model_used == "gemini-4-hydrogen"
+
+    bad_provider = GeminiVisionProvider(
+        api_key="gemini-key",
+        client=mock_httpx_client(lambda _req: httpx.Response(200, json={"candidates": []})),
+    )
+    try:
+        bad_provider.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        raise AssertionError("Expected ValueError for empty candidates")
+    except ValueError:
+        pass
