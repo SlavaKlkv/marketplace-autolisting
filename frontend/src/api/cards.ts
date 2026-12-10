@@ -1,4 +1,4 @@
-import { request } from './http';
+import { request, uploadBinary } from './http';
 
 export type CardLocaleCode = 'ru' | 'en' | 'zh-CN';
 
@@ -47,6 +47,7 @@ export interface CardMedia {
   is_exact_duplicate: boolean;
   is_primary: boolean;
   is_excluded: boolean;
+  content_url?: string | null;
 }
 
 export interface Clarification {
@@ -114,9 +115,25 @@ export const editCard = (
     expected_version: number;
     expected_fingerprint: string;
     fields?: Record<string, unknown>;
+    locale_edits?: Partial<Record<CardLocaleCode, { title?: string; description?: string }>>;
+    price?: { amount: string; currency: string };
+    clear_price?: boolean;
+    category?: { code: string; path: string };
     media?: { primary: string | null; excluded: string[] };
   },
 ) => request<EditResult>(`/api/v1/cards/${cardId}`, { method: 'PATCH', body });
+
+export const uploadCardMedia = (cardId: string, file: File) =>
+  uploadBinary<CardMedia>(
+    `/api/v1/cards/${cardId}/media?filename=${encodeURIComponent(file.name)}`,
+    file,
+    file.type || 'application/octet-stream',
+  );
+
+export const deleteCardMedia = (cardId: string, mediaId: string) =>
+  request<{ deleted: boolean; card: CardSummary }>(`/api/v1/cards/${cardId}/media/${mediaId}`, {
+    method: 'DELETE',
+  });
 
 export const regenerateCard = (
   cardId: string,

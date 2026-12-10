@@ -13,10 +13,23 @@ export class ApiError extends Error {
 }
 
 export interface JsonRequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   adminToken?: string;
   adminActor?: string;
+}
+
+async function parseApiError(response: Response): Promise<ApiError> {
+  let code: string | null = null;
+  let message = `Ошибка запроса: ${response.status}`;
+  try {
+    const data = (await response.json()) as { error?: { code?: string; message?: string } };
+    code = data.error?.code ?? null;
+    message = data.error?.message ?? message;
+  } catch {
+    // тело ответа не JSON — остаётся сообщение по умолчанию
+  }
+  return new ApiError(response.status, code, message);
 }
 
 export async function request<T>(path: string, options: JsonRequestOptions = {}): Promise<T> {
@@ -36,16 +49,20 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
   if (!response.ok) {
-    let code: string | null = null;
-    let message = `Ошибка запроса: ${response.status}`;
-    try {
-      const data = (await response.json()) as { error?: { code?: string; message?: string } };
-      code = data.error?.code ?? null;
-      message = data.error?.message ?? message;
-    } catch {
-      // тело ответа не JSON — остаётся сообщение по умолчанию
-    }
-    throw new ApiError(response.status, code, message);
+    throw await parseApiError(response);
+  }
+  return (await response.json()) as T;
+}
+
+/** Бинарная POST-загрузка файла в API (например, фотография карточки). */
+export async function uploadBinary<T>(path: string, body: Blob, contentType: string): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': contentType },
+    body,
+  });
+  if (!response.ok) {
+    throw await parseApiError(response);
   }
   return (await response.json()) as T;
 }
