@@ -22,7 +22,7 @@ if ! wp core is-installed >/dev/null 2>&1; then
   echo "[woocommerce-setup] Установка WordPress ($PUBLIC_URL)..."
   wp core install \
     --url="$PUBLIC_URL" \
-    --title="MP AutoListing Shop" \
+    --title="Shop" \
     --admin_user=admin \
     --admin_password="$ADMIN_PASSWORD" \
     --admin_email=admin@example.com \
@@ -32,7 +32,7 @@ fi
 # При смене WOOCOMMERCE_PUBLIC_URL синхронизируем home и siteurl
 wp option update home "$PUBLIC_URL" >/dev/null
 wp option update siteurl "$PUBLIC_URL" >/dev/null
-wp option update blogname "MP AutoListing Shop" >/dev/null
+wp option update blogname "Shop" >/dev/null
 
 if ! wp plugin is-installed woocommerce >/dev/null 2>&1; then
   echo "[woocommerce-setup] Установка плагина WooCommerce..."

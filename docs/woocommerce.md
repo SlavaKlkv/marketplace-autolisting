@@ -13,11 +13,11 @@
 | `woocommerce-setup` | Одноразовая инициализация WP-CLI (`deploy/woocommerce/setup.sh`) | том `woocommerce_secrets` (`/run/woocommerce/credentials.json`) |
 
 При первом запуске `woocommerce-setup` автоматически:
-1. Устанавливает WordPress (`MP AutoListing Shop`) и включает тему Storefront.
+1. Устанавливает WordPress (`Shop`) и включает тему Storefront.
 2. Устанавливает и активирует плагин **WooCommerce 10.8.0** (совместим с WordPress 6.9), выставляет валюту (`WOOCOMMERCE_CURRENCY`, по умолчанию `RUB`), отключает экран «Coming soon» и включает красивые URL (`/%postname%/`).
 3. Генерирует **Application Password** для пользователя `admin` и сохраняет его в `/run/woocommerce/credentials.json` (том монтируется в `backend` в режиме read-only).
 
-При повторном запуске название уже установленного магазина также обновляется до `MP AutoListing Shop`.
+При повторном запуске название уже установленного магазина также обновляется до `Shop`.
 
 - **Витрина магазина:** `http://localhost:8081`
 - **Админка WordPress:** `http://localhost:8081/wp-admin/` (логин `admin`, пароль из `WOOCOMMERCE_ADMIN_PASSWORD`, по умолчанию `admin`)
@@ -32,9 +32,11 @@
 
 ## Открытие витрины с телефона (LAN)
 
-По умолчанию WordPress хранит `WP_HOME` / `WP_SITEURL = http://localhost:8081`. Чтобы открывать ссылки на товары со смартфона в локальной сети:
+В DEV-окружении `WP_HOME` и `WP_SITEURL` динамически подстраиваются под заголовок `Host` входящего запроса, поэтому витрина открывается и с компьютера (`http://localhost:8081`), и со смартфона в локальной сети (`http://<LAN-IP-компьютера>:8081`) без редиректа на `localhost`.
+
+Если нужно, чтобы ссылки на опубликованные товары (`listing_url`), возвращаемые бэкендом, тоже вели на LAN-IP:
 1. Задайте `WOOCOMMERCE_PUBLIC_URL=http://<LAN-IP-компьютера>:8081` в `.env.dev`.
-2. Перезапустите стек (`make dev-restart` или при первой установке `make dev-clean && make dev`).
+2. Перезапустите стек (`make dev-restart`).
 
 ## Ограничения
 
