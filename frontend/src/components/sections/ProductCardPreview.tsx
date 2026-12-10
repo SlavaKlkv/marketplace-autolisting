@@ -66,7 +66,7 @@ function readCategorySuggestions(payload: Record<string, unknown>): CategorySugg
   );
 }
 
-function categoryOriginMeta(
+function fieldOriginMeta(
   origin: string | undefined,
   t: (key: string) => string,
 ): { label: string; color: string } | null {
@@ -84,6 +84,19 @@ function categoryOriginMeta(
     default:
       return null;
   }
+}
+
+function renderFieldLabel(text: string, origin: string | undefined, t: (key: string) => string) {
+  const meta = fieldOriginMeta(origin, t);
+  if (!meta) return text;
+  return (
+    <Group gap={6} component="span" display="inline-flex" align="center" wrap="nowrap">
+      <span>{text}</span>
+      <Badge color={meta.color} variant="light" size="xs">
+        {meta.label}
+      </Badge>
+    </Group>
+  );
 }
 
 /** Редактируемая карточка товара для проверки, загрузки фотографий и модерации. */
@@ -181,7 +194,7 @@ export function ProductCardPreview({
             {(() => {
               const meta =
                 draft.category.trim() && cardDetail.category_code !== 'UNCATEGORIZED'
-                  ? categoryOriginMeta(cardDetail.field_origins?.category, t)
+                  ? fieldOriginMeta(cardDetail.field_origins?.category, t)
                   : null;
               return meta ? (
                 <Badge color={meta.color} variant="light" size="xs">
@@ -226,7 +239,7 @@ export function ProductCardPreview({
 
         <Stack gap="sm" style={{ flex: '1 1 260px', minWidth: 0 }}>
           <TextInput
-            label={t('factLabelTitle')}
+            label={renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
             placeholder={t('titlePlaceholder')}
             value={draft.title}
             disabled={busy}
@@ -239,7 +252,7 @@ export function ProductCardPreview({
           <Group gap="xs" align="flex-start" wrap="nowrap">
             <TextInput
               style={{ flex: 1, minWidth: 0 }}
-              label={t('priceAmountLabel')}
+              label={renderFieldLabel(t('priceAmountLabel'), cardDetail.field_origins?.price, t)}
               placeholder={t('priceAmountPlaceholder')}
               inputMode="decimal"
               value={draft.priceAmount}
@@ -265,7 +278,11 @@ export function ProductCardPreview({
           </Group>
 
           <Textarea
-            label={t('descriptionHeading')}
+            label={renderFieldLabel(
+              t('descriptionHeading'),
+              cardDetail.field_origins?.description,
+              t,
+            )}
             placeholder={t('descriptionPlaceholder')}
             autosize
             minRows={3}
@@ -324,7 +341,13 @@ export function ProductCardPreview({
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
           <Stack gap={4}>
             <TextInput
-              label={t('factLabelCategory')}
+              label={renderFieldLabel(
+                t('factLabelCategory'),
+                cardDetail.category_code !== 'UNCATEGORIZED'
+                  ? cardDetail.field_origins?.category
+                  : undefined,
+                t,
+              )}
               placeholder={t('categoryPlaceholder')}
               value={draft.category}
               disabled={busy}
@@ -358,7 +381,11 @@ export function ProductCardPreview({
             })()}
           </Stack>
           <TextInput
-            label={t('factLabelBrand')}
+            label={renderFieldLabel(
+              t('factLabelBrand'),
+              cardDetail.field_origins?.['attributes.brand'] ?? cardDetail.field_origins?.brand,
+              t,
+            )}
             placeholder={t('fieldPlaceholderEmpty')}
             value={draft.brand}
             disabled={busy}
@@ -368,7 +395,12 @@ export function ProductCardPreview({
             }}
           />
           <TextInput
-            label={t('factLabelSku')}
+            label={renderFieldLabel(
+              t('factLabelSku'),
+              cardDetail.field_origins?.['attributes.sku'] ??
+                cardDetail.field_origins?.['attributes.source_product_code'],
+              t,
+            )}
             placeholder={t('fieldPlaceholderEmpty')}
             value={draft.sku}
             disabled={busy}
@@ -380,7 +412,11 @@ export function ProductCardPreview({
           {extraAttributeKeys.map((key) => (
             <TextInput
               key={key}
-              label={formatAttributeLabel(key, t)}
+              label={renderFieldLabel(
+                formatAttributeLabel(key, t),
+                cardDetail.field_origins?.[`attributes.${key}`],
+                t,
+              )}
               placeholder={t('fieldPlaceholderEmpty')}
               value={draft.extraAttributes[key]}
               disabled={busy}
