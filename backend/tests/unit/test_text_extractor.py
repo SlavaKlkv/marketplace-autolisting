@@ -151,6 +151,8 @@ def test_continue_after_parse_extracts_products_from_plain_text(monkeypatch: pyt
                     "bullets": [],
                     "used_facts": ["title"],
                 }
+            if schema_name == "GeneratedCategory":
+                return {"path": "Освещение / Промышленные светильники", "alternatives": []}
             if schema_name == "TranslationResult":
                 return {"text": f"[{payload['target_language']}] {payload['text']}"}
             raise AssertionError(f"Unexpected schema: {schema_name}")

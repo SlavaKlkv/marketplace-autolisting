@@ -43,7 +43,7 @@ def test_load_default_profile_file() -> None:
     assert profile.config.locales == ["ru", "en", "zh-CN"]
     assert profile.config.limits.title_max_length == 120
     assert profile.fingerprint == fingerprint_config(profile.config)
-    assert any(rule.code == "FURNITURE.OFFICE.CHAIRS" for rule in profile.config.categories)
+    assert any(rule.code == "HOME.FURNITURE" for rule in profile.config.categories)
 
 
 def test_profile_rejects_unknown_keys_and_non_objects(tmp_path: Path) -> None:

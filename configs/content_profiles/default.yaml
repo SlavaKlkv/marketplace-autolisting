@@ -25,41 +25,201 @@ config:
     short_description: [brand, title, color, material]
     description: [brand, model_code, title, color, material, dimensions, description]
     bullets: [color, material, dimensions, weight, warranty]
-  # Внутренняя схема категоризации (ключевые слова на ru/en/zh-CN; сравнение по нижнему регистру)
+  # Внутренняя схема категоризации (7 универсальных категорий маркетплейсов; ru/en/zh-CN)
   categories:
-    - code: FURNITURE.OFFICE.CHAIRS
-      path: Мебель / Офисная мебель / Кресла и стулья
-      keywords: [кресло, стул, chair, 椅]
-    - code: FURNITURE.OFFICE.TABLES
-      path: Мебель / Офисная мебель / Столы
-      keywords: [стол, desk, table, 桌]
-    - code: BATHROOM.FIXTURES.TOILETS
-      path: Сантехника / Унитазы
-      keywords: [унитаз, toilet, 马桶]
-    - code: BATHROOM.FIXTURES.SINKS
-      path: Сантехника / Раковины
-      keywords: [раковина, умывальник, sink, washbasin, 洗手盆]
-    - code: BATHROOM.FIXTURES.FAUCETS
-      path: Сантехника / Смесители
-      keywords: [смеситель, кран, faucet, mixer, 水龙头]
-    - code: BATHROOM.FURNITURE.CABINETS
-      path: Сантехника / Мебель для ванной / Шкафы и тумбы
+    - code: ELECTRONICS.DEVICES
+      path: Электроника / Гаджеты и устройства
       keywords:
         [
-          ванной,
-          ванная,
-          bathroom,
-          cabinet,
-          vanity,
-          тумба,
-          шкаф,
-          шкафчик,
-          浴室柜,
-          bathroom cabinet,
+          смартфон,
+          телефон,
+          ноутбук,
+          планшет,
+          наушники,
+          колонка,
+          камера,
+          монитор,
+          клавиатура,
+          мышь,
+          зарядка,
+          адаптер,
+          powerbank,
+          smartphone,
+          phone,
+          laptop,
+          tablet,
+          headphones,
+          speaker,
+          camera,
+          monitor,
+          keyboard,
+          mouse,
+          charger,
+          手机,
+          耳机,
+          充电器,
         ]
-    - code: HARDWARE.FASTENERS
-      path: Крепёж и стройматериалы / Крепёж
-      keywords: [винт, болт, гайка, шуруп, screw, bolt, nut, 螺丝]
+    - code: HOME.FURNITURE
+      path: Дом и сад / Мебель
+      keywords:
+        [
+          кресло,
+          стул,
+          стол,
+          диван,
+          шкаф,
+          тумба,
+          полка,
+          кровать,
+          матрас,
+          стеллаж,
+          chair,
+          desk,
+          table,
+          sofa,
+          cabinet,
+          shelf,
+          bed,
+          椅,
+          桌,
+          柜,
+        ]
+    - code: HOME.PLUMBING
+      path: Дом и ремонт / Сантехника
+      keywords:
+        [
+          унитаз,
+          раковина,
+          умывальник,
+          смеситель,
+          кран,
+          душ,
+          ванна,
+          ванной,
+          toilet,
+          sink,
+          washbasin,
+          faucet,
+          mixer,
+          shower,
+          bathtub,
+          vanity,
+          bathroom,
+          马桶,
+          洗手盆,
+          水龙头,
+          浴室柜,
+        ]
+    - code: HOME.APPLIANCES
+      path: Бытовая техника / Техника для дома и кухни
+      keywords:
+        [
+          пылесос,
+          чайник,
+          кофемашина,
+          кофеварка,
+          блендер,
+          миксер,
+          утюг,
+          фен,
+          обогреватель,
+          увлажнитель,
+          холодильник,
+          микроволновка,
+          vacuum,
+          kettle,
+          coffee,
+          blender,
+          iron,
+          dryer,
+          heater,
+          humidifier,
+          microwave,
+          吸尘器,
+          电水壶,
+          吹风机,
+        ]
+    - code: APPAREL.CLOTHING_SHOES
+      path: Одежда и обувь
+      keywords:
+        [
+          куртка,
+          футболка,
+          рубашка,
+          брюки,
+          джинсы,
+          платье,
+          кроссовки,
+          ботинки,
+          туфли,
+          рюкзак,
+          сумка,
+          jacket,
+          t-shirt,
+          shirt,
+          pants,
+          jeans,
+          dress,
+          sneakers,
+          boots,
+          shoes,
+          backpack,
+          bag,
+          外套,
+          衬衫,
+          鞋,
+          背包,
+        ]
+    - code: BEAUTY.HEALTH
+      path: Красота и здоровье
+      keywords:
+        [
+          крем,
+          шампунь,
+          сыворотка,
+          маска,
+          парфюм,
+          духи,
+          массажёр,
+          косметика,
+          cream,
+          shampoo,
+          serum,
+          perfume,
+          cosmetics,
+          toothbrush,
+          massager,
+          skincare,
+          护肤,
+          洗发水,
+          香水,
+        ]
+    - code: TOOLS.HARDWARE
+      path: Строительство и ремонт / Инструменты и крепёж
+      keywords:
+        [
+          дрель,
+          шуруповёрт,
+          перфоратор,
+          пила,
+          отвёртка,
+          винт,
+          болт,
+          гайка,
+          шуруп,
+          саморез,
+          drill,
+          screwdriver,
+          saw,
+          wrench,
+          screw,
+          bolt,
+          nut,
+          fastener,
+          螺丝,
+          工具,
+          电钻,
+        ]
   fallback_category:
     code: UNCATEGORIZED
     path: Без категории

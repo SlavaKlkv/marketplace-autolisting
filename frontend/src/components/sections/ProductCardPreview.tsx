@@ -45,6 +45,60 @@ interface ProductCardPreviewProps {
   onDeletePhoto: (mediaId: string) => void;
 }
 
+interface CategorySuggestionItem {
+  code: string;
+  path: string;
+  origin: string;
+  source_domain?: string | null;
+}
+
+function readCategorySuggestions(payload: Record<string, unknown>): CategorySuggestionItem[] {
+  const category = payload.category;
+  if (!category || typeof category !== 'object' || Array.isArray(category)) return [];
+  const raw = (category as Record<string, unknown>).suggestions;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is CategorySuggestionItem =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as Record<string, unknown>).path === 'string' &&
+      Boolean((item as Record<string, unknown>).path),
+  );
+}
+
+function fieldOriginMeta(
+  origin: string | undefined,
+  t: (key: string) => string,
+): { label: string; color: string } | null {
+  switch (origin) {
+    case 'EXTERNAL_WEB':
+      return { label: t('categoryOriginExternalWeb'), color: 'teal' };
+    case 'GENERATED':
+      return { label: t('categoryOriginGenerated'), color: 'violet' };
+    case 'DETERMINISTIC':
+      return { label: t('categoryOriginDeterministic'), color: 'blue' };
+    case 'SOURCE_DOCUMENT':
+      return { label: t('categoryOriginSourceDocument'), color: 'gray' };
+    case 'USER_INPUT':
+      return { label: t('categoryOriginUserInput'), color: 'green' };
+    default:
+      return null;
+  }
+}
+
+function renderFieldLabel(text: string, origin: string | undefined, t: (key: string) => string) {
+  const meta = fieldOriginMeta(origin, t);
+  if (!meta) return text;
+  return (
+    <Group gap={6} component="span" display="inline-flex" align="center" wrap="nowrap">
+      <span>{text}</span>
+      <Badge color={meta.color} variant="light" size="xs">
+        {meta.label}
+      </Badge>
+    </Group>
+  );
+}
+
 /** Редактируемая карточка товара для проверки, загрузки фотографий и модерации. */
 export function ProductCardPreview({
   cardDetail,
@@ -133,9 +187,22 @@ export function ProductCardPreview({
               </Badge>
             ) : null}
           </Group>
-          <Text size="xs" c="dimmed">
-            {draft.category.trim() || t('categoryNotSet')}
-          </Text>
+          <Group gap={6} wrap="wrap">
+            <Text size="xs" c="dimmed">
+              {draft.category.trim() || t('categoryNotSet')}
+            </Text>
+            {(() => {
+              const meta =
+                draft.category.trim() && cardDetail.category_code !== 'UNCATEGORIZED'
+                  ? fieldOriginMeta(cardDetail.field_origins?.category, t)
+                  : null;
+              return meta ? (
+                <Badge color={meta.color} variant="light" size="xs">
+                  {meta.label}
+                </Badge>
+              ) : null;
+            })()}
+          </Group>
         </Stack>
 
         <SegmentedControl
@@ -172,7 +239,7 @@ export function ProductCardPreview({
 
         <Stack gap="sm" style={{ flex: '1 1 260px', minWidth: 0 }}>
           <TextInput
-            label={t('factLabelTitle')}
+            label={renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
             placeholder={t('titlePlaceholder')}
             value={draft.title}
             disabled={busy}
@@ -185,7 +252,7 @@ export function ProductCardPreview({
           <Group gap="xs" align="flex-start" wrap="nowrap">
             <TextInput
               style={{ flex: 1, minWidth: 0 }}
-              label={t('priceAmountLabel')}
+              label={renderFieldLabel(t('priceAmountLabel'), cardDetail.field_origins?.price, t)}
               placeholder={t('priceAmountPlaceholder')}
               inputMode="decimal"
               value={draft.priceAmount}
@@ -211,7 +278,11 @@ export function ProductCardPreview({
           </Group>
 
           <Textarea
-            label={t('descriptionHeading')}
+            label={renderFieldLabel(
+              t('descriptionHeading'),
+              cardDetail.field_origins?.description,
+              t,
+            )}
             placeholder={t('descriptionPlaceholder')}
             autosize
             minRows={3}
@@ -268,18 +339,53 @@ export function ProductCardPreview({
           {t('specsHeading')}
         </Text>
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          <Stack gap={4}>
+            <TextInput
+              label={renderFieldLabel(
+                t('factLabelCategory'),
+                cardDetail.category_code !== 'UNCATEGORIZED'
+                  ? cardDetail.field_origins?.category
+                  : undefined,
+                t,
+              )}
+              placeholder={t('categoryPlaceholder')}
+              value={draft.category}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft((current) => ({ ...current, category: value }));
+              }}
+            />
+            {(() => {
+              const suggestions = readCategorySuggestions(cardDetail.payload);
+              if (suggestions.length <= 1) return null;
+              return (
+                <Group gap={4} wrap="wrap">
+                  <Text size="xs" c="dimmed">
+                    {t('categorySuggestionsLabel')}
+                  </Text>
+                  {suggestions.map((item) => (
+                    <Button
+                      key={`${item.origin}-${item.path}`}
+                      type="button"
+                      variant={draft.category.trim() === item.path ? 'filled' : 'light'}
+                      size="compact-xs"
+                      disabled={busy}
+                      onClick={() => setDraft((current) => ({ ...current, category: item.path }))}
+                    >
+                      {item.source_domain ? `${item.path} (${item.source_domain})` : item.path}
+                    </Button>
+                  ))}
+                </Group>
+              );
+            })()}
+          </Stack>
           <TextInput
-            label={t('factLabelCategory')}
-            placeholder={t('categoryPlaceholder')}
-            value={draft.category}
-            disabled={busy}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setDraft((current) => ({ ...current, category: value }));
-            }}
-          />
-          <TextInput
-            label={t('factLabelBrand')}
+            label={renderFieldLabel(
+              t('factLabelBrand'),
+              cardDetail.field_origins?.['attributes.brand'] ?? cardDetail.field_origins?.brand,
+              t,
+            )}
             placeholder={t('fieldPlaceholderEmpty')}
             value={draft.brand}
             disabled={busy}
@@ -289,7 +395,12 @@ export function ProductCardPreview({
             }}
           />
           <TextInput
-            label={t('factLabelSku')}
+            label={renderFieldLabel(
+              t('factLabelSku'),
+              cardDetail.field_origins?.['attributes.sku'] ??
+                cardDetail.field_origins?.['attributes.source_product_code'],
+              t,
+            )}
             placeholder={t('fieldPlaceholderEmpty')}
             value={draft.sku}
             disabled={busy}
@@ -301,7 +412,11 @@ export function ProductCardPreview({
           {extraAttributeKeys.map((key) => (
             <TextInput
               key={key}
-              label={formatAttributeLabel(key, t)}
+              label={renderFieldLabel(
+                formatAttributeLabel(key, t),
+                cardDetail.field_origins?.[`attributes.${key}`],
+                t,
+              )}
               placeholder={t('fieldPlaceholderEmpty')}
               value={draft.extraAttributes[key]}
               disabled={busy}

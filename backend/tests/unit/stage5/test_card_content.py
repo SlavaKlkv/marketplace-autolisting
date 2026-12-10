@@ -67,7 +67,8 @@ def test_deterministic_generation_uses_only_confirmed_facts() -> None:
     assert set(result.generated_fields) == set(GENERATED_TEXT_FIELDS)
     assert payload["fields"]["attributes"]["color"] == "чёрный"
     assert payload["price"] == {"amount": "1200.50", "currency": "RUB"}
-    assert payload["category"]["code"] == "FURNITURE.OFFICE.CHAIRS"
+    assert payload["category"]["code"] == "HOME.FURNITURE"
+    assert payload["field_origins"]["category"] == "DETERMINISTIC"
     assert payload["field_origins"]["title"] == "GENERATED"
     assert payload["field_origins"]["attributes.color"] == "SOURCE_DOCUMENT"
     assert result.card.approval_status.value == "PENDING"
@@ -195,7 +196,7 @@ def test_plan_and_diff_helpers() -> None:
 
 def test_categorize_uses_keywords_and_fallback() -> None:
     profile = load_profile()
-    assert categorize({"title": "Умывальник Sink pro"}, profile).code == "BATHROOM.FIXTURES.SINKS"
+    assert categorize({"title": "Умывальник Sink pro"}, profile).code == "HOME.PLUMBING"
     fallback = categorize({"title": "Нечто"}, profile)
     assert fallback.code == "UNCATEGORIZED"
     # Две сработавшие группы: побеждает правило с большим числом совпадений
@@ -306,3 +307,121 @@ def test_provider_prompt_specifies_target_language_and_brand_preservation() -> N
     assert "русском языке (ru)" in prompt_text
     assert "брендов" in prompt_text
     assert req_payload["locale"] == "ru"
+
+
+def test_resolve_category_prefers_web_enrichment_over_llm_and_sets_origin() -> None:
+    """Если детерминированное правило не сработало, сначала ищем категорию в сети и помечаем EXTERNAL_WEB."""
+    from app.agents.card_content import CATEGORY_FIELD_ALIASES, ORIGIN_EXTERNAL_WEB, resolve_category
+    from app.enrichment.safe_enrichment import SafeEnrichmentService
+    from app.enrichment.url_policy import UrlPolicy
+
+    class _FakeSearch:
+        provider_name = "fake-search"
+
+        def search(self, *, query: str, limit: int = 5) -> list[dict[str, Any]]:
+            del query, limit
+            return [
+                {"url": "https://shop-a.example/item", "title": "Товар A"},
+                {"url": "https://shop-b.example/item", "title": "Товар B"},
+            ]
+
+    class _FakeFetcher:
+        def fetch_excerpt(self, *, url: str) -> dict[str, Any]:
+            if "shop-a" in url:
+                return {
+                    "url": url,
+                    "domain": "shop-a.example",
+                    "excerpt": "Категория: Спорт и отдых / Туризм / Палатки",
+                }
+            return {"url": url, "domain": "shop-b.example", "excerpt": "Category: Outdoor / Camping / Tents"}
+
+    class _UnusedProvider:
+        provider_name = "unused"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            raise AssertionError("LLM не должна вызываться, если категория найдена в открытых источниках")
+
+    enrichment = SafeEnrichmentService(
+        search=_FakeSearch(),
+        fetcher=_FakeFetcher(),
+        policy=UrlPolicy(resolver=lambda _host: ["93.184.216.34"]),
+        external_search_enabled=True,
+        field_aliases=CATEGORY_FIELD_ALIASES,
+    )
+    assignment = resolve_category(
+        {"title": "Туристическая палатка Alpine 3P"},
+        load_profile(),
+        locale="ru",
+        enrichment_service=enrichment,
+        provider=_UnusedProvider(),
+    )
+    assert assignment.code == ORIGIN_EXTERNAL_WEB
+    assert assignment.origin == ORIGIN_EXTERNAL_WEB
+    assert assignment.path == "Спорт и отдых / Туризм / Палатки"
+    assert len(assignment.suggestions) == 2
+    assert assignment.suggestions[0].source_domain == "shop-a.example"
+    assert assignment.suggestions[1].source_domain == "shop-b.example"
+
+
+def test_resolve_category_falls_back_to_llm_when_web_empty() -> None:
+    """Если детерминированное правило и открытые источники не нашли категорию — генерируем через LLM."""
+    from app.agents.card_content import CATEGORY_FIELD_ALIASES, ORIGIN_GENERATED, resolve_category
+    from app.enrichment.safe_enrichment import SafeEnrichmentService
+    from app.enrichment.url_policy import UrlPolicy
+
+    class _EmptySearch:
+        provider_name = "empty"
+
+        def search(self, *, query: str, limit: int = 5) -> list[dict[str, Any]]:
+            del query, limit
+            return []
+
+    class _EmptyFetcher:
+        def fetch_excerpt(self, *, url: str) -> dict[str, Any]:
+            return {"url": url, "domain": "example.com", "excerpt": ""}
+
+    class _CategoryProvider:
+        provider_name = "fake-llm"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            assert schema_name == "GeneratedCategory"
+            assert payload["locale"] == "ru"
+            return {
+                "path": "Спорт и отдых / Туризм / Палатки",
+                "alternatives": ["Товары для кемпинга / Палатки"],
+            }
+
+    enrichment = SafeEnrichmentService(
+        search=_EmptySearch(),
+        fetcher=_EmptyFetcher(),
+        policy=UrlPolicy(),
+        external_search_enabled=True,
+        field_aliases=CATEGORY_FIELD_ALIASES,
+    )
+    assignment = resolve_category(
+        {"title": "Туристическая палатка Alpine 3P"},
+        load_profile(),
+        locale="ru",
+        enrichment_service=enrichment,
+        provider=_CategoryProvider(),
+    )
+    assert assignment.code == ORIGIN_GENERATED
+    assert assignment.origin == ORIGIN_GENERATED
+    assert assignment.path == "Спорт и отдых / Туризм / Палатки"
+    assert [s.path for s in assignment.suggestions] == [
+        "Спорт и отдых / Туризм / Палатки",
+        "Товары для кемпинга / Палатки",
+    ]
+
+
+def test_resolve_category_uses_source_document_fact_when_no_web_or_llm() -> None:
+    """Без веб-обогащения и LLM используется категория из исходного документа (SOURCE_DOCUMENT)."""
+    from app.agents.card_content import resolve_category
+
+    assignment = resolve_category(
+        {"title": "Туристическая палатка Alpine 3P", "category": "Туризм / Палатки"},
+        load_profile(),
+    )
+    assert assignment.code == "SOURCE_DOCUMENT"
+    assert assignment.origin == "SOURCE_DOCUMENT"
+    assert assignment.path == "Туризм / Палатки"

@@ -37,12 +37,31 @@ class PostCheckResult(AgentModel):
     dropped_attributes: list[str] = Field(default_factory=list)
 
 
+class CategorySuggestion(AgentModel):
+    """Кандидат категории из открытых источников или сгенерированный моделью."""
+
+    code: str
+    path: str
+    origin: str
+    source_url: str | None = None
+    source_domain: str | None = None
+
+
 class CategoryAssignment(AgentModel):
-    """Категория по внутренней схеме и сработавшие ключевые слова."""
+    """Категория по внутренней схеме, сработавшие ключевые слова, источник и предложения."""
 
     code: str
     path: str
     matched: list[str] = Field(default_factory=list)
+    origin: str = "DETERMINISTIC"
+    suggestions: list[CategorySuggestion] = Field(default_factory=list)
+
+
+class GeneratedCategory(AgentModel):
+    """Схема ответа LLM при генерации категории, когда правила и веб-поиск не дали результата."""
+
+    path: str | None = Field(default=None, max_length=512)
+    alternatives: list[str] = Field(default_factory=list, max_length=5)
 
 
 class CardTextGenerator(Protocol):

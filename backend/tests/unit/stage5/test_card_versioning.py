@@ -42,7 +42,7 @@ def test_create_card_is_pending_v1_with_locales(session: Session, make_card: Cal
     assert (card.version, card.approval_status, card.is_latest) == (1, "PENDING", True)
     assert len(card.fingerprint) == 64
     assert {row.locale for row in cv.list_locales(session, card)} == {"ru", "en", "zh-CN"}
-    assert card.category_code == "FURNITURE.OFFICE.CHAIRS"
+    assert card.category_code == "HOME.FURNITURE"
     change = session.execute(select(ProductCardChange)).scalar_one()
     assert (change.from_version, change.to_version, change.change_source) == (None, 1, "GENERATION")
 
