@@ -130,7 +130,7 @@ describe('MiniAppUploadSection', () => {
     fireEvent.click(
       within(screen.getByRole('navigation', { name: 'Каталог или прайс-лист' })).getByRole(
         'button',
-        { name: '2' },
+        { name: 'Страница 2' },
       ),
     );
     expect(screen.getByText('file-6.pdf')).toBeInTheDocument();
@@ -142,7 +142,9 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByText('recent-1.pdf')).toBeInTheDocument();
     expect(screen.queryByText('recent-6.pdf')).not.toBeInTheDocument();
     fireEvent.click(
-      within(screen.getByLabelText('Недавние загрузки')).getByRole('button', { name: '2' }),
+      within(screen.getByLabelText('Недавние загрузки')).getByRole('button', {
+        name: 'Страница 2',
+      }),
     );
     expect(screen.getByText('recent-6.pdf')).toBeInTheDocument();
     expect(screen.queryByText('recent-1.pdf')).not.toBeInTheDocument();

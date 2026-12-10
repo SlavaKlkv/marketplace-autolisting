@@ -156,7 +156,7 @@ describe('Admin sections', () => {
     expect(screen.getByText('job-1')).toBeInTheDocument();
     expect(screen.queryByText('job-11')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }));
     expect(screen.getByText('Страница 2 из 2')).toBeInTheDocument();
     expect(screen.getByText('job-11')).toBeInTheDocument();
     expect(screen.queryByText('job-1')).not.toBeInTheDocument();
@@ -395,27 +395,31 @@ describe('Admin sections', () => {
     expect(screen.getByText('stage-name-1')).toBeInTheDocument();
     expect(screen.queryByText('stage-name-11')).not.toBeInTheDocument();
     fireEvent.click(
-      within(screen.getByLabelText('Шаги обработки')).getByRole('button', { name: '2' }),
+      within(screen.getByLabelText('Шаги обработки')).getByRole('button', { name: 'Страница 2' }),
     );
     expect(screen.getByText('stage-name-11')).toBeInTheDocument();
     expect(screen.queryByText('stage-name-1')).not.toBeInTheDocument();
 
     expect(screen.getByText('W1: issue-msg-1')).toBeInTheDocument();
     expect(screen.queryByText('W11: issue-msg-11')).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByLabelText('Проблемы')).getByRole('button', { name: '2' }));
+    fireEvent.click(
+      within(screen.getByLabelText('Проблемы')).getByRole('button', { name: 'Страница 2' }),
+    );
     expect(screen.getByText('W11: issue-msg-11')).toBeInTheDocument();
 
     expect(screen.getByText('field-1')).toBeInTheDocument();
     expect(screen.queryByText('field-13')).not.toBeInTheDocument();
     fireEvent.click(
-      within(screen.getByLabelText('Источники полей')).getByRole('button', { name: '2' }),
+      within(screen.getByLabelText('Источники полей')).getByRole('button', { name: 'Страница 2' }),
     );
     expect(screen.getByText('field-13')).toBeInTheDocument();
     expect(screen.getByText('norm-13')).toBeInTheDocument();
 
     expect(screen.getByText('101 RUB')).toBeInTheDocument();
     expect(screen.queryByText('111 RUB')).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByLabelText('Цены')).getByRole('button', { name: '2' }));
+    fireEvent.click(
+      within(screen.getByLabelText('Цены')).getByRole('button', { name: 'Страница 2' }),
+    );
     expect(screen.getByText('111 RUB')).toBeInTheDocument();
   });
 });
