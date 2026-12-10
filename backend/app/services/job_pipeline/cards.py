@@ -1,0 +1,185 @@
+"""Сбор подтверждённых фактов и генерация карточек этапа card_content."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agents.card_content import CardContentAgent, ProviderCardGenerator
+from app.agents.contracts import CardContentInput
+from app.config import Settings
+from app.models import ProcessingJob, Product, ProductCard, ProductVariant
+from app.providers.openrouter import OpenRouterChatProvider
+from app.schemas.enums import ProductEntityRole, StageRunStatus
+from app.services.card_versioning import create_card, refresh_job_review_status
+from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
+from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
+from app.services.localization import build_locales
+
+
+def build_card_agent(settings: Settings, profile: ContentProfileContract) -> CardContentAgent:
+    """Создаёт CardContentAgent с OpenRouter-провайдером или детерминированным фолбэком."""
+    api_key = settings.openrouter_api_key.strip()
+    model = settings.openrouter_text_model.strip()
+    if api_key and model:
+        provider = OpenRouterChatProvider(
+            api_key=api_key,
+            model=model,
+            url=settings.openrouter_chat_completions_url,
+        )
+        return CardContentAgent(profile=profile, generator=ProviderCardGenerator(provider))
+    return CardContentAgent(profile=profile)
+
+
+def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[str, Any]:
+    """Собирает словарь подтверждённых фактов для карточки из товара и варианта."""
+    facts: dict[str, Any] = {}
+    title = (variant.title_raw if variant and variant.title_raw else None) or product.title_raw
+    title = title or product.title_normalized
+    if title:
+        facts["title"] = title
+    brand = product.brand_name
+    if brand:
+        facts["brand"] = brand
+    code = (variant.source_product_code if variant else None) or product.source_product_code
+    if code:
+        facts["sku"] = code
+        facts["source_product_code"] = code
+    gtin = (variant.gtin if variant else None) or product.gtin
+    if gtin:
+        facts["gtin"] = gtin
+    amount = (variant.source_price_amount if variant and variant.source_price_amount is not None else None) or (
+        product.source_price_amount
+    )
+    currency = (variant.source_price_currency if variant and variant.source_price_currency else None) or (
+        product.source_price_currency
+    )
+    if amount is not None:
+        facts["price"] = format(amount, "f")
+    if currency:
+        facts["currency"] = currency
+    if product.manufacturer_model_code:
+        facts["model_code"] = product.manufacturer_model_code
+    # description/category и прочие колонки строки лежат в attributes варианта —
+    # без них генератор подставляет title в description и UI показывает дубль.
+    for attr_source in (product.attributes, variant.attributes if variant else None):
+        if not isinstance(attr_source, dict):
+            continue
+        for key, value in attr_source.items():
+            if key in facts or value is None:
+                continue
+            if isinstance(value, str):
+                cleaned = value.strip()
+                if cleaned:
+                    facts[key] = cleaned
+            elif isinstance(value, (int, float, bool)):
+                facts[key] = value
+    return facts
+
+
+def collect_card_targets(
+    session: Session,
+    *,
+    job_id: UUID,
+    max_cards: int,
+) -> list[tuple[Product, ProductVariant | None, dict[str, Any]]]:
+    """Собирает цели генерации карточек, загружая варианты одним батч-запросом (без N+1)."""
+    products = list(
+        session.execute(
+            select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
+        ).scalars()
+    )
+    if not products:
+        return []
+
+    product_ids = [product.id for product in products]
+    variants_by_product: dict[UUID, list[ProductVariant]] = defaultdict(list)
+    for variant in session.execute(
+        select(ProductVariant).where(ProductVariant.product_id.in_(product_ids)).order_by(ProductVariant.created_at)
+    ).scalars():
+        variants_by_product[variant.product_id].append(variant)
+
+    card_targets: list[tuple[Product, ProductVariant | None, dict[str, Any]]] = []
+    for product in products:
+        variants = variants_by_product.get(product.id, [])
+        # description/category лежат в attributes варианта — без него facts теряют
+        # текст и генератор дублирует title в description.
+        if product.entity_role == ProductEntityRole.MODEL.value:
+            targets: list[tuple[Product, ProductVariant | None]] = [(product, variant) for variant in variants]
+        else:
+            targets = [(product, variants[0] if variants else None)]
+        for product_row, target_variant in targets:
+            facts = facts_for_product(product_row, target_variant)
+            if not facts.get("title"):
+                continue
+            card_targets.append((product_row, target_variant, facts))
+            if len(card_targets) >= max_cards:
+                return card_targets
+    return card_targets
+
+
+def generate_cards_for_job(
+    session: Session,
+    settings: Settings,
+    *,
+    job: ProcessingJob,
+    document_id: UUID,
+    input_fp: str,
+    max_cards: int,
+    commit_progress: bool,
+) -> int:
+    """Выполняет этап `card_content`: генерирует карточки и обновляет статус ревью задачи."""
+    job_id = job.id
+    card_run = start_stage(
+        session,
+        job_id=job_id,
+        document_id=document_id,
+        stage_name="card_content",
+        input_fp=input_fp,
+    )
+    profile = resolve_content_profile_for_settings(settings)
+    agent = build_card_agent(settings, profile)
+    job_instructions = job.task_instructions
+
+    card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
+    total_cards = len(card_targets)
+    card_run.checkpoint = {"items_done": 0, "items_total": total_cards, "cards": 0}
+    commit_if_enabled(session, commit_progress)
+
+    created_cards: list[ProductCard] = []
+    for idx, (product_row, variant, facts) in enumerate(card_targets, start=1):
+        generated_card = agent.run(
+            CardContentInput(
+                processing_job_id=job_id,
+                product_id=product_row.id,
+                variant_id=variant.id if variant else None,
+                confirmed_facts=facts,
+                fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
+                task_instructions=job_instructions,
+            )
+        )
+        locales = build_locales(generated_card.card.payload, profile=profile)
+        card = create_card(
+            session,
+            processing_job_id=job_id,
+            contract=generated_card.card,
+            locales=locales,
+            product_id=product_row.id,
+            variant_id=variant.id if variant else None,
+        )
+        created_cards.append(card)
+        card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
+        commit_if_enabled(session, commit_progress)
+
+    cards_count = len(created_cards)
+    refresh_job_review_status(session, job_id)
+    finish_stage(
+        card_run,
+        status=StageRunStatus.SUCCEEDED,
+        checkpoint={"items_done": total_cards, "items_total": total_cards, "cards": cards_count},
+    )
+    return cards_count

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hmac
 import logging
-from pathlib import Path
 
 from fastapi import Depends, Header
 
@@ -18,24 +17,14 @@ from app.providers.fx import (
     parse_static_rates,
 )
 from app.providers.openrouter import OpenRouterChatProvider
-from app.services.content_profile import ContentProfileContract, resolve_content_profile
+from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 
 audit_logger = logging.getLogger("app.audit")
 
 
-def _profile_dirs(settings: Settings) -> list[Path]:
-    return [
-        Path(settings.content_profiles_dir),
-        Path(__file__).resolve().parents[4] / "configs" / "content_profiles",
-    ]
-
-
 def get_content_profile(settings: Settings = Depends(get_settings)) -> ContentProfileContract:
     """Активный профиль контента: смонтированный каталог → каталог репозитория → встроенный."""
-    for directory in _profile_dirs(settings):
-        if directory.is_dir():
-            return resolve_content_profile(directory, settings.content_profile_code)
-    return resolve_content_profile(Path("/nonexistent"), settings.content_profile_code)
+    return resolve_content_profile_for_settings(settings)
 
 
 def get_card_agent(

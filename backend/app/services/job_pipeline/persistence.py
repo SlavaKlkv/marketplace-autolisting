@@ -1,0 +1,192 @@
+"""Подготовка блоков, синтетических строк страниц и сохранение каталога/доказательств в БД."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from app.models import (
+    DocumentBlock,
+    FieldEvidence,
+    ProcessingIssue,
+    Product,
+    ProductComponent,
+    ProductVariant,
+)
+
+
+def blocks_as_dicts(blocks: list[DocumentBlock]) -> list[dict[str, Any]]:
+    """Преобразует ORM-блоки документа в словари для агентов извлечения."""
+    return [
+        {
+            "block_family": block.block_family,
+            "block_type": block.block_type,
+            "source_locator": block.source_locator,
+            "raw_content": block.raw_content or "",
+            "metadata": dict(block.metadata_json or {}),
+        }
+        for block in blocks
+    ]
+
+
+def catalog_hint_from_filename(filename: str | None) -> tuple[str, str]:
+    """Бренд и тематический заголовок из имени файла каталога (без расширения)."""
+    stem = Path(filename or "Catalog").stem.strip() or "Catalog"
+    # Убираем типичные префиксы вроде «QIXIN-2026 First Quarter …»
+    cleaned = " ".join(stem.replace("_", " ").replace("-", " ").split())
+    brand = cleaned.split()[0] if cleaned else "Catalog"
+    return brand[:80], cleaned[:200]
+
+
+def synthetic_rows_from_pages(
+    blocks: list[dict[str, Any]],
+    *,
+    limit: int,
+    filename: str | None = None,
+) -> list[dict[str, Any]]:
+    """Если таблиц нет — по одной строке на страницу (в т.ч. скан без текста)."""
+    brand, catalog_title = catalog_hint_from_filename(filename)
+    rows: list[dict[str, Any]] = []
+    for index, block in enumerate(blocks):
+        if block.get("block_type") not in {"pdf_page", "paragraph", "document"} and block.get("block_family") not in {
+            "page",
+            "text",
+        }:
+            continue
+        text = str(block.get("raw_content") or "").strip()
+        meta = block.get("metadata") or {}
+        page_no = meta.get("page_number") or (index + 1)
+        locator = str(block.get("source_locator") or f"page={page_no}")
+        title = next((line.strip() for line in text.splitlines() if line.strip()), "")
+        if not title:
+            title = f"{catalog_title} — page {page_no}"
+        description = (
+            text[:2000]
+            if text
+            else (
+                f"Source page {page_no} from {filename or 'catalog'} ({locator}). "
+                "Scanned page without text layer — review and enrich before eBay publish."
+            )
+        )
+        rows.append(
+            {
+                "title": title[:240],
+                "source_product_code": f"P{int(page_no):04d}",
+                "brand": brand,
+                "description": description,
+                "category": catalog_title,
+            }
+        )
+        if len(rows) >= limit:
+            break
+    return rows
+
+
+def persist_evidence(
+    session: Session,
+    *,
+    job_id: UUID,
+    document_id: UUID,
+    stage_run_id: UUID,
+    agent_result: Any,
+) -> int:
+    """Сохраняет извлечённые FieldEvidence и найденные проблемы этапа в БД."""
+    count = 0
+    for item in agent_result.evidence:
+        session.add(
+            FieldEvidence(
+                id=item.id,
+                processing_job_id=job_id,
+                source_document_id=document_id,
+                processing_stage_run_id=stage_run_id,
+                target_field=item.target_field,
+                association_status=item.association_status.value
+                if hasattr(item.association_status, "value")
+                else str(item.association_status),
+                source_type=item.source_type.value if hasattr(item.source_type, "value") else str(item.source_type),
+                raw_value=item.raw_value,
+                normalized_candidate=item.normalized_candidate,
+                source_locator=agent_result.evidence_locators.get(str(item.id)),
+                extraction_route=item.extraction_route.value
+                if hasattr(item.extraction_route, "value")
+                else str(item.extraction_route),
+            )
+        )
+        count += 1
+    for issue in agent_result.issues:
+        session.add(
+            ProcessingIssue(
+                processing_job_id=job_id,
+                source_document_id=document_id,
+                stage_run_id=stage_run_id,
+                scope_type="document",
+                severity="WARNING",
+                code=str(issue.get("type") or "EXTRACT_ISSUE"),
+                message=str(issue)[:1000],
+                retryable=True,
+                details=dict(issue),
+            )
+        )
+    session.flush()
+    return count
+
+
+def persist_catalog(session: Session, *, structured: Any) -> tuple[int, int]:
+    """Сохраняет структурированные товары, варианты и связи компонентов в БД."""
+    products = 0
+    variants = 0
+    for contract in structured.products:
+        session.add(
+            Product(
+                id=contract.id,
+                processing_job_id=contract.processing_job_id,
+                entity_role=contract.entity_role.value
+                if hasattr(contract.entity_role, "value")
+                else str(contract.entity_role),
+                manufacturer_model_code=contract.manufacturer_model_code,
+                brand_name=contract.brand_name,
+                manufacturer_name=contract.manufacturer_name,
+                title_raw=contract.title_raw,
+                title_normalized=contract.title_normalized,
+                source_product_code=contract.source_product_code,
+                gtin=contract.gtin,
+                source_price_amount=contract.source_price_amount,
+                source_price_currency=contract.source_price_currency,
+                attributes=dict(contract.attributes or {}),
+                source_metadata_raw=dict(contract.source_metadata_raw or {}),
+            )
+        )
+        products += 1
+    for contract in structured.variants:
+        session.add(
+            ProductVariant(
+                id=contract.id,
+                product_id=contract.product_id,
+                source_product_code=contract.source_product_code,
+                gtin=contract.gtin,
+                title_raw=contract.title_raw,
+                source_price_amount=contract.source_price_amount,
+                source_price_currency=contract.source_price_currency,
+                price_qualifier=contract.price_qualifier,
+                price_basis=contract.price_basis,
+                attributes=dict(contract.attributes or {}),
+                source_metadata_raw={},
+            )
+        )
+        variants += 1
+    for contract in structured.components:
+        session.add(
+            ProductComponent(
+                id=contract.id,
+                parent_product_id=contract.parent_product_id,
+                component_product_id=contract.component_product_id,
+                component_variant_id=contract.component_variant_id,
+                relation_type=contract.relation_type,
+                quantity=contract.quantity,
+            )
+        )
+    session.flush()
+    return products, variants

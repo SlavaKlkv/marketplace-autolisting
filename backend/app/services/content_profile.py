@@ -5,7 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.config import Settings
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -173,3 +176,14 @@ def resolve_content_profile(directory: Path, code: str = "default") -> ContentPr
             if contract.code == code:
                 return contract
     return default_content_profile()
+
+
+def resolve_content_profile_for_settings(settings: Settings) -> ContentProfileContract:
+    """Активный профиль контента: смонтированный каталог → каталог репозитория → встроенный."""
+    for directory in (
+        Path(settings.content_profiles_dir),
+        Path(__file__).resolve().parents[3] / "configs" / "content_profiles",
+    ):
+        if directory.is_dir():
+            return resolve_content_profile(directory, settings.content_profile_code)
+    return resolve_content_profile(Path("/nonexistent"), settings.content_profile_code)

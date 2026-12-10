@@ -144,7 +144,7 @@ def _run_vlm_pipeline_case(session: Session, monkeypatch: MonkeyPatch) -> None:
     session.commit()
 
     monkeypatch.setattr(
-        "app.services.job_pipeline.iter_pdf_pages_jpeg",
+        "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
         lambda *_a, **_kw: iter([(1, b"\xff\xd8\xff\xe0")]),
     )
 
@@ -157,7 +157,7 @@ def _run_vlm_pipeline_case(session: Session, monkeypatch: MonkeyPatch) -> None:
         def extract_products_from_image(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
             return [{"title": "Green Sofa", "brand": "QIXIN", "color": "Green", "category": "Sofas"}]
 
-    monkeypatch.setattr("app.services.job_pipeline.OpenRouterVisionProvider", _FakeVLM)
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
 
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
@@ -272,7 +272,7 @@ def test_pipeline_processes_more_than_ten_vlm_pages_without_truncation(monkeypat
         with session:
             job, document = _seed_pdf_job(session, page_count=12)
             monkeypatch.setattr(
-                "app.services.job_pipeline.iter_pdf_pages_jpeg",
+                "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
                 lambda _b, *, page_numbers, **_kw: ((p, b"\xff\xd8\xff\xe0") for p in page_numbers),
             )
 
@@ -290,7 +290,7 @@ def test_pipeline_processes_more_than_ten_vlm_pages_without_truncation(monkeypat
                     seen_pages.append(page_number)
                     return [{"title": f"Chair {page_number}", "brand": "QIXIN"}]
 
-            monkeypatch.setattr("app.services.job_pipeline.OpenRouterVisionProvider", _FakeVLM)
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
             settings = Settings(
                 _env_file=None,  # type: ignore[call-arg]
                 openrouter_api_key="test-key",
@@ -317,7 +317,7 @@ def test_pipeline_vlm_circuit_breaker_stops_after_consecutive_failures(monkeypat
         with session:
             job, document = _seed_pdf_job(session, page_count=5)
             monkeypatch.setattr(
-                "app.services.job_pipeline.iter_pdf_pages_jpeg",
+                "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
                 lambda _b, *, page_numbers, **_kw: ((p, b"\xff\xd8\xff\xe0") for p in page_numbers),
             )
 
@@ -334,7 +334,7 @@ def test_pipeline_vlm_circuit_breaker_stops_after_consecutive_failures(monkeypat
                         return [{"title": "Sofa 1", "brand": "QIXIN"}]
                     raise RuntimeError("timeout")
 
-            monkeypatch.setattr("app.services.job_pipeline.OpenRouterVisionProvider", _FlakyVLM)
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FlakyVLM)
             settings = Settings(
                 _env_file=None,  # type: ignore[call-arg]
                 openrouter_api_key="test-key",
@@ -362,12 +362,12 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(monkeypatch: 
         with session:
             job, document = _seed_pdf_job(session, page_count=4)
             monkeypatch.setattr(
-                "app.services.job_pipeline.iter_pdf_pages_jpeg",
+                "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
                 lambda _b, *, page_numbers, **_kw: ((p, b"\xff\xd8\xff\xe0") for p in page_numbers),
             )
 
             ticks = iter([100.0, 110.0, 170.0])
-            monkeypatch.setattr("app.services.job_pipeline.time.monotonic", lambda: next(ticks))
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(ticks))
 
             class _SlowVLM:
                 provider_name = "openrouter"
@@ -380,7 +380,7 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(monkeypatch: 
                 ) -> list[dict[str, Any]]:
                     return [{"title": f"Item {page_number}", "brand": "QIXIN"}]
 
-            monkeypatch.setattr("app.services.job_pipeline.OpenRouterVisionProvider", _SlowVLM)
+            monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _SlowVLM)
             settings = Settings(
                 _env_file=None,  # type: ignore[call-arg]
                 openrouter_api_key="test-key",

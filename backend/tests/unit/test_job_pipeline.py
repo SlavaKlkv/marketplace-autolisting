@@ -327,7 +327,7 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
     session.commit()
 
     monkeypatch.setattr(
-        "app.services.job_pipeline.iter_pdf_pages_jpeg",
+        "app.services.job_pipeline.vlm_extract.iter_pdf_pages_jpeg",
         lambda *_a, **_kw: iter([(1, b"\xff\xd8\xff\xe0"), (2, b"\xff\xd8\xff\xe0"), (3, b"\xff\xd8\xff\xe0")]),
     )
 
@@ -362,7 +362,7 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
             )
             return [{"title": f"Sofa {page_number}", "brand": "QIXIN", "category": "Sofas"}]
 
-    monkeypatch.setattr("app.services.job_pipeline.OpenRouterVisionProvider", _FakeVLM)
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
 
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
