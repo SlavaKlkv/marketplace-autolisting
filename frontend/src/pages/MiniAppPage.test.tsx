@@ -117,6 +117,10 @@ describe('MiniAppPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
 
     await waitFor(() => expect(fetchJobProgress).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
+    expect(screen.queryByText('Карточка товара')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Товар'));
     await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
     expect(screen.queryByText('Проверка карточек')).not.toBeInTheDocument();
     expect(screen.getByText('Из каталога')).toBeInTheDocument();
@@ -125,6 +129,7 @@ describe('MiniAppPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
     await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
+    expect(screen.queryByText('Карточка товара')).not.toBeInTheDocument();
   });
 
   it('использует meta для форматов и лимитов', () => {

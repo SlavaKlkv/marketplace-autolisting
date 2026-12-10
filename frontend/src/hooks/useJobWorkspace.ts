@@ -73,15 +73,9 @@ export function useJobWorkspace() {
     ]);
     setProgress(nextProgress);
     setCards(nextCards);
-    if (nextCards.length > 0) {
-      setActiveCardId((current) =>
-        current && nextCards.some((card) => card.card_id === current)
-          ? current
-          : nextCards[0].card_id,
-      );
-    } else {
-      setActiveCardId(null);
-    }
+    setActiveCardId((current) =>
+      current && nextCards.some((card) => card.card_id === current) ? current : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -97,13 +91,9 @@ export function useJobWorkspace() {
             try {
               const nextCards = await fetchCards(jobId);
               setCards(nextCards);
-              if (nextCards.length > 0) {
-                setActiveCardId((current) =>
-                  current && nextCards.some((card) => card.card_id === current)
-                    ? current
-                    : nextCards[0].card_id,
-                );
-              }
+              setActiveCardId((current) =>
+                current && nextCards.some((card) => card.card_id === current) ? current : null,
+              );
             } catch {
               // ignore transient card fetch failures during polling
             }
