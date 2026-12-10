@@ -237,6 +237,25 @@ describe('JobReviewSection', () => {
     expect(onToggleAllSelection).toHaveBeenCalledWith(false);
   });
 
+  it('называет внутренний прогресс обработкой каталога', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Обработка каталога: 2/4 этапов')).toBeInTheDocument();
+  });
+
   it('показывает сообщение, если обработка завершилась без карточек', () => {
     renderWithProviders(
       <JobReviewSection

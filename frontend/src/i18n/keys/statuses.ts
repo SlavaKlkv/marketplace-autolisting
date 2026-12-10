@@ -29,9 +29,9 @@ export const statusKeys = {
     'zh-CN': '正在解析目录页面并识别商品 — 请稍候。',
   },
   processingStageHint: {
-    ru: 'Этап {{done}} из {{total}}',
-    en: 'Step {{done}} of {{total}}',
-    'zh-CN': '第 {{done}} / {{total}} 步',
+    ru: 'Обработка каталога: {{done}}/{{total}} этапов',
+    en: 'Catalog processing: {{done}}/{{total}} stages',
+    'zh-CN': '目录处理：{{done}}/{{total}} 阶段',
   },
   cardsSummaryLine: {
     ru: 'Найдено товаров: {{total}} · Одобрено: {{approved}}',

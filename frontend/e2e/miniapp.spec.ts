@@ -32,6 +32,41 @@ test('загрузка задачи показывает прогресс, сп�
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
 });
 
+test('ожидание карточек поясняет внутренний прогресс обработки', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/v1/jobs/*/progress', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        job_id: fixtures.jobId,
+        workflow_status: 'RUNNING',
+        processing_outcome: 'NONE',
+        stages_total: 4,
+        stages_succeeded: 3,
+        stages_failed: 0,
+        stages_running: 1,
+        percent: 65,
+        cards_total: 0,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        is_terminal: false,
+      }),
+    });
+  });
+  await page.route('**/api/v1/cards?*', (route) =>
+    route.fulfill({ contentType: 'application/json', body: '[]' }),
+  );
+
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+
+  await expect(page.getByText('Обработка каталога: 3/4 этапов')).toBeVisible();
+  await expect(page.getByText('Подготовка карточек')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
+});
+
 test('форма загрузки принимает инструкции и показывает лимиты', async ({ page }) => {
   await expect(page.getByText(/до 256 МБ/)).toBeVisible();
   await page.getByText('Добавить пожелания к карточкам (необязательно)').click();
