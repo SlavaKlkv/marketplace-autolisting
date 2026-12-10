@@ -177,9 +177,9 @@ def _run_vlm_pipeline_case(session: Session, monkeypatch: MonkeyPatch) -> None:
         _env_file=None,  # type: ignore[call-arg]
         openrouter_api_key="test-key",
         openrouter_text_model="",
-        vlm_primary_model="nvidia/nemotron-3.5-super-vl:free",
         pipeline_max_cards=10,
     )
+    assert settings.vlm_primary_model == "gemini-4-hydrogen"
     result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4")
     session.commit()
 

@@ -148,7 +148,6 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
         provider = OpenRouterVisionProvider(
             api_key=openrouter_key,
             primary_model=settings.vlm_primary_model,
-            fallback_model=settings.vlm_fallback_model,
             url=settings.openrouter_chat_completions_url,
             timeout_seconds=settings.vlm_request_timeout_seconds,
         )
@@ -171,7 +170,6 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
             OpenRouterVisionProvider(
                 api_key=openrouter_key,
                 primary_model=settings.vlm_primary_model,
-                fallback_model=settings.vlm_fallback_model,
                 url=settings.openrouter_chat_completions_url,
                 timeout_seconds=settings.vlm_request_timeout_seconds,
             )

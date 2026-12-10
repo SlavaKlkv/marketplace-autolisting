@@ -369,7 +369,6 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
         _env_file=None,  # type: ignore[call-arg]
         openrouter_api_key="test-key",
         openrouter_text_model="",
-        vlm_primary_model="nvidia/nemotron-3.5-super-vl:free",
         pipeline_max_cards=10,
     )
     result = continue_after_parse(

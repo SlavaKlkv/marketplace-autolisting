@@ -99,14 +99,8 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     openrouter_api_key: str = ""
     openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
-    openrouter_nemotron_super_vl_model: str = "nvidia/nemotron-3.5-super-vl:free"
-    openrouter_nemotron_nano_omni_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
     # Текстовая модель для Card Content / правок пользователя (пусто — детерминированный генератор)
     openrouter_text_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
-    vlm_primary_provider: Literal["openrouter", "local"] = "openrouter"
-    vlm_primary_model: str = "nvidia/nemotron-3.5-super-vl:free"
-    vlm_fallback_provider: Literal["openrouter", "local"] = "openrouter"
-    vlm_fallback_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
     vlm_model_priority: str = (
         "gemini:gemini-4-hydrogen,"
         "gemini:gemini-3.8-flash,"
@@ -164,6 +158,22 @@ class Settings(BaseSettings):
     ocr_fallback: Literal["docling"] = "docling"
     ocr_native_char_threshold: int = Field(default=200, ge=0)
     ocr_empty_min_chars: int = Field(default=1, ge=0)
+
+    @property
+    def vlm_primary_model(self) -> str:
+        """Возвращает первую модель из приоритетной цепочки VLM_MODEL_PRIORITY."""
+        for token in self.vlm_model_priority.split(","):
+            part = token.strip()
+            if not part:
+                continue
+            if ":" in part:
+                _, model = part.split(":", 1)
+                model = model.strip()
+            else:
+                model = part
+            if model:
+                return model
+        return "openrouter/free"
 
     @property
     def enrichment_allowlist(self) -> list[str]:
