@@ -227,6 +227,56 @@ export const cardKeys = {
     en: '{{perPage}} per page',
     'zh-CN': '每页 {{perPage}} 项',
   },
+  paginationPrevPage: {
+    ru: 'Предыдущая страница',
+    en: 'Previous page',
+    'zh-CN': '上一页',
+  },
+  paginationNextPage: {
+    ru: 'Следующая страница',
+    en: 'Next page',
+    'zh-CN': '下一页',
+  },
+  paginationPageNumber: {
+    ru: 'Страница {{page}}',
+    en: 'Page {{page}}',
+    'zh-CN': '第 {{page}} 页',
+  },
+  paginationJumpAriaLabel: {
+    ru: 'Страница {{page}}. Ввести номер страницы',
+    en: 'Page {{page}}. Enter page number',
+    'zh-CN': '第 {{page}} 页，输入页码',
+  },
+  paginationJumpTitle: {
+    ru: 'Перейти к странице по номеру',
+    en: 'Go to page number',
+    'zh-CN': '跳转到指定页',
+  },
+  paginationJumpInputAriaLabel: {
+    ru: 'Номер страницы от 1 до {{total}}',
+    en: 'Page number from 1 to {{total}}',
+    'zh-CN': '页码（1 至 {{total}}）',
+  },
+  paginationJumpInputTitle: {
+    ru: 'Введите номер от 1 до {{total}} и нажмите Enter или кнопку перехода',
+    en: 'Enter a number from 1 to {{total}} and press Enter or confirm',
+    'zh-CN': '输入 1 至 {{total}} 的页码并按回车或确认',
+  },
+  paginationJumpSubmitAriaLabel: {
+    ru: 'Подтвердить номер страницы',
+    en: 'Confirm page number',
+    'zh-CN': '确认页码',
+  },
+  paginationJumpSubmitTitle: {
+    ru: 'Подтвердить',
+    en: 'Confirm',
+    'zh-CN': '确认',
+  },
+  paginationJumpInvalid: {
+    ru: 'Введите целый номер страницы от 1 до {{total}}',
+    en: 'Enter a whole page number from 1 to {{total}}',
+    'zh-CN': '请输入 1 至 {{total}} 之间的整数页码',
+  },
   originalMarker: {
     ru: 'Оригинал',
     en: 'Original',
