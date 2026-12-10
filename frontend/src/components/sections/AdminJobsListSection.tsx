@@ -35,9 +35,10 @@ export function AdminJobsListSection({
 }: AdminJobsListSectionProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(JOBS_PER_PAGE);
   const [jobIdInput, setJobIdInput] = useState('');
   const trimmedCode = jobIdInput.trim();
-  const totalPages = Math.max(1, Math.ceil(jobs.length / JOBS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(jobs.length / pageSize));
 
   useEffect(() => {
     if (page > totalPages) {
@@ -51,15 +52,15 @@ export function AdminJobsListSection({
     }
     const idx = jobs.findIndex((job) => job.id === detail.job.id);
     if (idx !== -1) {
-      const targetPage = Math.floor(idx / JOBS_PER_PAGE) + 1;
+      const targetPage = Math.floor(idx / pageSize) + 1;
       setPage((prev) => (prev === targetPage ? prev : targetPage));
     }
-  }, [detail, jobs]);
+  }, [detail, jobs, pageSize]);
 
   const pageJobs = useMemo(() => {
-    const start = (page - 1) * JOBS_PER_PAGE;
-    return jobs.slice(start, start + JOBS_PER_PAGE);
-  }, [jobs, page]);
+    const start = (page - 1) * pageSize;
+    return jobs.slice(start, start + pageSize);
+  }, [jobs, page, pageSize]);
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -199,8 +200,13 @@ export function AdminJobsListSection({
             <ListPagination
               page={page}
               totalPages={totalPages}
-              pageSize={JOBS_PER_PAGE}
+              pageSize={pageSize}
+              totalItems={jobs.length}
               onChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
               size="sm"
               ariaLabel={t('adminJobsHeading')}
             />

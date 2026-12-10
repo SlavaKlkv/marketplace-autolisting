@@ -4,39 +4,64 @@ import { useTranslation } from 'react-i18next';
 import { buildPaginationItems, sanitizePaginationPageInput } from '../utils/pagination';
 import '../styles/pagination.css';
 
+const DEFAULT_PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
+
 interface ListPaginationProps {
   page: number;
   totalPages: number;
   pageSize: number;
+  totalItems?: number;
+  pageSizeOptions?: readonly number[];
   onChange: (page: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
   ariaLabel: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   disabled?: boolean;
 }
 
-/** Панель пагинации списков (<= 5 слотов, стрелки вокруг центра и быстрый ввод страницы); скрывается при <= 1 странице. */
+/** Панель пагинации списков (<= 5 слотов, сводка элементов, выбор количества на странице и быстрый ввод номера). */
 export function ListPagination({
   page,
   totalPages,
   pageSize,
+  totalItems,
+  pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   onChange,
+  onPageSizeChange,
   ariaLabel,
   size = 'xs',
   disabled = false,
 }: ListPaginationProps) {
   const { t } = useTranslation();
 
-  if (totalPages <= 1) {
+  const normalizedOptions = Array.from(new Set([...pageSizeOptions, pageSize])).sort(
+    (a, b) => a - b,
+  );
+  const minOption = normalizedOptions[0] ?? pageSize;
+
+  if (totalItems !== undefined) {
+    if (totalItems <= 0) {
+      return null;
+    }
+    if (totalPages <= 1 && (!onPageSizeChange || totalItems <= minOption)) {
+      return null;
+    }
+  } else if (totalPages <= 1) {
     return null;
   }
 
-  const safePage = Math.min(Math.max(1, page), totalPages);
-  const items = buildPaginationItems(safePage, totalPages);
+  const safeTotalPages = Math.max(1, totalPages);
+  const safePage = Math.min(Math.max(1, page), safeTotalPages);
+  const items = buildPaginationItems(safePage, safeTotalPages);
   // Ввод номера только в стрелочном режиме; когда все цифры в ряд — только подсветка.
   const jumpEditable = items.some((item) => item.type === 'prev' || item.type === 'next');
 
+  const hasSummary = totalItems !== undefined && totalItems > 0;
+  const from = hasSummary ? (safePage - 1) * pageSize + 1 : 0;
+  const to = hasSummary ? Math.min(totalItems, safePage * pageSize) : 0;
+
   const goToPage = (nextPage: number) => {
-    if (disabled || nextPage < 1 || nextPage > totalPages || nextPage === safePage) {
+    if (disabled || nextPage < 1 || nextPage > safeTotalPages || nextPage === safePage) {
       return;
     }
     onChange(nextPage);
@@ -46,60 +71,88 @@ export function ListPagination({
     <nav className="mp-pagination" data-size={size} aria-label={ariaLabel}>
       <div className="mp-pagination-meta">
         <Text size="xs" c="dimmed">
-          {t('cardsPaginationLabel', { page: safePage, total: totalPages })}
+          {hasSummary
+            ? t('paginationSummary', { from, to, total: totalItems })
+            : t('cardsPaginationLabel', { page: safePage, total: safeTotalPages })}
         </Text>
-        <Text size="xs" c="dimmed" ta="right">
-          {t('cardsPerPageLabel', { perPage: pageSize })}
-        </Text>
+        {onPageSizeChange ? (
+          <label className="mp-pagination-per-page">
+            <span>{t('paginationPerPageLabel')}</span>
+            <select
+              aria-label={t('paginationPerPageAriaLabel')}
+              value={pageSize}
+              disabled={disabled}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!normalizedOptions.includes(next)) {
+                  return;
+                }
+                onPageSizeChange(next);
+              }}
+            >
+              {normalizedOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <Text size="xs" c="dimmed" ta="right">
+            {t('cardsPerPageLabel', { perPage: pageSize })}
+          </Text>
+        )}
       </div>
-      <div className="mp-pagination-controls">
-        <div className="mp-pagination-pages">
-          {items.map((item, index) => {
-            if (item.type === 'current') {
-              return (
-                <PageJump
-                  key={`current-${index}`}
-                  page={item.page}
-                  totalPages={totalPages}
-                  disabled={disabled}
-                  onPageChange={goToPage}
-                  current
-                  editable={jumpEditable}
-                />
-              );
-            }
-            if (item.type === 'prev' || item.type === 'next') {
-              const atEdge = item.type === 'prev' ? safePage <= 1 : safePage >= totalPages;
+      {safeTotalPages > 1 ? (
+        <div className="mp-pagination-controls">
+          <div className="mp-pagination-pages">
+            {items.map((item, index) => {
+              if (item.type === 'current') {
+                return (
+                  <PageJump
+                    key={`current-${index}`}
+                    page={item.page}
+                    totalPages={safeTotalPages}
+                    disabled={disabled}
+                    onPageChange={goToPage}
+                    current
+                    editable={jumpEditable}
+                  />
+                );
+              }
+              if (item.type === 'prev' || item.type === 'next') {
+                const atEdge = item.type === 'prev' ? safePage <= 1 : safePage >= safeTotalPages;
+                return (
+                  <button
+                    key={`${item.type}-${index}`}
+                    type="button"
+                    className="mp-pagination-page"
+                    disabled={disabled || atEdge}
+                    aria-label={
+                      item.type === 'prev' ? t('paginationPrevPage') : t('paginationNextPage')
+                    }
+                    onClick={() => goToPage(item.page)}
+                  >
+                    <PaginationChevron direction={item.type === 'prev' ? 'prev' : 'next'} />
+                  </button>
+                );
+              }
               return (
                 <button
-                  key={`${item.type}-${index}`}
+                  key={`${item.type}-${item.page}-${index}`}
                   type="button"
                   className="mp-pagination-page"
-                  disabled={disabled || atEdge}
-                  aria-label={
-                    item.type === 'prev' ? t('paginationPrevPage') : t('paginationNextPage')
-                  }
+                  disabled={disabled || item.page === safePage}
+                  aria-label={t('paginationPageNumber', { page: item.page })}
                   onClick={() => goToPage(item.page)}
                 >
-                  <PaginationChevron direction={item.type === 'prev' ? 'prev' : 'next'} />
+                  {item.page}
                 </button>
               );
-            }
-            return (
-              <button
-                key={`${item.type}-${item.page}-${index}`}
-                type="button"
-                className="mp-pagination-page"
-                disabled={disabled || item.page === safePage}
-                aria-label={t('paginationPageNumber', { page: item.page })}
-                onClick={() => goToPage(item.page)}
-              >
-                {item.page}
-              </button>
-            );
-          })}
+            })}
+          </div>
         </div>
-      </div>
+      ) : null}
     </nav>
   );
 }

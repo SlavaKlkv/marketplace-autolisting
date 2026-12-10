@@ -124,7 +124,7 @@ describe('MiniAppUploadSection', () => {
       />,
     );
 
-    expect(screen.getAllByText('Страница 1 из 2')).toHaveLength(2);
+    expect(screen.getAllByText(/^Показаны 1–5 из /)).toHaveLength(2);
     expect(screen.getByText('file-1.pdf')).toBeInTheDocument();
     expect(screen.queryByText('file-6.pdf')).not.toBeInTheDocument();
     fireEvent.click(

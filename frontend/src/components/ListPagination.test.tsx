@@ -116,17 +116,23 @@ describe('ListPagination', () => {
 
   it('на <= 5 страницах показывает все номера без шевронов и без ввода', () => {
     const onChange = vi.fn();
+    const onPageSizeChange = vi.fn();
     renderWithProviders(
       <ListPagination
         page={1}
         totalPages={3}
         pageSize={10}
+        totalItems={25}
         onChange={onChange}
+        onPageSizeChange={onPageSizeChange}
         ariaLabel="Список товаров"
       />,
     );
-    expect(screen.getByText('Страница 1 из 3')).toBeInTheDocument();
-    expect(screen.getByText('по 10 на странице')).toBeInTheDocument();
+    expect(screen.getByText('Показаны 1–10 из 25')).toBeInTheDocument();
+    const select = screen.getByRole('combobox', { name: 'Записей на странице' });
+    expect(select).toHaveValue('10');
+    fireEvent.change(select, { target: { value: '20' } });
+    expect(onPageSizeChange).toHaveBeenCalledWith(20);
     expect(screen.getByRole('button', { name: 'Страница 2' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Страница 3' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Предыдущая страница' })).toBeNull();

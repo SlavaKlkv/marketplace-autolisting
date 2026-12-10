@@ -149,7 +149,9 @@ export function AdminJobDetailSection({
                 page={stagesPagination.page}
                 totalPages={stagesPagination.totalPages}
                 pageSize={stagesPagination.pageSize}
+                totalItems={stagesPagination.totalItems}
                 onChange={stagesPagination.setPage}
+                onPageSizeChange={stagesPagination.setPageSize}
                 ariaLabel={t('adminStagesHeading')}
               />
             </>
@@ -191,7 +193,9 @@ export function AdminJobDetailSection({
                 page={issuesPagination.page}
                 totalPages={issuesPagination.totalPages}
                 pageSize={issuesPagination.pageSize}
+                totalItems={issuesPagination.totalItems}
                 onChange={issuesPagination.setPage}
+                onPageSizeChange={issuesPagination.setPageSize}
                 ariaLabel={t('adminIssuesHeading')}
               />
             </>
@@ -241,7 +245,9 @@ export function AdminJobDetailSection({
                 page={evidencePagination.page}
                 totalPages={evidencePagination.totalPages}
                 pageSize={evidencePagination.pageSize}
+                totalItems={evidencePagination.totalItems}
                 onChange={evidencePagination.setPage}
+                onPageSizeChange={evidencePagination.setPageSize}
                 ariaLabel={t('adminEvidenceHeading')}
               />
             </>
@@ -283,7 +289,9 @@ export function AdminJobDetailSection({
                 page={pricesPagination.page}
                 totalPages={pricesPagination.totalPages}
                 pageSize={pricesPagination.pageSize}
+                totalItems={pricesPagination.totalItems}
                 onChange={pricesPagination.setPage}
+                onPageSizeChange={pricesPagination.setPageSize}
                 ariaLabel={t('adminPricesHeading')}
               />
             </>
