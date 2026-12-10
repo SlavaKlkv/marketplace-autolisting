@@ -76,6 +76,7 @@ describe('Admin sections', () => {
     );
     expect(screen.getByText('Stage timed out')).toBeInTheDocument();
     expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
+    expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
     // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
     expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
     // Нижняя половина карточки (бейджи / ошибка) не кликабельна

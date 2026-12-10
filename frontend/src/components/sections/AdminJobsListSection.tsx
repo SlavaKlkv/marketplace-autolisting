@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { AdminEvidence, AdminJobDetail, AdminJobRow, AdminPrice } from '../../api/client';
-import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
+import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
 
 const JOBS_PER_PAGE = 10;
@@ -149,15 +149,6 @@ export function AdminJobsListSection({
                           <Badge color={wfMeta.color} variant="light" size="xs">
                             {wfMeta.label}
                           </Badge>
-                          {job.processing_outcome ? (
-                            <Badge
-                              color={getStatusColor(job.processing_outcome)}
-                              variant="outline"
-                              size="xs"
-                            >
-                              {job.processing_outcome}
-                            </Badge>
-                          ) : null}
                         </Group>
                         {job.error_summary ? (
                           <Text size="xs" c="red" lineClamp={2}>
