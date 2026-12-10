@@ -5,10 +5,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+import time
 from typing import Any
 from uuid import UUID
 
@@ -35,7 +37,7 @@ from app.models import (
 )
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.openrouter import OpenRouterChatProvider
-from app.providers.vlm import OpenRouterVisionProvider, render_pdf_pages_jpeg
+from app.providers.vlm import OpenRouterVisionProvider, iter_pdf_pages_jpeg
 from app.schemas.enums import ProcessingOutcome, ProductEntityRole, StageRunStatus, WorkflowStatus
 from app.services.ai_budget import AIBudgetService
 from app.services.card_versioning import create_card, refresh_job_review_status
@@ -44,7 +46,6 @@ from app.services.localization import build_locales
 from app.services.s3 import S3StorageService
 
 _DEFAULT_MAX_CARDS = 50
-_MAX_VLM_PAGES = 10
 
 
 def _content_profile(settings: Settings) -> ContentProfileContract:
@@ -383,7 +384,6 @@ def _extract_rows_via_vlm(
     blocks: list[dict[str, Any]],
     extract_run: ProcessingStageRun,
     content: bytes | None,
-    max_cards: int,
     commit_progress: bool = False,
 ) -> list[dict[str, Any]]:
     """Извлекает товары через OpenRouter VLM для сканов PDF (без текстового слоя) и изображений."""
@@ -429,55 +429,51 @@ def _extract_rows_via_vlm(
             )
             return []
 
+    budget = AIBudgetService(session)
+    call_cost = _vlm_call_cost(settings.vlm_primary_model)
+    target_iter: Iterator[tuple[int | None, bytes, str, str]]
+    total_targets = 0
+
+    if pdf_pages:
+        total_targets = len(pdf_pages)
+        locator_by_page = dict(pdf_pages)
+        pdf_bytes = raw_bytes
+
+        def _iter_pdf_targets() -> Iterator[tuple[int | None, bytes, str, str]]:
+            try:
+                for page_no, img_bytes in iter_pdf_pages_jpeg(
+                    pdf_bytes,
+                    page_numbers=[page_no for page_no, _ in pdf_pages],
+                ):
+                    if img_bytes:
+                        yield page_no, img_bytes, "image/jpeg", locator_by_page.get(page_no, f"page={page_no}")
+            except Exception as exc:  # noqa: BLE001
+                _record_pipeline_issue(
+                    session,
+                    job_id=job_id,
+                    document_id=document.id,
+                    stage_run_id=stage_run_id,
+                    scope_type="document",
+                    code="VLM_PDF_RENDER_FAILED",
+                    message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
+                )
+
+        target_iter = _iter_pdf_targets()
+    else:
+        mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
+        locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
+        total_targets = 1
+        target_iter = iter([(None, raw_bytes, mime, locator)])
+
     vlm = OpenRouterVisionProvider(
         api_key=api_key,
         primary_model=settings.vlm_primary_model,
         fallback_model=settings.vlm_fallback_model,
         url=settings.openrouter_chat_completions_url,
+        timeout_seconds=settings.vlm_request_timeout_seconds,
     )
-    budget = AIBudgetService(session)
-    call_cost = _vlm_call_cost(settings.vlm_primary_model)
-    targets: list[tuple[int | None, bytes, str, str]] = []
-
-    if pdf_pages:
-        page_limit = min(max_cards, _MAX_VLM_PAGES)
-        if len(pdf_pages) > page_limit:
-            _record_pipeline_issue(
-                session,
-                job_id=job_id,
-                document_id=document.id,
-                stage_run_id=stage_run_id,
-                scope_type="document",
-                code="VLM_PAGE_LIMIT_TRUNCATED",
-                message=f"Обработаны первые {page_limit} из {len(pdf_pages)} страниц без текстового слоя.",
-                retryable=False,
-                details={"total_pages": len(pdf_pages), "processed_pages": page_limit},
-            )
-        selected = pdf_pages[:page_limit]
-        try:
-            rendered = render_pdf_pages_jpeg(raw_bytes, page_numbers=[page_no for page_no, _ in selected])
-        except Exception as exc:  # noqa: BLE001
-            _record_pipeline_issue(
-                session,
-                job_id=job_id,
-                document_id=document.id,
-                stage_run_id=stage_run_id,
-                scope_type="document",
-                code="VLM_PDF_RENDER_FAILED",
-                message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
-            )
-            return []
-        for page_no, locator in selected:
-            img_bytes = rendered.get(page_no)
-            if img_bytes:
-                targets.append((page_no, img_bytes, "image/jpeg", locator))
-    elif image_blocks:
-        mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
-        locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
-        targets.append((None, raw_bytes, mime, locator))
 
     extracted_rows: list[dict[str, Any]] = []
-    total_targets = len(targets)
     if total_targets > 0:
         extract_run.checkpoint = {
             **dict(extract_run.checkpoint or {}),
@@ -487,28 +483,94 @@ def _extract_rows_via_vlm(
         }
         _commit_if_enabled(session, commit_progress)
 
-    for idx, (target_page_no, img_bytes, mime, locator) in enumerate(targets, start=1):
-        try:
-            budget.reserve(
-                processing_job_id=job_id,
-                provider=vlm.provider_name,
-                model_id=settings.vlm_primary_model,
-                operation="vlm_catalog_extract",
-                amount=call_cost,
-                currency_code=settings.ai_budget_currency,
-                request_fingerprint=content_fingerprint("vlm", str(document.id), locator),
-            )
-        except AppError as exc:
-            _record_pipeline_issue(
-                session,
-                job_id=job_id,
-                document_id=document.id,
-                stage_run_id=stage_run_id,
-                scope_type="document",
-                code=exc.code,
-                message=exc.message,
-                retryable=exc.retryable,
-            )
+    started_at = time.monotonic()
+    consecutive_failures = 0
+    processed_pages = 0
+
+    try:
+        for idx, (target_page_no, img_bytes, mime, locator) in enumerate(target_iter, start=1):
+            elapsed = time.monotonic() - started_at
+            if elapsed >= settings.vlm_stage_max_seconds:
+                _record_pipeline_issue(
+                    session,
+                    job_id=job_id,
+                    document_id=document.id,
+                    stage_run_id=stage_run_id,
+                    scope_type="document",
+                    code="VLM_TIME_BUDGET_EXCEEDED",
+                    message=(
+                        f"Превышен лимит времени VLM ({settings.vlm_stage_max_seconds} с); "
+                        f"обработано {processed_pages} из {total_targets}."
+                    ),
+                    retryable=True,
+                    details={
+                        "processed_pages": processed_pages,
+                        "total_pages": total_targets,
+                        "elapsed_seconds": round(elapsed, 2),
+                    },
+                )
+                extract_run.checkpoint = {
+                    **dict(extract_run.checkpoint or {}),
+                    "items_done": processed_pages,
+                    "items_total": total_targets,
+                    "vlm_rows": len(extracted_rows),
+                }
+                _commit_if_enabled(session, commit_progress)
+                break
+
+            try:
+                budget.reserve(
+                    processing_job_id=job_id,
+                    provider=vlm.provider_name,
+                    model_id=settings.vlm_primary_model,
+                    operation="vlm_catalog_extract",
+                    amount=call_cost,
+                    currency_code=settings.ai_budget_currency,
+                    request_fingerprint=content_fingerprint("vlm", str(document.id), locator),
+                )
+            except AppError as exc:
+                _record_pipeline_issue(
+                    session,
+                    job_id=job_id,
+                    document_id=document.id,
+                    stage_run_id=stage_run_id,
+                    scope_type="document",
+                    code=exc.code,
+                    message=exc.message,
+                    retryable=exc.retryable,
+                )
+                extract_run.checkpoint = {
+                    **dict(extract_run.checkpoint or {}),
+                    "items_done": idx,
+                    "items_total": total_targets,
+                    "vlm_rows": len(extracted_rows),
+                }
+                _commit_if_enabled(session, commit_progress)
+                break
+
+            try:
+                products = vlm.extract_products_from_image(
+                    img_bytes,
+                    mime_type=mime,
+                    filename=document.original_filename,
+                    page_number=target_page_no,
+                )
+                extracted_rows.extend(products)
+                consecutive_failures = 0
+            except Exception as exc:  # noqa: BLE001
+                consecutive_failures += 1
+                _record_pipeline_issue(
+                    session,
+                    job_id=job_id,
+                    document_id=document.id,
+                    stage_run_id=stage_run_id,
+                    scope_type="page",
+                    code="VLM_PAGE_EXTRACT_FAILED",
+                    message=f"Ошибка VLM на {locator}: {exc}",
+                    details={"locator": locator, "page_number": target_page_no},
+                )
+
+            processed_pages = idx
             extract_run.checkpoint = {
                 **dict(extract_run.checkpoint or {}),
                 "items_done": idx,
@@ -516,34 +578,31 @@ def _extract_rows_via_vlm(
                 "vlm_rows": len(extracted_rows),
             }
             _commit_if_enabled(session, commit_progress)
-            break
 
-        try:
-            products = vlm.extract_products_from_image(
-                img_bytes,
-                mime_type=mime,
-                filename=document.original_filename,
-                page_number=target_page_no,
-            )
-            extracted_rows.extend(products)
-        except Exception as exc:  # noqa: BLE001
-            _record_pipeline_issue(
-                session,
-                job_id=job_id,
-                document_id=document.id,
-                stage_run_id=stage_run_id,
-                scope_type="page",
-                code="VLM_PAGE_EXTRACT_FAILED",
-                message=f"Ошибка VLM на {locator}: {exc}",
-                details={"locator": locator, "page_number": target_page_no},
-            )
-        extract_run.checkpoint = {
-            **dict(extract_run.checkpoint or {}),
-            "items_done": idx,
-            "items_total": total_targets,
-            "vlm_rows": len(extracted_rows),
-        }
-        _commit_if_enabled(session, commit_progress)
+            if consecutive_failures >= settings.vlm_max_consecutive_failures:
+                _record_pipeline_issue(
+                    session,
+                    job_id=job_id,
+                    document_id=document.id,
+                    stage_run_id=stage_run_id,
+                    scope_type="document",
+                    code="VLM_CIRCUIT_BREAKER_OPEN",
+                    message=(
+                        f"VLM остановлена после {consecutive_failures} последовательных ошибок; "
+                        f"обработано {processed_pages} из {total_targets}."
+                    ),
+                    retryable=True,
+                    details={
+                        "consecutive_failures": consecutive_failures,
+                        "processed_pages": processed_pages,
+                        "total_pages": total_targets,
+                    },
+                )
+                break
+    finally:
+        close_fn = getattr(vlm, "close", None)
+        if callable(close_fn):
+            close_fn()
     return extracted_rows
 
 
@@ -596,7 +655,6 @@ def continue_after_parse(
             blocks=block_dicts,
             extract_run=extract_run,
             content=content,
-            max_cards=max_cards,
             commit_progress=commit_progress,
         )
         rows = list(vlm_rows)

@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     vlm_primary_model: str = "nvidia/nemotron-3.5-super-vl:free"
     vlm_fallback_provider: Literal["openrouter", "local"] = "openrouter"
     vlm_fallback_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    vlm_request_timeout_seconds: float = Field(default=60.0, gt=0)
+    vlm_max_consecutive_failures: int = Field(default=5, ge=1)
+    vlm_stage_max_seconds: int = Field(default=1200, ge=60)
 
     # Локальные VLM (заготовка LocalVisionModelProvider: Ollama / vLLM)
     local_vision_enabled: bool = False

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 import logging
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 import httpx
 
@@ -41,19 +42,18 @@ _EXTRACTION_PROMPT = (
 )
 
 
-def render_pdf_pages_jpeg(
+def iter_pdf_pages_jpeg(
     pdf_bytes: bytes,
     *,
     page_numbers: Sequence[int],
     dpi: int = 100,
     jpg_quality: int = 75,
-) -> dict[int, bytes]:
-    """Рендерит выбранные 1-based страницы PDF в JPEG через PyMuPDF."""
+) -> Iterator[tuple[int, bytes]]:
+    """Потоково рендерит выбранные 1-based страницы PDF в JPEG через PyMuPDF без буферизации всего документа."""
     if not page_numbers:
-        return {}
+        return
     import pymupdf
 
-    rendered: dict[int, bytes] = {}
     document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     try:
         for page_no in page_numbers:
@@ -62,12 +62,29 @@ def render_pdf_pages_jpeg(
             try:
                 page = document.load_page(page_no - 1)
                 pixmap = page.get_pixmap(dpi=dpi)
-                rendered[page_no] = pixmap.tobytes("jpeg", jpg_quality=jpg_quality)
+                yield page_no, pixmap.tobytes("jpeg", jpg_quality=jpg_quality)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Не удалось отрендерить страницу PDF %s: %s", page_no, exc)
     finally:
         document.close()
-    return rendered
+
+
+def render_pdf_pages_jpeg(
+    pdf_bytes: bytes,
+    *,
+    page_numbers: Sequence[int],
+    dpi: int = 100,
+    jpg_quality: int = 75,
+) -> dict[int, bytes]:
+    """Рендерит выбранные 1-based страницы PDF в JPEG через PyMuPDF."""
+    return dict(
+        iter_pdf_pages_jpeg(
+            pdf_bytes,
+            page_numbers=page_numbers,
+            dpi=dpi,
+            jpg_quality=jpg_quality,
+        )
+    )
 
 
 def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
@@ -127,8 +144,25 @@ class OpenRouterVisionProvider:
         self._primary_model = primary_model
         self._fallback_model = fallback_model
         self._url = url
+        self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
+
+    def close(self) -> None:
+        """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
+        if self._owns_client:
+            self._client.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
 
     def _call_model(
         self,

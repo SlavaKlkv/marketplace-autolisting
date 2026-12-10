@@ -327,8 +327,8 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
     session.commit()
 
     monkeypatch.setattr(
-        "app.services.job_pipeline.render_pdf_pages_jpeg",
-        lambda *_a, **_kw: {1: b"\xff\xd8\xff\xe0", 2: b"\xff\xd8\xff\xe0", 3: b"\xff\xd8\xff\xe0"},
+        "app.services.job_pipeline.iter_pdf_pages_jpeg",
+        lambda *_a, **_kw: iter([(1, b"\xff\xd8\xff\xe0"), (2, b"\xff\xd8\xff\xe0"), (3, b"\xff\xd8\xff\xe0")]),
     )
 
     observed_during_vlm: list[tuple[str, int, int, int]] = []
