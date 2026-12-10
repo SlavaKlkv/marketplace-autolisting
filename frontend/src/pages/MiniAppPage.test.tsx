@@ -100,7 +100,7 @@ describe('MiniAppPage', () => {
     expect(screen.getByText('Проверка и размещение')).toBeInTheDocument();
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Открыть по коду загрузки'));
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
     fireEvent.change(screen.getByLabelText('ID загрузки'), {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
@@ -110,7 +110,7 @@ describe('MiniAppPage', () => {
   it('загружает задачу, переходит к проверке карточек и показывает детали товара', async () => {
     renderWithProviders(<MiniAppPage />);
 
-    fireEvent.click(screen.getByText('Открыть по коду загрузки'));
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
     fireEvent.change(screen.getByLabelText('ID загрузки'), {
       target: { value: '00000000-0000-0000-0000-000000000001' },
     });
