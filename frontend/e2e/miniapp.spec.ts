@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({ page }) => {
-  await page.getByText('Открыть по коду загрузки').click();
+  await page.getByText('Открыть по id загрузки').click();
   await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
