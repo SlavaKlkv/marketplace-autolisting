@@ -20,6 +20,7 @@ from app.models import (
     ProcessingStageRun,
     Product,
     ProductCard,
+    ProductVariant,
     SourceDocument,
 )
 from app.schemas.enums import ApprovalStatus, ProductEntityRole, StageRunStatus, WorkflowStatus
@@ -558,3 +559,67 @@ def test_pipeline_builds_cards_from_supplier_sku_and_model_without_title_column(
     card = session.execute(select(ProductCard).where(ProductCard.processing_job_id == job.id)).scalar_one()
     assert card.payload["facts"]["title"] == "VNT-800"
     assert card.payload["facts"]["sku"] == "TEST-VNT-800-OAK"
+
+
+def test_pipeline_deduplicates_duplicate_variant_sku_rows(session: Session) -> None:
+    """Дубли строк с одинаковым (product_id, source_product_code) не вызывают UniqueViolation."""
+    job = ProcessingJob(
+        workflow_status=WorkflowStatus.PROCESSING.value,
+        max_ai_budget=Decimal("5"),
+        ai_budget_currency="USD",
+    )
+    session.add(job)
+    session.flush()
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="dup_sku.csv",
+        content_sha256="f" * 64,
+        storage_key="quarantine/dup_sku.csv",
+        size_bytes=64,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    session.flush()
+    cells = [
+        ("header_cell", "Supplier SKU", 0, 0, True),
+        ("header_cell", "Model", 0, 1, True),
+        ("header_cell", "Price", 0, 2, True),
+        ("header_cell", "Currency", 0, 3, True),
+        ("header_cell", "Notes", 0, 4, True),
+        ("cell", "TBL-410", 1, 0, False),
+        ("cell", "TBL-410", 1, 1, False),
+        ("cell", "180", 1, 2, False),
+        ("cell", "USD", 1, 3, False),
+        ("cell", "First", 1, 4, False),
+        ("cell", "TBL-410", 2, 0, False),
+        ("cell", "TBL-410", 2, 1, False),
+        ("cell", "195", 2, 2, False),
+        ("cell", "USD", 2, 3, False),
+        ("cell", "Second", 2, 4, False),
+    ]
+    for index, (btype, value, row, col, is_header) in enumerate(cells):
+        session.add(
+            DocumentBlock(
+                source_document_id=document.id,
+                block_family="table",
+                block_type=btype,
+                source_locator=f"dup_sku.csv:row={row}:col={col}",
+                reading_order=index,
+                raw_content=value,
+                metadata_json={"row": row, "col": col, "is_header_row": "true" if is_header else "false"},
+            )
+        )
+    session.commit()
+
+    settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
+    result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
+    session.commit()
+    session.refresh(job)
+
+    assert result.variants == 1
+    assert result.cards == 1
+    assert job.workflow_status == WorkflowStatus.READY_FOR_REVIEW.value
+    variants = list(session.execute(select(ProductVariant)).scalars())
+    assert len(variants) == 1
+    assert variants[0].source_product_code == "TBL-410"

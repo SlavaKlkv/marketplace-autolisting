@@ -160,22 +160,43 @@ def persist_catalog(session: Session, *, structured: Any) -> tuple[int, int]:
             )
         )
         products += 1
+    seen_variants: dict[tuple[Any, str], ProductVariant] = {}
     for contract in structured.variants:
-        session.add(
-            ProductVariant(
-                id=contract.id,
-                product_id=contract.product_id,
-                source_product_code=contract.source_product_code,
-                gtin=contract.gtin,
-                title_raw=contract.title_raw,
-                source_price_amount=contract.source_price_amount,
-                source_price_currency=contract.source_price_currency,
-                price_qualifier=contract.price_qualifier,
-                price_basis=contract.price_basis,
-                attributes=dict(contract.attributes or {}),
-                source_metadata_raw={},
-            )
+        sku_key = (
+            (contract.product_id, contract.source_product_code) if contract.source_product_code is not None else None
         )
+        if sku_key is not None and sku_key in seen_variants:
+            existing = seen_variants[sku_key]
+            if not existing.title_raw and contract.title_raw:
+                existing.title_raw = contract.title_raw
+            if not existing.gtin and contract.gtin:
+                existing.gtin = contract.gtin
+            if existing.source_price_amount is None and contract.source_price_amount is not None:
+                existing.source_price_amount = contract.source_price_amount
+                existing.source_price_currency = contract.source_price_currency
+            merged_attrs = dict(existing.attributes or {})
+            for attr_key, attr_val in (contract.attributes or {}).items():
+                if attr_key not in merged_attrs:
+                    merged_attrs[attr_key] = attr_val
+            existing.attributes = merged_attrs
+            continue
+
+        variant = ProductVariant(
+            id=contract.id,
+            product_id=contract.product_id,
+            source_product_code=contract.source_product_code,
+            gtin=contract.gtin,
+            title_raw=contract.title_raw,
+            source_price_amount=contract.source_price_amount,
+            source_price_currency=contract.source_price_currency,
+            price_qualifier=contract.price_qualifier,
+            price_basis=contract.price_basis,
+            attributes=dict(contract.attributes or {}),
+            source_metadata_raw={},
+        )
+        if sku_key is not None:
+            seen_variants[sku_key] = variant
+        session.add(variant)
         variants += 1
     for contract in structured.components:
         session.add(
