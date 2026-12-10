@@ -78,6 +78,8 @@ interface CardDetailSectionProps {
     successMessage?: string,
   ) => Promise<boolean | void> | void;
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
+  onPreviousCard?: () => void;
+  onNextCard?: () => void;
   marketplaceStatus?: MarketplaceStatus | null;
   marketplacePublication?: CardPublicationSummary | null;
   marketplaceReadiness?: MarketplaceReadinessReport | null;
@@ -103,6 +105,8 @@ export function CardDetailSection({
   onRequestTextChange,
   onCardAction,
   onAfterReview,
+  onPreviousCard,
+  onNextCard,
   marketplaceStatus = null,
   marketplacePublication = null,
   marketplaceReadiness = null,
@@ -214,6 +218,8 @@ export function CardDetailSection({
           busy={busy}
           uploadProgress={uploadProgress}
           onReview={runReview}
+          onPreviousCard={onPreviousCard}
+          onNextCard={onNextCard}
           onSaveEdit={handleSaveEdit}
           onUploadPhotos={handleUploadPhotos}
           onSetPrimaryPhoto={handleSetPrimaryPhoto}
