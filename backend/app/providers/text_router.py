@@ -1,0 +1,286 @@
+"""Текстовый роутер с приоритетной цепочкой моделей (Gemini + OpenRouter) и cooldown-откатом."""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from types import TracebackType
+from typing import Any, Self
+
+import httpx
+
+from app.providers import openrouter as openrouter_mod
+from app.providers.openrouter import _extract_json_object
+from app.providers.vlm.resilience import ModelCooldownTracker, _parse_retry_after
+from app.providers.vlm.router import ModelCandidate, parse_vlm_model_priority
+
+logger = logging.getLogger(__name__)
+
+
+class GeminiChatProvider:
+    """`ModelProvider` поверх прямого Google Gemini API (`generateContent`) со structured JSON."""
+
+    provider_name = "gemini"
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str = "gemini-4-hydrogen",
+        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        timeout_seconds: float = 60.0,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self._api_key = api_key
+        self._model = model
+        self._base_url = base_url.rstrip("/")
+        self._owns_client = client is None
+        self._client = client or httpx.Client(timeout=timeout_seconds)
+
+    def close(self) -> None:
+        """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
+        if self._owns_client:
+            self._client.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Запрашивает у Gemini JSON по схеме `schema_name` и возвращает распарсенный объект."""
+        body = {
+            "systemInstruction": {
+                "parts": [{"text": f"{prompt}\nОтветь одним JSON-объектом по схеме {schema_name} без пояснений."}]
+            },
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [{"text": json.dumps(payload, ensure_ascii=False)}],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.2,
+                "responseMimeType": "application/json",
+            },
+        }
+        response = self._client.post(
+            f"{self._base_url}/models/{self._model}:generateContent",
+            headers={
+                "x-goog-api-key": self._api_key,
+                "Content-Type": "application/json",
+            },
+            json=body,
+        )
+        response.raise_for_status()
+        data = response.json()
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+        except (KeyError, IndexError, TypeError) as exc:
+            logger.warning("Неожиданный ответ Gemini (%s): %s", self._model, type(data).__name__)
+            raise ValueError("Некорректный ответ Gemini") from exc
+        if not isinstance(parts, list):
+            raise ValueError("Некорректный формат parts в ответе Gemini")
+        content = "".join(
+            part.get("text", "") for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str)
+        ).strip()
+        if not content:
+            raise ValueError(f"Пустой ответ Gemini ({self._model})")
+        return _extract_json_object(content)
+
+
+class ResilientTextRouter:
+    """Текстовый `ModelProvider` с обходом кандидатов `VLM_MODEL_PRIORITY` и cooldown при сбоях."""
+
+    provider_name = "router"
+
+    def __init__(
+        self,
+        *,
+        gemini_api_key: str = "",
+        gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        openrouter_api_key: str = "",
+        openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions",
+        model_priority: str = "",
+        openrouter_fallback_model: str = "",
+        timeout_seconds: float = 60.0,
+        cooldown_seconds: float = 30.0,
+        timeout_cooldown_seconds: float = 90.0,
+        max_cooldown_seconds: float = 300.0,
+        client: httpx.Client | None = None,
+        openrouter_cls: type[Any] | None = None,
+    ) -> None:
+        self._gemini_key = gemini_api_key.strip()
+        self._gemini_base_url = gemini_base_url
+        self._openrouter_key = openrouter_api_key.strip()
+        self._openrouter_url = openrouter_url
+        self._timeout_seconds = timeout_seconds
+        self._external_client = client
+        self._openrouter_cls = openrouter_cls or openrouter_mod.OpenRouterChatProvider
+
+        candidates: list[ModelCandidate] = []
+        seen: set[str] = set()
+        for item in parse_vlm_model_priority(model_priority):
+            if item.provider == "gemini" and not self._gemini_key:
+                continue
+            if item.provider == "openrouter" and not self._openrouter_key:
+                continue
+            if item.key not in seen:
+                seen.add(item.key)
+                candidates.append(item)
+
+        fallback_model = openrouter_fallback_model.strip()
+        if fallback_model and self._openrouter_key:
+            fallback_item = ModelCandidate(provider="openrouter", model=fallback_model)
+            if fallback_item.key not in seen:
+                seen.add(fallback_item.key)
+                candidates.append(fallback_item)
+
+        self._candidates = candidates
+        self.cooldowns = ModelCooldownTracker(
+            cooldown_seconds=cooldown_seconds,
+            timeout_cooldown_seconds=timeout_cooldown_seconds,
+            max_cooldown_seconds=max_cooldown_seconds,
+        )
+        self._state_lock = threading.Lock()
+        self.last_provider_used: str | None = None
+        self.last_model_used: str | None = None
+
+    @property
+    def has_candidates(self) -> bool:
+        """Есть ли хотя бы один доступный кандидат с настроенным API-ключом."""
+        return bool(self._candidates)
+
+    def build_candidates(self) -> list[ModelCandidate]:
+        """Возвращает упорядоченный список кандидатов маршрутизации."""
+        return list(self._candidates)
+
+    def close(self) -> None:
+        """Совместимость с context-manager; внутренний клиент открывается только на время запроса."""
+
+    def _call_candidate(
+        self,
+        candidate: ModelCandidate,
+        *,
+        client: httpx.Client,
+        prompt: str,
+        schema_name: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        if candidate.provider == "gemini":
+            provider = GeminiChatProvider(
+                api_key=self._gemini_key,
+                model=candidate.model,
+                base_url=self._gemini_base_url,
+                timeout_seconds=self._timeout_seconds,
+                client=client,
+            )
+            return provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+        or_provider = self._openrouter_cls(
+            api_key=self._openrouter_key,
+            model=candidate.model,
+            url=self._openrouter_url,
+            timeout_seconds=self._timeout_seconds,
+            client=client,
+        )
+        return or_provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+
+    def _record_failure(self, candidate: ModelCandidate, exc: Exception) -> None:
+        is_timeout = isinstance(exc, httpx.TimeoutException)
+        retry_after = _parse_retry_after(exc.response) if isinstance(exc, httpx.HTTPStatusError) else None
+        self.cooldowns.mark_failed(candidate.key, is_timeout=is_timeout, retry_after=retry_after)
+
+    def _try_candidate(
+        self,
+        candidate: ModelCandidate,
+        *,
+        client: httpx.Client,
+        prompt: str,
+        schema_name: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        result = self._call_candidate(
+            candidate,
+            client=client,
+            prompt=prompt,
+            schema_name=schema_name,
+            payload=payload,
+        )
+        self.cooldowns.mark_success(candidate.key)
+        with self._state_lock:
+            self.last_provider_used = candidate.provider
+            self.last_model_used = candidate.model
+        return result
+
+    def _run_with_client(
+        self,
+        client: httpx.Client,
+        *,
+        prompt: str,
+        schema_name: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        last_exc: Exception | None = None
+        tried_any = False
+
+        for candidate in self._candidates:
+            if not self.cooldowns.try_acquire_probe(candidate.key):
+                continue
+            tried_any = True
+            settled = False
+            try:
+                result = self._try_candidate(
+                    candidate,
+                    client=client,
+                    prompt=prompt,
+                    schema_name=schema_name,
+                    payload=payload,
+                )
+                settled = True
+                return result
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+                self._record_failure(candidate, exc)
+                settled = True
+                logger.warning("LLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
+            finally:
+                if not settled:
+                    self.cooldowns.release_probe(candidate.key)
+
+        if not tried_any:
+            fallback = min(self._candidates, key=lambda c: self.cooldowns.remaining(c.key))
+            try:
+                return self._try_candidate(
+                    fallback,
+                    client=client,
+                    prompt=prompt,
+                    schema_name=schema_name,
+                    payload=payload,
+                )
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+                self._record_failure(fallback, exc)
+
+        assert last_exc is not None
+        raise last_exc
+
+    def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Пробует модели по приоритету; при ошибке переходит к следующей и отправляет сбойную на cooldown."""
+        if not self._candidates:
+            raise ValueError("Нет доступных текстовых провайдеров")
+        if self._external_client is not None:
+            return self._run_with_client(
+                self._external_client,
+                prompt=prompt,
+                schema_name=schema_name,
+                payload=payload,
+            )
+        with httpx.Client(timeout=self._timeout_seconds) as client:
+            return self._run_with_client(client, prompt=prompt, schema_name=schema_name, payload=payload)
