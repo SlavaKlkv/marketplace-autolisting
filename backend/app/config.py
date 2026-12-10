@@ -70,7 +70,10 @@ class Settings(BaseSettings):
     agent_max_model_calls: int = Field(default=30, ge=0)
     agent_max_tool_calls: int = Field(default=50, ge=0)
 
-    # Stage 4: SAFE_ENRICHMENT — allow/deny-листы доменов (через запятую) и лимиты загрузки
+    # Stage 4: SAFE_ENRICHMENT — allow/deny-листы доменов (через запятую), поиск и лимиты загрузки
+    enrichment_search_api_key: str = ""
+    enrichment_search_url: str = "https://api.tavily.com/search"
+    enrichment_search_timeout_seconds: float = Field(default=10.0, gt=0)
     enrichment_domain_allowlist: str = ""
     enrichment_domain_denylist: str = ""
     enrichment_fetch_max_bytes: int = Field(default=1048576, ge=1024)

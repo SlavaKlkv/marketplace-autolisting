@@ -10,7 +10,7 @@ from app.agents.contracts import EnrichmentInput
 from app.enrichment.safe_enrichment import SafeEnrichmentService, is_price_field
 from app.enrichment.url_policy import UrlPolicy
 from app.providers.page_fetcher import PageFetchError, PolicyPageFetcher
-from app.providers.web_search import NullSearchProvider
+from app.providers.web_search import NullSearchProvider, TavilySearchProvider, build_search_provider
 from app.schemas.enums import AssociationStatus, EnrichmentMode, EvidenceSourceType
 
 PUBLIC = "93.184.216.34"
@@ -143,6 +143,54 @@ def test_enrichment_input_contract_defaults() -> None:
 
 def test_null_search_provider() -> None:
     assert NullSearchProvider().search(query="x", limit=3) == []
+
+
+def test_tavily_search_provider_normalizes_results() -> None:
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"url": "https://shop.example.com/item/1", "title": "Товар 1", "content": "Описание 1"},
+                    {"url": "", "title": "Без URL"},
+                    {"url": "https://other.example.org/p", "title": "Товар 2", "content": "Описание 2"},
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = TavilySearchProvider(api_key="tvly-secret", client=client)
+    hits = provider.search(query="  лампа настольная  ", limit=2)
+    assert captured == [
+        {"api_key": "tvly-secret", "query": "лампа настольная", "max_results": 2, "search_depth": "basic"}
+    ]
+    assert hits == [
+        {
+            "url": "https://shop.example.com/item/1",
+            "title": "Товар 1",
+            "domain": "shop.example.com",
+            "snippet": "Описание 1",
+        },
+        {
+            "url": "https://other.example.org/p",
+            "title": "Товар 2",
+            "domain": "other.example.org",
+            "snippet": "Описание 2",
+        },
+    ]
+    assert provider.search(query="   ", limit=5) == []
+
+
+def test_build_search_provider_selects_by_api_key() -> None:
+    from app.config import Settings
+
+    assert isinstance(build_search_provider(Settings(enrichment_search_api_key="")), NullSearchProvider)
+    assert isinstance(build_search_provider(Settings(enrichment_search_api_key="tvly-123")), TavilySearchProvider)
 
 
 # --- PolicyPageFetcher ---
