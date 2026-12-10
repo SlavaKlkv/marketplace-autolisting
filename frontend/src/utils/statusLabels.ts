@@ -109,6 +109,21 @@ export function getApprovalStatusMeta(status: string, t: TFunction): StatusMeta 
   }
 }
 
+export function getPublicationStatusMeta(status: string, t: TFunction): StatusMeta {
+  switch (status.toUpperCase()) {
+    case 'PUBLISHED':
+      return { label: t('ebayStatusPublished'), color: 'teal' };
+    case 'UNCONFIRMED':
+      return { label: t('ebayStatusUnconfirmed'), color: 'yellow' };
+    case 'SUBMITTED':
+      return { label: t('ebayStatusSubmitted'), color: 'gray' };
+    case 'FAILED':
+      return { label: t('ebayStatusFailed'), color: 'red' };
+    default:
+      return { label: t('ebayStatusNotSubmitted'), color: 'gray' };
+  }
+}
+
 export function getStatusColor(status: string): 'teal' | 'yellow' | 'red' | 'gray' {
   switch (status.toUpperCase()) {
     case 'SUCCEEDED':

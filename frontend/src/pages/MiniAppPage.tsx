@@ -7,6 +7,7 @@ import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
 import { useCardDetail } from '../hooks/useCardDetail';
+import { useEbayPublishing } from '../hooks/useEbayPublishing';
 import { useFileUpload } from '../hooks/useFileUpload';
 import { useJobWorkspace } from '../hooks/useJobWorkspace';
 import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
@@ -41,6 +42,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
 
   const workspace = useJobWorkspace();
   const upload = useFileUpload();
+  const ebay = useEbayPublishing(workspace.jobId);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const {
@@ -145,7 +147,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     { num: 3, label: t('stepReview') },
   ];
 
-  const errorMessage = uploadError ?? loadError;
+  const errorMessage = uploadError ?? loadError ?? ebay.publishError;
 
   return (
     <Stack gap="md">
@@ -163,7 +165,15 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
       </Group>
 
       {errorMessage ? (
-        <Alert color="red" variant="light" withCloseButton onClose={() => setUploadError(null)}>
+        <Alert
+          color="red"
+          variant="light"
+          withCloseButton
+          onClose={() => {
+            setUploadError(null);
+            ebay.setPublishError(null);
+          }}
+        >
           {errorMessage}
         </Alert>
       ) : null}
@@ -216,6 +226,13 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
             onRequestTextChange={setRequestText}
             onCardAction={actions.runCardAction}
             onAfterReview={handleAfterReview}
+            ebayStatus={ebay.ebayStatus}
+            ebayPublication={ebay.publicationsByCard[cardDetail.card_id] ?? null}
+            ebayReadiness={ebay.readinessByCard[cardDetail.card_id] ?? null}
+            onCheckEbayReadiness={() => void ebay.checkReadiness(cardDetail.card_id)}
+            onPublishToEbay={() => void ebay.publishSingle(cardDetail.card_id)}
+            onRefreshEbayPublication={() => void ebay.refreshPublication(cardDetail.card_id)}
+            publishingEbay={ebay.publishing}
           />
         </Stack>
       ) : (
@@ -231,8 +248,15 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           onBulkReview={handleBulkReview}
           onResetWorkspace={() => {
             setUploadError(null);
+            ebay.setPublishError(null);
             workspace.resetWorkspace();
           }}
+          ebayStatus={ebay.ebayStatus}
+          publicationsByCard={ebay.publicationsByCard}
+          bulkPublishSummary={ebay.bulkSummary}
+          onBulkPublish={() => void ebay.bulkPublish(workspace.selectedIds)}
+          onDismissPublishSummary={() => ebay.setBulkSummary(null)}
+          publishing={ebay.publishing}
         />
       )}
     </Stack>

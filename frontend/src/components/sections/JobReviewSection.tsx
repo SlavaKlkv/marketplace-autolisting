@@ -1,11 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Badge, Button, Checkbox, Group, Progress, Stack, Text, Title } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Checkbox,
+  Group,
+  Progress,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
 
-import type { CardSummary, JobProgress } from '../../api/client';
-import { getApprovalStatusMeta, getWorkflowStatusMeta } from '../../utils/statusLabels';
+import type {
+  BulkPublishResponse,
+  CardPublicationSummary,
+  CardSummary,
+  EbayStatus,
+  JobProgress,
+} from '../../api/client';
+import {
+  getApprovalStatusMeta,
+  getPublicationStatusMeta,
+  getWorkflowStatusMeta,
+} from '../../utils/statusLabels';
 
 const CARDS_PER_PAGE = 10;
 
@@ -20,6 +41,12 @@ interface JobReviewSectionProps {
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onResetWorkspace: () => void;
+  ebayStatus?: EbayStatus | null;
+  publicationsByCard?: Record<string, CardPublicationSummary>;
+  bulkPublishSummary?: BulkPublishResponse | null;
+  onBulkPublish?: () => void;
+  onDismissPublishSummary?: () => void;
+  publishing?: boolean;
 }
 
 export function JobReviewSection({
@@ -33,6 +60,12 @@ export function JobReviewSection({
   busy,
   onBulkReview,
   onResetWorkspace,
+  ebayStatus = null,
+  publicationsByCard = {},
+  bulkPublishSummary = null,
+  onBulkPublish,
+  onDismissPublishSummary,
+  publishing = false,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
@@ -175,7 +208,7 @@ export function JobReviewSection({
                 </Text>
               </Stack>
 
-              <Group gap="xs">
+              <Group gap="xs" wrap="wrap">
                 <Button
                   size="xs"
                   disabled={selectedIds.length === 0 || busy}
@@ -192,8 +225,86 @@ export function JobReviewSection({
                 >
                   {t('bulkReject')}
                 </Button>
+                {onBulkPublish ? (
+                  <Button
+                    size="xs"
+                    color="blue"
+                    variant="light"
+                    disabled={selectedIds.length === 0 || busy || publishing}
+                    loading={publishing}
+                    onClick={onBulkPublish}
+                  >
+                    {t('ebayBulkPublish')}
+                  </Button>
+                ) : null}
               </Group>
             </Group>
+
+            {ebayStatus ? (
+              <Group gap="xs" align="center" wrap="wrap">
+                <Badge color={ebayStatus.connected ? 'teal' : 'gray'} variant="light" size="sm">
+                  {ebayStatus.connected ? t('ebayConnected') : t('ebayDisconnected')}
+                </Badge>
+                <Text size="xs" c="dimmed">
+                  {ebayStatus.connected
+                    ? `${ebayStatus.marketplace_id} · ${ebayStatus.environment}`
+                    : t('ebayDisconnectedHint')}
+                </Text>
+              </Group>
+            ) : null}
+
+            {bulkPublishSummary ? (
+              <Alert
+                color={
+                  bulkPublishSummary.failed > 0
+                    ? 'red'
+                    : bulkPublishSummary.unconfirmed > 0
+                      ? 'yellow'
+                      : 'teal'
+                }
+                variant="light"
+                title={t('ebayBulkSummaryTitle')}
+                withCloseButton={Boolean(onDismissPublishSummary)}
+                onClose={onDismissPublishSummary}
+              >
+                <Stack gap="xs">
+                  <Text size="xs" fw={500}>
+                    {t('ebayBulkSummaryCounts', {
+                      total: bulkPublishSummary.total,
+                      published: bulkPublishSummary.published,
+                      unconfirmed: bulkPublishSummary.unconfirmed,
+                      failed: bulkPublishSummary.failed,
+                    })}
+                  </Text>
+                  {bulkPublishSummary.results.map((item) => {
+                    const pubMeta = getPublicationStatusMeta(item.status, t);
+                    return (
+                      <Group key={item.card_id} justify="space-between" gap="xs" wrap="wrap">
+                        <Text size="xs" style={{ flex: 1, minWidth: 140 }}>
+                          {item.title ?? item.card_id}
+                          {item.error_message ? ` — ${item.error_message}` : ''}
+                        </Text>
+                        <Group gap="xs">
+                          <Badge color={pubMeta.color} variant="light" size="xs">
+                            {pubMeta.label}
+                          </Badge>
+                          {item.listing_url ? (
+                            <Anchor
+                              href={item.listing_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              size="xs"
+                            >
+                              {item.listing_id ?? t('ebayOpenListing')}
+                            </Anchor>
+                          ) : null}
+                        </Group>
+                      </Group>
+                    );
+                  })}
+                </Stack>
+              </Alert>
+            ) : null}
 
             <Group px="sm" py={2}>
               <Checkbox
@@ -209,6 +320,10 @@ export function JobReviewSection({
             <Stack gap="xs">
               {pageCards.map((card) => {
                 const approval = getApprovalStatusMeta(card.approval_status, t);
+                const publication = publicationsByCard[card.card_id];
+                const pubMeta = publication
+                  ? getPublicationStatusMeta(publication.status, t)
+                  : null;
                 const isActive = activeCardId === card.card_id;
                 return (
                   <Group
@@ -255,14 +370,32 @@ export function JobReviewSection({
                       </Stack>
                     </Group>
 
-                    <Badge
-                      color={approval.color}
-                      variant="light"
-                      size="sm"
-                      style={{ flexShrink: 0 }}
-                    >
-                      {approval.label}
-                    </Badge>
+                    <Group gap="xs" style={{ flexShrink: 0 }} wrap="nowrap">
+                      {pubMeta ? (
+                        <Badge color={pubMeta.color} variant="light" size="sm">
+                          {pubMeta.label}
+                        </Badge>
+                      ) : null}
+                      {publication?.listing_url ? (
+                        <Anchor
+                          href={publication.listing_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          size="xs"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {t('ebayOpenListing')}
+                        </Anchor>
+                      ) : null}
+                      <Badge
+                        color={approval.color}
+                        variant="light"
+                        size="sm"
+                        style={{ flexShrink: 0 }}
+                      >
+                        {approval.label}
+                      </Badge>
+                    </Group>
                   </Group>
                 );
               })}
