@@ -17,7 +17,9 @@ from app.providers.fx import (
     parse_static_rates,
 )
 from app.providers.openrouter import OpenRouterChatProvider
+from app.services.clamav import ClamAVScanner
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
+from app.services.s3 import S3StorageService
 
 audit_logger = logging.getLogger("app.audit")
 
@@ -49,6 +51,16 @@ def get_exchange_rate_provider(settings: Settings = Depends(get_settings)) -> St
     static = StaticExchangeRateProvider(parse_static_rates(settings.fx_static_rates))
     http = HttpExchangeRateProvider(settings.fx_provider_url) if settings.fx_provider_url else None
     return StaticOrHttpExchangeRateProvider(static, http)
+
+
+def get_media_storage(settings: Settings = Depends(get_settings)) -> S3StorageService:
+    """Хранилище S3 для загрузки и выдачи медиафайлов карточки."""
+    return S3StorageService(settings)
+
+
+def get_media_scanner(settings: Settings = Depends(get_settings)) -> ClamAVScanner:
+    """Антивирусный сканер ClamAV для загружаемых фотографий карточки."""
+    return ClamAVScanner(settings)
 
 
 def require_admin(

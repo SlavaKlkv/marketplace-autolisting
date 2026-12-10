@@ -78,6 +78,37 @@ def test_edit_then_stale_review_is_blocked(client: TestClient, make_card: Callab
     assert unknown.status_code == 422
 
 
+def test_patch_card_locale_edits_clear_price_and_clear_attribute(
+    client: TestClient, make_card: Callable[..., ProductCard]
+) -> None:
+    card = make_card()
+    v1 = client.get(f"/api/v1/cards/{card.card_id}").json()
+    patched = client.patch(
+        f"/api/v1/cards/{card.card_id}",
+        json={
+            "expected_version": v1["version"],
+            "expected_fingerprint": v1["fingerprint"],
+            "fields": {"title": "Новое название", "attributes": {"brand": "", "color": "синий"}},
+            "locale_edits": {"ru": {"title": "Новое название", "description": "Новое описание"}},
+            "clear_price": True,
+            "category": {"code": "MANUAL", "path": "Электрика / Автоматы"},
+        },
+    )
+    assert patched.status_code == 200
+    assert patched.json()["created_new_version"] is True
+
+    detail = client.get(f"/api/v1/cards/{card.card_id}").json()
+    assert detail["price"] is None
+    assert detail["category_path"] == "Электрика / Автоматы"
+    assert "brand" not in detail["payload"]["fields"]["attributes"]
+    assert detail["field_origins"]["attributes.brand"] == "USER_INPUT"
+    assert detail["payload"]["fields"]["attributes"]["color"] == "синий"
+    ru = next(loc for loc in detail["locales"] if loc["locale"] == "ru")
+    assert ru["title"] == "Новое название"
+    assert ru["description"] == "Новое описание"
+    assert ru["fields"]["price_display"] is None
+
+
 def test_edit_locale_and_bulk_review(client: TestClient, make_card: Callable[..., ProductCard]) -> None:
     first, second = make_card(), make_card({"title": "Стол", "price": "5", "currency": "RUB", "model_code": "T1"})
     first_detail = client.get(f"/api/v1/cards/{first.card_id}").json()

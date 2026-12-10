@@ -35,6 +35,7 @@ def edit_card(
     field_edits: dict[str, Any] | None = None,
     locale_edits: dict[str, dict[str, Any]] | None = None,
     price: dict[str, Any] | None = None,
+    clear_price: bool = False,
     category: dict[str, Any] | None = None,
     media: dict[str, Any] | None = None,
     expected_version: int | None = None,
@@ -52,8 +53,13 @@ def edit_card(
         if name == "attributes" and isinstance(value, dict):
             attributes: dict[str, Any] = fields.setdefault("attributes", {})
             for key, attr_value in value.items():
-                attributes[str(key)] = str(attr_value)
-                origins[f"attributes.{key}"] = ORIGIN_USER
+                key_str = str(key)
+                cleaned = "" if attr_value is None else str(attr_value).strip()
+                if cleaned:
+                    attributes[key_str] = cleaned
+                else:
+                    attributes.pop(key_str, None)
+                origins[f"attributes.{key_str}"] = ORIGIN_USER
         elif name in EDITABLE_TEXT_FIELDS:
             fields[name] = value
             origins[name] = ORIGIN_USER
@@ -61,6 +67,9 @@ def edit_card(
             raise business_error("UNKNOWN_FIELD", f"Поле {name!r} нельзя редактировать.", 422)
     if price is not None:
         payload["price"] = validate_price(price)
+        origins["price"] = ORIGIN_USER
+    elif clear_price:
+        payload["price"] = None
         origins["price"] = ORIGIN_USER
     if category is not None:
         payload["category"] = {
@@ -77,7 +86,7 @@ def edit_card(
     if unknown_locales:
         raise business_error("UNKNOWN_LOCALE", f"Локаль не найдена: {sorted(unknown_locales)}", 422)
 
-    # Курс читаем только при смене цены; без снимка original всё равно пересчитывается
+    # Курс читаем только при смене цены; при очистке цены price_display сбрасывается в None.
     snapshot = SnapshotExchangeRates.load_latest(session, current.processing_job_id) if price is not None else None
     for item in locales:
         edits = locale_edits.get(item["locale"])
@@ -86,7 +95,7 @@ def edit_card(
                 if key in edits:
                     item[key] = edits[key]
             item["fields"]["user_edited"] = True
-        if price is not None:
+        if price is not None or clear_price:
             item["fields"]["price_display"] = price_display(payload.get("price"), item["locale"], snapshot)
 
     if card_fingerprint(payload, locales) == current.fingerprint:
@@ -102,6 +111,7 @@ def edit_card(
             "fields": sorted((field_edits or {}).keys()),
             "locales": sorted(locale_edits.keys()),
             "price": price is not None,
+            "clear_price": clear_price and price is None,
             "category": category is not None,
             "media": media is not None,
         },
