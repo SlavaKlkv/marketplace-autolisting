@@ -100,4 +100,40 @@ describe('useAdminWorkspace', () => {
     });
     expect(result.current.status).toBe('нет доступа');
   });
+
+  it('loadingJobs остаётся false во время openJob', async () => {
+    let resolveJob!: (value: unknown) => void;
+    fetchAdminJob.mockReturnValue(
+      new Promise((resolve) => {
+        resolveJob = resolve;
+      }),
+    );
+    fetchAdminEvidence.mockResolvedValue([]);
+    fetchAdminPrices.mockResolvedValue([]);
+
+    const { result } = renderHook(() => useAdminWorkspace());
+
+    let openPromise!: Promise<void>;
+    act(() => {
+      openPromise = result.current.openJob('job-1');
+    });
+
+    expect(result.current.loadingJob).toBe(true);
+    expect(result.current.loadingJobs).toBe(false);
+
+    await act(async () => {
+      resolveJob({
+        job: { id: 'job-1' },
+        task_description: null,
+        counts: {},
+        ai_usage_calls: 0,
+        stages: [],
+        issues: [],
+      });
+      await openPromise;
+    });
+
+    expect(result.current.loadingJob).toBe(false);
+    expect(result.current.loadingJobs).toBe(false);
+  });
 });

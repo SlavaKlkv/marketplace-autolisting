@@ -265,6 +265,7 @@ body {
   background-color: var(--panel-2);
   border-color: var(--line);
   color: var(--text);
+  touch-action: manipulation;
 }
 
 .mantine-Input-input:focus,

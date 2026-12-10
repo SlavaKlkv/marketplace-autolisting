@@ -82,6 +82,11 @@ export function AdminJobsListSection({
             placeholder={t('jobIdPlaceholder')}
             value={jobIdInput}
             onChange={(event) => setJobIdInput(event.currentTarget.value)}
+            onClick={(event) => {
+              if (event.detail >= 3) {
+                event.currentTarget.select();
+              }
+            }}
           />
           <Button
             variant="default"

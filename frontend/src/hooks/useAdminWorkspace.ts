@@ -23,12 +23,15 @@ export function useAdminWorkspace() {
   const [evidence, setEvidence] = useState<AdminEvidence[]>([]);
   const [prices, setPrices] = useState<AdminPrice[]>([]);
   const [status, setStatus] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [loadingJobs, setLoadingJobs] = useState(false);
+  const [loadingJob, setLoadingJob] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const busy = loadingJobs || loadingJob || restarting;
 
   const auth = { token: token || undefined };
 
   const loadJobs = async () => {
-    setBusy(true);
+    setLoadingJobs(true);
     setStatus(null);
     try {
       const rows = await fetchAdminJobs(auth);
@@ -37,12 +40,12 @@ export function useAdminWorkspace() {
     } catch (error) {
       setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
     } finally {
-      setBusy(false);
+      setLoadingJobs(false);
     }
   };
 
   const openJob = async (jobId: string) => {
-    setBusy(true);
+    setLoadingJob(true);
     setStatus(null);
     try {
       const [nextDetail, nextEvidence, nextPrices] = await Promise.all([
@@ -57,7 +60,7 @@ export function useAdminWorkspace() {
     } catch (error) {
       setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
     } finally {
-      setBusy(false);
+      setLoadingJob(false);
     }
   };
 
@@ -71,7 +74,7 @@ export function useAdminWorkspace() {
     if (!selectedJobId) {
       return;
     }
-    setBusy(true);
+    setRestarting(true);
     setStatus(null);
     try {
       const result = await restartFailedScope(selectedJobId, { scope: 'failed' }, auth);
@@ -80,7 +83,7 @@ export function useAdminWorkspace() {
     } catch (error) {
       setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
     } finally {
-      setBusy(false);
+      setRestarting(false);
     }
   };
 
@@ -95,6 +98,9 @@ export function useAdminWorkspace() {
     prices,
     status,
     busy,
+    loadingJobs,
+    loadingJob,
+    restarting,
     loadJobs,
     openJob,
     closeJob,

@@ -44,9 +44,12 @@ describe('Admin sections', () => {
       />,
     );
     expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
-    const jobIdInput = screen.getByLabelText('ID загрузки');
+    const jobIdInput = screen.getByLabelText('ID загрузки') as HTMLInputElement;
     expect(jobIdInput).toBeInTheDocument();
     fireEvent.change(jobIdInput, { target: { value: 'job-1' } });
+    fireEvent.click(jobIdInput, { detail: 3 });
+    expect(jobIdInput.selectionStart).toBe(0);
+    expect(jobIdInput.selectionEnd).toBe('job-1'.length);
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
     expect(onOpenJob).toHaveBeenCalledWith('job-1');
     fireEvent.change(jobIdInput, { target: { value: '' } });

@@ -345,6 +345,11 @@ export function MiniAppUploadSection({
               placeholder={t('jobIdPlaceholder')}
               value={jobInput}
               onChange={(event) => onJobInputChange(event.currentTarget.value)}
+              onClick={(event) => {
+                if (event.detail >= 3) {
+                  event.currentTarget.select();
+                }
+              }}
             />
             <Button onClick={onLoadJob} disabled={busy || !jobInput.trim()}>
               {t('loadJob')}

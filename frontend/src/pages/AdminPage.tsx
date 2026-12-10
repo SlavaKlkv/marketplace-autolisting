@@ -7,6 +7,7 @@ import { useAdminWorkspace } from '../hooks/useAdminWorkspace';
 
 export function AdminPage() {
   const admin = useAdminWorkspace();
+  const jobBusy = admin.loadingJob || admin.restarting;
   const isDetailInList = Boolean(
     admin.detail && admin.jobs.some((job) => job.id === admin.detail?.job.id),
   );
@@ -16,7 +17,7 @@ export function AdminPage() {
       <AdminAuthSection
         token={admin.token}
         onTokenChange={admin.setToken}
-        busy={admin.busy}
+        busy={admin.loadingJobs}
         onLoadJobs={() => void admin.loadJobs()}
       />
 
@@ -26,7 +27,7 @@ export function AdminPage() {
         detail={admin.detail}
         evidence={admin.evidence}
         prices={admin.prices}
-        busy={admin.busy}
+        busy={jobBusy}
         onOpenJob={(jobId) => void admin.openJob(jobId)}
         onCloseJob={admin.closeJob}
         onRestart={() => void admin.restart()}
@@ -37,7 +38,7 @@ export function AdminPage() {
           detail={admin.detail}
           evidence={admin.evidence}
           prices={admin.prices}
-          busy={admin.busy}
+          busy={jobBusy}
           onRestart={() => void admin.restart()}
           onCollapse={admin.closeJob}
         />
