@@ -107,6 +107,48 @@ describe('CardDetailSection', () => {
     vi.clearAllMocks();
   });
 
+  it('перелистывает карточки стрелками и горизонтальным свайпом', () => {
+    const onPreviousCard = vi.fn();
+    const onNextCard = vi.fn();
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+        onPreviousCard={onPreviousCard}
+        onNextCard={onNextCard}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Предыдущая карточка' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Следующая карточка' }));
+    expect(onPreviousCard).toHaveBeenCalledTimes(1);
+    expect(onNextCard).toHaveBeenCalledTimes(1);
+
+    const preview = screen.getByRole('button', { name: 'Следующая карточка' }).parentElement!;
+    fireEvent.touchStart(preview, { touches: [{ clientX: 220, clientY: 100 }] });
+    fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 110, clientY: 105 }] });
+    expect(onNextCard).toHaveBeenCalledTimes(2);
+    fireEvent.touchStart(preview, { touches: [{ clientX: 110, clientY: 100 }] });
+    fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 220, clientY: 105 }] });
+    expect(onPreviousCard).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'Правка' } });
+    expect(screen.getByRole('button', { name: 'Следующая карточка' })).toBeDisabled();
+    fireEvent.touchStart(preview, { touches: [{ clientX: 220, clientY: 100 }] });
+    fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 110, clientY: 105 }] });
+    expect(onNextCard).toHaveBeenCalledTimes(2);
+  });
+
   it('показывает редактируемые поля, сравнение и запускает card actions', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();

@@ -302,6 +302,16 @@ export const cardKeys = {
     en: 'Approve card',
     'zh-CN': '批准商品卡',
   },
+  previousCard: {
+    ru: 'Предыдущая карточка',
+    en: 'Previous card',
+    'zh-CN': '上一张商品卡',
+  },
+  nextCard: {
+    ru: 'Следующая карточка',
+    en: 'Next card',
+    'zh-CN': '下一张商品卡',
+  },
   rejectCard: {
     ru: 'Отклонить',
     en: 'Reject',

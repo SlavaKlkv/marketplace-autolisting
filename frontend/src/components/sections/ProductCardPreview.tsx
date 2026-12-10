@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
   Group,
+  ActionIcon,
   NativeSelect,
   SegmentedControl,
   SimpleGrid,
@@ -39,6 +40,8 @@ interface ProductCardPreviewProps {
   busy: boolean;
   uploadProgress: { current: number; total: number } | null;
   onReview: (decision: 'APPROVED' | 'REJECTED') => void;
+  onPreviousCard?: () => void;
+  onNextCard?: () => void;
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
@@ -54,6 +57,8 @@ export function ProductCardPreview({
   busy,
   uploadProgress,
   onReview,
+  onPreviousCard,
+  onNextCard,
   onSaveEdit,
   onUploadPhotos,
   onSetPrimaryPhoto,
@@ -89,6 +94,18 @@ export function ProductCardPreview({
   }, [initialDraft]);
 
   const isDirty = !areDraftsEqual(draft, initialDraft);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchEnd = (event: React.TouchEvent) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || busy || isDirty || event.changedTouches.length !== 1) return;
+    const deltaX = event.changedTouches[0].clientX - start.x;
+    const deltaY = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(deltaX) < 70 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
+    if (deltaX > 0) onPreviousCard?.();
+    else onNextCard?.();
+  };
 
   const currencyChoices = useMemo(() => {
     const unique = new Set(CURRENCY_OPTIONS);
@@ -116,7 +133,18 @@ export function ProductCardPreview({
   };
 
   return (
-    <Stack gap="lg">
+    <Stack
+      gap="lg"
+      onTouchStart={(event) => {
+        if (event.touches.length === 1) {
+          touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+        }
+      }}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={() => {
+        touchStart.current = null;
+      }}
+    >
       {/* Верхняя строка: категория, статусы, переключатель языка */}
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
         <Stack gap={6} style={{ minWidth: 0, flex: '1 1 240px' }}>
@@ -240,24 +268,52 @@ export function ProductCardPreview({
             </Stack>
           ) : null}
 
-          <Group gap="sm" mt="xs" wrap="wrap">
-            <Button
-              loading={busy}
-              disabled={busy || isDirty}
-              variant={isDirty ? 'default' : 'filled'}
-              onClick={() => onReview('APPROVED')}
+          <Group gap="xs" mt="xs" wrap="nowrap" justify="space-between">
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="lg"
+              aria-label={t('previousCard')}
+              disabled={busy || isDirty || !onPreviousCard}
+              onClick={onPreviousCard}
             >
-              {t('approveCard')}
-            </Button>
-            <Button
-              color="red"
-              variant="light"
-              loading={busy}
-              disabled={busy}
-              onClick={() => onReview('REJECTED')}
+              <span aria-hidden="true" style={{ fontSize: 28, lineHeight: 1 }}>
+                ‹
+              </span>
+            </ActionIcon>
+            <Group gap="xs" wrap="nowrap" justify="center">
+              <Button
+                size="sm"
+                loading={busy}
+                disabled={busy || isDirty}
+                variant={isDirty ? 'default' : 'filled'}
+                onClick={() => onReview('APPROVED')}
+              >
+                {t('approveCard')}
+              </Button>
+              <Button
+                size="sm"
+                color="red"
+                variant="light"
+                loading={busy}
+                disabled={busy}
+                onClick={() => onReview('REJECTED')}
+              >
+                {t('rejectCard')}
+              </Button>
+            </Group>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="lg"
+              aria-label={t('nextCard')}
+              disabled={busy || isDirty || !onNextCard}
+              onClick={onNextCard}
             >
-              {t('rejectCard')}
-            </Button>
+              <span aria-hidden="true" style={{ fontSize: 28, lineHeight: 1 }}>
+                ›
+              </span>
+            </ActionIcon>
           </Group>
         </Stack>
       </div>
