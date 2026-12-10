@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 import json
+import threading
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -716,3 +717,93 @@ def test_pipeline_max_cards_zero_keeps_all_rows(monkeypatch: MonkeyPatch) -> Non
             assert result.cards == 55
     finally:
         engine.dispose()
+
+
+def test_model_cooldown_progressive_backoff_and_cap() -> None:
+    """Повторные сбои модели экспоненциально увеличивают cooldown до потолка max_cooldown_seconds."""
+    tracker = ModelCooldownTracker(
+        cooldown_seconds=30.0,
+        timeout_cooldown_seconds=90.0,
+        max_cooldown_seconds=120.0,
+    )
+    assert tracker.mark_failed("gemini:gemini-4-hydrogen") == 30.0
+    assert tracker.mark_failed("gemini:gemini-4-hydrogen") == 60.0
+    assert tracker.mark_failed("gemini:gemini-4-hydrogen") == 120.0
+    assert tracker.mark_failed("gemini:gemini-4-hydrogen") == 120.0
+    tracker.mark_success("gemini:gemini-4-hydrogen")
+    assert tracker.mark_failed("gemini:gemini-4-hydrogen") == 30.0
+
+
+def test_resilient_router_half_open_single_flight_recovery(monkeypatch: MonkeyPatch) -> None:
+    """После cooldown ровно 1 поток пробует старшую модель (half-open), а при успехе трафик возвращается на неё."""
+    clock = [100.0]
+    monkeypatch.setattr("app.providers.vlm.resilience.time.monotonic", lambda: clock[0])
+
+    primary_fail = True
+    probe_entered = threading.Event()
+    allow_probe_finish = threading.Event()
+    calls: list[str] = []
+
+    def gemini_handler(request: httpx.Request) -> httpx.Response:
+        model = str(request.url).split("/models/")[1].split(":")[0]
+        calls.append(model)
+        if model == "gemini-4-hydrogen":
+            if primary_fail:
+                return httpx.Response(503, json={"error": "temporary"})
+            probe_entered.set()
+            allow_probe_finish.wait(timeout=2.0)
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": json.dumps({"products": [{"title": "H4"}]})}]}}]},
+            )
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps({"products": [{"title": "F38"}]})}]}}]},
+        )
+
+    with ResilientVisionRouter(
+        gemini_api_key="g-key",
+        model_priority="gemini:gemini-4-hydrogen,gemini:gemini-3.8-flash",
+        discover_free=False,
+        auto_free_fallback=False,
+        cooldown_seconds=20.0,
+        gemini_provider=GeminiVisionProvider(api_key="g-key", client=_mock_client(gemini_handler)),
+    ) as router:
+        # 1. Старшая модель падает -> срабатывает запасная, старшая уходит в cooldown на 20 с
+        res1 = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        assert res1 == [{"title": "F38"}]
+        assert calls == ["gemini-4-hydrogen", "gemini-3.8-flash"]
+
+        # 2. В течение cooldown старшая не тревожится
+        calls.clear()
+        clock[0] = 110.0
+        res2 = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        assert res2 == [{"title": "F38"}]
+        assert calls == ["gemini-3.8-flash"]
+
+        # 3. Cooldown истёк -> поток 1 начинает half-open пробу старшей, поток 2 параллельно идёт на запасную
+        calls.clear()
+        primary_fail = False
+        clock[0] = 125.0
+
+        probe_result: list[list[dict[str, Any]]] = []
+
+        def _run_probe() -> None:
+            probe_result.append(router.extract_products_from_image(b"\xff\xd8\xff\xe0"))
+
+        t1 = threading.Thread(target=_run_probe)
+        t1.start()
+        assert probe_entered.wait(timeout=2.0)
+
+        res_concurrent = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        assert res_concurrent == [{"title": "F38"}]
+        allow_probe_finish.set()
+        t1.join(timeout=2.0)
+        assert probe_result == [[{"title": "H4"}]]
+        assert sorted(calls) == ["gemini-3.8-flash", "gemini-4-hydrogen"]
+
+        # 4. Старшая модель восстановлена и обслуживает весь дальнейший трафик
+        calls.clear()
+        res_recovered = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
+        assert res_recovered == [{"title": "H4"}]
+        assert calls == ["gemini-4-hydrogen"]

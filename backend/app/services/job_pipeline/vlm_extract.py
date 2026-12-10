@@ -1,15 +1,12 @@
-"""Извлечение товаров из сканированных PDF-страниц и изображений через мультипровайдерный VLM-роутер."""
+"""Оркестрация извлечения товаров из сканов PDF и изображений через VLM-роутер."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
-from decimal import Decimal
 import time
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -18,125 +15,17 @@ from app.models import ProcessingStageRun, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.vlm import OpenRouterVisionProvider, ResilientVisionRouter, iter_pdf_pages_jpeg
 from app.services.ai_budget import AIBudgetService
-from app.services.job_pipeline.stages import commit_if_enabled, record_pipeline_issue
-from app.services.s3 import S3StorageService
+from app.services.job_pipeline.stages import record_pipeline_issue
+from app.services.job_pipeline.vlm_batch import VlmTarget, effective_batch_limit, execute_vlm_batch
+from app.services.job_pipeline.vlm_checkpoint import (
+    collect_vlm_targets,
+    load_previous_vlm_state,
+    load_source_bytes,
+    update_vlm_checkpoint,
+    vlm_call_cost,
+)
 
 _REAL_OPENROUTER_PROVIDER = OpenRouterVisionProvider
-
-
-def vlm_call_cost(model: str) -> Decimal:
-    """Оценка стоимости одного VLM-вызова для резервирования бюджета."""
-    return Decimal("0") if ":free" in model else Decimal("0.01")
-
-
-def _collect_vlm_targets(
-    blocks: list[dict[str, Any]],
-    *,
-    text_threshold: int,
-) -> tuple[list[tuple[int, str]], list[dict[str, Any]]]:
-    pdf_pages: list[tuple[int, str]] = []
-    image_blocks: list[dict[str, Any]] = []
-    for index, block in enumerate(blocks):
-        btype = block.get("block_type")
-        if btype == "pdf_page":
-            raw_text = str(block.get("raw_content") or "").strip()
-            if len(raw_text) < text_threshold:
-                meta = block.get("metadata") or {}
-                page_no = int(meta.get("page_number") or (index + 1))
-                pdf_pages.append((page_no, str(block.get("source_locator") or f"page={page_no}")))
-        elif btype == "image":
-            image_blocks.append(block)
-    return pdf_pages, image_blocks
-
-
-def _load_source_bytes(
-    session: Session,
-    settings: Settings,
-    *,
-    job_id: UUID,
-    document: SourceDocument,
-    stage_run_id: UUID,
-    content: bytes | None,
-) -> bytes | None:
-    if content is not None:
-        return content
-    try:
-        return S3StorageService(settings).get_object_bytes(
-            bucket=settings.s3_quarantine_bucket,
-            key=document.storage_key,
-            version_id=document.verified_object_version_id,
-        )
-    except Exception as exc:  # noqa: BLE001
-        record_pipeline_issue(
-            session,
-            job_id=job_id,
-            document_id=document.id,
-            stage_run_id=stage_run_id,
-            scope_type="document",
-            code="VLM_SOURCE_UNAVAILABLE",
-            message=f"Не удалось получить исходный файл для VLM: {exc}",
-        )
-        return None
-
-
-def _load_previous_vlm_state(
-    session: Session,
-    *,
-    job_id: UUID,
-    document_id: UUID,
-    current_stage_run_id: UUID,
-) -> tuple[set[int], list[dict[str, Any]]]:
-    """Возвращает уже завершённые страницы и строки из незавершённого предыдущего запуска."""
-    prev_runs = list(
-        session.execute(
-            select(ProcessingStageRun)
-            .where(
-                ProcessingStageRun.processing_job_id == job_id,
-                ProcessingStageRun.source_document_id == document_id,
-                ProcessingStageRun.stage_name == "catalog_extract",
-                ProcessingStageRun.id != current_stage_run_id,
-            )
-            .order_by(ProcessingStageRun.created_at.desc())
-        ).scalars()
-    )
-    for prev in prev_runs:
-        cp = prev.checkpoint or {}
-        if cp.get("vlm_incomplete"):
-            completed = {int(page_no) for page_no in (cp.get("vlm_completed_pages") or [])}
-            prev_rows = [dict(row) for row in (cp.get("vlm_extracted_rows") or []) if isinstance(row, dict)]
-            return completed, prev_rows
-    return set(), []
-
-
-def _update_vlm_checkpoint(
-    session: Session,
-    extract_run: ProcessingStageRun,
-    *,
-    items_done: int,
-    items_total: int,
-    vlm_rows: int,
-    completed_pages: set[int] | None = None,
-    extracted_rows: list[dict[str, Any]] | None = None,
-    vlm_incomplete: bool | None = None,
-    prev_rows_count: int | None = None,
-    commit_progress: bool,
-) -> None:
-    checkpoint: dict[str, Any] = {
-        **dict(extract_run.checkpoint or {}),
-        "items_done": items_done,
-        "items_total": items_total,
-        "vlm_rows": vlm_rows,
-    }
-    if completed_pages is not None:
-        checkpoint["vlm_completed_pages"] = sorted(completed_pages)
-    if extracted_rows is not None:
-        checkpoint["vlm_extracted_rows"] = extracted_rows
-    if vlm_incomplete is not None:
-        checkpoint["vlm_incomplete"] = vlm_incomplete
-    if prev_rows_count is not None:
-        checkpoint["vlm_prev_rows_count"] = prev_rows_count
-    extract_run.checkpoint = checkpoint
-    commit_if_enabled(session, commit_progress)
 
 
 def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
@@ -180,103 +69,34 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
     return router, is_monkeypatched
 
 
-def _effective_batch_limit(vlm: Any, settings: Settings, *, sequential_only: bool) -> int:
-    if sequential_only or settings.vlm_concurrency <= 1:
-        return 1
-    throttle = getattr(vlm, "throttle", None)
-    if throttle is not None:
-        return max(1, min(settings.vlm_concurrency, int(throttle.current_limit)))
-    return max(1, settings.vlm_concurrency)
-
-
-def _execute_vlm_batch(
-    vlm: Any,
-    batch: list[tuple[int | None, bytes, str, str]],
-    *,
-    filename: str,
-) -> list[tuple[int | None, str, list[dict[str, Any]] | None, Exception | None]]:
-    """Выполняет HTTP-вызовы VLM для батча (параллельно при размере > 1)."""
-    if len(batch) == 1:
-        page_no, img_bytes, mime, locator = batch[0]
-        try:
-            products = vlm.extract_products_from_image(
-                img_bytes,
-                mime_type=mime,
-                filename=filename,
-                page_number=page_no,
-            )
-            return [(page_no, locator, products, None)]
-        except Exception as exc:  # noqa: BLE001
-            return [(page_no, locator, None, exc)]
-
-    results: list[tuple[int | None, str, list[dict[str, Any]] | None, Exception | None]] = []
-    with ThreadPoolExecutor(max_workers=len(batch)) as pool:
-        futures = [
-            (
-                page_no,
-                locator,
-                pool.submit(
-                    vlm.extract_products_from_image,
-                    img_bytes,
-                    mime_type=mime,
-                    filename=filename,
-                    page_number=page_no,
-                ),
-            )
-            for page_no, img_bytes, mime, locator in batch
-        ]
-        for page_no, locator, fut in futures:
-            try:
-                results.append((page_no, locator, fut.result(), None))
-            except Exception as exc:  # noqa: BLE001
-                results.append((page_no, locator, None, exc))
-    return results
-
-
-def _build_vlm_targets_iter(
+def _build_pdf_target_iterator(
     session: Session,
     *,
     job_id: UUID,
-    document: SourceDocument,
+    document_id: UUID,
     stage_run_id: UUID,
-    raw_bytes: bytes,
-    pdf_pages: list[tuple[int, str]],
-    image_blocks: list[dict[str, Any]],
-    completed_pages: set[int],
-) -> tuple[Iterator[tuple[int | None, bytes, str, str]], int]:
-    """Формирует потоковый итератор целей для VLM (неотработанные страницы PDF или изображение)."""
-    if pdf_pages:
-        total_targets = len(pdf_pages)
-        pending_pages = [(page_no, locator) for page_no, locator in pdf_pages if page_no not in completed_pages]
-        if not pending_pages:
-            return iter(()), total_targets
-
-        locator_by_page = dict(pending_pages)
-
-        def _iter_pdf_targets() -> Iterator[tuple[int | None, bytes, str, str]]:
-            try:
-                for page_no, img_bytes in iter_pdf_pages_jpeg(
-                    raw_bytes,
-                    page_numbers=[page_no for page_no, _ in pending_pages],
-                ):
-                    if img_bytes:
-                        yield page_no, img_bytes, "image/jpeg", locator_by_page.get(page_no, f"page={page_no}")
-            except Exception as exc:  # noqa: BLE001
-                record_pipeline_issue(
-                    session,
-                    job_id=job_id,
-                    document_id=document.id,
-                    stage_run_id=stage_run_id,
-                    scope_type="document",
-                    code="VLM_PDF_RENDER_FAILED",
-                    message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
-                )
-
-        return _iter_pdf_targets(), total_targets
-
-    mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
-    locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
-    return iter([(None, raw_bytes, mime, locator)]), 1
+    pdf_bytes: bytes,
+    pending_pages: list[tuple[int, str]],
+) -> Iterator[VlmTarget]:
+    """Потоковый итератор JPEG-страниц PDF с перехватом ошибок рендеринга."""
+    locator_by_page = dict(pending_pages)
+    try:
+        for page_no, img_bytes in iter_pdf_pages_jpeg(
+            pdf_bytes,
+            page_numbers=[page_no for page_no, _ in pending_pages],
+        ):
+            if img_bytes:
+                yield page_no, img_bytes, "image/jpeg", locator_by_page.get(page_no, f"page={page_no}")
+    except Exception as exc:  # noqa: BLE001
+        record_pipeline_issue(
+            session,
+            job_id=job_id,
+            document_id=document_id,
+            stage_run_id=stage_run_id,
+            scope_type="document",
+            code="VLM_PDF_RENDER_FAILED",
+            message=f"Не удалось отрендерить страницы PDF для VLM: {exc}",
+        )
 
 
 def extract_rows_via_vlm(
@@ -296,11 +116,11 @@ def extract_rows_via_vlm(
         return []
 
     text_threshold = getattr(settings, "ocr_native_char_threshold", 200)
-    pdf_pages, image_blocks = _collect_vlm_targets(blocks, text_threshold=text_threshold)
+    pdf_pages, image_blocks = collect_vlm_targets(blocks, text_threshold=text_threshold)
     if not pdf_pages and not image_blocks:
         return []
 
-    raw_bytes = _load_source_bytes(
+    raw_bytes = load_source_bytes(
         session,
         settings,
         job_id=job_id,
@@ -311,7 +131,7 @@ def extract_rows_via_vlm(
     if raw_bytes is None:
         return []
 
-    completed_pages, prev_rows = _load_previous_vlm_state(
+    completed_pages, prev_rows = load_previous_vlm_state(
         session,
         job_id=job_id,
         document_id=document.id,
@@ -320,38 +140,44 @@ def extract_rows_via_vlm(
     extracted_rows: list[dict[str, Any]] = list(prev_rows)
     prev_rows_count = len(prev_rows)
 
-    budget = AIBudgetService(session)
-    call_cost = vlm_call_cost(settings.vlm_primary_model)
-    target_iter, total_targets = _build_vlm_targets_iter(
-        session,
-        job_id=job_id,
-        document=document,
-        stage_run_id=stage_run_id,
-        raw_bytes=raw_bytes,
-        pdf_pages=pdf_pages,
-        image_blocks=image_blocks,
-        completed_pages=completed_pages,
-    )
-    if pdf_pages and all(page_no in completed_pages for page_no, _ in pdf_pages):
-        _update_vlm_checkpoint(
+    if pdf_pages:
+        total_targets = len(pdf_pages)
+        pending_pages = [(page_no, locator) for page_no, locator in pdf_pages if page_no not in completed_pages]
+        if not pending_pages:
+            update_vlm_checkpoint(
+                session,
+                extract_run,
+                items_done=total_targets,
+                items_total=total_targets,
+                vlm_rows=len(extracted_rows),
+                completed_pages=completed_pages,
+                extracted_rows=extracted_rows,
+                vlm_incomplete=False,
+                prev_rows_count=prev_rows_count,
+                commit_progress=commit_progress,
+            )
+            return extracted_rows
+        target_iter = _build_pdf_target_iterator(
             session,
-            extract_run,
-            items_done=total_targets,
-            items_total=total_targets,
-            vlm_rows=len(extracted_rows),
-            completed_pages=completed_pages,
-            extracted_rows=extracted_rows,
-            vlm_incomplete=False,
-            prev_rows_count=prev_rows_count,
-            commit_progress=commit_progress,
+            job_id=job_id,
+            document_id=document.id,
+            stage_run_id=stage_run_id,
+            pdf_bytes=raw_bytes,
+            pending_pages=pending_pages,
         )
-        return extracted_rows
+    else:
+        mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
+        locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
+        total_targets = 1
+        target_iter = iter([(None, raw_bytes, mime, locator)])
 
     vlm, sequential_only = _build_vlm_provider(settings)
+    budget = AIBudgetService(session)
+    call_cost = vlm_call_cost(settings.vlm_primary_model)
     processed_count = len(completed_pages) if pdf_pages else 0
 
     if total_targets > 0:
-        _update_vlm_checkpoint(
+        update_vlm_checkpoint(
             session,
             extract_run,
             items_done=processed_count,
@@ -370,8 +196,8 @@ def extract_rows_via_vlm(
 
     try:
         while True:
-            batch_limit = _effective_batch_limit(vlm, settings, sequential_only=sequential_only)
-            batch: list[tuple[int | None, bytes, str, str]] = []
+            batch_limit = effective_batch_limit(vlm, settings, sequential_only=sequential_only)
+            batch: list[VlmTarget] = []
             for item in target_iter:
                 batch.append(item)
                 if len(batch) >= batch_limit:
@@ -400,7 +226,7 @@ def extract_rows_via_vlm(
                         "elapsed_seconds": round(elapsed, 2),
                     },
                 )
-                _update_vlm_checkpoint(
+                update_vlm_checkpoint(
                     session,
                     extract_run,
                     items_done=processed_count,
@@ -414,7 +240,7 @@ def extract_rows_via_vlm(
                 )
                 break
 
-            reserved_batch: list[tuple[int | None, bytes, str, str]] = []
+            reserved_batch: list[VlmTarget] = []
             budget_exhausted = False
             for target_page_no, img_bytes, mime, locator in batch:
                 try:
@@ -443,7 +269,7 @@ def extract_rows_via_vlm(
                     break
 
             if not reserved_batch:
-                _update_vlm_checkpoint(
+                update_vlm_checkpoint(
                     session,
                     extract_run,
                     items_done=processed_count + (1 if budget_exhausted else 0),
@@ -457,7 +283,7 @@ def extract_rows_via_vlm(
                 )
                 break
 
-            batch_outcomes = _execute_vlm_batch(vlm, reserved_batch, filename=document.original_filename)
+            batch_outcomes = execute_vlm_batch(vlm, reserved_batch, filename=document.original_filename)
             circuit_tripped = False
             for target_page_no, locator, products, page_error in batch_outcomes:
                 processed_count += 1
@@ -501,7 +327,7 @@ def extract_rows_via_vlm(
                         )
                         break
 
-            _update_vlm_checkpoint(
+            update_vlm_checkpoint(
                 session,
                 extract_run,
                 items_done=processed_count,
