@@ -176,6 +176,8 @@ def build_locales(
         or str(facts.get("language") or "")
         or detect_language(f"{original_title or ''} {original_description or ''}")
     )
+    title_language = detect_language(original_title) if original_title else language
+    description_language = detect_language(original_description) if original_description else language
     generator = DeterministicCardGenerator()
     locales: list[dict[str, Any]] = []
     for locale in active_profile.config.locales:
@@ -188,6 +190,29 @@ def build_locales(
             title, description = original_title, original_description
             extra["translation_status"] = "ORIGINAL"
             bullets = list(fields.get("bullets") or [])
+            if original_title and title_language != locale:
+                generated_title = fields.get("title")
+                use_generated_title = (
+                    locale == gen_locale
+                    and (regenerated_fields is None or "title" in regenerated_fields)
+                    and "title" not in fallback_fields
+                    and isinstance(generated_title, str)
+                    and generated_title != original_title
+                    and detect_language(generated_title) == locale
+                )
+                title_tr, title_ok = (
+                    (generated_title, True)
+                    if use_generated_title
+                    else _translate_safely(translator, original_title, title_language, locale)
+                )
+                if title_ok and title_tr and detect_language(title_tr) == locale:
+                    title = title_tr
+                    extra["translation_status"] = "TRANSLATED"
+                else:
+                    extra["translation_issues"] = ["title"]
+                    logger.warning(
+                        "Название карточки не переведено (%s -> %s): %s", title_language, locale, original_title
+                    )
         else:
             title_tr, title_ok = _resolve_locale_text(
                 field_name="title",
@@ -198,7 +223,7 @@ def build_locales(
                 generated_value=fields.get("title"),
                 original_value=original_title,
                 translator=translator,
-                source_language=language,
+                source_language=title_language,
             )
             desc_tr, desc_ok = _resolve_locale_text(
                 field_name="description",
@@ -209,7 +234,7 @@ def build_locales(
                 generated_value=fields.get("description"),
                 original_value=original_description,
                 translator=translator,
-                source_language=language,
+                source_language=description_language,
             )
 
             template = generator.generate(
