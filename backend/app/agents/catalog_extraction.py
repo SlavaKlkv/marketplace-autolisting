@@ -21,7 +21,7 @@ from app.schemas.enums import AssociationStatus, EvidenceSourceType, ExtractionR
 DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "title": ("название", "наименование", "товар", "title", "name", "product name"),
     "model_code": ("модель", "код модели", "model", "model code", "артикул производителя"),
-    "source_product_code": ("артикул", "код", "код товара", "sku", "product code"),
+    "source_product_code": ("артикул", "код", "код товара", "sku", "supplier sku", "vendor sku", "product code"),
     "gtin": ("gtin", "ean", "штрихкод", "штрих-код", "barcode"),
     "price": ("цена", "стоимость", "price"),
     "currency": ("валюта", "currency"),

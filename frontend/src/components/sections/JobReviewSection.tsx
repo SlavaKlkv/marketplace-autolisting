@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Checkbox, Group, Progress, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
@@ -79,7 +79,8 @@ export function JobReviewSection({
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
-  const isWaitingCards = cards.length === 0;
+  const isFinishedEmpty = Boolean(progress?.is_terminal) && cards.length === 0;
+  const isWaitingCards = cards.length === 0 && !isFinishedEmpty;
   const totalPages = Math.max(1, Math.ceil(cards.length / CARDS_PER_PAGE));
 
   useEffect(() => {
@@ -133,7 +134,7 @@ export function JobReviewSection({
           </Button>
         </Group>
 
-        {progress && (!progress.is_terminal || isWaitingCards) ? (
+        {progress && !progress.is_terminal ? (
           <Stack gap="xs">
             <Group justify="space-between" align="center">
               <Text size="sm" c="dimmed">
@@ -276,6 +277,10 @@ export function JobReviewSection({
               ariaLabel={t('cardsListLabel')}
             />
           </Stack>
+        ) : isFinishedEmpty ? (
+          <Alert color="yellow" variant="light">
+            {t('reviewNoCardsFound')}
+          </Alert>
         ) : !progress ? (
           <Text size="sm" c="dimmed">
             {t('reviewEmpty')}

@@ -471,3 +471,90 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
     assert locales["ru"].original_title == "Leakage Circuit Breaker"
     assert locales["en"].title == "Leakage Circuit Breaker"
     assert locales["zh-CN"].title == "[zh-CN] Leakage Circuit Breaker"
+
+
+def test_pipeline_finishes_terminal_when_no_cards_created(session: Session) -> None:
+    """Если карточки не созданы, задача завершается (COMPLETED, is_terminal=True) и не висит в PROCESSING."""
+    job = ProcessingJob(
+        workflow_status=WorkflowStatus.PROCESSING.value,
+        max_ai_budget=Decimal("5"),
+        ai_budget_currency="USD",
+    )
+    session.add(job)
+    session.flush()
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="empty.csv",
+        content_sha256="b" * 64,
+        storage_key="quarantine/empty.csv",
+        size_bytes=8,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    session.commit()
+
+    settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
+    result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
+    session.refresh(job)
+
+    assert result.cards == 0
+    assert job.workflow_status == WorkflowStatus.DONE.value
+    progress = build_job_progress(session, job)
+    assert progress is not None
+    assert progress.is_terminal is True
+
+
+def test_pipeline_builds_cards_from_supplier_sku_and_model_without_title_column(session: Session) -> None:
+    """Таблица с Supplier SKU и Model без колонки Title создаёт карточки с fallback-заголовком."""
+    job = ProcessingJob(
+        workflow_status=WorkflowStatus.PROCESSING.value,
+        max_ai_budget=Decimal("5"),
+        ai_budget_currency="USD",
+    )
+    session.add(job)
+    session.flush()
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="supplier_prices.csv",
+        content_sha256="c" * 64,
+        storage_key="quarantine/supplier_prices.csv",
+        size_bytes=64,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    session.flush()
+    cells = [
+        ("header_cell", "Supplier SKU", 0, 0, True),
+        ("header_cell", "Model", 0, 1, True),
+        ("header_cell", "Price", 0, 2, True),
+        ("header_cell", "Currency", 0, 3, True),
+        ("cell", "TEST-VNT-800-OAK", 1, 0, False),
+        ("cell", "VNT-800", 1, 1, False),
+        ("cell", "329", 1, 2, False),
+        ("cell", "USD", 1, 3, False),
+    ]
+    for index, (btype, value, row, col, is_header) in enumerate(cells):
+        session.add(
+            DocumentBlock(
+                source_document_id=document.id,
+                block_family="table",
+                block_type=btype,
+                source_locator=f"supplier_prices.csv:row={row}:col={col}",
+                reading_order=index,
+                raw_content=value,
+                metadata_json={"row": row, "col": col, "is_header_row": "true" if is_header else "false"},
+            )
+        )
+    session.commit()
+
+    settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
+    result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
+    session.refresh(job)
+
+    assert result.cards == 1
+    assert job.workflow_status == WorkflowStatus.READY_FOR_REVIEW.value
+    card = session.execute(select(ProductCard).where(ProductCard.processing_job_id == job.id)).scalar_one()
+    assert card.payload["facts"]["title"] == "VNT-800"
+    assert card.payload["facts"]["sku"] == "TEST-VNT-800-OAK"

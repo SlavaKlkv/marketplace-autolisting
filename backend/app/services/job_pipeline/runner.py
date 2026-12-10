@@ -144,5 +144,8 @@ def continue_after_parse(
     if result.cards > 0 or (not result.needs_vlm_resume and has_existing_products):
         job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
         job.processing_outcome = ProcessingOutcome.COMPLETED.value
+    elif not result.needs_vlm_resume:
+        job.workflow_status = WorkflowStatus.DONE.value
+        job.processing_outcome = ProcessingOutcome.COMPLETED_WITH_ERRORS.value
     commit_if_enabled(session, commit_progress)
     return result

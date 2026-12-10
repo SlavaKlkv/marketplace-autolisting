@@ -18,6 +18,11 @@ export const statusKeys = {
     en: 'Once your catalog is uploaded, product cards will appear here.',
     'zh-CN': '上传目录后，商品卡将显示在这里。',
   },
+  reviewNoCardsFound: {
+    ru: 'Обработка завершена, но товары для создания карточек не найдены. Проверьте формат файла или загрузите другой каталог.',
+    en: 'Processing finished, but no products were found to create cards. Check the file format or upload another catalog.',
+    'zh-CN': '处理已完成，但未找到可用于创建商品卡的商品。请检查文件格式或上传其他目录。',
+  },
   reviewWaitingCards: {
     ru: 'Разбираем страницы каталога и ищем товары — это займёт немного времени.',
     en: 'Reading catalog pages and extracting products — this may take a moment.',

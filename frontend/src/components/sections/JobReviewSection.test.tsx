@@ -236,4 +236,34 @@ describe('JobReviewSection', () => {
     fireEvent.click(selectAllCheckbox);
     expect(onToggleAllSelection).toHaveBeenCalledWith(false);
   });
+
+  it('показывает сообщение, если обработка завершилась без карточек', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'DONE',
+          processing_outcome: 'COMPLETED_WITH_ERRORS',
+          stages_succeeded: 4,
+          percent: 100,
+          cards_total: 0,
+          is_terminal: true,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Обработка завершена, но товары для создания карточек не найдены/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Разбираем страницы каталога/)).not.toBeInTheDocument();
+  });
 });

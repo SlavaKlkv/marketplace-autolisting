@@ -45,14 +45,17 @@ def build_card_agent(settings: Settings, profile: ContentProfileContract) -> Car
 def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[str, Any]:
     """Собирает словарь подтверждённых фактов для карточки из товара и варианта."""
     facts: dict[str, Any] = {}
+    code = (variant.source_product_code if variant else None) or product.source_product_code
     title = (variant.title_raw if variant and variant.title_raw else None) or product.title_raw
     title = title or product.title_normalized
+    if not title:
+        fallback_parts = [part for part in (product.brand_name, product.manufacturer_model_code or code) if part]
+        title = " ".join(fallback_parts) if fallback_parts else None
     if title:
         facts["title"] = title
     brand = product.brand_name
     if brand:
         facts["brand"] = brand
-    code = (variant.source_product_code if variant else None) or product.source_product_code
     if code:
         facts["sku"] = code
         facts["source_product_code"] = code
