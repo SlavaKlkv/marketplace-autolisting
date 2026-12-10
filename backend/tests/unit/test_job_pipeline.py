@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -21,7 +22,7 @@ from app.models import (
     ProductCard,
     SourceDocument,
 )
-from app.schemas.enums import ApprovalStatus, StageRunStatus, WorkflowStatus
+from app.schemas.enums import ApprovalStatus, ProductEntityRole, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline import continue_after_parse
 from app.services.job_progress import build_job_progress
 
@@ -388,3 +389,86 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
     final_progress = build_job_progress(session, job)
     assert final_progress.percent == 100
     assert final_progress.stages_succeeded == 4
+
+
+def test_generate_cards_for_job_translates_locales_with_openrouter(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """При настроенном OpenRouter генерация карточек использует LLM и для генерации, и для перевода локалей."""
+    from app.models import ProductCardLocale
+    from app.services.job_pipeline.cards import generate_cards_for_job
+
+    job = ProcessingJob(
+        workflow_status=WorkflowStatus.PROCESSING.value,
+        max_ai_budget=Decimal("5"),
+        ai_budget_currency="USD",
+    )
+    session.add(job)
+    session.flush()
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.pdf",
+        content_sha256="e" * 64,
+        storage_key="quarantine/catalog.pdf",
+        size_bytes=128,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    session.flush()
+    session.add(
+        Product(
+            processing_job_id=job.id,
+            entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+            title_raw="Leakage Circuit Breaker",
+            brand_name="CHINT",
+            attributes={"description": "White breaker with purple switch"},
+        )
+    )
+    session.commit()
+
+    class _FakeTextProvider:
+        provider_name = "openrouter"
+
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt
+            if schema_name == "GeneratedCardFields":
+                return {
+                    "title": "CHINT Выключатель дифференциального тока",
+                    "description": "Белый выключатель CHINT с фиолетовым переключателем",
+                    "short_description": "CHINT УЗО",
+                    "bullets": [],
+                    "used_facts": ["title", "description", "brand"],
+                }
+            if schema_name == "TranslationResult":
+                target = payload["target_language"]
+                return {"text": f"[{target}] {payload['text']}"}
+            raise AssertionError(f"Unexpected schema: {schema_name}")
+
+    monkeypatch.setattr("app.services.job_pipeline.cards.OpenRouterChatProvider", _FakeTextProvider)
+
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        openrouter_api_key="test-key",
+        openrouter_text_model="openai/gpt-4o-mini",
+        pipeline_max_cards=10,
+    )
+    count = generate_cards_for_job(
+        session,
+        settings,
+        job=job,
+        document_id=document.id,
+        input_fp="fp",
+        max_cards=10,
+        commit_progress=True,
+    )
+    assert count == 1
+    locales = {row.locale: row for row in session.execute(select(ProductCardLocale)).scalars()}
+    assert locales["ru"].title == "CHINT Выключатель дифференциального тока"
+    assert locales["ru"].description == "Белый выключатель CHINT с фиолетовым переключателем"
+    assert locales["ru"].original_title == "Leakage Circuit Breaker"
+    assert locales["en"].title == "Leakage Circuit Breaker"
+    assert locales["zh-CN"].title == "[zh-CN] Leakage Circuit Breaker"

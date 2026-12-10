@@ -18,19 +18,26 @@ from app.schemas.enums import ProductEntityRole, StageRunStatus
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
-from app.services.localization import build_locales
+from app.services.localization import ProviderTextTranslator, build_locales
 
 
-def build_card_agent(settings: Settings, profile: ContentProfileContract) -> CardContentAgent:
-    """Создаёт CardContentAgent с OpenRouter-провайдером или детерминированным фолбэком."""
+def build_text_provider(settings: Settings) -> OpenRouterChatProvider | None:
+    """Создаёт OpenRouterChatProvider при настроенных ключе и текстовой модели."""
     api_key = settings.openrouter_api_key.strip()
     model = settings.openrouter_text_model.strip()
     if api_key and model:
-        provider = OpenRouterChatProvider(
+        return OpenRouterChatProvider(
             api_key=api_key,
             model=model,
             url=settings.openrouter_chat_completions_url,
         )
+    return None
+
+
+def build_card_agent(settings: Settings, profile: ContentProfileContract) -> CardContentAgent:
+    """Создаёт CardContentAgent с OpenRouter-провайдером или детерминированным фолбэком."""
+    provider = build_text_provider(settings)
+    if provider is not None:
         return CardContentAgent(profile=profile, generator=ProviderCardGenerator(provider))
     return CardContentAgent(profile=profile)
 
@@ -143,6 +150,8 @@ def generate_cards_for_job(
     )
     profile = resolve_content_profile_for_settings(settings)
     agent = build_card_agent(settings, profile)
+    provider = build_text_provider(settings)
+    translator = ProviderTextTranslator(provider) if provider is not None else None
     job_instructions = job.task_instructions
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
@@ -162,7 +171,7 @@ def generate_cards_for_job(
                 task_instructions=job_instructions,
             )
         )
-        locales = build_locales(generated_card.card.payload, profile=profile)
+        locales = build_locales(generated_card.card.payload, profile=profile, translator=translator)
         card = create_card(
             session,
             processing_job_id=job_id,
