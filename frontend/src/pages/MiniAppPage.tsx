@@ -190,6 +190,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           cards={workspace.cards}
           selectedIds={workspace.selectedIds}
           onToggleSelection={workspace.toggleCardSelection}
+          onToggleAllSelection={workspace.toggleAllSelection}
           activeCardId={workspace.activeCardId}
           onOpenCard={workspace.setActiveCardId}
           busy={busy}

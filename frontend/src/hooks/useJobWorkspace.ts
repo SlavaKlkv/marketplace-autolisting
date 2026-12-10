@@ -116,9 +116,20 @@ export function useJobWorkspace() {
 
   const toggleCardSelection = useCallback((cardId: string, checked: boolean) => {
     setSelectedIds((current) =>
-      checked ? [...current, cardId] : current.filter((id) => id !== cardId),
+      checked
+        ? current.includes(cardId)
+          ? current
+          : [...current, cardId]
+        : current.filter((id) => id !== cardId),
     );
   }, []);
+
+  const toggleAllSelection = useCallback(
+    (checked: boolean) => {
+      setSelectedIds(checked ? cards.map((card) => card.card_id) : []);
+    },
+    [cards],
+  );
 
   const refreshJobData = useCallback(async () => {
     if (jobId) {
@@ -165,6 +176,7 @@ export function useJobWorkspace() {
     recentUploads,
     loadJob,
     toggleCardSelection,
+    toggleAllSelection,
     refreshJobData,
     rememberUpload,
     resetWorkspace,

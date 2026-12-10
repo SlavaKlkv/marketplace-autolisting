@@ -287,6 +287,11 @@ const sharedReviewKeys = {
     en: 'Reject selected',
     'zh-CN': '拒绝所选',
   },
+  selectAllCards: {
+    ru: 'Выбрать все',
+    en: 'Select all',
+    'zh-CN': '全选',
+  },
   openCard: {
     ru: 'Проверить',
     en: 'Review',

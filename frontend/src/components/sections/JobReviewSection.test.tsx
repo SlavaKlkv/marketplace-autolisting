@@ -65,6 +65,7 @@ describe('JobReviewSection', () => {
         cards={cards}
         selectedIds={['card-1']}
         onToggleSelection={onToggleSelection}
+        onToggleAllSelection={vi.fn()}
         activeCardId="card-1"
         onOpenCard={onOpenCard}
         busy={false}
@@ -80,7 +81,7 @@ describe('JobReviewSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Открыта' }));
     expect(onOpenCard).toHaveBeenCalledWith('card-1');
 
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Камера' }));
     expect(onToggleSelection).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Одобрить выбранные' }));
@@ -100,6 +101,7 @@ describe('JobReviewSection', () => {
         cards={makeCards(12)}
         selectedIds={[]}
         onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
         activeCardId="card-12"
         onOpenCard={vi.fn()}
         busy={false}
@@ -126,6 +128,7 @@ describe('JobReviewSection', () => {
         cards={[]}
         selectedIds={[]}
         onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
         activeCardId={null}
         onOpenCard={vi.fn()}
         busy={false}
@@ -141,6 +144,7 @@ describe('JobReviewSection', () => {
         cards={[]}
         selectedIds={[]}
         onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
         activeCardId={null}
         onOpenCard={vi.fn()}
         busy={false}
@@ -159,5 +163,73 @@ describe('JobReviewSection', () => {
       vi.advanceTimersByTime(500);
     });
     expect(screen.getByText('14%')).toBeInTheDocument();
+  });
+
+  it('поддерживает выбор всех карточек и состояние indeterminate', () => {
+    const onToggleAllSelection = vi.fn();
+    const twoCards = makeCards(2);
+
+    const { rerender } = renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={twoCards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={onToggleAllSelection}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+      />,
+    );
+
+    const selectAllCheckbox = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Выбрать все',
+    });
+    expect(selectAllCheckbox.checked).toBe(false);
+    expect(selectAllCheckbox.indeterminate).toBe(false);
+
+    fireEvent.click(selectAllCheckbox);
+    expect(onToggleAllSelection).toHaveBeenCalledWith(true);
+
+    rerender(
+      <JobReviewSection
+        progress={progress}
+        cards={twoCards}
+        selectedIds={['card-1']}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={onToggleAllSelection}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+      />,
+    );
+
+    expect(selectAllCheckbox.checked).toBe(false);
+    expect(selectAllCheckbox.indeterminate).toBe(true);
+
+    rerender(
+      <JobReviewSection
+        progress={progress}
+        cards={twoCards}
+        selectedIds={['card-1', 'card-2']}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={onToggleAllSelection}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+      />,
+    );
+
+    expect(selectAllCheckbox.checked).toBe(true);
+    expect(selectAllCheckbox.indeterminate).toBe(false);
+
+    fireEvent.click(selectAllCheckbox);
+    expect(onToggleAllSelection).toHaveBeenCalledWith(false);
   });
 });

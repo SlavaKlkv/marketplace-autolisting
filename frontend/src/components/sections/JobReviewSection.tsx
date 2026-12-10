@@ -22,6 +22,7 @@ interface JobReviewSectionProps {
   cards: CardSummary[];
   selectedIds: string[];
   onToggleSelection: (cardId: string, checked: boolean) => void;
+  onToggleAllSelection: (checked: boolean) => void;
   activeCardId: string | null;
   onOpenCard: (cardId: string) => void;
   busy: boolean;
@@ -34,6 +35,7 @@ export function JobReviewSection({
   cards,
   selectedIds,
   onToggleSelection,
+  onToggleAllSelection,
   activeCardId,
   onOpenCard,
   busy,
@@ -108,6 +110,10 @@ export function JobReviewSection({
     const start = (page - 1) * CARDS_PER_PAGE;
     return cards.slice(start, start + CARDS_PER_PAGE);
   }, [cards, page]);
+
+  const selectedCount = cards.filter((card) => selectedIds.includes(card.card_id)).length;
+  const allSelected = cards.length > 0 && selectedCount === cards.length;
+  const someSelected = selectedCount > 0 && !allSelected;
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -194,6 +200,17 @@ export function JobReviewSection({
                   {t('bulkReject')}
                 </Button>
               </Group>
+            </Group>
+
+            <Group px="sm" py={2}>
+              <Checkbox
+                size="sm"
+                label={t('selectAllCards')}
+                checked={allSelected}
+                indeterminate={someSelected}
+                disabled={busy}
+                onChange={(event) => onToggleAllSelection(event.currentTarget.checked)}
+              />
             </Group>
 
             <Stack gap="xs">
