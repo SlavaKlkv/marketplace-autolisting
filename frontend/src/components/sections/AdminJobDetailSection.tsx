@@ -1,8 +1,25 @@
 import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import type { AdminEvidence, AdminJobDetail, AdminPrice } from '../../api/client';
+import type { AdminEvidence, AdminJobDetail, AdminPrice, AdminStageRun } from '../../api/client';
 import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
+
+function hasRestartableFailedStages(stages: AdminStageRun[]): boolean {
+  const latestByKey = new Map<string, AdminStageRun>();
+  for (const stage of stages) {
+    const key = `${stage.stage_name}:${stage.source_document_id ?? ''}:${stage.page_id ?? ''}`;
+    const existing = latestByKey.get(key);
+    if (!existing || stage.attempt > existing.attempt) {
+      latestByKey.set(key, stage);
+    }
+  }
+  for (const stage of latestByKey.values()) {
+    if (stage.status.toUpperCase() === 'FAILED') {
+      return true;
+    }
+  }
+  return false;
+}
 
 interface AdminJobDetailSectionProps {
   detail: AdminJobDetail | null;
@@ -30,6 +47,12 @@ export function AdminJobDetailSection({
   }
 
   const wfMeta = getWorkflowStatusMeta(detail.job.workflow_status, t);
+  const canRestart = hasRestartableFailedStages(detail.stages);
+  const restartButton = canRestart ? (
+    <Button color="orange" variant="light" size="xs" loading={busy} onClick={onRestart}>
+      {t('adminRestartFailed')}
+    </Button>
+  ) : null;
 
   const content = (
     <Stack gap="md">
@@ -38,9 +61,7 @@ export function AdminJobDetailSection({
           <Title order={4} size="h5">
             {t('adminJobDetailHeading')}
           </Title>
-          <Button color="orange" variant="light" size="xs" loading={busy} onClick={onRestart}>
-            {t('adminRestartFailed')}
-          </Button>
+          {restartButton}
         </Group>
       ) : (
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
@@ -58,9 +79,7 @@ export function AdminJobDetailSection({
             </Text>
           </Stack>
 
-          <Button color="orange" variant="light" size="xs" loading={busy} onClick={onRestart}>
-            {t('adminRestartFailed')}
-          </Button>
+          {restartButton}
         </Group>
       )}
 

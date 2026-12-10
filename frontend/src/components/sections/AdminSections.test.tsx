@@ -235,4 +235,86 @@ describe('Admin sections', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
     expect(onRestart).toHaveBeenCalledOnce();
   });
+
+  it('AdminJobDetailSection скрывает кнопку «Повторить с ошибками», если нет актуальных FAILED-этапов', () => {
+    const baseJob = {
+      id: 'job-ok',
+      workflow_status: 'READY_FOR_REVIEW',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: null,
+      created_at: null,
+      updated_at: null,
+    };
+
+    const { rerender } = renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: baseJob,
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [
+            {
+              id: 'w1',
+              scope_type: 'JOB',
+              severity: 'WARNING',
+              code: 'VLM_PAGE_LIMIT_TRUNCATED',
+              message: 'warn',
+              retryable: false,
+            },
+          ],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+        embedded
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+
+    rerender(
+      <AdminJobDetailSection
+        detail={{
+          job: baseJob,
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [
+            {
+              id: 's1',
+              stage_name: 'parse',
+              status: 'FAILED',
+              attempt: 1,
+              source_document_id: 'doc-1',
+              page_id: null,
+              cache_hit: false,
+              error_code: 'ERR',
+              error_message: 'err',
+            },
+            {
+              id: 's2',
+              stage_name: 'parse',
+              status: 'SUCCEEDED',
+              attempt: 2,
+              source_document_id: 'doc-1',
+              page_id: null,
+              cache_hit: false,
+              error_code: null,
+              error_message: null,
+            },
+          ],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+        embedded
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+  });
 });
