@@ -41,6 +41,7 @@ interface JobReviewSectionProps {
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onResetWorkspace: () => void;
+  onCancelProcessing?: () => void;
   marketplaceStatus?: MarketplaceStatus | null;
   publicationsByCard?: Record<string, CardPublicationSummary>;
   bulkPublishSummary?: BulkPublishResponse | null;
@@ -60,6 +61,7 @@ export function JobReviewSection({
   busy,
   onBulkReview,
   onResetWorkspace,
+  onCancelProcessing,
   marketplaceStatus = null,
   publicationsByCard = {},
   bulkPublishSummary = null,
@@ -113,7 +115,8 @@ export function JobReviewSection({
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
-  const isFinishedEmpty = Boolean(progress?.is_terminal) && cards.length === 0;
+  const isCancelled = progress?.workflow_status === 'CANCELLED';
+  const isFinishedEmpty = Boolean(progress?.is_terminal) && cards.length === 0 && !isCancelled;
   const isWaitingCards = cards.length === 0 && !isFinishedEmpty;
   const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
 
@@ -148,7 +151,7 @@ export function JobReviewSection({
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
           <Group gap="sm" align="center" wrap="wrap">
             <Title order={2} size="h3">
-              {isWaitingCards ? t('processingHeading') : t('reviewHeading')}
+              {isCancelled || isWaitingCards ? t('processingHeading') : t('reviewHeading')}
             </Title>
             {statusMeta ? (
               <Badge color={statusMeta.color} variant="light" size="md">
@@ -157,15 +160,33 @@ export function JobReviewSection({
             ) : null}
           </Group>
 
-          <Button
-            variant="subtle"
-            color="gray"
-            size="xs"
-            onClick={onResetWorkspace}
-            disabled={busy}
-          >
-            {t('uploadNewCatalog')}
-          </Button>
+          <Group gap="xs">
+            {onCancelProcessing &&
+            progress &&
+            !progress.is_terminal &&
+            ['AWAITING_UPLOAD', 'SCANNING', 'PROCESSING', 'AWAITING_CLARIFICATION'].includes(
+              progress.workflow_status,
+            ) ? (
+              <Button
+                variant="light"
+                color="red"
+                size="xs"
+                onClick={onCancelProcessing}
+                disabled={busy}
+              >
+                {t('cancelProcessing')}
+              </Button>
+            ) : null}
+            <Button
+              variant="subtle"
+              color="gray"
+              size="xs"
+              onClick={onResetWorkspace}
+              disabled={busy}
+            >
+              {t('uploadNewCatalog')}
+            </Button>
+          </Group>
         </Group>
 
         {progress && !progress.is_terminal ? (
@@ -448,6 +469,10 @@ export function JobReviewSection({
               ariaLabel={t('cardsListLabel')}
             />
           </Stack>
+        ) : isCancelled ? (
+          <Alert color="gray" variant="light">
+            {t('wfCancelledDesc')}
+          </Alert>
         ) : isFinishedEmpty ? (
           <Alert color="yellow" variant="light">
             {t('reviewNoCardsFound')}

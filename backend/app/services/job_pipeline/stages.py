@@ -7,10 +7,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ProcessingIssue, ProcessingStageRun
-from app.schemas.enums import StageRunStatus
+from app.models import ProcessingIssue, ProcessingJob, ProcessingStageRun
+from app.schemas.enums import StageRunStatus, WorkflowStatus
 
 
 @dataclass(slots=True)
@@ -24,8 +25,26 @@ class PipelineResult:
     needs_vlm_resume: bool = False
 
 
+class JobCancelled(Exception):
+    """Задача остановлена пользователем."""
+
+
+def check_job_cancelled(session: Session, job_id: UUID) -> None:
+    """Читает актуальный статус без сброса локальных изменений пайплайна."""
+    with session.no_autoflush:
+        status = session.execute(
+            select(ProcessingJob.workflow_status).where(ProcessingJob.id == job_id)
+        ).scalar_one_or_none()
+    if status == WorkflowStatus.CANCELLED.value:
+        session.rollback()
+        raise JobCancelled
+
+
 def commit_if_enabled(session: Session, commit_progress: bool) -> None:
     """Фиксирует промежуточный прогресс в БД, если включён режим живого обновления."""
+    job_id = session.info.get("processing_job_id")
+    if job_id is not None:
+        check_job_cancelled(session, job_id)
     session.flush()
     if commit_progress:
         session.commit()

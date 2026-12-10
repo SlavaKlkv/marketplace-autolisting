@@ -47,6 +47,9 @@ export interface QualityReport {
 export const createJob = (body: { task_description?: string; task_instructions?: string }) =>
   request<JobPayload>('/api/v1/jobs', { method: 'POST', body });
 
+export const cancelJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+
 export const fetchJobProgress = (jobId: string) =>
   request<JobProgress>(`/api/v1/jobs/${jobId}/progress`);
 

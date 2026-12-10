@@ -241,3 +241,21 @@ def test_quality_report_endpoint(
     assert saved["persisted"] is True and saved["approved_cards_count"] == 1
     assert session.query(ProcessingQualityReport).count() == 1
     assert client.get(f"/api/v1/jobs/{uuid4()}/quality-report").status_code == 404
+
+
+def test_cancel_processing_is_terminal_and_idempotent(client: TestClient, session: Session, job: ProcessingJob) -> None:
+    job.workflow_status = "PROCESSING"
+    job.processing_outcome = "IN_PROGRESS"
+    session.commit()
+    url = f"/api/v1/jobs/{job.id}/cancel"
+    first = client.post(url)
+    assert first.status_code == 200
+    assert (first.json()["workflow_status"], first.json()["processing_outcome"]) == ("CANCELLED", "CANCELLED")
+    assert client.post(url).status_code == 200
+    assert client.get(f"/api/v1/jobs/{job.id}/progress").json()["is_terminal"] is True
+
+
+def test_cancel_finished_job_conflicts(client: TestClient, job: ProcessingJob) -> None:
+    response = client.post(f"/api/v1/jobs/{job.id}/cancel")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "JOB_NOT_CANCELLABLE"

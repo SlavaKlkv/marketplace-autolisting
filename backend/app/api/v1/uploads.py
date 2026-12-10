@@ -92,6 +92,14 @@ def create_upload_session(
 ) -> UploadSessionResponse:
     """Создаёт pre-signed PUT / multipart session в quarantine prefix."""
     job = get_processing_job_or_404(session, body.job_id)
+    if job.workflow_status == WorkflowStatus.CANCELLED.value:
+        raise AppError(
+            code="JOB_CANCELLED",
+            message="Обработка отменена.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
     files_count = session.execute(
         select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job.id)
     ).scalar_one()
@@ -162,6 +170,14 @@ def complete_upload(
 ) -> CompleteUploadResponse:
     """Валидирует объект, сканирует ClamAV и допускает только CLEAN+verified VersionId."""
     job = get_processing_job_or_404(session, body.job_id)
+    if job.workflow_status == WorkflowStatus.CANCELLED.value:
+        raise AppError(
+            code="JOB_CANCELLED",
+            message="Обработка отменена.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
 
     storage = S3StorageService(settings)
     stored = storage.validate_quarantine_object(

@@ -33,6 +33,7 @@ class ProcessingOutcome(StrEnum):
     COMPLETED = "COMPLETED"
     COMPLETED_WITH_ERRORS = "COMPLETED_WITH_ERRORS"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class WorkflowStatus(StrEnum):
@@ -49,6 +50,7 @@ class WorkflowStatus(StrEnum):
     EXPORTING = "EXPORTING"
     DONE = "DONE"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class ApprovalStatus(StrEnum):

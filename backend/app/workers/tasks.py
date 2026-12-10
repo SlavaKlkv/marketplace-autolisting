@@ -12,6 +12,7 @@ from app.parsers.factory import build_parser_registry
 from app.schemas.enums import WorkflowStatus
 from app.services.document_parse import parse_source_document
 from app.services.job_pipeline import continue_after_parse
+from app.services.job_pipeline.stages import JobCancelled, check_job_cancelled
 from app.services.s3 import S3StorageService
 from app.workers.celery_app import celery_app
 
@@ -38,6 +39,8 @@ def process_document_stage(
     logger.info("process_document_stage_started", object_key=object_key)
     try:
         with session_factory() as session:
+            session.info["processing_job_id"] = UUID(job_id)
+            check_job_cancelled(session, UUID(job_id))
             document = session.get(SourceDocument, UUID(document_id))
             if document is None:
                 logger.warning("process_document_stage_missing_document", object_key=object_key)
@@ -47,6 +50,7 @@ def process_document_stage(
                     "document_id": document_id,
                     "object_key": object_key,
                 }
+            check_job_cancelled(session, UUID(job_id))
             storage = S3StorageService(settings)
             content = storage.get_object_bytes(
                 bucket=settings.s3_quarantine_bucket,
@@ -69,6 +73,7 @@ def process_document_stage(
                 cache_hit=parsed.cache_hit,
                 mime_type=mime_type,
             )
+            check_job_cancelled(session, UUID(job_id))
             pipeline = continue_after_parse(
                 session,
                 settings,
@@ -88,6 +93,7 @@ def process_document_stage(
                     countdown=30,
                 )
                 resume_scheduled = True
+            check_job_cancelled(session, UUID(job_id))
             session.commit()
             logger.info(
                 "process_document_stage_completed",
@@ -106,6 +112,9 @@ def process_document_stage(
                 "products": str(pipeline.products),
                 "resume_scheduled": "true" if resume_scheduled else "false",
             }
+    except JobCancelled:
+        logger.info("process_document_stage_cancelled", object_key=object_key)
+        return {"status": "cancelled", "job_id": job_id, "document_id": document_id, "object_key": object_key}
     except Exception:
         logger.exception("process_document_stage_failed", object_key=object_key)
         raise
