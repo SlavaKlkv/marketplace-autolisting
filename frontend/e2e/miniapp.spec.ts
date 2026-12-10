@@ -67,6 +67,59 @@ test('ожидание карточек поясняет внутренний п
   await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
 });
 
+test('при сбое AI предлагает решение и продолжает только после выбора', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let workflowStatus = 'AWAITING_AI_DECISION';
+  let receivedDecision = '';
+  await page.route('**/api/v1/jobs/*/progress', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        job_id: fixtures.jobId,
+        workflow_status: workflowStatus,
+        processing_outcome: 'IN_PROGRESS',
+        stages_total: 4,
+        stages_succeeded: 3,
+        stages_failed: 0,
+        stages_running: 0,
+        percent: 86,
+        cards_total: 0,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        ai_provider_rounds: 2,
+        is_terminal: false,
+      }),
+    }),
+  );
+  await page.route('**/api/v1/cards?*', (route) =>
+    route.fulfill({ contentType: 'application/json', body: '[]' }),
+  );
+  await page.route('**/api/v1/jobs/*/ai-decision', async (route) => {
+    receivedDecision = route.request().postDataJSON().decision;
+    workflowStatus = 'PROCESSING';
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ id: fixtures.jobId, workflow_status: workflowStatus }),
+    });
+  });
+
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+  await expect(page.getByText(/AI-моделям: 2/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile.png') });
+  await page.getByRole('button', { name: 'Тёмная тема' }).click();
+  await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile-dark.png') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: testInfo.outputPath('ai-decision-desktop-dark.png') });
+  await page.getByRole('button', { name: 'Создать без AI' }).click();
+  await expect(page.getByText(/AI-моделям: 2/)).not.toBeVisible();
+  expect(receivedDecision).toBe('deterministic');
+});
+
 test('форма загрузки принимает инструкции и показывает лимиты', async ({ page }) => {
   await expect(page.getByText(/до 256 МБ/)).toBeVisible();
   await page.getByText('Добавить пожелания к карточкам (необязательно)').click();

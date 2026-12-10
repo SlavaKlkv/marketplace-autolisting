@@ -15,7 +15,7 @@ def latest_stage_attempts(runs: list[ProcessingStageRun]) -> list[ProcessingStag
     latest: dict[tuple[str, str, str], ProcessingStageRun] = {}
     for run in runs:
         key = (run.stage_name, str(run.source_document_id), str(run.page_id))
-        if key not in latest or run.attempt > latest[key].attempt:
+        if key not in latest or (run.attempt, run.created_at) >= (latest[key].attempt, latest[key].created_at):
             latest[key] = run
     return list(latest.values())
 

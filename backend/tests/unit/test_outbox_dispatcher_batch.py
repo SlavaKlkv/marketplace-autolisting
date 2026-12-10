@@ -9,8 +9,23 @@ from uuid import uuid4
 import pytest
 
 from app.config import Settings
+from app.models import OutboxEvent
 from app.schemas.enums import OutboxStatus
-from app.workers.outbox_dispatcher import process_outbox_batch
+from app.workers.outbox_dispatcher import _celery_call_for_event, process_outbox_batch
+
+
+def test_ai_resume_outbox_uses_catalog_worker() -> None:
+    """После решения пользователя событие запускает задачу продолжения карточек."""
+    event = OutboxEvent(
+        event_type="job.resume_card_generation",
+        payload={"processing_job_id": "job-1", "source_document_id": "doc-1"},
+        idempotency_key="resume-1",
+        queue_name="catalog_processing",
+    )
+    assert _celery_call_for_event(event) == (
+        "app.workers.tasks.resume_card_generation_stage",
+        ["job-1", "doc-1"],
+    )
 
 
 def test_process_outbox_batch_success_and_retry(monkeypatch: pytest.MonkeyPatch) -> None:

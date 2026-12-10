@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import { bulkReviewCards, cancelJob, mergeCards, type MetaPayload } from '../api/client';
+import {
+  bulkReviewCards,
+  cancelJob,
+  decideAIFallback,
+  mergeCards,
+  type MetaPayload,
+} from '../api/client';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
@@ -45,6 +51,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
   const market = useMarketplacePublishing(workspace.jobId);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [decidingAI, setDecidingAI] = useState(false);
 
   const {
     cardDetail,
@@ -145,7 +152,18 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
       .finally(() => setCancelling(false));
   };
 
-  const busy = upload.busy || actions.busy || cancelling;
+  const handleAIDecision = (decision: 'retry_ai' | 'deterministic') => {
+    if (!workspace.jobId || decidingAI) return;
+    setDecidingAI(true);
+    void decideAIFallback(workspace.jobId, decision)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setDecidingAI(false));
+  };
+
+  const busy = upload.busy || actions.busy || cancelling || decidingAI;
   const activeCardIndex = workspace.cards.findIndex(
     (card) => card.card_id === workspace.activeCardId,
   );
@@ -290,6 +308,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           busy={busy}
           onBulkReview={handleBulkReview}
           onCancelProcessing={handleCancelProcessing}
+          onAIDecision={handleAIDecision}
           onResetWorkspace={() => {
             setUploadError(null);
             market.setPublishError(null);

@@ -18,6 +18,10 @@ from app.providers.vlm.router import ModelCandidate, parse_vlm_model_priority
 logger = logging.getLogger(__name__)
 
 
+class ProviderCycleExhausted(ValueError):
+    """Все доступные текстовые модели недоступны в текущем цикле."""
+
+
 class GeminiChatProvider:
     """`ModelProvider` поверх прямого Google Gemini API (`generateContent`) со structured JSON."""
 
@@ -255,21 +259,10 @@ class ResilientTextRouter:
                     self.cooldowns.release_probe(candidate.key)
 
         if not tried_any:
-            fallback = min(self._candidates, key=lambda c: self.cooldowns.remaining(c.key))
-            try:
-                return self._try_candidate(
-                    fallback,
-                    client=client,
-                    prompt=prompt,
-                    schema_name=schema_name,
-                    payload=payload,
-                )
-            except (httpx.HTTPError, ValueError) as exc:
-                last_exc = exc
-                self._record_failure(fallback, exc)
-
-        assert last_exc is not None
-        raise last_exc
+            raise ProviderCycleExhausted(
+                "Все модели временно недоступны; повторный запрос требует решения пользователя"
+            )
+        raise ProviderCycleExhausted("Все модели завершились ошибкой в текущем цикле") from last_exc
 
     def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Пробует модели по приоритету; при ошибке переходит к следующей и отправляет сбойную на cooldown."""

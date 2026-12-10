@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import UUID
 
@@ -10,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.card_content import CATEGORY_FIELD_ALIASES, CardContentAgent, ProviderCardGenerator
-from app.agents.contracts import CardContentInput
+from app.agents.contracts import CardContentInput, CardContentResult
 from app.config import Settings
 from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.enrichment.url_policy import UrlPolicy
@@ -66,15 +67,22 @@ def build_category_enrichment_service(settings: Settings) -> SafeEnrichmentServi
     )
 
 
-def build_card_agent(settings: Settings, profile: ContentProfileContract) -> CardContentAgent:
+def build_card_agent(
+    settings: Settings,
+    profile: ContentProfileContract,
+    *,
+    deterministic: bool = False,
+    provider_override: ModelProvider | None = None,
+) -> CardContentAgent:
     """Создаёт CardContentAgent с веб-обогащением категорий и OpenRouter/детерминированным фолбэком."""
-    provider = build_text_provider(settings)
-    enrichment_service = build_category_enrichment_service(settings)
+    provider = None if deterministic else provider_override or build_text_provider(settings)
+    enrichment_service = None if deterministic else build_category_enrichment_service(settings)
     if provider is not None:
         return CardContentAgent(
             profile=profile,
             generator=ProviderCardGenerator(provider),
             enrichment_service=enrichment_service,
+            strict_provider_failures=True,
         )
     return CardContentAgent(profile=profile, enrichment_service=enrichment_service)
 
@@ -201,9 +209,8 @@ def generate_cards_for_job(
         input_fp=input_fp,
     )
     profile = resolve_content_profile_for_settings(settings)
-    agent = build_card_agent(settings, profile)
-    provider = build_text_provider(settings)
-    translator = ProviderTextTranslator(provider) if provider is not None else None
+    deterministic = (job.settings_snapshot or {}).get("card_generation_mode") == "deterministic"
+    provider = None if deterministic else build_text_provider(settings)
     job_instructions = job.task_instructions
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
@@ -219,6 +226,15 @@ def generate_cards_for_job(
                 media_by_product[media_row.product_id].append(media_row)
 
     total_cards = len(card_targets)
+    prepared_targets = [
+        (
+            product_row.id,
+            variant.id if variant else None,
+            facts,
+            choose_primary_media_id(media_by_product.get(product_row.id, [])),
+        )
+        for product_row, variant, facts in card_targets
+    ]
     logger.info(
         "card_generation_started",
         job_id=str(job_id),
@@ -228,19 +244,21 @@ def generate_cards_for_job(
     card_run.checkpoint = {"items_done": 0, "items_total": total_cards, "cards": 0}
     commit_if_enabled(session, commit_progress)
 
-    created_cards: list[ProductCard] = []
-    for idx, (product_row, variant, facts) in enumerate(card_targets, start=1):
+    def prepare_card(
+        target: tuple[UUID, UUID | None, dict[str, Any], UUID | None],
+    ) -> tuple[CardContentResult, list[dict[str, Any]]]:
+        product_id, variant_id, facts, primary_media_id = target
+        agent = build_card_agent(settings, profile, deterministic=deterministic, provider_override=provider)
         generated_card = agent.run(
             CardContentInput(
                 processing_job_id=job_id,
-                product_id=product_row.id,
-                variant_id=variant.id if variant else None,
+                product_id=product_id,
+                variant_id=variant_id,
                 confirmed_facts=facts,
                 fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
                 task_instructions=job_instructions,
             )
         )
-        primary_media_id = choose_primary_media_id(media_by_product.get(product_row.id, []))
         if primary_media_id is not None:
             media_cfg = dict(generated_card.card.payload.get("media") or {})
             if not media_cfg.get("primary"):
@@ -248,20 +266,34 @@ def generate_cards_for_job(
                     "primary": str(primary_media_id),
                     "excluded": list(media_cfg.get("excluded") or []),
                 }
+        translator = ProviderTextTranslator(provider) if provider is not None else None
         locales = build_locales(generated_card.card.payload, profile=profile, translator=translator)
-        card = create_card(
-            session,
-            processing_job_id=job_id,
-            contract=generated_card.card,
-            locales=locales,
-            product_id=product_row.id,
-            variant_id=variant.id if variant else None,
-        )
-        created_cards.append(card)
-        card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
-        commit_if_enabled(session, commit_progress)
+        return generated_card, locales
+
+    created_cards: list[ProductCard] = []
+    # Два сетевых запроса одновременно; запись в БД остаётся последовательной.
+    concurrency = 2 if provider is not None else 1
+    with ThreadPoolExecutor(max_workers=concurrency) as executor:
+        for offset in range(0, total_cards, concurrency):
+            batch = prepared_targets[offset : offset + concurrency]
+            futures = [executor.submit(prepare_card, target) for target in batch]
+            for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
+                product_id, variant_id, _, _ = target
+                generated_card, locales = future.result()
+                card = create_card(
+                    session,
+                    processing_job_id=job_id,
+                    contract=generated_card.card,
+                    locales=locales,
+                    product_id=product_id,
+                    variant_id=variant_id,
+                )
+                created_cards.append(card)
+                card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
+                commit_if_enabled(session, commit_progress)
 
     cards_count = len(created_cards)
+    session.refresh(job, attribute_names=["workflow_status"])
     refresh_job_review_status(session, job_id)
     finish_stage(
         card_run,

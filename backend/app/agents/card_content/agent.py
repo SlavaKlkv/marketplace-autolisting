@@ -45,11 +45,13 @@ class CardContentAgent:
         profile: ContentProfileContract | None = None,
         generator: CardTextGenerator | None = None,
         enrichment_service: SafeEnrichmentService | None = None,
+        strict_provider_failures: bool = False,
     ) -> None:
         self.profile = profile or default_content_profile()
         self._generator: CardTextGenerator = generator or DeterministicCardGenerator()
         self._fallback = DeterministicCardGenerator()
         self._enrichment_service = enrichment_service
+        self._strict_provider_failures = strict_provider_failures
         self.model_calls = 0
 
     def _validated_candidate(
@@ -73,6 +75,8 @@ class CardContentAgent:
             issues.append({"code": "AI_SCHEMA_INVALID", "detail": str(exc.error_count())})
             return None
         except (httpx.HTTPError, ValueError) as exc:
+            if self._strict_provider_failures:
+                raise
             logger.warning("Ошибка провайдера при генерации карточки, откат на шаблон: %s", exc)
             issues.append({"code": "AI_PROVIDER_ERROR", "detail": str(exc)[:200]})
             return None
