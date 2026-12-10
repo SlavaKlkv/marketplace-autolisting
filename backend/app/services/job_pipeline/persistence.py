@@ -19,6 +19,7 @@ from app.models import (
     ProductVariant,
     SourceDocument,
 )
+from app.services.clarification import create_clarification
 
 
 def blocks_as_dicts(blocks: list[DocumentBlock]) -> list[dict[str, Any]]:
@@ -101,6 +102,31 @@ def _parse_optional_int(value: Any) -> int | None:
         return None
 
 
+def _build_source_product_media(
+    *,
+    job_id: UUID,
+    product_id: UUID | None,
+    document: SourceDocument,
+    mime_type: str,
+    width: int | None,
+    height: int | None,
+) -> ProductMedia:
+    """Создаёт запись ProductMedia на основе загруженного исходного изображения."""
+    return ProductMedia(
+        processing_job_id=job_id,
+        product_id=product_id,
+        variant_id=None,
+        source_document_id=document.id,
+        storage_key=document.storage_key,
+        content_sha256=document.content_sha256,
+        mime_type=mime_type,
+        width=width,
+        height=height,
+        is_exact_duplicate=False,
+        metadata_json={"original_filename": document.original_filename, "source": "SOURCE_DOCUMENT"},
+    )
+
+
 def attach_source_image_media(
     session: Session,
     *,
@@ -108,7 +134,7 @@ def attach_source_image_media(
     document: SourceDocument,
     blocks: list[dict[str, Any]],
 ) -> int:
-    """Привязывает загруженное изображение как ProductMedia ко всем товарам задачи."""
+    """Привязывает загруженное изображение к единственному товару или создаёт уточнение при неоднозначности."""
     mime_type = (document.detected_mime_type or document.declared_mime_type or "").strip()
     if not mime_type.lower().startswith("image/"):
         return 0
@@ -129,39 +155,72 @@ def attach_source_image_media(
     if not products:
         return 0
 
-    product_ids = [product.id for product in products]
-    existing_pairs = set(
-        session.execute(
-            select(ProductMedia.product_id, ProductMedia.content_sha256).where(
-                ProductMedia.product_id.in_(product_ids),
+    if len(products) == 1:
+        product = products[0]
+        existing = session.execute(
+            select(ProductMedia.id).where(
+                ProductMedia.product_id == product.id,
+                ProductMedia.content_sha256 == document.content_sha256,
             )
-        ).all()
-    )
-
-    created = 0
-    for product in products:
-        if (product.id, document.content_sha256) in existing_pairs:
-            continue
+        ).first()
+        if existing is not None:
+            return 0
         session.add(
-            ProductMedia(
-                processing_job_id=job_id,
+            _build_source_product_media(
+                job_id=job_id,
                 product_id=product.id,
-                variant_id=None,
-                source_document_id=document.id,
-                storage_key=document.storage_key,
-                content_sha256=document.content_sha256,
+                document=document,
                 mime_type=mime_type,
                 width=width,
                 height=height,
-                is_exact_duplicate=False,
-                metadata_json={"original_filename": document.original_filename, "source": "SOURCE_DOCUMENT"},
             )
         )
-        created += 1
-
-    if created:
         session.flush()
-    return created
+        return 1
+
+    existing_unlinked = session.execute(
+        select(ProductMedia.id).where(
+            ProductMedia.processing_job_id == job_id,
+            ProductMedia.product_id.is_(None),
+            ProductMedia.source_document_id == document.id,
+            ProductMedia.content_sha256 == document.content_sha256,
+        )
+    ).first()
+    if existing_unlinked is None:
+        session.add(
+            _build_source_product_media(
+                job_id=job_id,
+                product_id=None,
+                document=document,
+                mime_type=mime_type,
+                width=width,
+                height=height,
+            )
+        )
+
+    create_clarification(
+        session,
+        processing_job_id=job_id,
+        question_id=f"media-assign:{document.id}",
+        scope_type="document",
+        scope_entity_ids=[str(document.id)],
+        target_field="media",
+        reason="AMBIGUOUS_MEDIA_ASSOCIATION",
+        question_text=f"К какому товару привязать изображение «{document.original_filename}»?",
+        is_blocking=False,
+        answer_options=[
+            {
+                "product_id": str(product.id),
+                "label": product.title_raw
+                or product.title_normalized
+                or product.source_product_code
+                or str(product.id),
+            }
+            for product in products
+        ],
+    )
+    session.flush()
+    return 0
 
 
 def persist_evidence(

@@ -20,6 +20,7 @@ from app.models import (
     ProductCardLocale,
     ProductMedia,
     SourceDocument,
+    UserClarification,
 )
 from app.schemas.enums import ProductEntityRole, WorkflowStatus
 from app.services.job_pipeline import _facts_for_product, continue_after_parse
@@ -191,3 +192,52 @@ def test_attach_source_image_media_is_idempotent(
     assert attach_source_image_media(session, job_id=job.id, document=document, blocks=blocks) == 0
     media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).scalars())
     assert len(media_rows) == 1
+
+
+def test_attach_source_image_media_creates_clarification_when_multiple_products(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """При нескольких товарах фото не привязывается ко всем — создаётся несвязанный ProductMedia и уточнение."""
+    job, document = make_job_and_doc("room_photo.jpg", sha_char="3", mime_type="image/jpeg", size_bytes=1024)
+    p1 = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Oak Chair",
+        attributes={},
+        source_metadata_raw={},
+    )
+    p2 = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="Oak Table",
+        attributes={},
+        source_metadata_raw={},
+    )
+    session.add_all([p1, p2])
+    session.commit()
+
+    blocks: list[dict[str, Any]] = [
+        {"block_type": "image", "metadata": {"width": "1024", "height": "768"}},
+    ]
+    assert attach_source_image_media(session, job_id=job.id, document=document, blocks=blocks) == 0
+    assert attach_source_image_media(session, job_id=job.id, document=document, blocks=blocks) == 0
+
+    media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars())
+    assert len(media_rows) == 1
+    assert media_rows[0].product_id is None
+    assert media_rows[0].source_document_id == document.id
+    assert media_rows[0].storage_key == document.storage_key
+
+    clarifications = list(
+        session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).scalars()
+    )
+    assert len(clarifications) == 1
+    clar = clarifications[0]
+    assert clar.question_id == f"media-assign:{document.id}"
+    assert clar.target_field == "media"
+    assert clar.is_blocking is False
+    assert clar.answer_options == [
+        {"product_id": str(p1.id), "label": "Oak Chair"},
+        {"product_id": str(p2.id), "label": "Oak Table"},
+    ]
