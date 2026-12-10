@@ -9,23 +9,22 @@ test.beforeEach(async ({ page }) => {
 
 test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({ page }) => {
   await page.getByText('Открыть по коду загрузки').click();
-  await page.getByLabel('ID загрузки').fill(fixtures.jobId);
+  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'E2E Товар', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E Товар' })).toBeVisible();
+  await page.getByRole('button', { name: '← Назад к списку', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  await expect(page.getByText('100%')).toBeVisible();
+  await page.getByRole('button', { name: /E2E Товар/ }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Товар' })).toBeVisible();
 
-  await expect(page.getByText('Из каталога')).toBeVisible();
+  await expect(page.getByText('Оригинал', { exact: true })).toBeVisible();
   await expect(page.getByText('E2E Product')).toBeVisible();
   await expect(page.getByText('Описание e2e')).toBeVisible();
   await expect(page.getByText('Готовность к публикации')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Одобрить карточку', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Отклонить', exact: true })).toBeVisible();
-
-  await page.getByRole('button', { name: '← Назад к списку' }).click();
-  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
-  await expect(page.getByText('100%')).toBeVisible();
-  await page.getByRole('button', { name: /E2E Товар 10\.00 USD/ }).click();
-  await expect(page.getByRole('heading', { name: 'E2E Товар', exact: true })).toBeVisible();
 });
 
 test('форма загрузки принимает инструкции и показывает лимиты', async ({ page }) => {

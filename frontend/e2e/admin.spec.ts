@@ -14,7 +14,7 @@ test('загрузка списка задач и открытие диагно�
 
   await expect(page.getByText(fixtures.jobId)).toBeVisible();
   await expect(page.getByText('Не удалось обработать')).toBeVisible();
-  await expect(page.getByText('stage timeout')).toBeVisible();
+  await expect(page.getByText('stage timeout', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: fixtures.jobId, exact: true }).click();
 
