@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.config import get_settings
 from app.database import create_sync_engine_and_session
+from app.logging_config import bind_log_context, clear_log_context, get_logger
 from app.models import ProcessingJob, SourceDocument
 from app.parsers.factory import build_parser_registry
 from app.schemas.enums import WorkflowStatus
@@ -13,6 +14,8 @@ from app.services.document_parse import parse_source_document
 from app.services.job_pipeline import continue_after_parse
 from app.services.s3 import S3StorageService
 from app.workers.celery_app import celery_app
+
+logger = get_logger(__name__)
 
 
 @celery_app.task(
@@ -30,10 +33,14 @@ def process_document_stage(
     """`source_parse`, затем подготовка карточек до READY_FOR_REVIEW (без publish)."""
     settings = get_settings()
     engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    clear_log_context()
+    bind_log_context(job_id=job_id, document_id=document_id, resume_attempt=resume_attempt)
+    logger.info("process_document_stage_started", object_key=object_key)
     try:
         with session_factory() as session:
             document = session.get(SourceDocument, UUID(document_id))
             if document is None:
+                logger.warning("process_document_stage_missing_document", object_key=object_key)
                 return {
                     "status": "missing_document",
                     "job_id": job_id,
@@ -55,6 +62,13 @@ def process_document_stage(
                 mime_type=mime_type,
                 commit_progress=True,
             )
+            logger.info(
+                "source_parse_completed",
+                stage_run_id=str(parsed.stage_run_id),
+                blocks_created=parsed.blocks_created,
+                cache_hit=parsed.cache_hit,
+                mime_type=mime_type,
+            )
             pipeline = continue_after_parse(
                 session,
                 settings,
@@ -75,6 +89,12 @@ def process_document_stage(
                 )
                 resume_scheduled = True
             session.commit()
+            logger.info(
+                "process_document_stage_completed",
+                cards=pipeline.cards,
+                products=pipeline.products,
+                resume_scheduled=resume_scheduled,
+            )
             return {
                 "status": "parsed" if not parsed.cache_hit else "cache_hit",
                 "job_id": job_id,
@@ -86,7 +106,11 @@ def process_document_stage(
                 "products": str(pipeline.products),
                 "resume_scheduled": "true" if resume_scheduled else "false",
             }
+    except Exception:
+        logger.exception("process_document_stage_failed", object_key=object_key)
+        raise
     finally:
+        clear_log_context()
         engine.dispose()
 
 

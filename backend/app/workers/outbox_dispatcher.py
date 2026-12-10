@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.database import create_sync_engine_and_session
+from app.logging_config import configure_logging
 from app.models import OutboxEvent
 from app.schemas.enums import OutboxStatus
 from app.workers.celery_app import celery_app
@@ -220,5 +221,10 @@ def rabbitmq_is_reachable(rabbitmq_url: str, timeout: float = 1.5) -> bool:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    active_settings = get_settings()
+    configure_logging(
+        level=active_settings.log_level,
+        log_format=active_settings.log_format,
+        environment=active_settings.environment,
+    )
     run_dispatcher_loop()

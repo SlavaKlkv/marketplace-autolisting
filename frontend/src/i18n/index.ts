@@ -4,6 +4,7 @@ import { initReactI18next } from 'react-i18next';
 
 import { adminKeys } from './keys/admin';
 import { cardKeys } from './keys/cards';
+import { marketplaceKeys } from './keys/marketplace';
 import { navigationKeys } from './keys/navigation';
 import { statusKeys } from './keys/statuses';
 import { pickLocale } from './types';
@@ -13,6 +14,7 @@ const allLocaleKeys = {
   ...statusKeys,
   ...cardKeys,
   ...adminKeys,
+  ...marketplaceKeys,
 };
 
 const resources = {

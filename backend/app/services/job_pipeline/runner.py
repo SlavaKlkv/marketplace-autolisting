@@ -9,13 +9,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.catalog_extraction import CatalogExtractionAgent
+from app.agents.header_mapper import infer_header_mapping
 from app.agents.product_structuring import ProductStructuringAgent
+from app.agents.text_extractor import extract_rows_from_text_blocks
 from app.config import Settings
+from app.logging_config import get_logger
 from app.models import DocumentBlock, ProcessingJob, Product, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
-from app.services.job_pipeline.cards import generate_cards_for_job
+from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.persistence import (
+    attach_source_image_media,
     blocks_as_dicts,
     persist_catalog,
     persist_evidence,
@@ -25,6 +29,7 @@ from app.services.job_pipeline.stages import PipelineResult, commit_if_enabled, 
 from app.services.job_pipeline.vlm_extract import extract_rows_via_vlm
 
 _DEFAULT_MAX_CARDS = 50
+logger = get_logger(__name__)
 
 
 def continue_after_parse(
@@ -41,6 +46,13 @@ def continue_after_parse(
     job = session.get(ProcessingJob, job_id)
     document = session.get(SourceDocument, document_id)
     if job is None or document is None:
+        logger.warning(
+            "pipeline_skipped_missing_entity",
+            job_id=str(job_id),
+            document_id=str(document_id),
+            job_found=job is not None,
+            document_found=document is not None,
+        )
         return result
 
     raw_max_cards = getattr(settings, "pipeline_max_cards", 0)
@@ -60,14 +72,29 @@ def continue_after_parse(
     )
     commit_if_enabled(session, commit_progress)
     extract_agent = CatalogExtractionAgent()
-    extraction = extract_agent.run(job_id, block_dicts)
-    table_extraction, _ = extract_agent.extract_rows(block_dicts)
+    text_provider = build_text_provider(settings)
+    header_mapping = infer_header_mapping(
+        block_dicts,
+        provider=text_provider,
+        known_lookup=extract_agent.known_headers,
+    )
+    resolved_mapping = header_mapping or None
+    extraction = extract_agent.run(job_id, block_dicts, header_mapping=resolved_mapping)
+    table_extraction, _ = extract_agent.extract_rows(block_dicts, header_mapping=resolved_mapping)
     result.evidence = persist_evidence(
         session, job_id=job_id, document_id=document_id, stage_run_id=extract_run.id, agent_result=extraction
     )
 
     rows = list(table_extraction.rows)
+    table_rows_count = len(rows)
     vlm_rows: list[dict[str, Any]] = []
+    synthetic_rows_count = 0
+    if not rows:
+        rows = extract_rows_from_text_blocks(
+            block_dicts,
+            provider=text_provider,
+            max_items=max_cards if max_cards > 0 else 50,
+        )
     if not rows:
         vlm_rows = extract_rows_via_vlm(
             session,
@@ -86,6 +113,7 @@ def continue_after_parse(
             limit=max_cards if max_cards > 0 else 10_000,
             filename=document.original_filename,
         )
+        synthetic_rows_count = len(rows)
     if max_cards > 0:
         rows = rows[:max_cards]
     extract_checkpoint: dict[str, Any] = {
@@ -103,6 +131,17 @@ def continue_after_parse(
         checkpoint=extract_checkpoint,
     )
     commit_if_enabled(session, commit_progress)
+    logger.info(
+        "pipeline_catalog_extract_completed",
+        job_id=str(job_id),
+        document_id=str(document_id),
+        blocks_count=len(block_dicts),
+        table_rows=table_rows_count,
+        vlm_rows=len(vlm_rows),
+        synthetic_rows=synthetic_rows_count,
+        selected_rows=len(rows),
+        needs_vlm_resume=result.needs_vlm_resume,
+    )
 
     prev_rows_count = int(extract_checkpoint.get("vlm_prev_rows_count") or 0)
     has_existing_products = (
@@ -130,6 +169,16 @@ def continue_after_parse(
         },
     )
     commit_if_enabled(session, commit_progress)
+    logger.info(
+        "pipeline_product_structuring_completed",
+        job_id=str(job_id),
+        products=result.products,
+        variants=result.variants,
+        conflicts=unresolved,
+    )
+
+    attach_source_image_media(session, job_id=job_id, document=document, blocks=block_dicts)
+    commit_if_enabled(session, commit_progress)
 
     result.cards = generate_cards_for_job(
         session,
@@ -144,5 +193,15 @@ def continue_after_parse(
     if result.cards > 0 or (not result.needs_vlm_resume and has_existing_products):
         job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
         job.processing_outcome = ProcessingOutcome.COMPLETED.value
+    elif not result.needs_vlm_resume:
+        job.workflow_status = WorkflowStatus.DONE.value
+        job.processing_outcome = ProcessingOutcome.COMPLETED_WITH_ERRORS.value
     commit_if_enabled(session, commit_progress)
+    logger.info(
+        "pipeline_completed",
+        job_id=str(job_id),
+        cards=result.cards,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+    )
     return result

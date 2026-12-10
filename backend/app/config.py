@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     app_name: str = "Marketplace AutoListing"
     environment: Literal["dev", "test", "prod"] = "dev"
+    log_level: str = "INFO"
+    log_format: Literal["auto", "console", "json"] = "auto"
     api_v1_prefix: str = "/api/v1"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 

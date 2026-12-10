@@ -1,11 +1,26 @@
 """Конфигурация Celery с разделением очередей `catalog_processing` и `model_io` (раздел 8.2 ТЗ)."""
 
+from typing import Any
+
 from celery import Celery
+from celery.signals import setup_logging
 
 from app.config import get_settings
+from app.logging_config import configure_logging
 
 QUEUE_CATALOG_PROCESSING = "catalog_processing"
 QUEUE_MODEL_IO = "model_io"
+
+
+@setup_logging.connect
+def _configure_celery_logging(**_kwargs: Any) -> None:
+    """Подключает глобальный `structlog` вместо стандартного форматтера Celery."""
+    settings = get_settings()
+    configure_logging(
+        level=settings.log_level,
+        log_format=settings.log_format,
+        environment=settings.environment,
+    )
 
 
 def create_celery_app() -> Celery:

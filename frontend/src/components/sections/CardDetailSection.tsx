@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Badge, Button, Divider, Group, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Divider,
+  Group,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+} from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -14,10 +25,14 @@ import {
   type CardDetail,
   type CardLocale,
   type CardLocaleCode,
+  type CardPublicationSummary,
+  type EbayReadinessReport,
+  type EbayStatus,
   type VersionGuard,
 } from '../../api/client';
 import { ListPagination } from '../ListPagination';
 import { useListPagination } from '../../hooks/useListPagination';
+import { getPublicationStatusMeta } from '../../utils/statusLabels';
 import { ProductCardPreview, type CardEditPatch } from './ProductCardPreview';
 
 const REVIEW_ITEMS_PER_PAGE = 5;
@@ -57,6 +72,13 @@ interface CardDetailSectionProps {
     successMessage?: string,
   ) => Promise<boolean | void> | void;
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
+  ebayStatus?: EbayStatus | null;
+  ebayPublication?: CardPublicationSummary | null;
+  ebayReadiness?: EbayReadinessReport | null;
+  onCheckEbayReadiness?: () => void;
+  onPublishToEbay?: () => void;
+  onRefreshEbayPublication?: () => void;
+  publishingEbay?: boolean;
 }
 
 export function CardDetailSection({
@@ -73,6 +95,13 @@ export function CardDetailSection({
   onRequestTextChange,
   onCardAction,
   onAfterReview,
+  ebayStatus = null,
+  ebayPublication = null,
+  ebayReadiness = null,
+  onCheckEbayReadiness,
+  onPublishToEbay,
+  onRefreshEbayPublication,
+  publishingEbay = false,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
@@ -153,6 +182,11 @@ export function CardDetailSection({
 
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
   const passedChecks = cardDetail.readiness.checks.filter((check) => check.ok);
+  const showEbaySection = Boolean(
+    onCheckEbayReadiness || onPublishToEbay || ebayPublication || ebayReadiness,
+  );
+  const ebayPubMeta = ebayPublication ? getPublicationStatusMeta(ebayPublication.status, t) : null;
+  const isApproved = cardDetail.approval_status === 'APPROVED';
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -203,6 +237,134 @@ export function CardDetailSection({
             </Group>
           ) : null}
         </Stack>
+
+        {showEbaySection ? (
+          <Stack gap="xs" className="mp-surface-subtle" p="sm">
+            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+              <Text fw={600} size="sm">
+                {t('ebaySandboxTitle')}
+              </Text>
+              <Group gap="xs">
+                {ebayStatus ? (
+                  <Badge color={ebayStatus.connected ? 'teal' : 'gray'} variant="light" size="xs">
+                    {ebayStatus.connected ? t('ebayConnected') : t('ebayDisconnected')}
+                  </Badge>
+                ) : null}
+                {ebayPubMeta ? (
+                  <Badge color={ebayPubMeta.color} variant="light" size="sm">
+                    {ebayPubMeta.label}
+                  </Badge>
+                ) : null}
+              </Group>
+            </Group>
+
+            {ebayStatus && !ebayStatus.connected ? (
+              <Text size="xs" c="dimmed">
+                {t('ebayDisconnectedHint')}
+              </Text>
+            ) : null}
+
+            {!isApproved ? (
+              <Text size="xs" c="dimmed">
+                {t('ebayPublishRequiresApproval')}
+              </Text>
+            ) : null}
+
+            <Group gap="xs" wrap="wrap">
+              {onCheckEbayReadiness ? (
+                <Button
+                  size="xs"
+                  variant="default"
+                  disabled={busy || publishingEbay}
+                  loading={publishingEbay}
+                  onClick={onCheckEbayReadiness}
+                >
+                  {t('ebayCheckReadiness')}
+                </Button>
+              ) : null}
+              {onPublishToEbay ? (
+                <Button
+                  size="xs"
+                  color="blue"
+                  disabled={!isApproved || busy || publishingEbay}
+                  loading={publishingEbay}
+                  onClick={onPublishToEbay}
+                >
+                  {t('ebayPublishCard')}
+                </Button>
+              ) : null}
+              {onRefreshEbayPublication && ebayPublication ? (
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  disabled={busy || publishingEbay}
+                  onClick={onRefreshEbayPublication}
+                >
+                  {t('ebayRefreshStatus')}
+                </Button>
+              ) : null}
+            </Group>
+
+            {ebayReadiness ? (
+              <Alert
+                color={ebayReadiness.ready ? 'teal' : 'yellow'}
+                variant="light"
+                title={ebayReadiness.ready ? t('ebayReadinessReady') : t('ebayReadinessBlocked')}
+              >
+                {ebayReadiness.issues.length > 0 ? (
+                  <Stack gap={4}>
+                    {ebayReadiness.issues.map((issue, idx) => (
+                      <Text key={`${issue.code}-${idx}`} size="xs">
+                        [{issue.code}] {issue.message}
+                      </Text>
+                    ))}
+                  </Stack>
+                ) : null}
+              </Alert>
+            ) : null}
+
+            {ebayPublication ? (
+              <Stack gap={4}>
+                {ebayPublication.listing_id ? (
+                  <Group gap="xs" wrap="wrap">
+                    <Text size="xs" fw={500}>
+                      {t('ebayListingIdLabel')}: {ebayPublication.listing_id}
+                    </Text>
+                    {ebayPublication.listing_url ? (
+                      <Anchor
+                        href={ebayPublication.listing_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        size="xs"
+                      >
+                        {t('ebayOpenListing')}
+                      </Anchor>
+                    ) : null}
+                  </Group>
+                ) : null}
+                {ebayPublication.confirmed_via_readback ? (
+                  <Text size="xs" c="teal">
+                    ✓ {t('ebayConfirmedReadback')}
+                  </Text>
+                ) : null}
+                {ebayPublication.error_message ? (
+                  <Text size="xs" c="red">
+                    {ebayPublication.error_message}
+                  </Text>
+                ) : null}
+                {ebayPublication.issues.length > 0 ? (
+                  <Stack gap={2}>
+                    {ebayPublication.issues.map((issue, idx) => (
+                      <Text key={`${issue.code}-${idx}`} size="xs" c="red">
+                        [{issue.code}] {issue.message}
+                      </Text>
+                    ))}
+                  </Stack>
+                ) : null}
+              </Stack>
+            ) : null}
+          </Stack>
+        ) : null}
 
         {/* Предложения по улучшению — показываем только когда есть кандидаты */}
         {cardDetail.review_items.length > 0 ? (

@@ -54,3 +54,21 @@ export {
   fetchAdminPrices,
   restartFailedScope,
 } from './admin';
+
+export type {
+  EbayStatus,
+  EbayPublicationStatus,
+  EbayReadinessIssue,
+  EbayReadinessReport,
+  CardPublicationSummary,
+  BulkPublishResponse,
+} from './marketplace';
+export {
+  getEbayStatus,
+  getEbayConsentUrl,
+  getJobEbayPublications,
+  checkCardEbayReadiness,
+  publishCardToEbay,
+  publishCardsBulkToEbay,
+  refreshCardEbayPublication,
+} from './marketplace';

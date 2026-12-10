@@ -21,7 +21,7 @@ from app.schemas.enums import AssociationStatus, EvidenceSourceType, ExtractionR
 DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "title": ("название", "наименование", "товар", "title", "name", "product name"),
     "model_code": ("модель", "код модели", "model", "model code", "артикул производителя"),
-    "source_product_code": ("артикул", "код", "код товара", "sku", "product code"),
+    "source_product_code": ("артикул", "код", "код товара", "sku", "supplier sku", "vendor sku", "product code"),
     "gtin": ("gtin", "ean", "штрихкод", "штрих-код", "barcode"),
     "price": ("цена", "стоимость", "price"),
     "currency": ("валюта", "currency"),
@@ -86,6 +86,11 @@ class CatalogExtractionAgent:
     def __init__(self, header_synonyms: dict[str, tuple[str, ...]] | None = None) -> None:
         synonyms = header_synonyms or DEFAULT_HEADER_SYNONYMS
         self._lookup = {alias.lower(): field for field, aliases in synonyms.items() for alias in aliases}
+
+    @property
+    def known_headers(self) -> Mapping[str, str]:
+        """Возвращает словарь известных заголовков в нижнем регистре → каноническое поле."""
+        return self._lookup
 
     def map_header(self, header: str, header_mapping: dict[str, str] | None = None) -> str | None:
         """Каноническое поле для заголовка: сначала подтверждённый mapping, затем синонимы."""
