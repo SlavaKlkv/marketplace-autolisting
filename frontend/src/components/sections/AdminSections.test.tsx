@@ -30,12 +30,10 @@ describe('Admin sections', () => {
     const onOpenJob = vi.fn();
     const onCloseJob = vi.fn();
     const onRestart = vi.fn();
-    const onSelectedJobIdChange = vi.fn();
     const { rerender } = renderWithProviders(
       <AdminJobsListSection
         jobs={[]}
-        selectedJobId="job-1"
-        onSelectedJobIdChange={onSelectedJobIdChange}
+        selectedJobId={null}
         detail={null}
         evidence={[]}
         prices={[]}
@@ -46,9 +44,12 @@ describe('Admin sections', () => {
       />,
     );
     expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
-    expect(screen.getByLabelText('ID загрузки')).toBeInTheDocument();
+    const jobIdInput = screen.getByLabelText('ID загрузки');
+    expect(jobIdInput).toBeInTheDocument();
+    fireEvent.change(jobIdInput, { target: { value: 'job-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
     expect(onOpenJob).toHaveBeenCalledWith('job-1');
+    fireEvent.change(jobIdInput, { target: { value: '' } });
 
     const job9 = {
       id: 'job-9',
@@ -64,7 +65,6 @@ describe('Admin sections', () => {
       <AdminJobsListSection
         jobs={[job9]}
         selectedJobId={null}
-        onSelectedJobIdChange={onSelectedJobIdChange}
         detail={null}
         evidence={[]}
         prices={[]}
@@ -82,15 +82,19 @@ describe('Admin sections', () => {
     // Нижняя половина карточки (бейджи / ошибка) не кликабельна
     fireEvent.click(screen.getByText('Stage timed out'));
     expect(onOpenJob).toHaveBeenCalledTimes(1);
-    // Верхняя половина карточки (кнопка с ID загрузки) открывает детали
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }));
+    // Двойной и тройной клик по ID в карточке не открывает детали (позволяет выделять текст)
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
+    expect(onOpenJob).toHaveBeenCalledTimes(1);
+    // Верхняя половина карточки (одиночный клик по ID загрузки) открывает детали
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
     expect(onOpenJob).toHaveBeenCalledWith('job-9');
+    expect(jobIdInput).toHaveValue('');
 
     rerender(
       <AdminJobsListSection
         jobs={[job9]}
         selectedJobId="job-9"
-        onSelectedJobIdChange={onSelectedJobIdChange}
         detail={{
           job: job9,
           task_description: null,
@@ -109,9 +113,14 @@ describe('Admin sections', () => {
     );
 
     expect(screen.getByText('Детали загрузки')).toBeInTheDocument();
+    expect(jobIdInput).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
     expect(onCloseJob).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }));
+    // Двойной и тройной клик при раскрытой карточке также не сворачивают её
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
+    expect(onCloseJob).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
     expect(onCloseJob).toHaveBeenCalledTimes(2);
   });
 
@@ -130,7 +139,6 @@ describe('Admin sections', () => {
       <AdminJobsListSection
         jobs={jobs}
         selectedJobId={null}
-        onSelectedJobIdChange={vi.fn()}
         detail={null}
         evidence={[]}
         prices={[]}

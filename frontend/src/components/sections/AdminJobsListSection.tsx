@@ -1,14 +1,4 @@
-import {
-  Badge,
-  Button,
-  Group,
-  Pagination,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-  UnstyledButton,
-} from '@mantine/core';
+import { Badge, Button, Group, Pagination, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -21,7 +11,6 @@ const JOBS_PER_PAGE = 10;
 interface AdminJobsListSectionProps {
   jobs: AdminJobRow[];
   selectedJobId: string | null;
-  onSelectedJobIdChange: (jobId: string | null) => void;
   detail: AdminJobDetail | null;
   evidence: AdminEvidence[];
   prices: AdminPrice[];
@@ -34,7 +23,6 @@ interface AdminJobsListSectionProps {
 export function AdminJobsListSection({
   jobs,
   selectedJobId,
-  onSelectedJobIdChange,
   detail,
   evidence,
   prices,
@@ -45,7 +33,8 @@ export function AdminJobsListSection({
 }: AdminJobsListSectionProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const trimmedCode = selectedJobId?.trim() ?? '';
+  const [jobIdInput, setJobIdInput] = useState('');
+  const trimmedCode = jobIdInput.trim();
   const totalPages = Math.max(1, Math.ceil(jobs.length / JOBS_PER_PAGE));
 
   useEffect(() => {
@@ -91,8 +80,8 @@ export function AdminJobsListSection({
             style={{ flex: 1, minWidth: 0 }}
             label={t('adminJobIdLabel')}
             placeholder={t('jobIdPlaceholder')}
-            value={selectedJobId ?? ''}
-            onChange={(event) => onSelectedJobIdChange(event.currentTarget.value || null)}
+            value={jobIdInput}
+            onChange={(event) => setJobIdInput(event.currentTarget.value)}
           />
           <Button
             variant="default"
@@ -126,22 +115,46 @@ export function AdminJobsListSection({
                       overflow: 'hidden',
                     }}
                   >
-                    <UnstyledButton
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       aria-expanded={isExpanded}
-                      onClick={() => (isExpanded ? onCloseJob() : onOpenJob(job.id))}
+                      onClick={(event) => {
+                        if (event.detail > 1) {
+                          return;
+                        }
+                        if (window.getSelection()?.toString()) {
+                          return;
+                        }
+                        if (isExpanded) {
+                          onCloseJob();
+                        } else {
+                          onOpenJob(job.id);
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          if (isExpanded) {
+                            onCloseJob();
+                          } else {
+                            onOpenJob(job.id);
+                          }
+                        }
+                      }}
                       style={{
                         width: '100%',
                         display: 'block',
                         padding: '12px 14px 6px',
                         textAlign: 'left',
                         cursor: 'pointer',
+                        userSelect: 'text',
                       }}
                     >
                       <Text size="sm" fw={600} ff="monospace" style={{ wordBreak: 'break-all' }}>
                         {job.id}
                       </Text>
-                    </UnstyledButton>
+                    </div>
 
                     <div style={{ padding: '2px 14px 12px' }}>
                       <Stack gap={4}>

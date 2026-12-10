@@ -23,7 +23,6 @@ export function AdminPage() {
       <AdminJobsListSection
         jobs={admin.jobs}
         selectedJobId={admin.selectedJobId}
-        onSelectedJobIdChange={admin.setSelectedJobId}
         detail={admin.detail}
         evidence={admin.evidence}
         prices={admin.prices}
