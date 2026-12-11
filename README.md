@@ -12,6 +12,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6%2B-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 
 </div>
 
@@ -70,10 +71,10 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fallback-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/fallback-light.svg">
-  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Super VL primary, Nano Omni только spare">
+  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Gemini API primary (4-hydrogen, 3.8-flash) → OpenRouter / Lite fallback → auto-free с cooldown и half-open возвратом">
 </picture>
 
-Без `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
+Без `GEMINI_API_KEY` и `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
 продолжают работать. Без `TELEGRAM_BOT_TOKEN` канал Telegram не поднимается — остаётся HTTP API.
 
 ## Стек
@@ -98,6 +99,7 @@ marketplace-autolisting/
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── docker-compose*.yml
 ├── Makefile
+├── LICENSE
 └── THIRD_PARTY_NOTICES.md
 ```
 
@@ -133,7 +135,7 @@ make dev
 | `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
 | `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
 | `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
-| `OPENROUTER_API_KEY` | Облачный VLM не вызывается |
+| `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачный VLM пропускается (приоритет моделей задаётся `VLM_MODEL_PRIORITY`) |
 | `WOOCOMMERCE_*` | В DEV поднимается автоматически через `woocommerce-setup`; без кредов публикация → `CONNECTION_REQUIRED`, export остаётся доступен |
 | `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |
 | `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |
@@ -176,8 +178,7 @@ Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_reque
 
 Workflow [`.github/workflows/cd.yml`](.github/workflows/cd.yml) при `push` в `main`, по тегу `v*.*.*` или вручную (`workflow_dispatch`) собирает production-образы в `ghcr.io`, синхронизирует конфиги на VPS и выполняет деплой с pre-deploy бэкапом БД и автооткатом; подробности — [`docs/deployment.md`](docs/deployment.md).
 
-Локально: `make test`. Лицензии ключевых зависимостей — [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
-(в т. ч. замечание по AGPL `PyMuPDF`).
+Локально: `make test`. Лицензия проекта — [`AGPL-3.0`](LICENSE); реестр сторонних компонентов и ограничений — [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Материалы
 
