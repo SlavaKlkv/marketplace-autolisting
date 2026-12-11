@@ -142,8 +142,6 @@ function ShellContent() {
             </div>
           </Group>
 
-          <ThemeToggle />
-
           <SegmentedControl
             className="mp-shell-role"
             aria-label={t('navLabel')}
@@ -155,18 +153,22 @@ function ShellContent() {
               { label: t('navAdmin'), value: 'admin' },
             ]}
           />
-          <SegmentedControl
-            className="mp-shell-locale"
-            aria-label={t('localeLabel')}
-            size="xs"
-            value={i18n.language}
-            onChange={handleLocaleChange}
-            data={[
-              { label: 'RU', value: 'ru' },
-              { label: 'EN', value: 'en' },
-              { label: '中文', value: 'zh-CN' },
-            ]}
-          />
+
+          <div className="mp-shell-utils">
+            <SegmentedControl
+              className="mp-shell-locale"
+              aria-label={t('localeLabel')}
+              size="xs"
+              value={i18n.language}
+              onChange={handleLocaleChange}
+              data={[
+                { label: 'RU', value: 'ru' },
+                { label: 'EN', value: 'en' },
+                { label: '中文', value: 'zh-CN' },
+              ]}
+            />
+            <ThemeToggle />
+          </div>
         </div>
 
         <div hidden={route !== 'miniapp'}>
