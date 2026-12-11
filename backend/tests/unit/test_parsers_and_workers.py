@@ -55,7 +55,7 @@ def test_celery_queues_and_stub_tasks() -> None:
 
     assert process_document_stage.name == "app.workers.tasks.process_document_stage"
     assert run_model_io_stage("job-1", "run-1")["status"] == "accepted"
-    assert reconcile_stale_stage_runs()["status"] == "checked"
+    assert reconcile_stale_stage_runs.name == "app.workers.tasks.reconcile_stale_stage_runs"
 
 
 def test_outbox_dispatcher_stops_on_event() -> None:

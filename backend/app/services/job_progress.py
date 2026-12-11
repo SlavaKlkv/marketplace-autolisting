@@ -15,10 +15,9 @@ from app.services.stage_runs import load_latest_stage_attempts
 _TERMINAL_WORKFLOW = frozenset({WorkflowStatus.DONE.value, WorkflowStatus.FAILED.value, WorkflowStatus.CANCELLED.value})
 _STAGE_DONE = frozenset({StageRunStatus.SUCCEEDED.value, StageRunStatus.SKIPPED.value})
 _CANONICAL_STAGE_WEIGHTS: dict[str, int] = {
-    "source_parse": 10,
-    "catalog_extract": 45,
-    "product_structuring": 10,
-    "card_content": 35,
+    "source_parse": 15,
+    "catalog_extract": 70,
+    "product_structuring": 15,
 }
 _CANONICAL_DEFAULT_RUNNING = 0.0
 
@@ -43,6 +42,12 @@ class JobProgressSnapshot:
     ai_provider_rounds: int
     cards_expected: int
     current_stage: str | None
+    files_done: int
+    files_total: int
+    file_round: int
+    max_file_rounds: int
+    retry_files_done: int
+    retry_files_total: int
 
 
 def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float:
@@ -69,21 +74,33 @@ def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float
 
 def _compute_percent(
     session: Session,
-    job_id: UUID,
+    job: ProcessingJob,
     latest: list[ProcessingStageRun],
 ) -> int:
     """Вычисляет процент выполнения: взвешенно для канонического пайплайна или по числу этапов."""
     if not latest:
         return 0
+    if job.workflow_status == WorkflowStatus.RETRYING_FILES.value:
+        snapshot = job.settings_snapshot or {}
+        total = len(set(snapshot.get("round_target_documents") or []))
+        done = len(set(snapshot.get("round_done_documents") or []))
+        return min(100, round(100 * done / total)) if total else 0
+    if job.workflow_status in {
+        WorkflowStatus.MATCHING.value,
+        WorkflowStatus.GENERATING_CARDS.value,
+        WorkflowStatus.AWAITING_AI_DECISION.value,
+        WorkflowStatus.READY_FOR_REVIEW.value,
+    }:
+        return 100
     canonical_runs = [run for run in latest if run.stage_name in _CANONICAL_STAGE_WEIGHTS]
     if canonical_runs:
         doc_count = int(
             session.execute(
-                select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job_id)
+                select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job.id)
             ).scalar_one()
         )
         distinct_docs = len({run.source_document_id for run in canonical_runs if run.source_document_id is not None})
-        divisor = max(1, doc_count, distinct_docs)
+        divisor = max(1, doc_count, distinct_docs, int((job.settings_snapshot or {}).get("expected_files") or 1))
         weighted_sum = sum(
             _CANONICAL_STAGE_WEIGHTS[run.stage_name] * _stage_fraction(run, default_running=_CANONICAL_DEFAULT_RUNNING)
             for run in canonical_runs
@@ -130,6 +147,13 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
             )
         ).scalar_one()
     )
+    card_runs = [run for run in latest if run.stage_name == "card_content" and isinstance(run.checkpoint, dict)]
+    latest_card_run = max(card_runs, key=lambda run: run.created_at) if card_runs else None
+    card_checkpoint = latest_card_run.checkpoint if latest_card_run is not None else {}
+    cards_expected = max(
+        cards_total,
+        cards_total + int(card_checkpoint.get("items_total") or 0) - int(card_checkpoint.get("items_done") or 0),
+    )
     return JobProgressSnapshot(
         job_id=job.id,
         workflow_status=job.workflow_status,
@@ -138,21 +162,14 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
         stages_succeeded=finished,
         stages_failed=sum(1 for status in statuses if status == StageRunStatus.FAILED.value),
         stages_running=stages_running,
-        percent=_compute_percent(session, job.id, latest),
+        percent=_compute_percent(session, job, latest),
         cards_total=cards_total,
         cards_approved=cards_approved,
         open_clarifications=open_clarifications,
         current_clarification_id=job.current_clarification_id,
         is_terminal=job.workflow_status in _TERMINAL_WORKFLOW,
         ai_provider_rounds=int((job.settings_snapshot or {}).get("ai_provider_rounds") or 0),
-        cards_expected=max(
-            cards_total,
-            sum(
-                int(run.checkpoint.get("items_total") or 0)
-                for run in latest
-                if run.stage_name == "card_content" and isinstance(run.checkpoint, dict)
-            ),
-        ),
+        cards_expected=cards_expected,
         current_stage=next(
             (
                 run.stage_name
@@ -161,4 +178,10 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
             ),
             None,
         ),
+        files_done=len(set((job.settings_snapshot or {}).get("finished_documents") or [])),
+        files_total=int((job.settings_snapshot or {}).get("expected_files") or 1),
+        file_round=int((job.settings_snapshot or {}).get("file_round") or 1),
+        max_file_rounds=3,
+        retry_files_done=len(set((job.settings_snapshot or {}).get("round_done_documents") or [])),
+        retry_files_total=len(set((job.settings_snapshot or {}).get("round_target_documents") or [])),
     )

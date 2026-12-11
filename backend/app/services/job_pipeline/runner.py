@@ -14,7 +14,7 @@ from app.agents.product_structuring import ProductStructuringAgent
 from app.agents.text_extractor import extract_rows_from_text_blocks
 from app.config import Settings
 from app.logging_config import get_logger
-from app.models import DocumentBlock, ProcessingJob, Product, SourceDocument
+from app.models import DocumentBlock, ProcessingJob, ProcessingStageRun, Product, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
@@ -42,6 +42,7 @@ def continue_after_parse(
     document_id: UUID,
     content: bytes | None = None,
     commit_progress: bool = False,
+    generate_cards: bool = True,
 ) -> PipelineResult:
     """Готовит карточки после parse и оставляет job на ручной review."""
     result = PipelineResult()
@@ -146,10 +147,23 @@ def continue_after_parse(
     )
 
     prev_rows_count = int(extract_checkpoint.get("vlm_prev_rows_count") or 0)
+    previous_structuring_succeeded = (
+        session.execute(
+            select(ProcessingStageRun.id)
+            .where(
+                ProcessingStageRun.processing_job_id == job_id,
+                ProcessingStageRun.source_document_id == document_id,
+                ProcessingStageRun.stage_name == "product_structuring",
+                ProcessingStageRun.status == StageRunStatus.SUCCEEDED.value,
+            )
+            .limit(1)
+        ).first()
+        is not None
+    )
     has_existing_products = (
         session.execute(select(Product.id).where(Product.processing_job_id == job_id).limit(1)).first() is not None
     )
-    rows_to_structure = rows[prev_rows_count:] if (has_existing_products and prev_rows_count > 0) else rows
+    rows_to_structure = rows[prev_rows_count:] if previous_structuring_succeeded and prev_rows_count > 0 else rows
 
     struct_run = start_stage(
         session, job_id=job_id, document_id=document_id, stage_name="product_structuring", input_fp=input_fp
@@ -195,14 +209,12 @@ def continue_after_parse(
         content=content,
         new_product_ids=created_product_ids,
     )
-    match_and_merge_job_products(
-        session,
-        job_id=job_id,
-        new_product_ids=created_product_ids,
-        provider=text_provider,
-    )
-    commit_if_enabled(session, commit_progress)
+    if not generate_cards:
+        commit_if_enabled(session, commit_progress)
+        return result
 
+    match_and_merge_job_products(session, job_id=job_id, new_product_ids=created_product_ids, provider=text_provider)
+    commit_if_enabled(session, commit_progress)
     result.cards = generate_cards_for_job(
         session,
         settings,

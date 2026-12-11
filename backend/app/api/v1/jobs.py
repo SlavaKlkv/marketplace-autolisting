@@ -30,6 +30,7 @@ class CreateJobRequest(BaseModel):
     task_instructions: str | None = None
     external_user_id: str | None = None
     telegram_update_id: int | None = None
+    expected_files: int = Field(default=1, ge=1)
 
 
 class JobResponse(BaseModel):
@@ -63,6 +64,7 @@ def create_job(
             "ai_attribute_generation_enabled": settings.ai_attribute_generation_enabled,
         },
         settings_snapshot={
+            "expected_files": body.expected_files,
             "max_file_size_mib": settings.max_file_size_mib,
             "max_files_per_task": settings.max_files_per_task,
             "max_pdf_pages": settings.max_pdf_pages,
@@ -139,12 +141,56 @@ class JobProgressResponse(BaseModel):
     ai_provider_rounds: int
     cards_expected: int
     current_stage: str | None
+    files_done: int
+    files_total: int
+    file_round: int
+    max_file_rounds: int
+    retry_files_done: int
+    retry_files_total: int
 
 
 class AIDecisionRequest(BaseModel):
     """Выбор способа продолжения после недоступности AI-моделей."""
 
     decision: Literal["retry_ai", "deterministic"]
+
+
+@router.post("/{job_id}/skip-file-retries", response_model=JobResponse)
+def skip_file_retries(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
+    """Пропускает оставшиеся повторные круги и начинает сопоставление доступных данных."""
+    from app.errors import AppError, ErrorCategory
+
+    job = session.get(ProcessingJob, job_id, with_for_update=True)
+    if job is None:
+        get_processing_job_or_404(session, job_id)
+        raise AssertionError("unreachable")
+    if job.workflow_status != WorkflowStatus.RETRYING_FILES.value:
+        raise AppError(
+            code="FILE_RETRY_NOT_ACTIVE",
+            message="Повторная обработка файлов сейчас не идёт.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+    snapshot = dict(job.settings_snapshot or {})
+    snapshot["skip_file_retries"] = True
+    job.settings_snapshot = snapshot
+    job.workflow_status = WorkflowStatus.MATCHING.value
+    enqueue_outbox_event(
+        session,
+        event_type="job.finalize_products",
+        idempotency_key=f"job.finalize_products:{job_id}",
+        payload={"processing_job_id": str(job_id)},
+        processing_job_id=job_id,
+    )
+    session.commit()
+    return JobResponse(
+        id=job.id,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+        task_description=job.task_description,
+        task_instructions=job.task_instructions,
+    )
 
 
 @router.post("/{job_id}/ai-decision", response_model=JobResponse)
@@ -257,6 +303,12 @@ def get_job_progress(job_id: UUID, session: Session = Depends(get_sync_session))
         ai_provider_rounds=snapshot.ai_provider_rounds,
         cards_expected=snapshot.cards_expected,
         current_stage=snapshot.current_stage,
+        files_done=snapshot.files_done,
+        files_total=snapshot.files_total,
+        file_round=snapshot.file_round,
+        max_file_rounds=snapshot.max_file_rounds,
+        retry_files_done=snapshot.retry_files_done,
+        retry_files_total=snapshot.retry_files_total,
     )
 
 

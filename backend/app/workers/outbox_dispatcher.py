@@ -55,11 +55,23 @@ def _celery_call_for_event(event: OutboxEvent) -> tuple[str, list[Any]] | None:
                 str(payload["storage_key"]),
             ],
         )
+    if event.event_type == "document.retry_processing":
+        return (
+            "app.workers.tasks.process_document_stage",
+            [
+                str(payload["processing_job_id"]),
+                str(payload["source_document_id"]),
+                str(payload["storage_key"]),
+                int(payload["round_number"]),
+            ],
+        )
     if event.event_type == "job.resume_card_generation":
         return (
             "app.workers.tasks.resume_card_generation_stage",
             [str(payload["processing_job_id"]), str(payload["source_document_id"])],
         )
+    if event.event_type == "job.finalize_products":
+        return ("app.workers.tasks.finalize_job_products", [str(payload["processing_job_id"])])
     return None
 
 
