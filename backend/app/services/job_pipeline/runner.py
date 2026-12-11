@@ -16,6 +16,7 @@ from app.config import Settings
 from app.logging_config import get_logger
 from app.models import DocumentBlock, ProcessingJob, ProcessingStageRun, Product, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
+from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.embedded_media import attach_embedded_images
@@ -23,6 +24,7 @@ from app.services.job_pipeline.matching import match_and_merge_job_products
 from app.services.job_pipeline.persistence import (
     attach_source_image_media,
     blocks_as_dicts,
+    blocks_have_readable_text,
     persist_catalog,
     persist_evidence,
     synthetic_rows_from_pages,
@@ -92,12 +94,19 @@ def continue_after_parse(
     table_rows_count = len(rows)
     vlm_rows: list[dict[str, Any]] = []
     synthetic_rows_count = 0
+    text_failure: ProviderCycleExhausted | None = None
     if not rows:
-        rows = extract_rows_from_text_blocks(
-            block_dicts,
-            provider=text_provider,
-            max_items=max_cards if max_cards > 0 else 50,
-        )
+        rows = extract_agent.extract_labeled_rows(block_dicts, header_mapping=resolved_mapping)
+    if not rows:
+        try:
+            rows = extract_rows_from_text_blocks(
+                block_dicts,
+                provider=text_provider,
+                max_items=max_cards if max_cards > 0 else 50,
+            )
+        except ProviderCycleExhausted as exc:
+            text_failure = exc
+            rows = []
     if not rows:
         vlm_rows = extract_rows_via_vlm(
             session,
@@ -110,6 +119,15 @@ def continue_after_parse(
             commit_progress=commit_progress,
         )
         rows = list(vlm_rows)
+    if not rows and text_failure is not None and blocks_have_readable_text(block_dicts):
+        finish_stage(
+            extract_run,
+            status=StageRunStatus.FAILED,
+            checkpoint={**dict(extract_run.checkpoint or {}), "text_extraction": "provider_cycle_exhausted"},
+            error=str(text_failure),
+        )
+        commit_if_enabled(session, commit_progress)
+        raise text_failure
     if not rows:
         rows = synthetic_rows_from_pages(
             block_dicts,

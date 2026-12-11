@@ -20,7 +20,14 @@ from app.schemas.enums import AssociationStatus, EvidenceSourceType, ExtractionR
 # Синонимы заголовков (RU/EN) → каноническое поле; сравнение по нижнему регистру
 DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "title": ("название", "наименование", "товар", "title", "name", "product name"),
-    "model_code": ("модель", "код модели", "model", "model code", "артикул производителя"),
+    "model_code": (
+        "модель",
+        "код модели",
+        "model",
+        "model code",
+        "manufacturer model code",
+        "артикул производителя",
+    ),
     "source_product_code": ("артикул", "код", "код товара", "sku", "supplier sku", "vendor sku", "product code"),
     "gtin": ("gtin", "ean", "штрихкод", "штрих-код", "barcode"),
     "price": ("цена", "стоимость", "price"),
@@ -28,7 +35,10 @@ DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "brand": ("бренд", "марка", "brand"),
 }
 _COORDINATE_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
+_LOCATOR_ROW_COL_RE = re.compile(r"^(?P<table>.+):row=(?P<row>\d+):col=(?P<col>\d+)$")
 _TEXT_LINE_RE = re.compile(r"^\s*([^:：\n]{1,60})\s*[:：]\s*(.+?)\s*$", re.MULTILINE)
+_MONEY_TOKEN_RE = re.compile(r"USD|EUR|RUB|CNY|GBP|JPY|₽|€|\$|руб\.?", re.IGNORECASE)
+_IDENTITY_FIELDS = ("title", "model_code", "source_product_code", "gtin")
 _SKIPPED_TYPES = frozenset({"empty_row", "sheet_summary", "header_cell"})
 
 
@@ -56,7 +66,7 @@ def _column_index(letters: str) -> int:
 
 
 def _cell_position(block: dict[str, Any]) -> tuple[str, int, int] | None:
-    """Определяет (таблица, строка, колонка) по метаданным csv/xlsx либо None."""
+    """Определяет (таблица, строка, колонка) по метаданным или адресу ячейки в локаторе."""
     meta = block.get("metadata") or {}
     locator = str(block.get("source_locator", ""))
     if meta.get("row") is not None and meta.get("col") is not None:
@@ -64,7 +74,23 @@ def _cell_position(block: dict[str, Any]) -> tuple[str, int, int] | None:
     match = _COORDINATE_RE.match(str(meta.get("coordinate", "")))
     if match:
         return locator.split(":cell=")[0], int(match.group(2)), _column_index(match.group(1))
+    locator_match = _LOCATOR_ROW_COL_RE.match(locator)
+    if locator_match:
+        return locator_match.group("table"), int(locator_match.group("row")), int(locator_match.group("col"))
     return None
+
+
+def _attach_currency(row: dict[str, Any]) -> None:
+    """Выделяет код валюты из текста цены, если отдельного поля валюты нет."""
+    price = row.get("price")
+    if not isinstance(price, str) or row.get("currency"):
+        return
+    token = _MONEY_TOKEN_RE.search(price)
+    amount = parse_decimal_amount(price)
+    if token is None or amount is None:
+        return
+    row["currency"] = token.group(0)
+    row["price"] = format(amount, "f")
 
 
 def _cell_value(block: dict[str, Any], issues: list[dict[str, Any]]) -> str | None:
@@ -127,9 +153,83 @@ class CatalogExtractionAgent:
             grid = cells[table]
             header_row = header_rows.get(table, min(grid))
             headers = {col: str(block.get("raw_content", "")).strip() for col, block in grid[header_row].items()}
+            if self._pivot_key_value_sheet(result, grid, header_row, headers, header_mapping, issues):
+                continue
             for row_no in sorted(r for r in grid if r != header_row and r > header_row):
                 self._add_row(result, grid[row_no], headers, header_mapping, issues)
         return result, issues
+
+    def _pivot_key_value_sheet(
+        self,
+        result: TableExtraction,
+        grid: dict[int, dict[int, dict[str, Any]]],
+        header_row: int,
+        headers: dict[int, str],
+        header_mapping: dict[str, str] | None,
+        issues: list[dict[str, Any]],
+    ) -> bool:
+        """Собирает одну карточку из листа «поле слева, значение справа».
+
+        Обычная таблица товаров (колонки уже похожи на артикул, название, цену) не сворачивается.
+        """
+        columns = [col for col in sorted(headers) if headers[col]]
+        if len(columns) != 2:
+            return False
+        left, right = columns
+        if self.map_header(headers[left], header_mapping) or self.map_header(headers[right], header_mapping):
+            return False
+        pairs: list[tuple[str, str, str]] = []
+        known_labels = 0
+        for row_no in sorted(row for row in grid if row != header_row and row > header_row):
+            left_block = grid[row_no].get(left)
+            right_block = grid[row_no].get(right)
+            if left_block is None or right_block is None:
+                continue
+            label = _cell_value(left_block, issues)
+            value = _cell_value(right_block, issues)
+            if not label or not value:
+                continue
+            if self.map_header(label, header_mapping):
+                known_labels += 1
+            pairs.append((label, value, str(right_block.get("source_locator"))))
+        if known_labels < 2:
+            return False
+        row: dict[str, Any] = {}
+        locators: dict[str, str] = {}
+        for label, value, locator in pairs:
+            field = self.map_header(label, header_mapping) or label
+            row[field] = value
+            locators[field] = locator
+        _attach_currency(row)
+        if row:
+            result.rows.append(row)
+            result.locators.append(locators)
+        return True
+
+    def extract_labeled_rows(
+        self, blocks: list[Any], header_mapping: dict[str, str] | None = None
+    ) -> list[dict[str, Any]]:
+        """Собирает по одной строке товара из блоков с строками «Поле: значение»."""
+        rows: list[dict[str, Any]] = []
+        for raw in blocks:
+            block = _as_dict(raw)
+            family = block.get("block_family")
+            btype = block.get("block_type")
+            if family != "text" and btype not in {"pdf_page", "paragraph", "document", "shape_text"}:
+                continue
+            row: dict[str, Any] = {}
+            for match in _TEXT_LINE_RE.finditer(str(block.get("raw_content", ""))):
+                label = match.group(1).strip()
+                value = match.group(2).strip()
+                if not label or not value:
+                    continue
+                field = self.map_header(label, header_mapping) or label
+                row[field] = value
+            if not any(row.get(field) for field in _IDENTITY_FIELDS):
+                continue
+            _attach_currency(row)
+            rows.append(row)
+        return rows
 
     def _add_row(
         self,

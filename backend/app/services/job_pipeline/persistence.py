@@ -46,24 +46,32 @@ def catalog_hint_from_filename(filename: str | None) -> tuple[str, str]:
     return brand[:80], cleaned[:200]
 
 
+def blocks_have_readable_text(blocks: list[dict[str, Any]]) -> bool:
+    """Есть ли в документе непустой текст, из которого ещё можно собрать товар."""
+    for block in blocks:
+        if block.get("block_type") == "image":
+            continue
+        if str(block.get("raw_content") or "").strip():
+            return True
+    return False
+
+
 def synthetic_rows_from_pages(
     blocks: list[dict[str, Any]],
     *,
     limit: int,
     filename: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Если таблиц нет — по одной строке на страницу (в т.ч. скан без текста)."""
+    """Заглушки только для скана без текста и картинки. Абзацы товарами не становятся."""
     brand, catalog_title = catalog_hint_from_filename(filename)
     rows: list[dict[str, Any]] = []
     for index, block in enumerate(blocks):
         block_type = block.get("block_type")
-        if block_type not in {"pdf_page", "paragraph", "document", "image"} and block.get("block_family") not in {
-            "page",
-            "text",
-        }:
-            continue
-        is_image = block_type == "image"
         text = str(block.get("raw_content") or "").strip()
+        is_image = block_type == "image"
+        is_empty_page = (block_type == "pdf_page" or block.get("block_family") == "page") and not text
+        if not is_image and not is_empty_page:
+            continue
         meta = block.get("metadata") or {}
         page_no = meta.get("page_number") or (index + 1)
         locator = str(block.get("source_locator") or f"page={page_no}")
