@@ -63,6 +63,16 @@ export const navigationKeys = {
     en: 'Remove file {{name}}',
     'zh-CN': '移除文件 {{name}}',
   },
+  uploadUnsupportedTitle: {
+    ru: 'Эти файлы не добавлены: формат не поддерживается',
+    en: 'These files were not added: unsupported format',
+    'zh-CN': '以下文件未添加：格式不受支持',
+  },
+  uploadUnsupportedHint: {
+    ru: 'Остальные файлы можно загрузить.',
+    en: 'You can upload the remaining files.',
+    'zh-CN': '其余文件仍可上传。',
+  },
   taskInstructionsLabel: {
     ru: 'Пожелания к карточкам',
     en: 'Notes for cards',

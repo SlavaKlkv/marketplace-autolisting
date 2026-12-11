@@ -94,6 +94,72 @@ describe('MiniAppUploadSection', () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it('сразу отклоняет неподдерживаемые файлы из выбора, сохраняя подходящие', () => {
+    const onFilesChange = vi.fn();
+    const pdf = new File(['pdf'], 'catalog.pdf', { type: 'application/pdf' });
+    const svg = new File(['svg'], 'unsupported-sample.svg', { type: 'image/svg+xml' });
+    const json = new File(['{}'], 'unsupported-sample.json', { type: 'application/json' });
+    const props = {
+      formats: ['PDF', 'JPEG'],
+      limits,
+      files: [] as File[],
+      onFilesChange,
+      instructions: '',
+      onInstructionsChange: vi.fn(),
+      busy: false,
+      onSubmit: vi.fn(),
+      recentUploads: [],
+      onOpenRecent: vi.fn(),
+      jobInput: '',
+      onJobInputChange: vi.fn(),
+      onLoadJob: vi.fn(),
+    };
+    const { rerender } = renderWithProviders(<MiniAppUploadSection {...props} />);
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [svg, pdf, json] },
+    });
+
+    expect(onFilesChange).toHaveBeenCalledWith([pdf]);
+    expect(screen.getByRole('alert')).toHaveTextContent('unsupported-sample.svg');
+    expect(screen.getByRole('alert')).toHaveTextContent('unsupported-sample.json');
+    rerender(<MiniAppUploadSection {...props} files={[pdf]} />);
+    expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
+  });
+
+  it('при перетаскивании добавляет только поддерживаемые форматы и не блокирует отправку', () => {
+    const onFilesChange = vi.fn();
+    const jpeg = new File(['image'], 'photo.JPG', { type: 'image/jpeg' });
+    const svg = new File(['svg'], 'diagram.svg', { type: 'image/svg+xml' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['JPEG']}
+        limits={limits}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.drop(
+      screen.getByText('Перетащите каталог или прайс-лист сюда').closest('[role="button"]')!,
+      {
+        dataTransfer: { files: [svg, jpeg] },
+      },
+    );
+
+    expect(onFilesChange).toHaveBeenCalledWith([jpeg]);
+    expect(screen.getByRole('alert')).toHaveTextContent('diagram.svg');
+  });
+
   it('пагинирует выбранные файлы и недавние загрузки по 5 элементов, удаляя файл по абсолютному индексу', () => {
     const onFilesChange = vi.fn();
     const files = Array.from({ length: 7 }, (_, idx) => {
