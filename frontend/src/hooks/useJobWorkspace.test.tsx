@@ -132,6 +132,24 @@ describe('useJobWorkspace', () => {
     expect(result.current.activeCardId).toBeNull();
   });
 
+  it('сохраняет открытую карточку при обновлении списка после загрузки фото', async () => {
+    fetchJobProgress.mockResolvedValue({ is_terminal: true, cards_total: 1 });
+    fetchCards.mockResolvedValue([{ card_id: 'card-1' }]);
+    const { result } = renderHook(() => useJobWorkspace());
+
+    await act(async () => {
+      await result.current.loadJob('job-1');
+    });
+    act(() => result.current.setActiveCardId('card-1'));
+    fetchCards.mockResolvedValue([]);
+
+    await act(async () => {
+      await result.current.refreshJobData();
+    });
+
+    expect(result.current.activeCardId).toBe('card-1');
+  });
+
   it('игнорирует пустой job id и переключает выбор карточек', async () => {
     const { result } = renderHook(() => useJobWorkspace());
 
