@@ -85,9 +85,9 @@ lint: ## Линтеры, форматирование и проверка тип
 	$(COMPOSE_TEST) down -v --remove-orphans
 
 clamav-smoke: ## Проверить сборку и конфигурацию clamd.conf (AlertExceedsMax, StreamMaxLength) в образе ClamAV
-	$(COMPOSE_TEST) build clamav
-	$(COMPOSE_TEST) run --rm --entrypoint clamconf clamav -n | grep -E "AlertExceedsMax|StreamMaxLength|MaxFileSize|MaxScanSize"
-	$(COMPOSE_TEST) down -v --remove-orphans
+	$(COMPOSE_TEST) --profile clamav build clamav
+	$(COMPOSE_TEST) --profile clamav run --rm --entrypoint clamconf clamav -n | grep -E "AlertExceedsMax|StreamMaxLength|MaxFileSize|MaxScanSize"
+	$(COMPOSE_TEST) --profile clamav down -v --remove-orphans
 
 check: test ## Алиас: полный прогон TEST-окружения
 
@@ -110,7 +110,7 @@ prod: ## Запустить PROD-стек локально
 
 prod-build: ## Собрать production-образы backend, frontend и clamav без запуска
 	@test -f .env.prod || $(MAKE) env-init
-	$(COMPOSE_PROD) build backend frontend clamav
+	$(COMPOSE_PROD) --profile clamav build backend frontend clamav
 
 prod-down: ## Остановить PROD-стек (volumes сохраняются)
 	$(COMPOSE_PROD) down
