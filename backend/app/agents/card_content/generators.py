@@ -3,7 +3,15 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.agents.card_content.constants import ATTRIBUTE_KEYS, BULLET_KEYS, FACT_LABELS
+from app.agents.card_content.constants import (
+    ATTRIBUTE_KEYS,
+    BULLET_KEYS,
+    DEFAULT_FACT_ORIGIN,
+    FACT_LABELS,
+    GENERATED_TEXT_FIELDS,
+    ORIGIN_DETERMINISTIC,
+    ORIGIN_GENERATED,
+)
 from app.domain.card_fingerprint import to_jsonable
 from app.providers.contracts import ModelProvider
 from app.services.content_profile import ContentProfileContract
@@ -13,6 +21,56 @@ LOCALE_LANGUAGE_NAMES: dict[str, str] = {
     "en": "английском языке (en)",
     "zh-CN": "упрощённом китайском языке (zh-CN)",
 }
+
+
+_VERBATIM_FACT_BY_FIELD: dict[str, str] = {
+    "title": "title",
+    "description": "description",
+    "short_description": "short_description",
+    "bullets": "bullets",
+}
+
+
+def _same_fact_value(value: Any, fact: Any) -> bool:
+    """Сравнивает значение поля с фактом: строки — без краевых пробелов."""
+    if isinstance(value, str) and isinstance(fact, str):
+        return value.strip() == fact.strip()
+    return value == fact
+
+
+def template_field_origin(field: str, value: Any, facts: Mapping[str, Any]) -> str:
+    """Происхождение текста, собранного без модели: дословный факт или правило шаблона."""
+    fact_key = _VERBATIM_FACT_BY_FIELD.get(field)
+    if fact_key is not None and fact_key in facts and _same_fact_value(value, facts[fact_key]):
+        return DEFAULT_FACT_ORIGIN
+    return ORIGIN_DETERMINISTIC
+
+
+def reconcile_generated_text_origins(
+    origins: Mapping[str, str],
+    *,
+    fields: Mapping[str, Any],
+    facts: Mapping[str, Any],
+    profile: ContentProfileContract,
+    locale: str = "ru",
+) -> dict[str, str]:
+    """Заменяет `GENERATED` на источник шаблона, если сохранённый текст совпадает со сборкой без модели."""
+    updated = dict(origins)
+    pending = [name for name in GENERATED_TEXT_FIELDS if name in fields and updated.get(name) == ORIGIN_GENERATED]
+    if not pending or not isinstance(facts, Mapping):
+        return updated
+    cleaned = clean_facts(facts)
+    rendered = DeterministicCardGenerator().generate(
+        facts=cleaned,
+        fields=pending,
+        profile=profile,
+        locale=locale,
+    )
+    for name in pending:
+        if name not in rendered or rendered[name] != fields[name]:
+            continue
+        updated[name] = template_field_origin(name, fields[name], cleaned)
+    return updated
 
 
 def clean_facts(facts: Mapping[str, Any]) -> dict[str, Any]:

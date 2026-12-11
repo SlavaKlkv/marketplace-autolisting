@@ -8,6 +8,8 @@ ORIGIN_EXTERNAL_WEB = "EXTERNAL_WEB"
 ORIGIN_DETERMINISTIC = "DETERMINISTIC"
 ORIGIN_USER = "USER_INPUT"
 DEFAULT_FACT_ORIGIN = "SOURCE_DOCUMENT"
+# Карточки с этой политикой уже хранят происхождение текста по производителю поля.
+FIELD_ORIGIN_POLICY = "producer"
 
 ATTRIBUTE_KEYS: tuple[str, ...] = ("brand", "model_code", "color", "material", "dimensions", "weight", "warranty")
 _BULLET_KEYS: tuple[str, ...] = ("color", "material", "dimensions", "weight", "warranty")
