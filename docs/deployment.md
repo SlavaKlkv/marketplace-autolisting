@@ -3,7 +3,7 @@
 Проект использует двухконтурный GitHub Actions пайплайн:
 
 - **CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) — запускается на каждый PR и push в `develop` / `main`: `backend` (`ruff`, `mypy`, `pyright`, `pytest` ≥ 85%), `frontend` (`tsc`, `eslint`, `prettier`, `vitest`, `build`), `compose-config`, `clamav-smoke`, `security` (`pip-audit`, `npm audit`, `gitleaks`), `e2e` (Playwright).
-- **CD** ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)) — запускается при `push` в `main`, по тегу `v*.*.*` или вручную (`workflow_dispatch`):
+- **CD** ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)) — запускается при публикации релизного тега `v*.*.*` (например, `v0.1.0`) или вручную (`workflow_dispatch`):
   1. Собирает production-образы `backend`, `frontend` и `clamav` и публикует их в GitHub Container Registry (`ghcr.io`) с тегами `sha-<short_sha>` (или `vX.Y.Z`) и `latest`.
   2. Синхронизирует `docker-compose.yml`, `docker-compose.prod.yml`, `Makefile`, `configs/` и `deploy/` на VPS по SSH (`rsync`).
   3. Запускает [`deploy/scripts/deploy.sh`](../deploy/scripts/deploy.sh): делает pre-deploy бэкап Postgres, скачивает образы (`pull`), перезапускает стек с профилем `vps` (Caddy + автоматический HTTPS), проверяет healthcheck ключевых сервисов и при сбое автоматически откатывается на предыдущий тег.
@@ -58,7 +58,7 @@ ssh-keygen -t ed25519 -C "github-actions-mpa-deploy" -f ~/.ssh/mpa_deploy -N ""
 
 ## 3. Деплой и откат
 
-- **Автоматический деплой:** влейте `develop` в `main` (через PR после зелёного CI) — workflow `CD` соберёт образы и обновит сервер.
+- **Релизный деплой по тегу:** влейте `develop` в `main`, затем опубликуйте тег (например, `git tag v0.1.0 && git push origin v0.1.0`) — workflow `CD` соберёт образы с этим тегом и обновит сервер.
 - **Ручной деплой или откат через GitHub Actions:** **Actions → CD → Run workflow**; чтобы откатиться без пересборки, укажите в поле `image_tag` нужный тег (например, `sha-102287c`).
 - **Ручной откат прямо на сервере:**
 
