@@ -114,11 +114,19 @@ make env-init
 make dev
 ```
 
-| Окружение | Команда | Порты и ссылки |
+| Окружение | Команда | Описание |
 | --- | --- | --- |
-| **DEV** | `make dev` | Frontend ([`http://localhost:5173`](http://localhost:5173)), API / Swagger ([`http://localhost:8000/docs`](http://localhost:8000/docs)), WooCommerce ([`http://localhost:8081`](http://localhost:8081)), RabbitMQ UI ([`http://localhost:15672`](http://localhost:15672)), S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
-| **TEST** | `make test` | Изолированный прогон без публикации портов |
-| **PROD** | `make prod` | Frontend Nginx ([`http://localhost:3080`](http://localhost:3080)), Backend / Swagger ([`http://localhost:8001/docs`](http://localhost:8001/docs)); профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
+| **DEV** | `make dev` | Локальная разработка в браузере (Watch / HMR, без туннеля и Mini App) |
+| **TEST** | `make test` | Изолированный прогон проверок без публикации портов |
+| **PROD** | `make prod` | Production-стек локально; профиль `vps` — Caddy TLS + HTTPS для Mini App |
+
+| Сервис | DEV | PROD |
+| --- | --- | --- |
+| **Приложение (Frontend)** | [localhost:5173](http://localhost:5173) | [mp-autolisting.slvklkv.com](https://mp-autolisting.slvklkv.com) · [localhost:3080](http://localhost:3080) |
+| **API (Swagger)** | [localhost:8000/docs](http://localhost:8000/docs) | [localhost:8001/docs](http://localhost:8001/docs) |
+| **WooCommerce** | [localhost:8081](http://localhost:8081) | — |
+| **RabbitMQ UI** | [localhost:15672](http://localhost:15672) | — |
+| **S3 API** | `:9000` | внутренний (`app_net`) |
 
 Шаблоны переменных: [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example),
 [`.env.test.example`](.env.test.example), [`.env.prod.example`](.env.prod.example).
