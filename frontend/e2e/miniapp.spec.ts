@@ -131,3 +131,20 @@ test('форма загрузки принимает инструкции и п�
   await expect(page.getByLabel('Пожелания к карточкам')).toHaveValue('без внешнего поиска');
   await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeVisible();
 });
+
+test('неподдерживаемые файлы отмечаются сразу, а PDF остаётся доступен для загрузки', async ({
+  page,
+}) => {
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'unsupported-sample.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
+    { name: 'unsupported-sample.json', mimeType: 'application/json', buffer: Buffer.from('{}') },
+    { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+  ]);
+
+  const warning = page.getByRole('alert');
+  await expect(warning).toContainText('unsupported-sample.svg');
+  await expect(warning).toContainText('unsupported-sample.json');
+  await expect(page.getByText('Каталог или прайс-лист (1)')).toBeVisible();
+  await expect(page.getByText('catalog.pdf')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
+});

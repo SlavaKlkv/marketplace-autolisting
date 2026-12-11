@@ -1,4 +1,5 @@
 import {
+  Alert,
   Anchor,
   Badge,
   Button,
@@ -53,6 +54,12 @@ function fileExtension(name: string): string {
   return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : 'FILE';
 }
 
+function supportedFormat(file: File, formats: string[]): boolean {
+  const extension = fileExtension(file.name);
+  const format = extension === 'JPG' ? 'JPEG' : extension === 'TIF' ? 'TIFF' : extension;
+  return formats.includes(format);
+}
+
 function fileKey(file: File, index: number): string {
   return `${file.name}-${file.size}-${file.lastModified}-${index}`;
 }
@@ -75,6 +82,7 @@ export function MiniAppUploadSection({
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
   const [showOpenByCode, setShowOpenByCode] = useState(false);
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
@@ -88,7 +96,14 @@ export function MiniAppUploadSection({
     if (incoming.length === 0) {
       return;
     }
-    onFilesChange([...files, ...incoming]);
+    const accepted = incoming.filter((file) => supportedFormat(file, formats));
+    const rejected = incoming.filter((file) => !supportedFormat(file, formats));
+    if (rejected.length > 0) {
+      setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+    }
+    if (accepted.length > 0) {
+      onFilesChange([...files, ...accepted]);
+    }
   };
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -136,6 +151,7 @@ export function MiniAppUploadSection({
 
   const clearFiles = () => {
     onFilesChange([]);
+    setRejectedFiles([]);
   };
 
   return (
@@ -221,6 +237,28 @@ export function MiniAppUploadSection({
               })}
             </Text>
           </Stack>
+
+          {rejectedFiles.length > 0 ? (
+            <Alert
+              color="red"
+              variant="light"
+              title={t('uploadUnsupportedTitle')}
+              withCloseButton
+              onClose={() => setRejectedFiles([])}
+              role="alert"
+            >
+              <Stack gap={2}>
+                {rejectedFiles.map((name, index) => (
+                  <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                    {name}
+                  </Text>
+                ))}
+              </Stack>
+              <Text size="sm" mt="xs">
+                {t('uploadUnsupportedHint')}
+              </Text>
+            </Alert>
+          ) : null}
 
           {files.length > 0 ? (
             <Stack gap="xs">
