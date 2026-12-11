@@ -26,7 +26,9 @@
 не подменяется экспортом.
 
 <p align="center">
-  <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога и панель оператора" width="800">
+  <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога" width="320">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/assets/card-preview.png" alt="MP AutoListing: карточка товара Beats Studio Pro (Black)" width="320">
 </p>
 
 ## Ключевые инварианты
@@ -91,9 +93,9 @@ marketplace-autolisting/
 ├── backend/                 # FastAPI, Celery, Outbox, TelegramAdapter, Alembic, тесты
 ├── frontend/                # SPA: Mini App + админ-панель
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
-├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup
-├── docs/                    # Документация WooCommerce, SVG-схемы
-├── .github/workflows/ci.yml
+├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
+├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
+├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── docker-compose*.yml
 ├── Makefile
 └── THIRD_PARTY_NOTICES.md
@@ -146,7 +148,7 @@ make dev
 | Область | Эндпоинты |
 | --- | --- |
 | **Meta** | `GET /meta` |
-| **Jobs** | `POST /jobs`, `GET /jobs/{id}`, `PATCH …/instructions`, `GET …/progress`, `GET …/quality-report` |
+| **Jobs** | `POST /jobs`, `GET /jobs/{id}`, `PATCH …/instructions`, `POST …/ai-decision`, `POST …/skip-file-retries`, `POST …/cancel`, `GET …/progress`, `GET …/quality-report` |
 | **Uploads** | `POST /uploads/sessions`, `POST /uploads/complete` |
 | **Cards** | список, версии, локали, media, review, regenerate, field-reviews, clarifications |
 | **Exports** | `POST /exports`, `GET /exports`, `GET /exports/{id}`, `GET …/download` |
@@ -159,7 +161,7 @@ make dev
 - Повторный экспорт с тем же fingerprint не дублирует объект в S3 (`content_sha256` в ключе).
 - CSV: UTF-8 BOM, CRLF, защита от formula injection (`'` перед `=`, `+`, `-`, `@`).
 
-## CI
+## CI / CD
 
 Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_request` и `push` в `main`/`develop`:
 
@@ -167,10 +169,12 @@ Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_reque
 | --- | --- |
 | `backend` | `make test-backend` + pyright |
 | `frontend` | `make test-frontend` |
-| `compose` | `make compose-config` (dev / tunnel / test / prod / vps) |
+| `compose` | `make compose-config` (dev / test / prod / prod+vps) |
 | `clamav` | `make clamav-smoke` |
 | `security` | `pip-audit`, `npm audit`, `gitleaks` |
 | `e2e` | Playwright после `frontend` |
+
+Workflow [`.github/workflows/cd.yml`](.github/workflows/cd.yml) при `push` в `main`, по тегу `v*.*.*` или вручную (`workflow_dispatch`) собирает production-образы в `ghcr.io`, синхронизирует конфиги на VPS и выполняет деплой с pre-deploy бэкапом БД и автооткатом; подробности — [`docs/deployment.md`](docs/deployment.md).
 
 Локально: `make test`. Лицензии ключевых зависимостей — [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 (в т. ч. замечание по AGPL `PyMuPDF`).
