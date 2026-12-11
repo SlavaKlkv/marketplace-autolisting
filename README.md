@@ -21,7 +21,13 @@
 > **принять → просканировать → разобрать → структурировать → согласовать →
 > экспортировать или опубликовать.**
 
-Канал ввода — Telegram Mini App (и HTTP API). Файлы сначала попадают в S3 quarantine
+<p align="center">
+  <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://mp-autolisting.slvklkv.com">mp-autolisting.slvklkv.com</a>
+</p>
+
+Канал ввода — Telegram Mini App (и REST API). Файлы сначала попадают в S3 quarantine
 и проходят ClamAV fail-closed; в pipeline допускаются только verified `VersionId`.
 Карточки версионируются (`PENDING` / `APPROVED` / `REJECTED`); публикация в магазин
 не подменяется экспортом.
