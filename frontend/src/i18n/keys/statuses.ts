@@ -59,9 +59,14 @@ export const statusKeys = {
     'zh-CN': '已处理文件：{{done}} / {{total}}',
   },
   retryFilesHeading: {
-    ru: 'Повторная обработка необработанных файлов',
-    en: 'Retrying unprocessed files',
-    'zh-CN': '重试未处理的文件',
+    ru: 'Повтор оставшихся файлов',
+    en: 'Retrying remaining files',
+    'zh-CN': '重试剩余文件',
+  },
+  retryFilesProgress: {
+    ru: 'Повтор',
+    en: 'Retry',
+    'zh-CN': '重试',
   },
   retryFilesHint: {
     ru: 'Круг {{round}} из {{max}} · Файлов: {{done}} из {{total}}',
