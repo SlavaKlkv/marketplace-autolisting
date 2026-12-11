@@ -15,6 +15,38 @@ from app.services.stage_runs import latest_stage_attempts
 from app.workers.tasks import _finish_document, _pause_for_ai_decision, reconcile_stale_stage_runs
 
 
+def test_finish_document_keeps_files_recorded_by_another_session(
+    session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
+) -> None:
+    """Параллельный воркер не затирает файлы, уже записанные другим воркером."""
+    job, first = make_job_and_doc()
+    second = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="second.csv",
+        content_sha256="b" * 64,
+        storage_key="quarantine/second.csv",
+        size_bytes=64,
+        scan_status="CLEAN",
+    )
+    session.add(second)
+    job.settings_snapshot = {"expected_files": 2}
+    session.commit()
+
+    other_factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    with other_factory() as other:
+        stale = other.get(ProcessingJob, job.id)
+        assert stale is not None
+        _finish_document(session, job_id=job.id, document_id=first.id, failed=False)
+        assert list(stale.settings_snapshot.get("finished_documents") or []) == []
+        _finish_document(other, job_id=job.id, document_id=second.id, failed=False)
+
+    session.expire_all()
+    fresh = session.get(ProcessingJob, job.id)
+    assert fresh is not None
+    assert set(fresh.settings_snapshot["finished_documents"]) == {str(first.id), str(second.id)}
+    assert fresh.workflow_status == "MATCHING"
+
+
 def test_finalize_waits_for_all_files_and_records_partial_set(
     session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
 ) -> None:
