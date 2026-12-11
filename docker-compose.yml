@@ -372,6 +372,8 @@ services:
   caddy:
     profiles: ["vps"]
     image: caddy:2-alpine
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"
