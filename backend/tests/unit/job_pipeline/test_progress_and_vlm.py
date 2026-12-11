@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -35,7 +36,7 @@ def test_build_job_progress_reports_smooth_weighted_percent(
 
     parse_run.status = StageRunStatus.SUCCEEDED.value
     session.flush()
-    assert build_job_progress(session, job).percent == 10
+    assert build_job_progress(session, job).percent == 15
 
     extract_run = ProcessingStageRun(
         processing_job_id=job.id,
@@ -52,7 +53,7 @@ def test_build_job_progress_reports_smooth_weighted_percent(
         extract_run.checkpoint = {"items_done": done, "items_total": 10}
         session.flush()
         extract_percents.append(build_job_progress(session, job).percent)
-    assert extract_percents == [14, 18, 22, 26, 30, 34, 38, 42, 46, 50]
+    assert extract_percents == [21, 27, 34, 40, 46, 53, 59, 65, 72, 78]
 
     extract_run.status = StageRunStatus.SUCCEEDED.value
     struct_run = ProcessingStageRun(
@@ -64,7 +65,7 @@ def test_build_job_progress_reports_smooth_weighted_percent(
     )
     session.add(struct_run)
     session.flush()
-    assert build_job_progress(session, job).percent == 65
+    assert build_job_progress(session, job).percent == 100
 
     card_run = ProcessingStageRun(
         processing_job_id=job.id,
@@ -80,11 +81,52 @@ def test_build_job_progress_reports_smooth_weighted_percent(
         card_run.checkpoint = {"items_done": done, "items_total": 5}
         session.flush()
         card_percents.append(build_job_progress(session, job).percent)
-    assert card_percents == [70, 76, 82, 88, 94]
+    assert card_percents == [100] * 5
 
     card_run.status = StageRunStatus.SUCCEEDED.value
     session.flush()
     assert build_job_progress(session, job).percent == 100
+
+
+def test_cards_expected_uses_latest_global_target_count(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Счётчики разных документов не складываются: каждый охватывает всю задачу."""
+    job, first_document = make_job_and_doc()
+    second_document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="second.csv",
+        content_sha256="b" * 64,
+        storage_key="quarantine/second.csv",
+        size_bytes=64,
+        scan_status="CLEAN",
+    )
+    session.add(second_document)
+    session.flush()
+    started = datetime.now(UTC)
+    session.add_all(
+        [
+            ProcessingStageRun(
+                processing_job_id=job.id,
+                source_document_id=first_document.id,
+                stage_name="card_content",
+                status=StageRunStatus.PAUSED.value,
+                checkpoint={"items_done": 0, "items_total": 113},
+                created_at=started,
+            ),
+            ProcessingStageRun(
+                processing_job_id=job.id,
+                source_document_id=second_document.id,
+                stage_name="card_content",
+                status=StageRunStatus.RUNNING.value,
+                checkpoint={"items_done": 0, "items_total": 358},
+                created_at=started + timedelta(seconds=1),
+            ),
+        ]
+    )
+    session.flush()
+    assert build_job_progress(session, job).cards_expected == 358
 
 
 def test_vlm_pipeline_updates_running_checkpoint_per_page(
@@ -171,9 +213,9 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
     )
     assert result.cards == 3
     assert observed_during_vlm == [
-        (StageRunStatus.RUNNING.value, 0, 3, 10),
-        (StageRunStatus.RUNNING.value, 1, 3, 21),
-        (StageRunStatus.RUNNING.value, 2, 3, 32),
+        (StageRunStatus.RUNNING.value, 0, 3, 15),
+        (StageRunStatus.RUNNING.value, 1, 3, 32),
+        (StageRunStatus.RUNNING.value, 2, 3, 50),
     ]
     final_progress = build_job_progress(session, job)
     assert final_progress.percent == 100

@@ -22,7 +22,7 @@ from app.providers.openrouter import OpenRouterChatProvider
 from app.providers.page_fetcher import PolicyPageFetcher
 from app.providers.text_router import ResilientTextRouter
 from app.providers.web_search import build_search_provider
-from app.schemas.enums import ProductEntityRole, StageRunStatus
+from app.schemas.enums import StageRunStatus
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.matching import choose_primary_media_id
@@ -173,10 +173,7 @@ def collect_card_targets(
         variants = variants_by_product.get(product.id, [])
         # description/category лежат в attributes варианта — без него facts теряют
         # текст и генератор дублирует title в description.
-        if product.entity_role == ProductEntityRole.MODEL.value:
-            targets: list[tuple[Product, ProductVariant | None]] = [(product, variant) for variant in variants]
-        else:
-            targets = [(product, variants[0] if variants else None)]
+        targets: list[tuple[Product, ProductVariant | None]] = [(product, variants[0] if variants else None)]
         for product_row, target_variant in targets:
             variant_id = target_variant.id if target_variant else None
             if (product_row.id, variant_id) in existing_card_keys:

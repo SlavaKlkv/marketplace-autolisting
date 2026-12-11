@@ -25,6 +25,12 @@ export interface JobProgress {
   ai_provider_rounds?: number;
   cards_expected?: number;
   current_stage?: string | null;
+  files_done?: number;
+  files_total?: number;
+  file_round?: number;
+  max_file_rounds?: number;
+  retry_files_done?: number;
+  retry_files_total?: number;
 }
 
 export interface QualityReport {
@@ -47,11 +53,17 @@ export interface QualityReport {
   };
 }
 
-export const createJob = (body: { task_description?: string; task_instructions?: string }) =>
-  request<JobPayload>('/api/v1/jobs', { method: 'POST', body });
+export const createJob = (body: {
+  task_description?: string;
+  task_instructions?: string;
+  expected_files?: number;
+}) => request<JobPayload>('/api/v1/jobs', { method: 'POST', body });
 
 export const cancelJob = (jobId: string) =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+
+export const skipFileRetries = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/skip-file-retries`, { method: 'POST' });
 
 export const decideAIFallback = (jobId: string, decision: 'retry_ai' | 'deterministic') =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/ai-decision`, {

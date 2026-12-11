@@ -185,6 +185,8 @@ def test_admin_requires_token_in_prod_and_when_configured(client: TestClient, jo
 def test_progress_polling_endpoint(
     client: TestClient, session: Session, job: ProcessingJob, make_card: Callable[..., ProductCard]
 ) -> None:
+    job.workflow_status = "PROCESSING"
+    session.commit()
     empty = client.get(f"/api/v1/jobs/{job.id}/progress").json()
     assert (empty["stages_total"], empty["percent"], empty["cards_total"]) == (0, 0, 0)
     session.add_all(
@@ -259,6 +261,20 @@ def test_cancel_finished_job_conflicts(client: TestClient, job: ProcessingJob) -
     response = client.post(f"/api/v1/jobs/{job.id}/cancel")
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "JOB_NOT_CANCELLABLE"
+
+
+def test_skip_file_retries_starts_matching_once(client: TestClient, session: Session, job: ProcessingJob) -> None:
+    job.workflow_status = "RETRYING_FILES"
+    job.settings_snapshot = {"file_round": 2, "failed_documents": [str(uuid4())]}
+    session.commit()
+    url = f"/api/v1/jobs/{job.id}/skip-file-retries"
+    response = client.post(url)
+    assert response.status_code == 200
+    assert response.json()["workflow_status"] == "MATCHING"
+    session.refresh(job)
+    assert job.settings_snapshot["skip_file_retries"] is True
+    assert session.query(OutboxEvent).filter_by(event_type="job.finalize_products").count() == 1
+    assert client.post(url).status_code == 409
 
 
 def test_ai_decision_requires_pause_and_schedules_remaining_cards(

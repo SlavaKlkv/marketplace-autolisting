@@ -172,6 +172,9 @@ def extract_rows_via_vlm(
         target_iter = iter([(None, raw_bytes, mime, locator)])
 
     vlm, sequential_only = _build_vlm_provider(settings)
+    if int(session.info.get("file_round") or 1) > 1:
+        # После сбоя снижаем параллелизм и повторяем только страницы без результата.
+        sequential_only = True
     budget = AIBudgetService(session)
     call_cost = vlm_call_cost(settings.vlm_primary_model)
     processed_count = len(completed_pages) if pdf_pages else 0
@@ -277,7 +280,7 @@ def extract_rows_via_vlm(
                     vlm_rows=len(extracted_rows),
                     completed_pages=completed_pages if pdf_pages else None,
                     extracted_rows=extracted_rows,
-                    vlm_incomplete=False,
+                    vlm_incomplete=True,
                     prev_rows_count=prev_rows_count,
                     commit_progress=commit_progress,
                 )
@@ -342,6 +345,20 @@ def extract_rows_via_vlm(
 
             if circuit_tripped or budget_exhausted:
                 break
+        if pdf_pages and len(completed_pages) < total_targets:
+            vlm_incomplete = True
+            update_vlm_checkpoint(
+                session,
+                extract_run,
+                items_done=len(completed_pages),
+                items_total=total_targets,
+                vlm_rows=len(extracted_rows),
+                completed_pages=completed_pages,
+                extracted_rows=extracted_rows,
+                vlm_incomplete=True,
+                prev_rows_count=prev_rows_count,
+                commit_progress=commit_progress,
+            )
     finally:
         close_fn = getattr(vlm, "close", None)
         if callable(close_fn):

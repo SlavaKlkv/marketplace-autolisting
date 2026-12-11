@@ -42,6 +42,7 @@ def create_celery_app() -> Celery:
         task_routes={
             "app.workers.tasks.process_document_stage": {"queue": QUEUE_CATALOG_PROCESSING},
             "app.workers.tasks.resume_card_generation_stage": {"queue": QUEUE_CATALOG_PROCESSING},
+            "app.workers.tasks.finalize_job_products": {"queue": QUEUE_CATALOG_PROCESSING},
             "app.workers.tasks.reconcile_stale_stage_runs": {"queue": QUEUE_CATALOG_PROCESSING},
             "app.workers.tasks.run_model_io_stage": {"queue": QUEUE_MODEL_IO},
         },

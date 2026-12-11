@@ -30,6 +30,7 @@ export function getWorkflowStatusMeta(status: string, t: TFunction): StatusMeta 
         color: 'gray',
       };
     case 'PROCESSING':
+    case 'RETRYING_FILES':
     case 'RUNNING':
     case 'IN_PROGRESS':
       return {
@@ -37,6 +38,10 @@ export function getWorkflowStatusMeta(status: string, t: TFunction): StatusMeta 
         description: t('wfProcessingDesc'),
         color: 'gray',
       };
+    case 'MATCHING':
+      return { label: t('matchingProducts'), description: t('matchingProducts'), color: 'gray' };
+    case 'GENERATING_CARDS':
+      return { label: t('cardProgress'), description: t('cardProgress'), color: 'gray' };
     case 'AWAITING_CLARIFICATION':
     case 'WAITING_USER':
       return {
@@ -155,6 +160,7 @@ export function getStatusColor(status: string): 'teal' | 'yellow' | 'red' | 'gra
       return 'yellow';
     case 'RUNNING':
     case 'PROCESSING':
+    case 'RETRYING_FILES':
     case 'IN_PROGRESS':
       return 'gray';
     default:
