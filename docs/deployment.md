@@ -65,3 +65,11 @@ ssh-keygen -t ed25519 -C "github-actions-mpa-deploy" -f ~/.ssh/mpa_deploy -N ""
 ```bash
 cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 ```
+
+## 4. Профиль ClamAV и флаг `CLAMAV_ENABLED` (DEV и PROD)
+
+Сервис `clamav` в [`docker-compose.yml`](../docker-compose.yml) вынесен в профиль `profiles: [clamav]`.
+
+- **DEV ([`Makefile`](../Makefile)):** `COMPOSE_DEV` всегда включает `--profile clamav`, поэтому `make dev` поднимает контейнер `clamav` вместе со стеком (в [`.env.dev.example`](../.env.dev.example) по умолчанию `CLAMAV_ENABLED=true`).
+- **PROD ([`deploy/scripts/deploy.sh`](../deploy/scripts/deploy.sh)):** профиль `--profile clamav` подключается автоматически только если в `.env.prod` задано `CLAMAV_ENABLED=true` (`1` / `yes`). При `CLAMAV_ENABLED=false` контейнер `clamav` не запускается.
+- **Локальный PROD (`make prod`):** `COMPOSE_PROD` в [`Makefile`](../Makefile) запускается без `--profile clamav` (в [`.env.prod.example`](../.env.prod.example) по умолчанию `CLAMAV_ENABLED=false`); для сборки образа `make prod-build` передаёт `--profile clamav` явно.
