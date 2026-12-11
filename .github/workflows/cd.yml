@@ -1,7 +1,7 @@
 # Production CD (Continuous Deployment) для Marketplace AutoListing.
 #
 # Поток доставки:
-#   1. Автоматически запускается при push в main (после прохождения CI в PR) или по тегу v*.
+#   1. Автоматически запускается при публикации релизного тега v*.*.* (например, v0.1.0).
 #   2. Также поддерживает ручной запуск (workflow_dispatch) для деплоя или отката на конкретный IMAGE_TAG.
 #   3. Собирает и публикует production-образы backend, frontend и clamav в GHCR с кешем Buildx.
 #   4. Синхронизирует compose/deploy/configs на VPS по SSH и выполняет deploy/scripts/deploy.sh
@@ -11,7 +11,6 @@ name: CD
 
 on:
   push:
-    branches: [main]
     tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
