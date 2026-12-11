@@ -259,3 +259,23 @@ def test_cancel_finished_job_conflicts(client: TestClient, job: ProcessingJob) -
     response = client.post(f"/api/v1/jobs/{job.id}/cancel")
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "JOB_NOT_CANCELLABLE"
+
+
+def test_ai_decision_requires_pause_and_schedules_remaining_cards(
+    client: TestClient, session: Session, job: ProcessingJob
+) -> None:
+    """Пользователь выбирает продолжение; сервер сохраняет режим и ставит незавершённый документ в очередь."""
+    document_id = str(uuid4())
+    job.workflow_status = "AWAITING_AI_DECISION"
+    job.settings_snapshot = {"ai_pending_documents": [document_id], "ai_provider_rounds": 2}
+    session.commit()
+    url = f"/api/v1/jobs/{job.id}/ai-decision"
+    response = client.post(url, json={"decision": "deterministic"})
+    assert response.status_code == 200
+    assert response.json()["workflow_status"] == "PROCESSING"
+    session.refresh(job)
+    assert job.settings_snapshot["card_generation_mode"] == "deterministic"
+    assert job.settings_snapshot["ai_pending_documents"] == []
+    event = session.query(OutboxEvent).filter_by(event_type="job.resume_card_generation").one()
+    assert event.payload == {"processing_job_id": str(job.id), "source_document_id": document_id}
+    assert client.post(url, json={"decision": "retry_ai"}).status_code == 409

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -17,6 +17,7 @@ from app.deps import get_sync_session
 from app.models import ProcessingJob
 from app.schemas.enums import ProcessingOutcome, WorkflowStatus
 from app.services.job_progress import build_job_progress
+from app.services.outbox import enqueue_outbox_event
 from app.services.quality_report import build_quality_report, compute_quality_metrics
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -135,6 +136,58 @@ class JobProgressResponse(BaseModel):
     open_clarifications: int
     current_clarification_id: UUID | None
     is_terminal: bool
+    ai_provider_rounds: int
+    cards_expected: int
+    current_stage: str | None
+
+
+class AIDecisionRequest(BaseModel):
+    """Выбор способа продолжения после недоступности AI-моделей."""
+
+    decision: Literal["retry_ai", "deterministic"]
+
+
+@router.post("/{job_id}/ai-decision", response_model=JobResponse)
+def decide_ai_fallback(
+    job_id: UUID, body: AIDecisionRequest, session: Session = Depends(get_sync_session)
+) -> JobResponse:
+    """Продолжает генерацию по явному решению пользователя."""
+    from app.errors import AppError, ErrorCategory
+
+    job = session.get(ProcessingJob, job_id, with_for_update=True)
+    if job is None:
+        get_processing_job_or_404(session, job_id)
+        raise AssertionError("unreachable")
+    if job.workflow_status != WorkflowStatus.AWAITING_AI_DECISION.value:
+        raise AppError(
+            code="AI_DECISION_NOT_PENDING",
+            message="Решение по AI-моделям сейчас не требуется.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+    snapshot = dict(job.settings_snapshot or {})
+    pending = list(snapshot.get("ai_pending_documents") or [])
+    snapshot["card_generation_mode"] = "deterministic" if body.decision == "deterministic" else "ai"
+    snapshot["ai_pending_documents"] = []
+    job.settings_snapshot = snapshot
+    job.workflow_status = WorkflowStatus.PROCESSING.value
+    for document_id in pending:
+        enqueue_outbox_event(
+            session,
+            event_type="job.resume_card_generation",
+            idempotency_key=f"job.ai_resume:{job_id}:{document_id}:{snapshot['ai_provider_rounds']}",
+            payload={"processing_job_id": str(job_id), "source_document_id": document_id},
+            processing_job_id=job_id,
+        )
+    session.commit()
+    return JobResponse(
+        id=job.id,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+        task_description=job.task_description,
+        task_instructions=job.task_instructions,
+    )
 
 
 @router.post("/{job_id}/cancel", response_model=JobResponse)
@@ -152,6 +205,7 @@ def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
                         WorkflowStatus.SCANNING.value,
                         WorkflowStatus.PROCESSING.value,
                         WorkflowStatus.AWAITING_CLARIFICATION.value,
+                        WorkflowStatus.AWAITING_AI_DECISION.value,
                     )
                 ),
             )
@@ -200,6 +254,9 @@ def get_job_progress(job_id: UUID, session: Session = Depends(get_sync_session))
         open_clarifications=snapshot.open_clarifications,
         current_clarification_id=snapshot.current_clarification_id,
         is_terminal=snapshot.is_terminal,
+        ai_provider_rounds=snapshot.ai_provider_rounds,
+        cards_expected=snapshot.cards_expected,
+        current_stage=snapshot.current_stage,
     )
 
 

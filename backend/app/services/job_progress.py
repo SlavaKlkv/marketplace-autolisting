@@ -20,7 +20,7 @@ _CANONICAL_STAGE_WEIGHTS: dict[str, int] = {
     "product_structuring": 10,
     "card_content": 35,
 }
-_CANONICAL_DEFAULT_RUNNING = 0.05
+_CANONICAL_DEFAULT_RUNNING = 0.0
 
 
 @dataclass(slots=True, frozen=True)
@@ -40,13 +40,16 @@ class JobProgressSnapshot:
     open_clarifications: int
     current_clarification_id: UUID | None
     is_terminal: bool
+    ai_provider_rounds: int
+    cards_expected: int
+    current_stage: str | None
 
 
 def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float:
     """Доля завершения отдельного этапа с учётом счётчиков в checkpoint."""
     if run.status in _STAGE_DONE:
         return 1.0
-    if run.status != StageRunStatus.RUNNING.value:
+    if run.status not in {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value}:
         return 0.0
     checkpoint = run.checkpoint if isinstance(run.checkpoint, dict) else {}
     done = checkpoint.get("items_done")
@@ -59,7 +62,8 @@ def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float
         and total > 0
         and done >= 0
     ):
-        return min(1.0, done / total)
+        # Финализация этапа — отдельная работа после последнего элемента.
+        return min(1.0, done / (total + 1))
     return default_running
 
 
@@ -67,8 +71,6 @@ def _compute_percent(
     session: Session,
     job_id: UUID,
     latest: list[ProcessingStageRun],
-    *,
-    stages_running: int,
 ) -> int:
     """Вычисляет процент выполнения: взвешенно для канонического пайплайна или по числу этапов."""
     if not latest:
@@ -86,9 +88,7 @@ def _compute_percent(
             _CANONICAL_STAGE_WEIGHTS[run.stage_name] * _stage_fraction(run, default_running=_CANONICAL_DEFAULT_RUNNING)
             for run in canonical_runs
         )
-        percent = min(100, max(0, round(weighted_sum / divisor)))
-        if stages_running > 0 and percent == 0:
-            return 1
+        percent = min(100, max(0, int(weighted_sum / divisor)))
         return percent
 
     total_progress = sum(_stage_fraction(run, default_running=0.0) for run in latest)
@@ -138,10 +138,27 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
         stages_succeeded=finished,
         stages_failed=sum(1 for status in statuses if status == StageRunStatus.FAILED.value),
         stages_running=stages_running,
-        percent=_compute_percent(session, job.id, latest, stages_running=stages_running),
+        percent=_compute_percent(session, job.id, latest),
         cards_total=cards_total,
         cards_approved=cards_approved,
         open_clarifications=open_clarifications,
         current_clarification_id=job.current_clarification_id,
         is_terminal=job.workflow_status in _TERMINAL_WORKFLOW,
+        ai_provider_rounds=int((job.settings_snapshot or {}).get("ai_provider_rounds") or 0),
+        cards_expected=max(
+            cards_total,
+            sum(
+                int(run.checkpoint.get("items_total") or 0)
+                for run in latest
+                if run.stage_name == "card_content" and isinstance(run.checkpoint, dict)
+            ),
+        ),
+        current_stage=next(
+            (
+                run.stage_name
+                for run in latest
+                if run.status in {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value}
+            ),
+            None,
+        ),
     )

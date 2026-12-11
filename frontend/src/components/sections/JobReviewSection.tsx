@@ -42,6 +42,7 @@ interface JobReviewSectionProps {
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onResetWorkspace: () => void;
   onCancelProcessing?: () => void;
+  onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
   marketplaceStatus?: MarketplaceStatus | null;
   publicationsByCard?: Record<string, CardPublicationSummary>;
   bulkPublishSummary?: BulkPublishResponse | null;
@@ -62,6 +63,7 @@ export function JobReviewSection({
   onBulkReview,
   onResetWorkspace,
   onCancelProcessing,
+  onAIDecision,
   marketplaceStatus = null,
   publicationsByCard = {},
   bulkPublishSummary = null,
@@ -73,7 +75,7 @@ export function JobReviewSection({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const targetPercent = Math.max(0, Math.min(100, progress?.percent ?? 0));
-  const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
+  const [displayedPercent, setDisplayedPercent] = useState(0);
   const displayedPercentRef = useRef(displayedPercent);
   displayedPercentRef.current = displayedPercent;
   const currentJobId = progress?.job_id ?? null;
@@ -81,16 +83,16 @@ export function JobReviewSection({
   const prevJobIdRef = useRef<string | null>(currentJobId);
 
   useEffect(() => {
+    let currentDisplayed = displayedPercentRef.current;
     if (prevJobIdRef.current !== currentJobId) {
       prevJobIdRef.current = currentJobId;
-      setDisplayedPercent(targetPercent);
-      return;
+      currentDisplayed = 0;
+      setDisplayedPercent(0);
     }
     if (!hasProgress) {
       setDisplayedPercent(0);
       return;
     }
-    const currentDisplayed = displayedPercentRef.current;
     if (currentDisplayed === targetPercent) {
       return;
     }
@@ -164,9 +166,13 @@ export function JobReviewSection({
             {onCancelProcessing &&
             progress &&
             !progress.is_terminal &&
-            ['AWAITING_UPLOAD', 'SCANNING', 'PROCESSING', 'AWAITING_CLARIFICATION'].includes(
-              progress.workflow_status,
-            ) ? (
+            [
+              'AWAITING_UPLOAD',
+              'SCANNING',
+              'PROCESSING',
+              'AWAITING_CLARIFICATION',
+              'AWAITING_AI_DECISION',
+            ].includes(progress.workflow_status) ? (
               <Button
                 variant="light"
                 color="red"
@@ -199,8 +205,38 @@ export function JobReviewSection({
                 {displayedPercent}%
               </Text>
             </Group>
-            <Progress value={displayedPercent} animated={!progress.is_terminal} size="md" />
-            {isWaitingCards ? (
+            <Progress
+              value={displayedPercent}
+              animated={
+                !progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'
+              }
+              size="md"
+            />
+            {(progress.cards_expected ?? 0) > 0 ? (
+              <Text size="xs" c="dimmed">
+                {t('cardCreationProgress', {
+                  done: progress.cards_total,
+                  total: progress.cards_expected ?? 0,
+                })}
+              </Text>
+            ) : null}
+            {progress.current_stage ? (
+              <Text size="xs" c="dimmed">
+                {t('currentProcessingStage', {
+                  stage: t(
+                    (
+                      {
+                        source_parse: 'stageSourceParse',
+                        catalog_extract: 'stageCatalogExtract',
+                        product_structuring: 'stageProductStructuring',
+                        card_content: 'stageCardContent',
+                      } as Record<string, string>
+                    )[progress.current_stage] ?? 'processingHeading',
+                  ),
+                })}
+              </Text>
+            ) : null}
+            {isWaitingCards && progress.workflow_status !== 'AWAITING_AI_DECISION' ? (
               <Group justify="space-between" align="center" wrap="wrap">
                 <Text size="xs" c="dimmed">
                   {t('reviewWaitingCards')}
@@ -216,6 +252,29 @@ export function JobReviewSection({
               </Group>
             ) : null}
           </Stack>
+        ) : null}
+
+        {progress?.workflow_status === 'AWAITING_AI_DECISION' ? (
+          <Alert color="yellow" variant="light" title={t('aiDecisionTitle')}>
+            <Stack gap="sm">
+              <Text size="sm">
+                {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
+              </Text>
+              <Group gap="xs">
+                <Button
+                  size="xs"
+                  variant="light"
+                  disabled={busy}
+                  onClick={() => onAIDecision?.('retry_ai')}
+                >
+                  {t('aiDecisionRetry')}
+                </Button>
+                <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
+                  {t('aiDecisionDeterministic')}
+                </Button>
+              </Group>
+            </Stack>
+          </Alert>
         ) : null}
 
         {cards.length > 0 ? (

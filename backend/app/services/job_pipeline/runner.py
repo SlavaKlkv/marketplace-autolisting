@@ -213,7 +213,9 @@ def continue_after_parse(
         commit_progress=commit_progress,
     )
 
-    if result.cards > 0 or (not result.needs_vlm_resume and has_existing_products):
+    if job.workflow_status == WorkflowStatus.AWAITING_AI_DECISION.value:
+        pass
+    elif result.cards > 0 or (not result.needs_vlm_resume and has_existing_products):
         job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
         job.processing_outcome = ProcessingOutcome.COMPLETED.value
     elif not result.needs_vlm_resume:

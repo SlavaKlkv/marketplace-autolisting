@@ -44,6 +44,12 @@ export function getWorkflowStatusMeta(status: string, t: TFunction): StatusMeta 
         description: t('wfWaitingUserDesc'),
         color: 'yellow',
       };
+    case 'AWAITING_AI_DECISION':
+      return {
+        label: t('aiDecisionTitle'),
+        description: t('aiDecisionShort'),
+        color: 'yellow',
+      };
     case 'READY_FOR_REVIEW':
     case 'COMPLETED':
     case 'SUCCEEDED':

@@ -74,7 +74,31 @@ describe('JobReviewSection', () => {
     expect(onCancelProcessing).toHaveBeenCalledOnce();
   });
 
-  it('показывает человеческий статус, открывает карточку и делает bulk review', () => {
+  it('показывает число неудачных циклов моделей и выбор продолжения', () => {
+    const onAIDecision = vi.fn();
+    renderWithProviders(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'AWAITING_AI_DECISION', ai_provider_rounds: 2 }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onResetWorkspace={vi.fn()}
+        onAIDecision={onAIDecision}
+      />,
+    );
+    expect(screen.getByText(/AI-моделям: 2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить запрос к AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать без AI' }));
+    expect(onAIDecision).toHaveBeenNthCalledWith(1, 'retry_ai');
+    expect(onAIDecision).toHaveBeenNthCalledWith(2, 'deterministic');
+  });
+
+  it('показывает человеческий статус, открывает карточку и делает bulk review', async () => {
     const onToggleSelection = vi.fn();
     const onOpenCard = vi.fn();
     const onBulkReview = vi.fn();
@@ -97,7 +121,7 @@ describe('JobReviewSection', () => {
 
     expect(screen.getByText('Идёт обработка')).toBeInTheDocument();
     expect(screen.queryByText(/RUNNING/)).not.toBeInTheDocument();
-    expect(screen.getByText(/50%/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/50%/)).toBeInTheDocument(), { timeout: 2000 });
     expect(screen.queryByRole('button', { name: 'Проверить' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Открыта' })).not.toBeInTheDocument();
 
@@ -161,6 +185,14 @@ describe('JobReviewSection', () => {
         onResetWorkspace={vi.fn()}
       />,
     );
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(60);
+    });
+    expect(screen.getByText('1%')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(540);
+    });
     expect(screen.getByText('10%')).toBeInTheDocument();
 
     rerender(

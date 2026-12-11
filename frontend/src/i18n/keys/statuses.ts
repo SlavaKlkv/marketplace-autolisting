@@ -13,6 +13,32 @@ export const statusKeys = {
     en: 'Cancel processing',
     'zh-CN': '取消处理',
   },
+  aiDecisionTitle: {
+    ru: 'Нужно выбрать способ продолжения',
+    en: 'Choose how to continue',
+    'zh-CN': '请选择继续方式',
+  },
+  aiDecisionShort: {
+    ru: 'AI-модели временно недоступны.',
+    en: 'AI models are temporarily unavailable.',
+    'zh-CN': 'AI 模型暂时不可用。',
+  },
+  aiDecisionDescription: {
+    ru: 'Попыток обращения ко всем доступным AI-моделям: {{rounds}}. Можно повторить запрос или создать оставшиеся карточки по подтверждённым данным без AI.',
+    en: 'Attempts across all available AI models: {{rounds}}. Retry or create the remaining cards from confirmed facts without AI.',
+    'zh-CN':
+      '已尝试所有可用 AI 模型 {{rounds}} 次。您可以重试，或仅根据已确认的数据生成剩余商品卡。',
+  },
+  aiDecisionRetry: {
+    ru: 'Повторить запрос к AI',
+    en: 'Retry AI',
+    'zh-CN': '重试 AI',
+  },
+  aiDecisionDeterministic: {
+    ru: 'Создать без AI',
+    en: 'Create without AI',
+    'zh-CN': '不使用 AI 生成',
+  },
   processingHeading: {
     ru: 'Готовим карточки товаров',
     en: 'Preparing your product cards',
@@ -38,6 +64,24 @@ export const statusKeys = {
     en: 'Catalog processing: {{done}}/{{total}} stages',
     'zh-CN': '目录处理：{{done}}/{{total}} 阶段',
   },
+  cardCreationProgress: {
+    ru: 'Создано карточек: {{done}} из {{total}}',
+    en: 'Cards created: {{done}} of {{total}}',
+    'zh-CN': '已创建商品卡：{{done}} / {{total}}',
+  },
+  currentProcessingStage: {
+    ru: 'Текущий этап: {{stage}}',
+    en: 'Current stage: {{stage}}',
+    'zh-CN': '当前阶段：{{stage}}',
+  },
+  stageSourceParse: { ru: 'Чтение файла', en: 'Reading file', 'zh-CN': '读取文件' },
+  stageCatalogExtract: { ru: 'Поиск товаров', en: 'Finding products', 'zh-CN': '提取商品' },
+  stageProductStructuring: {
+    ru: 'Структурирование товаров',
+    en: 'Structuring products',
+    'zh-CN': '整理商品',
+  },
+  stageCardContent: { ru: 'Создание карточек', en: 'Creating cards', 'zh-CN': '创建商品卡' },
   cardsSummaryLine: {
     ru: 'Найдено товаров: {{total}} · Одобрено: {{approved}}',
     en: 'Products found: {{total}} · Approved: {{approved}}',
