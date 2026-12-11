@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 320" width="1100" height="320" role="img" aria-labelledby="t d">
   <title id="t">Кольца fallback OCR и VLM</title>
-  <desc id="d">OCR: native текст → Paddle primary → Docling только как fallback. VLM: Nemotron Super VL primary, Nano Omni только spare, без эскалации по умолчанию.</desc>
+  <desc id="d">OCR: native текст → Paddle primary → Docling только как fallback. VLM: мультипровайдерный роутер Gemini API (gemini-4-hydrogen, gemini-3.8-flash) → OpenRouter / Lite (nemotron-3.5-super-vl, gemini-3.5-flash-lite) → auto-free и nemotron-3-nano-omni с cooldown и half-open возвратом.</desc>
   <defs>
     <style>
       .lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #e8eaf2; }
@@ -47,24 +47,28 @@
 
   <path d="M24 172 H1076" fill="none" stroke="#30363d" stroke-width="1.4"/>
 
-  <text class="lbl cap" x="24" y="204">VLM — облачные модели</text>
+  <text class="lbl cap" x="24" y="204">VLM — мультипровайдерный роутер (VLM_MODEL_PRIORITY)</text>
 
-  <rect x="24" y="224" width="280" height="70" rx="10" fill="#052e16" stroke="#34d399" stroke-width="1.8"/>
-  <text class="lbl h" x="164" y="250" text-anchor="middle">Nemotron Super VL</text>
-  <text class="mono s dim" x="164" y="272" text-anchor="middle">primary · OpenRouter free</text>
+  <rect x="24" y="224" width="236" height="70" rx="10" fill="#052e16" stroke="#34d399" stroke-width="1.8"/>
+  <text class="lbl h" x="142" y="250" text-anchor="middle">Gemini API (primary)</text>
+  <text class="mono s dim" x="142" y="272" text-anchor="middle">4-hydrogen → 3.8-flash</text>
 
-  <path class="spare" d="M304 259 H360" marker-end="url(#a-sp)"/>
-  <text class="lbl s dim" x="332" y="248" text-anchor="middle">spare</text>
+  <path class="flow" d="M260 259 H304" marker-end="url(#a)"/>
+  <text class="lbl s dim" x="282" y="248" text-anchor="middle">fail</text>
 
-  <rect x="360" y="224" width="280" height="70" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
-  <text class="lbl h" x="500" y="250" text-anchor="middle">Nemotron Nano Omni</text>
-  <text class="lbl s dim" x="500" y="272" text-anchor="middle">не опора эскалации</text>
+  <rect x="304" y="224" width="252" height="70" rx="10" fill="#292524" stroke="#fbbf24" stroke-width="1.5"/>
+  <text class="lbl h" x="430" y="250" text-anchor="middle">OpenRouter / Lite</text>
+  <text class="mono s dim" x="430" y="272" text-anchor="middle">nemotron-3.5-vl · 3.5-lite</text>
 
-  <path class="ok" d="M640 259 H700" marker-end="url(#a-ok)"/>
-  <rect x="700" y="224" width="220" height="70" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.5"/>
-  <text class="lbl h" x="810" y="250" text-anchor="middle">Structured JSON</text>
-  <text class="lbl s dim" x="810" y="272" text-anchor="middle">без Google-моделей</text>
+  <path class="spare" d="M556 259 H600" marker-end="url(#a-sp)"/>
+  <text class="lbl s dim" x="578" y="248" text-anchor="middle">free</text>
 
-  <text class="lbl s dim" x="940" y="258">без ключа</text>
-  <text class="mono s dim" x="940" y="278">→ skip VLM</text>
+  <rect x="600" y="224" width="224" height="70" rx="10" fill="#161b22" stroke="#6e7681" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text class="lbl h" x="712" y="250" text-anchor="middle">Auto-free / Nano</text>
+  <text class="lbl s dim" x="712" y="272" text-anchor="middle">cooldown &amp; half-open</text>
+
+  <path class="ok" d="M824 259 H868" marker-end="url(#a-ok)"/>
+  <rect x="868" y="224" width="208" height="70" rx="10" fill="#1e293b" stroke="#60a5fa" stroke-width="1.5"/>
+  <text class="lbl h" x="972" y="250" text-anchor="middle">Structured JSON</text>
+  <text class="lbl s dim" x="972" y="272" text-anchor="middle">без ключей → skip VLM</text>
 </svg>
