@@ -127,13 +127,45 @@ rollback_to_previous() {
   IMAGE_TAG="$PREV_TAG" "${COMPOSE_CMD[@]}" up -d --no-build --remove-orphans || true
 }
 
+sync_s3_config() {
+  set -a
+  # shellcheck disable=SC1091
+  source "$DEPLOY_DIR/.env.prod"
+  set +a
+
+  if [[ -n "${S3_ACCESS_KEY:-}" && -n "${S3_SECRET_KEY:-}" ]]; then
+    mkdir -p "$DEPLOY_DIR/deploy/s3"
+    cat > "$DEPLOY_DIR/deploy/s3/seaweedfs-s3.json" <<EOF
+{
+  "identities": [
+    {
+      "name": "autolisting-prod",
+      "credentials": [
+        {
+          "accessKey": "${S3_ACCESS_KEY}",
+          "secretKey": "${S3_SECRET_KEY}"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
+EOF
+    chmod 600 "$DEPLOY_DIR/deploy/s3/seaweedfs-s3.json"
+  fi
+}
+
 backup_database
+sync_s3_config
 
 echo "[deploy] Pulling images..."
 "${COMPOSE_CMD[@]}" pull
 
 echo "[deploy] Starting services..."
 "${COMPOSE_CMD[@]}" up -d --no-build --remove-orphans
+# Пересоздаём caddy и s3, чтобы bind-mount конфигов (Caddyfile, seaweedfs-s3.json)
+# гарантированно подхватил новый inode после rsync/генерации.
+"${COMPOSE_CMD[@]}" up -d --no-build --force-recreate --no-deps s3 caddy
 
 if ! wait_for_healthy backend || ! wait_for_healthy frontend || ! wait_for_healthy caddy; then
   echo "[deploy] Deployment verification failed. Collecting diagnostics..." >&2

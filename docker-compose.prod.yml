@@ -63,7 +63,7 @@ services:
       WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
       WOOCOMMERCE_ADMIN_PASSWORD: ${WOOCOMMERCE_ADMIN_PASSWORD:?Set WOOCOMMERCE_ADMIN_PASSWORD in .env.prod}
       WOOCOMMERCE_CURRENCY: ${WOOCOMMERCE_CURRENCY:-RUB}
-    entrypoint: ["sh", "-c", "mkdir -p /var/www/html/wp-content/upgrade && chown 82:82 /run/woocommerce /var/www/html/wp-content/upgrade /var/www/html/wp-content/themes && exec su www-data -s /bin/sh -c 'sh /setup/setup.sh'"]
+    entrypoint: ["sh", "-c", "mkdir -p /var/www/html/wp-content/upgrade /var/www/html/wp-content/plugins /var/www/html/wp-content/themes && chown -R 82:82 /run/woocommerce /var/www/html/wp-content/upgrade /var/www/html/wp-content/plugins /var/www/html/wp-content/themes && exec su www-data -s /bin/sh -c 'sh /setup/setup.sh'"]
     volumes:
       - woocommerce_html:/var/www/html
       - woocommerce_secrets:/run/woocommerce
