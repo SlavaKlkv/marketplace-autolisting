@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import logging
 import threading
+import time
 from types import TracebackType
 from typing import Any, Self
 
 import httpx
+from redis import Redis
 
 from app.providers import openrouter as openrouter_mod
 from app.providers.openrouter import _extract_json_object
@@ -20,6 +24,30 @@ logger = logging.getLogger(__name__)
 
 class ProviderCycleExhausted(ValueError):
     """Все доступные текстовые модели недоступны в текущем цикле."""
+
+
+@contextmanager
+def _provider_request_slot(redis_url: str | None) -> Iterator[None]:
+    """Ограничивает число одновременных запросов во всех процессах двумя."""
+    if redis_url is None:
+        yield
+        return
+    client = Redis.from_url(redis_url)
+    deadline = time.monotonic() + 1800
+    try:
+        while time.monotonic() < deadline:
+            for index in range(2):
+                lock = client.lock(f"mpa:text-provider:slot:{index}", timeout=180, blocking=False)
+                if lock.acquire(blocking=False):
+                    try:
+                        yield
+                    finally:
+                        lock.release()
+                    return
+            time.sleep(0.2)
+        raise TimeoutError("Лимит ожидания свободного запроса к AI-модели исчерпан")
+    finally:
+        client.close()
 
 
 class GeminiChatProvider:
@@ -120,6 +148,7 @@ class ResilientTextRouter:
         max_cooldown_seconds: float = 300.0,
         client: httpx.Client | None = None,
         openrouter_cls: type[Any] | None = None,
+        request_limit_redis_url: str | None = None,
     ) -> None:
         self._gemini_key = gemini_api_key.strip()
         self._gemini_base_url = gemini_base_url
@@ -127,6 +156,7 @@ class ResilientTextRouter:
         self._openrouter_url = openrouter_url
         self._timeout_seconds = timeout_seconds
         self._external_client = client
+        self._request_limit_redis_url = request_limit_redis_url
         self._openrouter_cls = openrouter_cls or openrouter_mod.OpenRouterChatProvider
 
         candidates: list[ModelCandidate] = []
@@ -210,13 +240,14 @@ class ResilientTextRouter:
         schema_name: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
-        result = self._call_candidate(
-            candidate,
-            client=client,
-            prompt=prompt,
-            schema_name=schema_name,
-            payload=payload,
-        )
+        with _provider_request_slot(self._request_limit_redis_url):
+            result = self._call_candidate(
+                candidate,
+                client=client,
+                prompt=prompt,
+                schema_name=schema_name,
+                payload=payload,
+            )
         self.cooldowns.mark_success(candidate.key)
         with self._state_lock:
             self.last_provider_used = candidate.provider

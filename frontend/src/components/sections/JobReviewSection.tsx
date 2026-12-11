@@ -75,7 +75,7 @@ export function JobReviewSection({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const targetPercent = Math.max(0, Math.min(100, progress?.percent ?? 0));
-  const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
+  const [displayedPercent, setDisplayedPercent] = useState(0);
   const displayedPercentRef = useRef(displayedPercent);
   displayedPercentRef.current = displayedPercent;
   const currentJobId = progress?.job_id ?? null;
@@ -83,16 +83,16 @@ export function JobReviewSection({
   const prevJobIdRef = useRef<string | null>(currentJobId);
 
   useEffect(() => {
+    let currentDisplayed = displayedPercentRef.current;
     if (prevJobIdRef.current !== currentJobId) {
       prevJobIdRef.current = currentJobId;
-      setDisplayedPercent(targetPercent);
-      return;
+      currentDisplayed = 0;
+      setDisplayedPercent(0);
     }
     if (!hasProgress) {
       setDisplayedPercent(0);
       return;
     }
-    const currentDisplayed = displayedPercentRef.current;
     if (currentDisplayed === targetPercent) {
       return;
     }
@@ -212,6 +212,30 @@ export function JobReviewSection({
               }
               size="md"
             />
+            {(progress.cards_expected ?? 0) > 0 ? (
+              <Text size="xs" c="dimmed">
+                {t('cardCreationProgress', {
+                  done: progress.cards_total,
+                  total: progress.cards_expected ?? 0,
+                })}
+              </Text>
+            ) : null}
+            {progress.current_stage ? (
+              <Text size="xs" c="dimmed">
+                {t('currentProcessingStage', {
+                  stage: t(
+                    (
+                      {
+                        source_parse: 'stageSourceParse',
+                        catalog_extract: 'stageCatalogExtract',
+                        product_structuring: 'stageProductStructuring',
+                        card_content: 'stageCardContent',
+                      } as Record<string, string>
+                    )[progress.current_stage] ?? 'processingHeading',
+                  ),
+                })}
+              </Text>
+            ) : null}
             {isWaitingCards && progress.workflow_status !== 'AWAITING_AI_DECISION' ? (
               <Group justify="space-between" align="center" wrap="wrap">
                 <Text size="xs" c="dimmed">

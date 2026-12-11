@@ -23,6 +23,8 @@ export interface JobProgress {
   current_clarification_id: string | null;
   is_terminal: boolean;
   ai_provider_rounds?: number;
+  cards_expected?: number;
+  current_stage?: string | null;
 }
 
 export interface QualityReport {
