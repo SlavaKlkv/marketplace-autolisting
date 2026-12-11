@@ -14,6 +14,14 @@
 		reverse_proxy backend:8000
 	}
 
+	handle /autolisting-quarantine/* {
+		reverse_proxy s3:9000
+	}
+
+	handle /autolisting-storage/* {
+		reverse_proxy s3:9000
+	}
+
 	handle {
 		reverse_proxy frontend:8080
 	}
