@@ -30,9 +30,23 @@ logger = get_logger(__name__)
 MAX_FILE_ROUNDS = 3
 
 
+def _lock_job(session: Session, job_id: UUID) -> ProcessingJob:
+    """Блокирует строку задачи и перечитывает её из базы.
+
+    У сессии воркера `expire_on_commit=False`, поэтому объект в identity map хранит
+    снимок `settings_snapshot` с начала задачи. `SELECT FOR UPDATE` без обновления
+    вернул бы этот устаревший снимок, и параллельный воркер затёр бы чужие файлы.
+    """
+    job = session.get(ProcessingJob, job_id)
+    if job is None:
+        raise LookupError(job_id)
+    session.refresh(job, with_for_update=True)
+    return job
+
+
 def _finish_document(session: Session, *, job_id: UUID, document_id: UUID, failed: bool, round_number: int = 1) -> None:
     """После обработки всех заявленных файлов ставит единую задачу сопоставления."""
-    job = session.execute(select(ProcessingJob).where(ProcessingJob.id == job_id).with_for_update()).scalar_one()
+    job = _lock_job(session, job_id)
     if job.workflow_status not in {WorkflowStatus.PROCESSING.value, WorkflowStatus.RETRYING_FILES.value}:
         return
     snapshot = dict(job.settings_snapshot or {})
@@ -98,7 +112,7 @@ def _finish_document(session: Session, *, job_id: UUID, document_id: UUID, faile
 def _pause_for_ai_decision(session: Session, *, job_id: UUID, document_id: UUID) -> None:
     """Сохраняет остановку генерации и номер неудачного цикла провайдеров."""
     session.rollback()
-    job = session.execute(select(ProcessingJob).where(ProcessingJob.id == job_id).with_for_update()).scalar_one()
+    job = _lock_job(session, job_id)
     snapshot = dict(job.settings_snapshot or {})
     pending = set(snapshot.get("ai_pending_documents") or [])
     pending.add(str(document_id))
