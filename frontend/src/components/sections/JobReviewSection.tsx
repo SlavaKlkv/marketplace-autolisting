@@ -212,7 +212,7 @@ export function JobReviewSection({
                 {creatingCards
                   ? t('cardProgress')
                   : progress.workflow_status === 'RETRYING_FILES'
-                    ? t('retryFilesHeading')
+                    ? t('retryFilesProgress')
                     : t('fileProgress')}
                 : {displayedPercent}%
               </Text>

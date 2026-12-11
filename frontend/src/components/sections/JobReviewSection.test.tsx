@@ -98,6 +98,8 @@ describe('JobReviewSection', () => {
         onSkipFileRetries={onSkipFileRetries}
       />,
     );
+    expect(screen.getByRole('heading', { name: 'Повтор оставшихся файлов' })).toBeInTheDocument();
+    expect(screen.getByText('Повтор: 50%')).toBeInTheDocument();
     expect(screen.getByText('Круг 2 из 3 · Файлов: 1 из 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Пропустить повторы' }));
     expect(onSkipFileRetries).toHaveBeenCalledOnce();
