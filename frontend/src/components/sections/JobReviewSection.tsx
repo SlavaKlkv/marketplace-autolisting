@@ -77,24 +77,17 @@ export function JobReviewSection({
   const displayedPercentRef = useRef(displayedPercent);
   displayedPercentRef.current = displayedPercent;
   const currentJobId = progress?.job_id ?? null;
-  const hasProgress = progress !== null;
+  const isTerminal = progress?.is_terminal ?? false;
   const prevJobIdRef = useRef<string | null>(currentJobId);
 
   useEffect(() => {
-    let currentDisplayed = displayedPercentRef.current;
     if (prevJobIdRef.current !== currentJobId) {
       prevJobIdRef.current = currentJobId;
-      currentDisplayed = targetPercent;
       setDisplayedPercent(targetPercent);
-    }
-    if (!hasProgress) {
-      setDisplayedPercent(0);
       return;
     }
-    if (currentDisplayed === targetPercent) {
-      return;
-    }
-    if (currentDisplayed > targetPercent) {
+    const currentDisplayed = displayedPercentRef.current;
+    if (!currentJobId || isTerminal || currentDisplayed >= targetPercent) {
       setDisplayedPercent(targetPercent);
       return;
     }
@@ -111,7 +104,7 @@ export function JobReviewSection({
       });
     }, stepDelayMs);
     return () => window.clearInterval(timer);
-  }, [currentJobId, hasProgress, targetPercent]);
+  }, [currentJobId, isTerminal, targetPercent]);
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
