@@ -114,11 +114,11 @@ make env-init
 make dev
 ```
 
-| Окружение | Команда | Порты |
+| Окружение | Команда | Порты и ссылки |
 | --- | --- | --- |
-| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, WooCommerce `:8081`, RabbitMQ UI `:15672`, S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
+| **DEV** | `make dev` | Frontend ([`http://localhost:5173`](http://localhost:5173)), API / Swagger ([`http://localhost:8000/docs`](http://localhost:8000/docs)), WooCommerce ([`http://localhost:8081`](http://localhost:8081)), RabbitMQ UI ([`http://localhost:15672`](http://localhost:15672)), S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
 | **TEST** | `make test` | Изолированный прогон без публикации портов |
-| **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
+| **PROD** | `make prod` | Frontend Nginx ([`http://localhost:3080`](http://localhost:3080)), Backend / Swagger ([`http://localhost:8001/docs`](http://localhost:8001/docs)); профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
 
 Шаблоны переменных: [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example),
 [`.env.test.example`](.env.test.example), [`.env.prod.example`](.env.prod.example).
