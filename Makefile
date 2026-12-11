@@ -6,7 +6,7 @@
 	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
 
 # --- Конфигурации Compose по окружениям ---
-COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compose.dev.yml  --env-file .env.dev
+COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compose.dev.yml  --env-file .env.dev --profile clamav
 COMPOSE_TEST = docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test
 COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod
 
