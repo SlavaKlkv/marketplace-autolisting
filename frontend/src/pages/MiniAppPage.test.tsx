@@ -147,6 +147,10 @@ describe('MiniAppPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
     await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
     expect(screen.queryByText('Карточка товара')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Назад к загрузке/ }));
+    await waitFor(() =>
+      expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument(),
+    );
   });
 
   it('отменяет обработку и показывает конечный статус', async () => {

@@ -7,13 +7,22 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({ page }) => {
+test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByText('Открыть по id загрузки').click();
   await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
   await expect(page.getByText('100%')).toBeVisible();
+  const backToUpload = page.getByRole('button', { name: '← Назад к загрузке', exact: true });
+  await expect(backToUpload).toBeVisible();
+  const backBox = await backToUpload.boundingBox();
+  const reviewBox = await page.getByRole('heading', { name: 'Проверка карточек' }).boundingBox();
+  expect(backBox && reviewBox && backBox.y < reviewBox.y).toBeTruthy();
+  await page.screenshot({ path: testInfo.outputPath('review-mobile.png'), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({ path: testInfo.outputPath('review-mobile-dark.png'), fullPage: true });
 
   await page.getByRole('button', { name: /E2E Товар/ }).click();
   await expect(page.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue(
@@ -30,6 +39,8 @@ test('загрузка задачи показывает прогресс, сп�
 
   await page.getByRole('button', { name: '← Назад к списку', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  await backToUpload.click();
+  await expect(page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' })).toBeVisible();
 });
 
 test('ожидание карточек поясняет внутренний прогресс обработки', async ({ page }, testInfo) => {

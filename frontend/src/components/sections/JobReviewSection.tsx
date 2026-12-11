@@ -40,7 +40,6 @@ interface JobReviewSectionProps {
   onOpenCard: (cardId: string) => void;
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
-  onResetWorkspace: () => void;
   onCancelProcessing?: () => void;
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
   marketplaceStatus?: MarketplaceStatus | null;
@@ -61,7 +60,6 @@ export function JobReviewSection({
   onOpenCard,
   busy,
   onBulkReview,
-  onResetWorkspace,
   onCancelProcessing,
   onAIDecision,
   marketplaceStatus = null,
@@ -75,7 +73,7 @@ export function JobReviewSection({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const targetPercent = Math.max(0, Math.min(100, progress?.percent ?? 0));
-  const [displayedPercent, setDisplayedPercent] = useState(0);
+  const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
   const displayedPercentRef = useRef(displayedPercent);
   displayedPercentRef.current = displayedPercent;
   const currentJobId = progress?.job_id ?? null;
@@ -86,8 +84,8 @@ export function JobReviewSection({
     let currentDisplayed = displayedPercentRef.current;
     if (prevJobIdRef.current !== currentJobId) {
       prevJobIdRef.current = currentJobId;
-      currentDisplayed = 0;
-      setDisplayedPercent(0);
+      currentDisplayed = targetPercent;
+      setDisplayedPercent(targetPercent);
     }
     if (!hasProgress) {
       setDisplayedPercent(0);
@@ -183,15 +181,6 @@ export function JobReviewSection({
                 {t('cancelProcessing')}
               </Button>
             ) : null}
-            <Button
-              variant="subtle"
-              color="gray"
-              size="xs"
-              onClick={onResetWorkspace}
-              disabled={busy}
-            >
-              {t('uploadNewCatalog')}
-            </Button>
           </Group>
         </Group>
 
@@ -439,13 +428,11 @@ export function JobReviewSection({
                   : null;
                 const isActive = activeCardId === card.card_id;
                 return (
-                  <Group
+                  <Stack
                     key={card.card_id}
                     role="button"
                     tabIndex={0}
                     aria-current={isActive ? 'true' : undefined}
-                    justify="space-between"
-                    wrap="nowrap"
                     gap="sm"
                     p="sm"
                     className="mp-surface-subtle mp-surface-clickable"
@@ -461,7 +448,7 @@ export function JobReviewSection({
                       }
                     }}
                   >
-                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, width: '100%' }}>
                       <div onClick={(event) => event.stopPropagation()}>
                         <Checkbox
                           aria-label={card.title ?? t('cardUntitled')}
@@ -483,7 +470,7 @@ export function JobReviewSection({
                       </Stack>
                     </Group>
 
-                    <Group gap="xs" style={{ flexShrink: 0 }} wrap="nowrap">
+                    <Group gap="xs" wrap="wrap" style={{ minWidth: 0, paddingLeft: 36 }}>
                       {pubMeta ? (
                         <Badge color={pubMeta.color} variant="light" size="sm">
                           {pubMeta.label}
@@ -509,7 +496,7 @@ export function JobReviewSection({
                         {approval.label}
                       </Badge>
                     </Group>
-                  </Group>
+                  </Stack>
                 );
               })}
             </Stack>
