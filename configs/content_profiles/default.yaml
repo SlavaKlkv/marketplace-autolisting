@@ -29,6 +29,10 @@ config:
   categories:
     - code: ELECTRONICS.DEVICES
       path: Электроника / Гаджеты и устройства
+      localized_paths:
+        ru: Электроника / Гаджеты и устройства
+        en: Electronics / Gadgets & Devices
+        zh-CN: 电子产品 / 数码设备
       keywords:
         [
           смартфон,
@@ -61,6 +65,10 @@ config:
         ]
     - code: HOME.FURNITURE
       path: Дом и сад / Мебель
+      localized_paths:
+        ru: Дом и сад / Мебель
+        en: Home & Garden / Furniture
+        zh-CN: 家居与园艺 / 家具
       keywords:
         [
           кресло,
@@ -86,6 +94,10 @@ config:
         ]
     - code: HOME.PLUMBING
       path: Дом и ремонт / Сантехника
+      localized_paths:
+        ru: Дом и ремонт / Сантехника
+        en: Home & Renovation / Plumbing
+        zh-CN: 家装建材 / 卫浴洁具
       keywords:
         [
           унитаз,
@@ -112,6 +124,10 @@ config:
         ]
     - code: HOME.APPLIANCES
       path: Бытовая техника / Техника для дома и кухни
+      localized_paths:
+        ru: Бытовая техника / Техника для дома и кухни
+        en: Home Appliances / Home & Kitchen
+        zh-CN: 家用电器 / 厨卫及生活电器
       keywords:
         [
           пылесос,
@@ -141,6 +157,10 @@ config:
         ]
     - code: APPAREL.CLOTHING_SHOES
       path: Одежда и обувь
+      localized_paths:
+        ru: Одежда и обувь
+        en: Clothing & Footwear
+        zh-CN: 服装鞋靴
       keywords:
         [
           куртка,
@@ -172,6 +192,10 @@ config:
         ]
     - code: BEAUTY.HEALTH
       path: Красота и здоровье
+      localized_paths:
+        ru: Красота и здоровье
+        en: Beauty & Health
+        zh-CN: 美妆个护与健康
       keywords:
         [
           крем,
@@ -196,6 +220,10 @@ config:
         ]
     - code: TOOLS.HARDWARE
       path: Строительство и ремонт / Инструменты и крепёж
+      localized_paths:
+        ru: Строительство и ремонт / Инструменты и крепёж
+        en: Construction & DIY / Tools & Hardware
+        zh-CN: 五金建材 / 工具与紧固件
       keywords:
         [
           дрель,
@@ -223,6 +251,10 @@ config:
   fallback_category:
     code: UNCATEGORIZED
     path: Без категории
+    localized_paths:
+      ru: Без категории
+      en: Uncategorized
+      zh-CN: 未分类
   # Предварительная Marketplace Listing Readiness
   readiness:
     required_fields: [title, description, price, category]

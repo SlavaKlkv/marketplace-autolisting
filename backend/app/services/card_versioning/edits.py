@@ -97,6 +97,8 @@ def edit_card(
             item["fields"]["user_edited"] = True
         if price is not None or clear_price:
             item["fields"]["price_display"] = price_display(payload.get("price"), item["locale"], snapshot)
+        if category is not None:
+            item["fields"].pop("category_path", None)
 
     if card_fingerprint(payload, locales) == current.fingerprint:
         return VersionResult(current, created=False)

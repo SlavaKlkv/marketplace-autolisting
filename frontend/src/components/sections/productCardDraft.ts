@@ -146,10 +146,15 @@ export function buildInitialDraft(
   const priceCurrency =
     cardDetail.price?.currency ?? facts.currency ?? defaultCurrencyForLocale(locale);
 
+  const localeCategoryPath =
+    typeof activeLocale?.fields?.category_path === 'string' &&
+    activeLocale.fields.category_path.trim()
+      ? activeLocale.fields.category_path
+      : undefined;
   const category =
     cardDetail.category_code === 'UNCATEGORIZED'
       ? ''
-      : (cardDetail.category_path ?? facts.category ?? '');
+      : (localeCategoryPath ?? cardDetail.category_path ?? facts.category ?? '');
 
   const brand = readEditableAttribute('brand', attributes, facts, origins);
   const sku = readEditableAttribute('sku', attributes, facts, origins, ['source_product_code']);

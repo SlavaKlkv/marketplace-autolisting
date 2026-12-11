@@ -320,3 +320,46 @@ def test_translation_failure_logs_warning(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert locales["en"]["fields"]["translation_status"] == "TEMPLATE"
     assert any("Ошибка перевода (ru -> en): RuntimeError: 402 Payment Required" in item for item in warnings)
+
+
+def test_categorize_returns_localized_path_for_selected_locale() -> None:
+    """Детерминированная категоризация возвращает путь категории на выбранном языке карточки."""
+    from app.agents.card_content.categorize import categorize
+
+    profile = load_profile()
+    facts = {"title": "Beats Wireless Headphones"}
+    assert categorize(facts, profile, locale="ru").path == "Электроника / Гаджеты и устройства"
+    assert categorize(facts, profile, locale="en").path == "Electronics / Gadgets & Devices"
+    assert categorize(facts, profile, locale="zh-CN").path == "电子产品 / 数码设备"
+
+    unknown = {"title": "Неизвестный товар XYZ"}
+    assert categorize(unknown, profile, locale="ru").path == "Без категории"
+    assert categorize(unknown, profile, locale="en").path == "Uncategorized"
+    assert categorize(unknown, profile, locale="zh-CN").path == "未分类"
+
+
+def test_build_locales_populates_localized_category_path() -> None:
+    """Локали карточки содержат category_path на языке каждой локали (из правил или через переводчик)."""
+    profile = load_profile()
+    payload = _payload()
+    payload["category"] = {"code": "ELECTRONICS.DEVICES", "path": "Электроника / Гаджеты и устройства"}
+    locales = {item["locale"]: item for item in build_locales(payload, profile=profile)}
+    assert locales["ru"]["fields"]["category_path"] == "Электроника / Гаджеты и устройства"
+    assert locales["en"]["fields"]["category_path"] == "Electronics / Gadgets & Devices"
+    assert locales["zh-CN"]["fields"]["category_path"] == "电子产品 / 数码设备"
+
+    class _CategoryTranslator:
+        def translate(self, *, text: str, source_language: str, target_language: str) -> str:
+            del source_language
+            return f"[{target_language}] {text}"
+
+    generated_payload = _payload()
+    generated_payload["category"] = {"code": "GENERATED", "path": "Электроника / Наушники"}
+    generated_payload["generation"] = {"locale": "ru", "fallback_fields": []}
+    gen_locales = {
+        item["locale"]: item
+        for item in build_locales(generated_payload, profile=profile, translator=_CategoryTranslator())
+    }
+    assert gen_locales["ru"]["fields"]["category_path"] == "Электроника / Наушники"
+    assert gen_locales["en"]["fields"]["category_path"] == "[en] Электроника / Наушники"
+    assert gen_locales["zh-CN"]["fields"]["category_path"] == "[zh-CN] Электроника / Наушники"

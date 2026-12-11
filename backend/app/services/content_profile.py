@@ -36,7 +36,12 @@ class CategoryRule(BaseModel):
 
     code: str = Field(min_length=1)
     path: str = Field(min_length=1)
+    localized_paths: dict[str, str] = Field(default_factory=dict)
     keywords: list[str] = Field(default_factory=list)
+
+    def path_for_locale(self, locale: str) -> str:
+        """Возвращает путь категории для указанной локали с фолбэком на основной `path`."""
+        return self.localized_paths.get(locale) or self.path
 
 
 class FallbackCategory(BaseModel):
@@ -46,6 +51,11 @@ class FallbackCategory(BaseModel):
 
     code: str = "UNCATEGORIZED"
     path: str = "Без категории"
+    localized_paths: dict[str, str] = Field(default_factory=dict)
+
+    def path_for_locale(self, locale: str) -> str:
+        """Возвращает путь категории по умолчанию для указанной локали."""
+        return self.localized_paths.get(locale) or self.path
 
 
 class ReadinessRules(BaseModel):
