@@ -61,22 +61,23 @@ export function useJobWorkspace() {
   const cardsCountRef = useRef(0);
   cardsCountRef.current = cards.length;
 
-  const loadJob = useCallback(async (id: string) => {
-    const normalized = id.trim();
-    if (!normalized) {
-      return;
-    }
-    setJobId(normalized);
-    const [nextProgress, nextCards] = await Promise.all([
-      fetchJobProgress(normalized),
-      fetchCards(normalized),
-    ]);
-    setProgress(nextProgress);
-    setCards(nextCards);
-    setActiveCardId((current) =>
-      current && nextCards.some((card) => card.card_id === current) ? current : null,
-    );
-  }, []);
+  const loadJob = useCallback(
+    async (id: string) => {
+      const normalized = id.trim();
+      if (!normalized) {
+        return;
+      }
+      setJobId(normalized);
+      const [nextProgress, nextCards] = await Promise.all([
+        fetchJobProgress(normalized),
+        fetchCards(normalized),
+      ]);
+      setProgress(nextProgress);
+      setCards(nextCards);
+      setActiveCardId((current) => (jobId && jobId !== normalized ? null : current));
+    },
+    [jobId],
+  );
 
   useEffect(() => {
     if (!jobId || progress?.is_terminal) {
@@ -91,9 +92,6 @@ export function useJobWorkspace() {
             try {
               const nextCards = await fetchCards(jobId);
               setCards(nextCards);
-              setActiveCardId((current) =>
-                current && nextCards.some((card) => card.card_id === current) ? current : null,
-              );
             } catch {
               // ignore transient card fetch failures during polling
             }
