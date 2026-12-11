@@ -158,9 +158,14 @@ class CatalogExtractionAgent:
             field = self.map_header(header, header_mapping) or header
             row[field] = value
             locators[field] = str(block.get("source_locator"))
-        if row:
-            result.rows.append(row)
-            result.locators.append(locators)
+        if not row or self._is_repeated_header(row, header_mapping):
+            return
+        result.rows.append(row)
+        result.locators.append(locators)
+
+    def _is_repeated_header(self, row: dict[str, Any], header_mapping: dict[str, str] | None) -> bool:
+        """Повтор шапки: каждое значение само является заголовком своей колонки."""
+        return all(self.map_header(str(value), header_mapping) == field for field, value in row.items())
 
     def run(
         self,

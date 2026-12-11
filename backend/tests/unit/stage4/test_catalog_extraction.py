@@ -161,6 +161,28 @@ def test_text_blocks_extract_labelled_values() -> None:
     assert all(loc == "t.txt:chars:0-80" for loc in result.evidence_locators.values())
 
 
+def test_repeated_header_row_is_skipped() -> None:
+    """Строка, где в ячейках снова написаны названия колонок, не становится INVALID_VALUE."""
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Price List"
+    sheet.append(["SKU", "Name", "Price", "Currency"])
+    sheet.append(["sku", "name", "price", "currency"])
+    sheet.append(["A1", "Лампа", 15.5, "USD"])
+    sheet.append(["A2", "Стул", "price", "EUR"])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    blocks = XlsxParser(LIMITS).parse(buffer.getvalue(), mime_type=XLSX_MIME, source_name="supplier_workbook_v0.5.xlsx")
+    result = CatalogExtractionAgent().run(JOB, blocks)
+    invalid = {(i["field"], i["raw"]) for i in result.issues if i["type"] == "INVALID_VALUE"}
+    assert invalid == {("price", "price")}
+    prices = [e.normalized_candidate for e in result.evidence if e.target_field == "price"]
+    assert prices == ["15.5"]
+    titles = {e.raw_value for e in result.evidence if e.target_field == "title"}
+    assert titles == {"Лампа", "Стул"}
+
+
 def test_model_code_is_normalized() -> None:
     block = ParsedBlock(
         block_family="text",

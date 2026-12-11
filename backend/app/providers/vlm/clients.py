@@ -83,7 +83,12 @@ class OpenRouterVisionProvider:
             },
             json=body,
         )
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            detail = " ".join(exc.response.text.split())[:500]
+            message = f"{exc}: {detail}" if detail else str(exc)
+            raise httpx.HTTPStatusError(message, request=exc.request, response=exc.response) from exc
         data = response.json()
         try:
             content = data["choices"][0]["message"]["content"]
