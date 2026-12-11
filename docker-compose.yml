@@ -14,7 +14,7 @@ x-backend-common: &backend-common
     context: ./backend
     dockerfile: Dockerfile
     target: prod
-  image: marketplace-autolisting-backend:${IMAGE_TAG:-prod}
+  image: ${IMAGE_REGISTRY:-}marketplace-autolisting-backend:${IMAGE_TAG:-prod}
   env_file:
     - path: ${ENV_FILE:-.env.prod}
       required: false
@@ -164,7 +164,7 @@ services:
     build:
       context: ./deploy/clamav
       dockerfile: Dockerfile
-    image: marketplace-autolisting-clamav:${IMAGE_TAG:-prod}
+    image: ${IMAGE_REGISTRY:-}marketplace-autolisting-clamav:${IMAGE_TAG:-prod}
     volumes:
       - clamav_data:/var/lib/clamav
       - ./deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
@@ -312,7 +312,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       target: prod
-    image: marketplace-autolisting-frontend:${IMAGE_TAG:-prod}
+    image: ${IMAGE_REGISTRY:-}marketplace-autolisting-frontend:${IMAGE_TAG:-prod}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3080}:8080"
     depends_on:

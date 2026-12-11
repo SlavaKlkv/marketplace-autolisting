@@ -1,0 +1,216 @@
+# Production CD (Continuous Deployment) для Marketplace AutoListing.
+#
+# Поток доставки:
+#   1. Автоматически запускается при push в main (после прохождения CI в PR) или по тегу v*.
+#   2. Также поддерживает ручной запуск (workflow_dispatch) для деплоя или отката на конкретный IMAGE_TAG.
+#   3. Собирает и публикует production-образы backend, frontend и clamav в GHCR с кешем Buildx.
+#   4. Синхронизирует compose/deploy/configs на VPS по SSH и выполняет deploy/scripts/deploy.sh
+#      (pre-deploy бэкап БД, pull образов, up -d --no-build, healthcheck, авто-откат при сбое).
+
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Тег существующего образа для деплоя/отката (оставьте пустым для сборки из текущего коммита)"
+        required: false
+        default: ""
+      skip_backup:
+        description: "Пропустить pre-deploy бэкап БД"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false # Никогда не прерывать активный production-деплой
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  prepare:
+    name: Prepare release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      owner_lower: ${{ steps.meta.outputs.owner_lower }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      should_build: ${{ steps.meta.outputs.should_build }}
+    steps:
+      - name: Compute image tag and registry namespace
+        id: meta
+        run: |
+          OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "owner_lower=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+
+          INPUT_TAG="${{ inputs.image_tag }}"
+          if [[ -n "$INPUT_TAG" ]]; then
+            echo "image_tag=${INPUT_TAG}" >> "$GITHUB_OUTPUT"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "image_tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-7)"
+            echo "image_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-push:
+    name: Build & Push (${{ matrix.service }})
+    needs: [prepare]
+    if: needs.prepare.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - service: backend
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+            target: prod
+          - service: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+            target: prod
+          - service: clamav
+            context: ./deploy/clamav
+            dockerfile: ./deploy/clamav/Dockerfile
+            target: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.service }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ needs.prepare.outputs.owner_lower }}/marketplace-autolisting-${{ matrix.service }}:${{ needs.prepare.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ needs.prepare.outputs.owner_lower }}/marketplace-autolisting-${{ matrix.service }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: Deploy to Production VPS
+    needs: [prepare, build-and-push]
+    if: always() && needs.prepare.result == 'success' && (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.PUBLIC_APP_URL || 'https://mp-autolisting.slvklkv.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required VPS secrets
+        run: |
+          missing=0
+          for var_name in VPS_HOST VPS_USER VPS_SSH_KEY; do
+            if [[ -z "${!var_name:-}" ]]; then
+              echo "::error::Missing required secret: $var_name (configure in GitHub Environment 'production')"
+              missing=1
+            fi
+          done
+          exit "$missing"
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Configure SSH
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [[ -n "${VPS_KNOWN_HOSTS:-}" ]]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${VPS_PORT:-22}" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+
+      - name: Sync deployment files to VPS
+        run: |
+          DEPLOY_PATH="${VPS_DEPLOY_PATH:-/opt/marketplace-autolisting}"
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT:-22} -o StrictHostKeyChecking=yes"
+
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p '${DEPLOY_PATH}'"
+
+          rsync -az --delete \
+            -e "ssh $SSH_OPTS" \
+            --include='docker-compose.yml' \
+            --include='docker-compose.prod.yml' \
+            --include='Makefile' \
+            --include='configs/***' \
+            --include='deploy/***' \
+            --exclude='*' \
+            ./ "${VPS_USER}@${VPS_HOST}:${DEPLOY_PATH}/"
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH }}
+
+      - name: Run remote deployment script
+        run: |
+          DEPLOY_PATH="${VPS_DEPLOY_PATH:-/opt/marketplace-autolisting}"
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT:-22} -o StrictHostKeyChecking=yes"
+          SKIP_BACKUP_FLAG="0"
+          if [[ "${{ inputs.skip_backup }}" == "true" ]]; then
+            SKIP_BACKUP_FLAG="1"
+          fi
+
+          # Логин в GHCR на сервере и запуск deploy.sh
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "GHCR_USER='${GHCR_USER}' GHCR_TOKEN='${GHCR_TOKEN}' DEPLOY_DIR='${DEPLOY_PATH}' IMAGE_REGISTRY='${REGISTRY}/${OWNER_LOWER}/' IMAGE_TAG='${IMAGE_TAG}' SKIP_BACKUP='${SKIP_BACKUP_FLAG}' bash -s" <<'EOF'
+          set -Eeuo pipefail
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          chmod +x "$DEPLOY_DIR/deploy/scripts/deploy.sh" "$DEPLOY_DIR/deploy/scripts/rollback.sh"
+          "$DEPLOY_DIR/deploy/scripts/deploy.sh"
+          EOF
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER_LOWER: ${{ needs.prepare.outputs.owner_lower }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+
+      - name: External HTTPS smoke check
+        if: vars.PUBLIC_APP_URL != ''
+        run: |
+          URL="${PUBLIC_APP_URL%/}/api/v1/meta"
+          echo "Checking external endpoint: $URL"
+          curl -fsS --retry 5 --retry-delay 5 --max-time 15 "$URL" >/dev/null
+          echo "External smoke check passed."
+        env:
+          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}

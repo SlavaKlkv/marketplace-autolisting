@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Идемпотентный скрипт production-деплоя Marketplace AutoListing на VPS.
+# Поддерживает pre-deploy бэкап БД, pull образов из registry, проверку healthcheck
+# и автоматический откат на предыдущий IMAGE_TAG при сбое запуска.
+
+set -Eeuo pipefail
+
+DEPLOY_DIR="${DEPLOY_DIR:-$(pwd)}"
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/slavaklkv/}"
+IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG is required (e.g. sha-abcdef1 or latest)}"
+HEALTH_TIMEOUT_SECONDS="${HEALTH_TIMEOUT_SECONDS:-180}"
+SKIP_BACKUP="${SKIP_BACKUP:-0}"
+ENABLE_AUTO_ROLLBACK="${ENABLE_AUTO_ROLLBACK:-1}"
+BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-10}"
+
+cd "$DEPLOY_DIR"
+
+if [[ ! -f .env.prod ]]; then
+  echo "[deploy] ERROR: .env.prod not found in $DEPLOY_DIR" >&2
+  exit 1
+fi
+
+export IMAGE_REGISTRY IMAGE_TAG
+
+COMPOSE_CMD=(
+  docker compose
+  -p mpa-prod
+  -f docker-compose.yml
+  -f docker-compose.prod.yml
+  --env-file .env.prod
+  --profile vps
+)
+
+STATE_DIR="$DEPLOY_DIR/.deploy-state"
+mkdir -p "$STATE_DIR"
+
+PREV_TAG=""
+if [[ -f "$STATE_DIR/current_tag" ]]; then
+  PREV_TAG="$(tr -d '[:space:]' < "$STATE_DIR/current_tag")"
+fi
+
+echo "[deploy] Target image: ${IMAGE_REGISTRY}marketplace-autolisting-*:${IMAGE_TAG}"
+if [[ -n "$PREV_TAG" ]]; then
+  echo "[deploy] Previous image tag: ${PREV_TAG}"
+fi
+
+backup_database() {
+  if [[ "$SKIP_BACKUP" == "1" ]]; then
+    echo "[deploy] Skipping pre-deploy database backup (SKIP_BACKUP=1)"
+    return 0
+  fi
+
+  local pg_cid
+  pg_cid="$("${COMPOSE_CMD[@]}" ps -q postgres 2>/dev/null || true)"
+  if [[ -z "$pg_cid" ]]; then
+    echo "[deploy] Postgres container is not running yet; skipping pre-deploy backup"
+    return 0
+  fi
+
+  mkdir -p "$DEPLOY_DIR/backups"
+  set -a
+  # shellcheck disable=SC1091
+  source "$DEPLOY_DIR/.env.prod"
+  set +a
+
+  local ts backup_file
+  ts="$(date -u +%Y%m%d_%H%M%S)"
+  backup_file="$DEPLOY_DIR/backups/pre_deploy_${ts}_${IMAGE_TAG}.sql.gz"
+  echo "[deploy] Creating pre-deploy DB backup: $backup_file"
+  "${COMPOSE_CMD[@]}" exec -T postgres pg_dump \
+    -U "${POSTGRES_USER:-postgres}" \
+    "${POSTGRES_DB:-autolisting}" | gzip -9 > "$backup_file"
+
+  # Ротация: оставляем только последние BACKUP_KEEP_COUNT бэкапов
+  ls -1t "$DEPLOY_DIR/backups"/pre_deploy_*.sql.gz 2>/dev/null \
+    | tail -n +"$((BACKUP_KEEP_COUNT + 1))" \
+    | xargs -r rm -f
+}
+
+wait_for_healthy() {
+  local service="$1"
+  local deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+  echo "[deploy] Waiting for service '$service' to become healthy (timeout ${HEALTH_TIMEOUT_SECONDS}s)..."
+
+  while (( SECONDS < deadline )); do
+    local cid status
+    cid="$("${COMPOSE_CMD[@]}" ps -q "$service" 2>/dev/null || true)"
+    if [[ -n "$cid" ]]; then
+      status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo "unknown")"
+      if [[ "$status" == "healthy" || "$status" == "running" ]]; then
+        if [[ "$status" == "healthy" ]]; then
+          echo "[deploy] Service '$service' is healthy."
+          return 0
+        fi
+        # Для сервисов без healthcheck (например, caddy) достаточно статуса running
+        local has_health
+        has_health="$(docker inspect --format '{{if .State.Health}}yes{{else}}no{{end}}' "$cid" 2>/dev/null || echo "no")"
+        if [[ "$has_health" == "no" ]]; then
+          echo "[deploy] Service '$service' is running."
+          return 0
+        fi
+      fi
+      if [[ "$status" == "unhealthy" || "$status" == "exited" || "$status" == "dead" ]]; then
+        echo "[deploy] ERROR: Service '$service' entered bad state: $status" >&2
+        return 1
+      fi
+    fi
+    sleep 3
+  done
+
+  echo "[deploy] ERROR: Timed out waiting for service '$service' to become healthy" >&2
+  return 1
+}
+
+rollback_to_previous() {
+  if [[ "$ENABLE_AUTO_ROLLBACK" != "1" ]]; then
+    echo "[deploy] Auto-rollback disabled." >&2
+    return 0
+  fi
+  if [[ -z "$PREV_TAG" || "$PREV_TAG" == "$IMAGE_TAG" ]]; then
+    echo "[deploy] No distinct previous tag available for rollback." >&2
+    return 0
+  fi
+
+  echo "[deploy] Rolling back to previous tag: $PREV_TAG" >&2
+  IMAGE_TAG="$PREV_TAG" "${COMPOSE_CMD[@]}" pull backend frontend clamav || true
+  IMAGE_TAG="$PREV_TAG" "${COMPOSE_CMD[@]}" up -d --no-build --remove-orphans || true
+}
+
+backup_database
+
+echo "[deploy] Pulling images..."
+"${COMPOSE_CMD[@]}" pull
+
+echo "[deploy] Starting services..."
+"${COMPOSE_CMD[@]}" up -d --no-build --remove-orphans
+
+if ! wait_for_healthy backend || ! wait_for_healthy frontend || ! wait_for_healthy caddy; then
+  echo "[deploy] Deployment verification failed. Collecting diagnostics..." >&2
+  "${COMPOSE_CMD[@]}" ps >&2 || true
+  "${COMPOSE_CMD[@]}" logs --tail=80 backend frontend caddy >&2 || true
+  rollback_to_previous
+  exit 1
+fi
+
+if [[ -n "$PREV_TAG" && "$PREV_TAG" != "$IMAGE_TAG" ]]; then
+  echo "$PREV_TAG" > "$STATE_DIR/previous_tag"
+fi
+echo "$IMAGE_TAG" > "$STATE_DIR/current_tag"
+date -u +"%Y-%m-%dT%H:%M:%SZ" > "$STATE_DIR/last_deploy_at"
+
+echo "[deploy] Pruning unused Docker images older than 7 days..."
+docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
+
+echo "[deploy] Deployment succeeded! Active tag: ${IMAGE_TAG}"
+"${COMPOSE_CMD[@]}" ps
