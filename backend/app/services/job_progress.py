@@ -14,6 +14,7 @@ from app.services.stage_runs import load_latest_stage_attempts
 
 _TERMINAL_WORKFLOW = frozenset({WorkflowStatus.DONE.value, WorkflowStatus.FAILED.value, WorkflowStatus.CANCELLED.value})
 _STAGE_DONE = frozenset({StageRunStatus.SUCCEEDED.value, StageRunStatus.SKIPPED.value})
+_STAGE_ACTIVE = frozenset({StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value})
 _CANONICAL_STAGE_WEIGHTS: dict[str, int] = {
     "source_parse": 15,
     "catalog_extract": 70,
@@ -50,11 +51,31 @@ class JobProgressSnapshot:
     retry_files_total: int
 
 
+def completed_file_document_ids(runs: list[ProcessingStageRun]) -> set[str]:
+    """Документы, на которых обработка файла уже закончилась.
+
+    Успешное `product_structuring` без живого этапа — то же условие, при котором
+    процент обработки файлов доходит до 100. По нему задача сразу переходит дальше,
+    даже если список `finished_documents` ещё не успел записать все id.
+    """
+    active = {
+        str(run.source_document_id)
+        for run in runs
+        if run.source_document_id is not None and run.status in _STAGE_ACTIVE
+    }
+    done = {
+        str(run.source_document_id)
+        for run in runs
+        if run.source_document_id is not None and run.stage_name == "product_structuring" and run.status in _STAGE_DONE
+    }
+    return done - active
+
+
 def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float:
     """Доля завершения отдельного этапа с учётом счётчиков в checkpoint."""
     if run.status in _STAGE_DONE:
         return 1.0
-    if run.status not in {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value}:
+    if run.status not in _STAGE_ACTIVE:
         return 0.0
     checkpoint = run.checkpoint if isinstance(run.checkpoint, dict) else {}
     done = checkpoint.get("items_done")
@@ -110,6 +131,18 @@ def _compute_percent(
 
     total_progress = sum(_stage_fraction(run, default_running=0.0) for run in latest)
     return min(100, max(0, round(100 * total_progress / len(latest))))
+
+
+def _files_done(job: ProcessingJob, latest: list[ProcessingStageRun]) -> int:
+    """Сколько файлов уже разобрано: список задачи плюс реально завершённые этапы."""
+    snapshot = job.settings_snapshot or {}
+    finished = set(snapshot.get("finished_documents") or [])
+    on_first_round = (
+        job.workflow_status == WorkflowStatus.PROCESSING.value and int(snapshot.get("file_round") or 1) == 1
+    )
+    if on_first_round:
+        finished |= completed_file_document_ids(latest)
+    return len(finished)
 
 
 def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnapshot:
@@ -178,7 +211,7 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
             ),
             None,
         ),
-        files_done=len(set((job.settings_snapshot or {}).get("finished_documents") or [])),
+        files_done=_files_done(job, latest),
         files_total=int((job.settings_snapshot or {}).get("expected_files") or 1),
         file_round=int((job.settings_snapshot or {}).get("file_round") or 1),
         max_file_rounds=3,

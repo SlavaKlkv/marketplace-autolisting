@@ -47,6 +47,78 @@ def test_finish_document_keeps_files_recorded_by_another_session(
     assert fresh.workflow_status == "MATCHING"
 
 
+def test_finish_document_advances_as_soon_as_file_processing_hits_100(
+    session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
+) -> None:
+    """Потерянный счётчик не держит задачу, если этапы всех файлов уже успешны."""
+    job, first = make_job_and_doc()
+    second = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="second.csv",
+        content_sha256="b" * 64,
+        storage_key="quarantine/second.csv",
+        size_bytes=64,
+        scan_status="CLEAN",
+    )
+    session.add(second)
+    session.flush()
+    job.settings_snapshot = {"expected_files": 2, "finished_documents": []}
+    for document in (first, second):
+        for stage_name in ("source_parse", "catalog_extract", "product_structuring"):
+            session.add(
+                ProcessingStageRun(
+                    processing_job_id=job.id,
+                    source_document_id=document.id,
+                    stage_name=stage_name,
+                    status="SUCCEEDED",
+                    checkpoint={},
+                )
+            )
+    session.commit()
+
+    progress = build_job_progress(session, job)
+    assert progress.percent == 100
+    assert progress.files_done == 2
+    assert progress.workflow_status == "PROCESSING"
+
+    _finish_document(session, job_id=job.id, document_id=first.id, failed=False)
+    session.refresh(job)
+    assert job.workflow_status == "MATCHING"
+    assert set(job.settings_snapshot["finished_documents"]) == {str(first.id), str(second.id)}
+    assert session.execute(select(OutboxEvent).where(OutboxEvent.event_type == "job.finalize_products")).first()
+
+
+def test_reconcile_closes_completed_files_without_waiting_for_staleness(
+    session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
+) -> None:
+    """Уже разобранный файл переводит задачу дальше, не дожидаясь таймаута сверки."""
+    job, document = make_job_and_doc()
+    job.settings_snapshot = {"expected_files": 1}
+    session.add(
+        ProcessingStageRun(
+            processing_job_id=job.id,
+            source_document_id=document.id,
+            stage_name="product_structuring",
+            status="SUCCEEDED",
+            checkpoint={},
+            updated_at=datetime.now(UTC),
+        )
+    )
+    session.commit()
+    job_id = job.id
+    with patch("app.workers.tasks.create_sync_engine_and_session") as factory:
+        factory.return_value = (
+            type("Engine", (), {"dispose": lambda self: None})(),
+            sessionmaker(session.get_bind(), expire_on_commit=False),
+        )
+        result = reconcile_stale_stage_runs()
+    session.expire_all()
+    refreshed = session.get(ProcessingJob, job_id)
+    assert refreshed is not None
+    assert result["completed"] == 1
+    assert refreshed.workflow_status == "MATCHING"
+
+
 def test_finalize_waits_for_all_files_and_records_partial_set(
     session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
 ) -> None:

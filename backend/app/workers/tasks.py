@@ -20,8 +20,10 @@ from app.services.job_pipeline import continue_after_parse
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.matching import match_and_merge_job_products
 from app.services.job_pipeline.stages import JobCancelled, check_job_cancelled
+from app.services.job_progress import completed_file_document_ids
 from app.services.outbox import enqueue_outbox_event
 from app.services.s3 import S3StorageService
+from app.services.stage_runs import load_latest_stage_attempts
 from app.workers.celery_app import celery_app
 
 logger = get_logger(__name__)
@@ -58,18 +60,29 @@ def _finish_document(session: Session, *, job_id: UUID, document_id: UUID, faile
     if round_number == 1:
         round_done |= finished
     round_targets = set(snapshot.get("round_target_documents") or [])
-    if str(document_id) in round_done:
+    document_key = str(document_id)
+    already_recorded = document_key in round_done
+    if already_recorded and round_number != 1:
         return
-    finished.add(str(document_id))
-    round_done.add(str(document_id))
-    if failed:
-        failures.add(str(document_id))
-    else:
-        failures.discard(str(document_id))
+    if not already_recorded:
+        finished.add(document_key)
+        round_done.add(document_key)
+        if failed:
+            failures.add(document_key)
+        else:
+            failures.discard(document_key)
+    if round_number == 1:
+        # Процент уже 100, когда у всех файлов успешно закрыто структурирование.
+        # Дописываем такие файлы здесь, чтобы переход не ждал потерянный счётчик.
+        recorded_before = set(finished)
+        finished |= completed_file_document_ids(load_latest_stage_attempts(session, job_id)) - failures
+        round_done |= finished
+        if already_recorded and finished == recorded_before:
+            return
     snapshot["finished_documents"] = sorted(finished)
     snapshot["failed_documents"] = sorted(failures)
     snapshot["round_done_documents"] = sorted(round_done)
-    snapshot["recovery_queued"] = [value for value in snapshot.get("recovery_queued", []) if value != str(document_id)]
+    snapshot["recovery_queued"] = [value for value in snapshot.get("recovery_queued", []) if value != document_key]
     target_count = len(round_targets) if round_number > 1 else int(snapshot.get("expected_files") or 1)
     job.settings_snapshot = snapshot
     if len(round_done) >= target_count:
@@ -432,6 +445,20 @@ def reconcile_stale_stage_runs() -> dict[str, str | int]:
                     latest_at = max((run.updated_at for run in runs), default=document.created_at)
                     if latest_at is not None and latest_at.tzinfo is None:
                         latest_at = latest_at.replace(tzinfo=UTC)
+                    structuring_done = any(
+                        run.stage_name == "product_structuring" and run.status == StageRunStatus.SUCCEEDED.value
+                        for run in runs
+                    )
+                    stage_busy = any(
+                        run.status in {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value} for run in runs
+                    )
+                    if round_number == 1 and structuring_done and not stage_busy:
+                        _finish_document(
+                            session, job_id=job.id, document_id=document.id, failed=False, round_number=round_number
+                        )
+                        recovery_queued.discard(doc_id)
+                        completed += 1
+                        continue
                     if document.scan_status != "CLEAN" or latest_at is None or latest_at > cutoff:
                         continue
                     attempt_key = f"{round_number}:{doc_id}"
@@ -439,16 +466,6 @@ def reconcile_stale_stage_runs() -> dict[str, str | int]:
                     if doc_id in recovery_queued and attempts >= 2:
                         _finish_document(
                             session, job_id=job.id, document_id=document.id, failed=True, round_number=round_number
-                        )
-                        recovery_queued.discard(doc_id)
-                        completed += 1
-                        continue
-                    if any(
-                        run.stage_name == "product_structuring" and run.status == StageRunStatus.SUCCEEDED.value
-                        for run in runs
-                    ) and not any(run.status == StageRunStatus.RUNNING.value for run in runs):
-                        _finish_document(
-                            session, job_id=job.id, document_id=document.id, failed=False, round_number=round_number
                         )
                         recovery_queued.discard(doc_id)
                         completed += 1
