@@ -41,6 +41,7 @@ interface JobReviewSectionProps {
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onCancelProcessing?: () => void;
+  onSkipFileRetries?: () => void;
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
   marketplaceStatus?: MarketplaceStatus | null;
   publicationsByCard?: Record<string, CardPublicationSummary>;
@@ -61,6 +62,7 @@ export function JobReviewSection({
   busy,
   onBulkReview,
   onCancelProcessing,
+  onSkipFileRetries,
   onAIDecision,
   marketplaceStatus = null,
   publicationsByCard = {},
@@ -72,28 +74,34 @@ export function JobReviewSection({
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
-  const targetPercent = Math.max(0, Math.min(100, progress?.percent ?? 0));
+  const cardsExpected = progress?.cards_expected ?? 0;
+  const creatingCards = ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(
+    progress?.workflow_status ?? '',
+  );
+  const targetPercent =
+    creatingCards && cardsExpected > 0
+      ? Math.min(100, Math.round((100 * (progress?.cards_total ?? 0)) / cardsExpected))
+      : Math.max(0, Math.min(100, progress?.percent ?? 0));
+  const hasProgress = progress !== null;
+  const isTerminal = progress?.is_terminal ?? false;
   const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
   const displayedPercentRef = useRef(displayedPercent);
   displayedPercentRef.current = displayedPercent;
-  const currentJobId = progress?.job_id ?? null;
-  const isTerminal = progress?.is_terminal ?? false;
-  const prevJobIdRef = useRef<string | null>(currentJobId);
+  const previousJobIdRef = useRef(progress?.job_id ?? null);
 
   useEffect(() => {
-    if (prevJobIdRef.current !== currentJobId) {
-      prevJobIdRef.current = currentJobId;
+    const jobId = progress?.job_id ?? null;
+    if (previousJobIdRef.current !== jobId) {
+      previousJobIdRef.current = jobId;
       setDisplayedPercent(targetPercent);
       return;
     }
-    const currentDisplayed = displayedPercentRef.current;
-    if (!currentJobId || isTerminal || currentDisplayed >= targetPercent) {
+    const currentPercent = displayedPercentRef.current;
+    if (currentPercent >= targetPercent || !hasProgress || isTerminal) {
       setDisplayedPercent(targetPercent);
       return;
     }
-    // Плавно догоняем подтверждённый бэкендом процент по +1%, не забегая вперёд.
-    const diff = targetPercent - currentDisplayed;
-    const stepDelayMs = Math.max(25, Math.min(80, Math.floor(600 / diff)));
+    const delay = Math.max(25, Math.min(80, Math.floor(600 / (targetPercent - currentPercent))));
     const timer = window.setInterval(() => {
       setDisplayedPercent((current) => {
         if (current >= targetPercent) {
@@ -102,9 +110,9 @@ export function JobReviewSection({
         }
         return current + 1;
       });
-    }, stepDelayMs);
+    }, delay);
     return () => window.clearInterval(timer);
-  }, [currentJobId, isTerminal, targetPercent]);
+  }, [progress?.job_id, isTerminal, hasProgress, targetPercent]);
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
@@ -144,7 +152,15 @@ export function JobReviewSection({
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
           <Group gap="sm" align="center" wrap="wrap">
             <Title order={2} size="h3">
-              {isCancelled || isWaitingCards ? t('processingHeading') : t('reviewHeading')}
+              {progress?.workflow_status === 'RETRYING_FILES'
+                ? t('retryFilesHeading')
+                : creatingCards
+                  ? t('cardProgress')
+                  : progress?.workflow_status === 'MATCHING'
+                    ? t('matchingProducts')
+                    : isCancelled || isWaitingCards
+                      ? t('processingHeading')
+                      : t('reviewHeading')}
             </Title>
             {statusMeta ? (
               <Badge color={statusMeta.color} variant="light" size="md">
@@ -154,6 +170,11 @@ export function JobReviewSection({
           </Group>
 
           <Group gap="xs">
+            {progress?.workflow_status === 'RETRYING_FILES' && onSkipFileRetries ? (
+              <Button variant="light" size="xs" disabled={busy} onClick={onSkipFileRetries}>
+                {t('skipFileRetries')}
+              </Button>
+            ) : null}
             {onCancelProcessing &&
             progress &&
             !progress.is_terminal &&
@@ -177,6 +198,10 @@ export function JobReviewSection({
           </Group>
         </Group>
 
+        {progress?.processing_outcome === 'COMPLETED_WITH_ERRORS' && cards.length > 0 ? (
+          <Alert color="yellow">{t('incompleteSources')}</Alert>
+        ) : null}
+
         {progress && !progress.is_terminal ? (
           <Stack gap="xs">
             <Group justify="space-between" align="center">
@@ -184,7 +209,12 @@ export function JobReviewSection({
                 {statusMeta?.description}
               </Text>
               <Text size="sm" fw={600}>
-                {displayedPercent}%
+                {creatingCards
+                  ? t('cardProgress')
+                  : progress.workflow_status === 'RETRYING_FILES'
+                    ? t('retryFilesHeading')
+                    : t('fileProgress')}
+                : {displayedPercent}%
               </Text>
             </Group>
             <Progress
@@ -194,7 +224,7 @@ export function JobReviewSection({
               }
               size="md"
             />
-            {(progress.cards_expected ?? 0) > 0 ? (
+            {creatingCards && (progress.cards_expected ?? 0) > 0 ? (
               <Text size="xs" c="dimmed">
                 {t('cardCreationProgress', {
                   done: progress.cards_total,
@@ -223,11 +253,20 @@ export function JobReviewSection({
                 <Text size="xs" c="dimmed">
                   {t('reviewWaitingCards')}
                 </Text>
-                {progress.stages_total > 0 ? (
+                {progress.workflow_status === 'RETRYING_FILES' ? (
+                  <Text size="xs" c="dimmed">
+                    {t('retryFilesHint', {
+                      round: progress.file_round ?? 2,
+                      max: progress.max_file_rounds ?? 3,
+                      done: progress.retry_files_done ?? 0,
+                      total: progress.retry_files_total ?? 0,
+                    })}
+                  </Text>
+                ) : (progress.files_total ?? 0) > 0 ? (
                   <Text size="xs" c="dimmed">
                     {t('processingStageHint', {
-                      done: progress.stages_succeeded,
-                      total: progress.stages_total,
+                      done: progress.files_done ?? 0,
+                      total: progress.files_total ?? 0,
                     })}
                   </Text>
                 ) : null}
@@ -243,14 +282,6 @@ export function JobReviewSection({
                 {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
               </Text>
               <Group gap="xs">
-                <Button
-                  size="xs"
-                  variant="light"
-                  disabled={busy}
-                  onClick={() => onAIDecision?.('retry_ai')}
-                >
-                  {t('aiDecisionRetry')}
-                </Button>
                 <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
                   {t('aiDecisionDeterministic')}
                 </Button>

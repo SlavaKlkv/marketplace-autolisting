@@ -52,7 +52,7 @@ describe('useFileUpload', () => {
       await result.current.submitUpload(onSuccess);
     });
 
-    expect(createJob).toHaveBeenCalledWith({ task_instructions: 'аккуратно' });
+    expect(createJob).toHaveBeenCalledWith({ task_instructions: 'аккуратно', expected_files: 1 });
     expect(createUploadSession).toHaveBeenCalledWith({
       job_id: 'job-42',
       filename: 'catalog.pdf',

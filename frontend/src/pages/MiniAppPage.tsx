@@ -7,6 +7,7 @@ import {
   cancelJob,
   decideAIFallback,
   mergeCards,
+  skipFileRetries,
   type MetaPayload,
 } from '../api/client';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
@@ -145,6 +146,17 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
     void cancelJob(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleSkipFileRetries = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void skipFileRetries(workspace.jobId)
       .then(() => workspace.refreshJobData())
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
@@ -324,6 +336,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
             busy={busy}
             onBulkReview={handleBulkReview}
             onCancelProcessing={handleCancelProcessing}
+            onSkipFileRetries={handleSkipFileRetries}
             onAIDecision={handleAIDecision}
             marketplaceStatus={market.marketplaceStatus}
             publicationsByCard={market.publicationsByCard}

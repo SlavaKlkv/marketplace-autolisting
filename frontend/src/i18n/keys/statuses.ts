@@ -14,9 +14,9 @@ export const statusKeys = {
     'zh-CN': '取消处理',
   },
   aiDecisionTitle: {
-    ru: 'Нужно выбрать способ продолжения',
-    en: 'Choose how to continue',
-    'zh-CN': '请选择继续方式',
+    ru: 'AI временно недоступен',
+    en: 'AI is temporarily unavailable',
+    'zh-CN': 'AI 暂时不可用',
   },
   aiDecisionShort: {
     ru: 'AI-модели временно недоступны.',
@@ -24,15 +24,9 @@ export const statusKeys = {
     'zh-CN': 'AI 模型暂时不可用。',
   },
   aiDecisionDescription: {
-    ru: 'Попыток обращения ко всем доступным AI-моделям: {{rounds}}. Можно повторить запрос или создать оставшиеся карточки по подтверждённым данным без AI.',
-    en: 'Attempts across all available AI models: {{rounds}}. Retry or create the remaining cards from confirmed facts without AI.',
-    'zh-CN':
-      '已尝试所有可用 AI 模型 {{rounds}} 次。您可以重试，或仅根据已确认的数据生成剩余商品卡。',
-  },
-  aiDecisionRetry: {
-    ru: 'Повторить запрос к AI',
-    en: 'Retry AI',
-    'zh-CN': '重试 AI',
+    ru: 'Циклов обращения к AI: {{rounds}}. Повторим автоматически. При желании можно создать оставшиеся карточки из данных каталога без AI.',
+    en: 'AI cycles: {{rounds}}. We will retry automatically. You can create the remaining cards from catalog data without AI.',
+    'zh-CN': 'AI 请求轮数：{{rounds}}。系统将自动重试。您也可以使用目录数据生成剩余商品卡。',
   },
   aiDecisionDeterministic: {
     ru: 'Создать без AI',
@@ -40,9 +34,9 @@ export const statusKeys = {
     'zh-CN': '不使用 AI 生成',
   },
   processingHeading: {
-    ru: 'Готовим карточки товаров',
-    en: 'Preparing your product cards',
-    'zh-CN': '正在生成商品卡',
+    ru: 'Обработка файлов',
+    en: 'Processing files',
+    'zh-CN': '正在处理文件',
   },
   reviewEmpty: {
     ru: 'После загрузки каталога карточки товаров появятся здесь.',
@@ -60,10 +54,34 @@ export const statusKeys = {
     'zh-CN': '正在解析目录页面并识别商品 — 请稍候。',
   },
   processingStageHint: {
-    ru: 'Обработка каталога: {{done}}/{{total}} этапов',
-    en: 'Catalog processing: {{done}}/{{total}} stages',
-    'zh-CN': '目录处理：{{done}}/{{total}} 阶段',
+    ru: 'Обработано файлов: {{done}} из {{total}}',
+    en: 'Files processed: {{done}} of {{total}}',
+    'zh-CN': '已处理文件：{{done}} / {{total}}',
   },
+  retryFilesHeading: {
+    ru: 'Повторная обработка необработанных файлов',
+    en: 'Retrying unprocessed files',
+    'zh-CN': '重试未处理的文件',
+  },
+  retryFilesHint: {
+    ru: 'Круг {{round}} из {{max}} · Файлов: {{done}} из {{total}}',
+    en: 'Round {{round}} of {{max}} · Files: {{done}} of {{total}}',
+    'zh-CN': '第 {{round}} / {{max}} 轮 · 文件：{{done}} / {{total}}',
+  },
+  skipFileRetries: {
+    ru: 'Пропустить повторы',
+    en: 'Skip retries',
+    'zh-CN': '跳过重试',
+  },
+  overallProgress: { ru: 'Общий прогресс', en: 'Overall progress', 'zh-CN': '总体进度' },
+  fileProgress: { ru: 'Обработка файлов', en: 'File processing', 'zh-CN': '文件处理' },
+  matchingProducts: { ru: 'Сопоставление товаров', en: 'Matching products', 'zh-CN': '商品匹配' },
+  incompleteSources: {
+    ru: 'Часть файлов не удалось обработать. Карточки созданы по доступным данным; набор может быть неполным.',
+    en: 'Some files could not be processed. Cards use available data and the set may be incomplete.',
+    'zh-CN': '部分文件处理失败。商品卡基于现有数据，商品集可能不完整。',
+  },
+  cardProgress: { ru: 'Создание карточек', en: 'Card creation', 'zh-CN': '商品卡创建' },
   cardCreationProgress: {
     ru: 'Создано карточек: {{done}} из {{total}}',
     en: 'Cards created: {{done}} of {{total}}',

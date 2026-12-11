@@ -12,6 +12,7 @@ export {
   decideAIFallback,
   fetchJobProgress,
   fetchQualityReport,
+  skipFileRetries,
 } from './jobs';
 
 export type { UploadSessionPayload } from './uploads';

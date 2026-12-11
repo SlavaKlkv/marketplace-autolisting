@@ -20,7 +20,10 @@ export function useFileUpload() {
     }
     setBusy(true);
     try {
-      const job = await createJob({ task_instructions: instructions || undefined });
+      const job = await createJob({
+        task_instructions: instructions || undefined,
+        expected_files: files.length,
+      });
       for (const file of files) {
         const session = await createUploadSession({
           job_id: job.id,

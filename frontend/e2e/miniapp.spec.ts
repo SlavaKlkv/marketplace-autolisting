@@ -7,7 +7,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({ page }, testInfo) => {
+test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByText('Открыть по id загрузки').click();
   await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
@@ -40,7 +42,9 @@ test('загрузка задачи показывает прогресс, сп�
   await page.getByRole('button', { name: '← Назад к списку', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
   await backToUpload.click();
-  await expect(page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' }),
+  ).toBeVisible();
 });
 
 test('ожидание карточек поясняет внутренний прогресс обработки', async ({ page }, testInfo) => {
@@ -59,7 +63,7 @@ test('ожидание карточек поясняет внутренний п
         percent: 65,
         cards_total: 0,
         cards_expected: 12,
-        current_stage: 'card_content',
+        current_stage: 'catalog_extract',
         cards_approved: 0,
         open_clarifications: 0,
         current_clarification_id: null,
@@ -76,9 +80,9 @@ test('ожидание карточек поясняет внутренний п
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
   await expect(page.getByText('Обработка каталога: 3/4 этапов')).toBeVisible();
-  await expect(page.getByText('Создано карточек: 0 из 12')).toBeVisible();
-  await expect(page.getByText('Текущий этап: Создание карточек')).toBeVisible();
-  await expect(page.getByText('Подготовка карточек')).toBeVisible();
+  await expect(page.getByText('Создано карточек: 0 из 12')).not.toBeVisible();
+  await expect(page.getByText('Текущий этап: Поиск товаров')).toBeVisible();
+  await expect(page.getByText('Обработка файлов: 65%')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
 });
 
@@ -100,7 +104,8 @@ test('при сбое AI предлагает решение и продолжа
         stages_failed: 0,
         stages_running: 0,
         percent: 86,
-        cards_total: 0,
+        cards_total: 2,
+        cards_expected: 113,
         cards_approved: 0,
         open_clarifications: 0,
         current_clarification_id: null,
@@ -124,14 +129,16 @@ test('при сбое AI предлагает решение и продолжа
   await page.getByText('Открыть по id загрузки').click();
   await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
-  await expect(page.getByText(/AI-моделям: 2/)).toBeVisible();
+  await expect(page.getByText(/AI: 2/)).toBeVisible();
+  await expect(page.getByText('Создание карточек: 2%')).toBeVisible();
+  await expect(page.getByText('Создано карточек: 2 из 113')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile.png') });
   await page.getByRole('button', { name: 'Тёмная тема' }).click();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile-dark.png') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: testInfo.outputPath('ai-decision-desktop-dark.png') });
   await page.getByRole('button', { name: 'Создать без AI' }).click();
-  await expect(page.getByText(/AI-моделям: 2/)).not.toBeVisible();
+  await expect(page.getByText(/AI: 2/)).not.toBeVisible();
   expect(receivedDecision).toBe('deterministic');
 });
 

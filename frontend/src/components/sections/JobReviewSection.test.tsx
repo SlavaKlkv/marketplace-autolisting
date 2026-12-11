@@ -12,6 +12,8 @@ const progress = {
   stages_succeeded: 2,
   stages_failed: 0,
   stages_running: 1,
+  files_done: 2,
+  files_total: 4,
   percent: 50,
   cards_total: 1,
   cards_approved: 0,
@@ -73,7 +75,35 @@ describe('JobReviewSection', () => {
     expect(onCancelProcessing).toHaveBeenCalledOnce();
   });
 
-  it('показывает число неудачных циклов моделей и выбор продолжения', () => {
+  it('показывает круг повторной обработки и позволяет пропустить повторы', () => {
+    const onSkipFileRetries = vi.fn();
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'RETRYING_FILES',
+          file_round: 2,
+          max_file_rounds: 3,
+          retry_files_done: 1,
+          retry_files_total: 2,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onSkipFileRetries={onSkipFileRetries}
+      />,
+    );
+    expect(screen.getByText('Круг 2 из 3 · Файлов: 1 из 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Пропустить повторы' }));
+    expect(onSkipFileRetries).toHaveBeenCalledOnce();
+  });
+
+  it('показывает число циклов моделей и создание без AI', () => {
     const onAIDecision = vi.fn();
     renderWithProviders(
       <JobReviewSection
@@ -89,11 +119,35 @@ describe('JobReviewSection', () => {
         onAIDecision={onAIDecision}
       />,
     );
-    expect(screen.getByText(/AI-моделям: 2/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить запрос к AI' }));
+    expect(screen.getByText(/AI: 2/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить запрос к AI' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Создать без AI' }));
-    expect(onAIDecision).toHaveBeenNthCalledWith(1, 'retry_ai');
-    expect(onAIDecision).toHaveBeenNthCalledWith(2, 'deterministic');
+    expect(onAIDecision).toHaveBeenCalledOnce();
+    expect(onAIDecision).toHaveBeenCalledWith('deterministic');
+  });
+
+  it('считает процент по карточкам, когда известно их итоговое количество', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'GENERATING_CARDS',
+          percent: 100,
+          cards_total: 2,
+          cards_expected: 113,
+        }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Создание карточек: 2%')).toBeInTheDocument();
+    expect(screen.getByText('Создано карточек: 2 из 113')).toBeInTheDocument();
   });
 
   it('показывает человеческий статус, открывает карточку и делает bulk review', async () => {
@@ -158,7 +212,7 @@ describe('JobReviewSection', () => {
     expect(screen.getByText('Показаны 11–12 из 12')).toBeInTheDocument();
   });
 
-  it('плавно докручивает проценты по +1% до подтверждённого значения', () => {
+  it('сразу показывает сохранённый процент и перебирает цифры при новом прогрессе', () => {
     vi.useFakeTimers();
     const initial = { ...progress, percent: 10 };
     const updated = { ...progress, percent: 14 };
@@ -176,15 +230,7 @@ describe('JobReviewSection', () => {
         onBulkReview={vi.fn()}
       />,
     );
-    expect(screen.getByText('10%')).toBeInTheDocument();
-    act(() => {
-      vi.advanceTimersByTime(60);
-    });
-    expect(screen.getByText('10%')).toBeInTheDocument();
-    act(() => {
-      vi.advanceTimersByTime(540);
-    });
-    expect(screen.getByText('10%')).toBeInTheDocument();
+    expect(screen.getByText('Обработка файлов: 10%')).toBeInTheDocument();
 
     rerender(
       <JobReviewSection
@@ -200,31 +246,11 @@ describe('JobReviewSection', () => {
       />,
     );
 
-    expect(screen.getByText('10%')).toBeInTheDocument();
-    act(() => {
-      vi.advanceTimersByTime(80);
-    });
-    expect(screen.getByText('11%')).toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
-    expect(screen.getByText('14%')).toBeInTheDocument();
-
-    rerender(
-      <JobReviewSection
-        progress={{ ...updated, job_id: 'job-2', percent: 73 }}
-        cards={[]}
-        selectedIds={[]}
-        onToggleSelection={vi.fn()}
-        onToggleAllSelection={vi.fn()}
-        activeCardId={null}
-        onOpenCard={vi.fn()}
-        busy={false}
-        onBulkReview={vi.fn()}
-      />,
-    );
-    expect(screen.getByText('73%')).toBeInTheDocument();
+    expect(screen.getByText('Обработка файлов: 10%')).toBeInTheDocument();
+    for (let percent = 11; percent <= 14; percent += 1) {
+      act(() => vi.advanceTimersByTime(80));
+      expect(screen.getByText(`Обработка файлов: ${percent}%`)).toBeInTheDocument();
+    }
   });
 
   it('поддерживает выбор всех карточек и состояние indeterminate', () => {
@@ -307,7 +333,7 @@ describe('JobReviewSection', () => {
       />,
     );
 
-    expect(screen.getByText('Обработка каталога: 2/4 этапов')).toBeInTheDocument();
+    expect(screen.getByText('Обработано файлов: 2 из 4')).toBeInTheDocument();
   });
 
   it('показывает сообщение, если обработка завершилась без карточек', () => {
