@@ -297,30 +297,42 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
           />
         </Stack>
       ) : (
-        <JobReviewSection
-          progress={workspace.progress}
-          cards={workspace.cards}
-          selectedIds={workspace.selectedIds}
-          onToggleSelection={workspace.toggleCardSelection}
-          onToggleAllSelection={workspace.toggleAllSelection}
-          activeCardId={workspace.activeCardId}
-          onOpenCard={workspace.setActiveCardId}
-          busy={busy}
-          onBulkReview={handleBulkReview}
-          onCancelProcessing={handleCancelProcessing}
-          onAIDecision={handleAIDecision}
-          onResetWorkspace={() => {
-            setUploadError(null);
-            market.setPublishError(null);
-            workspace.resetWorkspace();
-          }}
-          marketplaceStatus={market.marketplaceStatus}
-          publicationsByCard={market.publicationsByCard}
-          bulkPublishSummary={market.bulkSummary}
-          onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
-          onDismissPublishSummary={() => market.setBulkSummary(null)}
-          publishing={market.publishing}
-        />
+        <Stack gap="md">
+          <Group justify="flex-start">
+            <Button
+              variant="subtle"
+              color="gray"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setUploadError(null);
+                market.setPublishError(null);
+                workspace.resetWorkspace();
+              }}
+            >
+              ← {t('backToUpload')}
+            </Button>
+          </Group>
+          <JobReviewSection
+            progress={workspace.progress}
+            cards={workspace.cards}
+            selectedIds={workspace.selectedIds}
+            onToggleSelection={workspace.toggleCardSelection}
+            onToggleAllSelection={workspace.toggleAllSelection}
+            activeCardId={workspace.activeCardId}
+            onOpenCard={workspace.setActiveCardId}
+            busy={busy}
+            onBulkReview={handleBulkReview}
+            onCancelProcessing={handleCancelProcessing}
+            onAIDecision={handleAIDecision}
+            marketplaceStatus={market.marketplaceStatus}
+            publicationsByCard={market.publicationsByCard}
+            bulkPublishSummary={market.bulkSummary}
+            onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
+            onDismissPublishSummary={() => market.setBulkSummary(null)}
+            publishing={market.publishing}
+          />
+        </Stack>
       )}
     </Stack>
   );

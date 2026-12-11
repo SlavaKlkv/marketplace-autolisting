@@ -195,4 +195,9 @@ export const navigationKeys = {
     en: 'Upload another catalog',
     'zh-CN': '上传新目录',
   },
+  backToUpload: {
+    ru: 'Назад к загрузке',
+    en: 'Back to upload',
+    'zh-CN': '返回上传',
+  },
 } satisfies LocaleDictionary;

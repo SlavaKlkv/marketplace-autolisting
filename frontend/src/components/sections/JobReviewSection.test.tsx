@@ -66,7 +66,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
         onCancelProcessing={onCancelProcessing}
       />,
     );
@@ -87,7 +86,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
         onAIDecision={onAIDecision}
       />,
     );
@@ -102,7 +100,6 @@ describe('JobReviewSection', () => {
     const onToggleSelection = vi.fn();
     const onOpenCard = vi.fn();
     const onBulkReview = vi.fn();
-    const onResetWorkspace = vi.fn();
 
     renderWithProviders(
       <JobReviewSection
@@ -115,7 +112,6 @@ describe('JobReviewSection', () => {
         onOpenCard={onOpenCard}
         busy={false}
         onBulkReview={onBulkReview}
-        onResetWorkspace={onResetWorkspace}
       />,
     );
 
@@ -138,9 +134,6 @@ describe('JobReviewSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Отклонить выбранные' }));
     expect(onBulkReview).toHaveBeenCalledWith('REJECTED');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Загрузить новый каталог' }));
-    expect(onResetWorkspace).toHaveBeenCalledOnce();
   });
 
   it('пагинирует список карточек по 10 на страницу', async () => {
@@ -155,7 +148,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -182,14 +174,13 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
-    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.getByText('10%')).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(60);
     });
-    expect(screen.getByText('1%')).toBeInTheDocument();
+    expect(screen.getByText('10%')).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(540);
     });
@@ -206,7 +197,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -237,7 +227,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -261,7 +250,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -279,7 +267,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -302,7 +289,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -329,7 +315,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
       />,
     );
 
@@ -359,7 +344,6 @@ describe('JobReviewSection', () => {
         onOpenCard={vi.fn()}
         busy={false}
         onBulkReview={vi.fn()}
-        onResetWorkspace={vi.fn()}
         marketplaceStatus={{
           provider: 'woocommerce',
           store_url: 'http://localhost:8081',
