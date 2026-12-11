@@ -60,6 +60,8 @@ test('ожидание карточек поясняет внутренний п
         stages_succeeded: 3,
         stages_failed: 0,
         stages_running: 1,
+        files_total: 4,
+        files_done: 3,
         percent: 65,
         cards_total: 0,
         cards_expected: 12,
@@ -79,7 +81,7 @@ test('ожидание карточек поясняет внутренний п
   await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
-  await expect(page.getByText('Обработка каталога: 3/4 этапов')).toBeVisible();
+  await expect(page.getByText('Обработано файлов: 3 из 4')).toBeVisible();
   await expect(page.getByText('Создано карточек: 0 из 12')).not.toBeVisible();
   await expect(page.getByText('Текущий этап: Поиск товаров')).toBeVisible();
   await expect(page.getByText('Обработка файлов: 65%')).toBeVisible();
