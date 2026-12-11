@@ -17,9 +17,9 @@ export const marketplaceKeys = {
     'zh-CN': 'WooCommerce 商店不可用',
   },
   marketDisconnectedHint: {
-    ru: 'Запустите make dev — магазин и ключ доступа поднимутся автоматически (http://localhost:8081).',
-    en: 'Run make dev — the store and API credentials will start automatically (http://localhost:8081).',
-    'zh-CN': '运行 make dev 后商店和访问凭据将自动启动（http://localhost:8081）。',
+    ru: 'Магазин WooCommerce временно недоступен. Попробуйте проверить готовность чуть позже.',
+    en: 'The WooCommerce store is temporarily unavailable. Try checking readiness again shortly.',
+    'zh-CN': 'WooCommerce 商店暂时不可用，请稍后重试检查状态。',
   },
   marketBulkPublish: {
     ru: 'Опубликовать выбранные в магазин',
