@@ -32,7 +32,6 @@
 
 <p align="center">
   <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога" width="320">
-  &nbsp;&nbsp;&nbsp;
   <img src="docs/assets/card-preview.png" alt="MP AutoListing: карточка товара Beats Studio Pro (Black)" width="320">
 </p>
 
