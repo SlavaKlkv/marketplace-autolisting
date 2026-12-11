@@ -47,6 +47,7 @@ def build_text_provider(settings: Settings) -> ModelProvider | None:
         cooldown_seconds=settings.vlm_cooldown_seconds,
         timeout_cooldown_seconds=settings.vlm_timeout_cooldown_seconds,
         openrouter_cls=OpenRouterChatProvider,
+        request_limit_redis_url=settings.redis_url,
     )
     if router.has_candidates:
         return router

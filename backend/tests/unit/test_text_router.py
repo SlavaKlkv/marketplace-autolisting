@@ -2,15 +2,50 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import threading
+import time
 from typing import Any
 
 import httpx
 import pytest
 
 from app.config import Settings
-from app.providers.text_router import GeminiChatProvider, ProviderCycleExhausted, ResilientTextRouter
+from app.providers.text_router import (
+    GeminiChatProvider,
+    ProviderCycleExhausted,
+    ResilientTextRouter,
+    _provider_request_slot,
+)
 from app.services.job_pipeline.cards import build_text_provider
+
+
+def test_provider_request_limit_is_shared_between_threads() -> None:
+    """Третий одновременный запрос ждёт освобождения одного из двух слотов Redis."""
+    active = 0
+    peak = 0
+    entered = 0
+    guard = threading.Lock()
+    first_two = threading.Barrier(2)
+
+    def request() -> None:
+        nonlocal active, peak, entered
+        with _provider_request_slot(Settings().redis_url):
+            with guard:
+                active += 1
+                entered += 1
+                peak = max(peak, active)
+                is_first_pair = entered <= 2
+            if is_first_pair:
+                first_two.wait(timeout=5)
+            time.sleep(0.1)
+            with guard:
+                active -= 1
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        list(executor.map(lambda _: request(), range(3)))
+    assert peak == 2
 
 
 def test_gemini_chat_provider_formats_request_and_parses_json() -> None:

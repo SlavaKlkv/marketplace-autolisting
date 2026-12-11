@@ -41,6 +41,8 @@ class JobProgressSnapshot:
     current_clarification_id: UUID | None
     is_terminal: bool
     ai_provider_rounds: int
+    cards_expected: int
+    current_stage: str | None
 
 
 def _stage_fraction(run: ProcessingStageRun, *, default_running: float) -> float:
@@ -143,4 +145,20 @@ def build_job_progress(session: Session, job: ProcessingJob) -> JobProgressSnaps
         current_clarification_id=job.current_clarification_id,
         is_terminal=job.workflow_status in _TERMINAL_WORKFLOW,
         ai_provider_rounds=int((job.settings_snapshot or {}).get("ai_provider_rounds") or 0),
+        cards_expected=max(
+            cards_total,
+            sum(
+                int(run.checkpoint.get("items_total") or 0)
+                for run in latest
+                if run.stage_name == "card_content" and isinstance(run.checkpoint, dict)
+            ),
+        ),
+        current_stage=next(
+            (
+                run.stage_name
+                for run in latest
+                if run.status in {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value}
+            ),
+            None,
+        ),
     )

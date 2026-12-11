@@ -137,6 +137,8 @@ class JobProgressResponse(BaseModel):
     current_clarification_id: UUID | None
     is_terminal: bool
     ai_provider_rounds: int
+    cards_expected: int
+    current_stage: str | None
 
 
 class AIDecisionRequest(BaseModel):
@@ -253,6 +255,8 @@ def get_job_progress(job_id: UUID, session: Session = Depends(get_sync_session))
         current_clarification_id=snapshot.current_clarification_id,
         is_terminal=snapshot.is_terminal,
         ai_provider_rounds=snapshot.ai_provider_rounds,
+        cards_expected=snapshot.cards_expected,
+        current_stage=snapshot.current_stage,
     )
 
 

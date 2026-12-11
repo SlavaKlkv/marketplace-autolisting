@@ -64,6 +64,24 @@ export const statusKeys = {
     en: 'Catalog processing: {{done}}/{{total}} stages',
     'zh-CN': '目录处理：{{done}}/{{total}} 阶段',
   },
+  cardCreationProgress: {
+    ru: 'Создано карточек: {{done}} из {{total}}',
+    en: 'Cards created: {{done}} of {{total}}',
+    'zh-CN': '已创建商品卡：{{done}} / {{total}}',
+  },
+  currentProcessingStage: {
+    ru: 'Текущий этап: {{stage}}',
+    en: 'Current stage: {{stage}}',
+    'zh-CN': '当前阶段：{{stage}}',
+  },
+  stageSourceParse: { ru: 'Чтение файла', en: 'Reading file', 'zh-CN': '读取文件' },
+  stageCatalogExtract: { ru: 'Поиск товаров', en: 'Finding products', 'zh-CN': '提取商品' },
+  stageProductStructuring: {
+    ru: 'Структурирование товаров',
+    en: 'Structuring products',
+    'zh-CN': '整理商品',
+  },
+  stageCardContent: { ru: 'Создание карточек', en: 'Creating cards', 'zh-CN': '创建商品卡' },
   cardsSummaryLine: {
     ru: 'Найдено товаров: {{total}} · Одобрено: {{approved}}',
     en: 'Products found: {{total}} · Approved: {{approved}}',
