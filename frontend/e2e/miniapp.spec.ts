@@ -12,7 +12,7 @@ test('загрузка задачи показывает прогресс, сп�
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByText('Открыть по id загрузки').click();
-  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
@@ -78,7 +78,7 @@ test('ожидание карточек поясняет внутренний п
   );
 
   await page.getByText('Открыть по id загрузки').click();
-  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
   await expect(page.getByText('Обработано файлов: 3 из 4')).toBeVisible();
@@ -129,7 +129,7 @@ test('при сбое AI предлагает решение и продолжа
   });
 
   await page.getByText('Открыть по id загрузки').click();
-  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
   await expect(page.getByText(/AI: 2/)).toBeVisible();
   await expect(page.getByText('Создание карточек: 2%')).toBeVisible();
