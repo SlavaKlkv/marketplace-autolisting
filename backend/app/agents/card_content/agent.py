@@ -15,6 +15,7 @@ from app.agents.card_content.categorize import (
 )
 from app.agents.card_content.constants import (
     DEFAULT_FACT_ORIGIN,
+    FIELD_ORIGIN_POLICY,
     GENERATED_TEXT_FIELDS,
     ORIGIN_GENERATED,
     ORIGIN_USER,
@@ -24,6 +25,7 @@ from app.agents.card_content.generators import (
     ProviderCardGenerator,
     attributes_from_facts,
     clean_facts,
+    template_field_origin,
 )
 from app.agents.card_content.postcheck import semantic_postcheck
 from app.agents.card_content.schemas import CardTextGenerator, GeneratedCardFields
@@ -87,18 +89,26 @@ class CardContentAgent:
         fields: Sequence[str],
         locale: str,
         task_instructions: str | None = None,
-    ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str], dict[str, str]]:
         """Кандидат → схема → постпроверка → детерминированный fallback для отклонённых полей."""
         issues: list[dict[str, Any]] = []
         limits = self.profile.config.limits
         accepted: dict[str, Any] = {}
+        text_origins: dict[str, str] = {}
         pending = list(fields)
+        primary_is_model = isinstance(self._generator, ProviderCardGenerator)
         candidate = self._validated_candidate(facts, pending, locale, issues, task_instructions)
         self.model_calls = int(getattr(self._generator, "calls", 0))
         if candidate is not None:
             checked = semantic_postcheck(candidate, pending, facts, limits)
             issues.extend(v.model_dump() for v in checked.violations)
             accepted.update(checked.fields)
+            for name in pending:
+                if name not in accepted:
+                    continue
+                text_origins[name] = (
+                    ORIGIN_GENERATED if primary_is_model else template_field_origin(name, accepted[name], facts)
+                )
             pending = [name for name in pending if name not in accepted]
         fallback_fields: list[str] = []
         if pending:
@@ -113,9 +123,11 @@ class CardContentAgent:
             checked = semantic_postcheck(fallback_candidate, pending, facts, limits)
             accepted.update(checked.fields)
             fallback_fields = [name for name in pending if name in checked.fields]
+            for name in fallback_fields:
+                text_origins[name] = template_field_origin(name, accepted[name], facts)
             for name in checked.rejected_fields:
                 issues.append({"field": name, "code": "FIELD_UNAVAILABLE"})
-        return accepted, issues, fallback_fields
+        return accepted, issues, fallback_fields, text_origins
 
     def run(
         self,
@@ -142,8 +154,9 @@ class CardContentAgent:
         generated: dict[str, Any] = {}
         issues: list[dict[str, Any]] = []
         fallback_fields: list[str] = []
+        text_origins: dict[str, str] = {}
         if targets:
-            generated, issues, fallback_fields = self._generate_fields(
+            generated, issues, fallback_fields, text_origins = self._generate_fields(
                 facts, targets, locale, payload.task_instructions
             )
 
@@ -153,7 +166,7 @@ class CardContentAgent:
         for name in targets:
             if name in generated:
                 merged_fields[name] = generated[name]
-                origins[name] = ORIGIN_GENERATED
+                origins[name] = text_origins[name]
             else:
                 merged_fields.pop(name, None)
                 origins.pop(name, None)
@@ -198,6 +211,7 @@ class CardContentAgent:
                 "regenerated_fields": targets,
                 "fallback_fields": fallback_fields,
                 "issues": issues,
+                "field_origin_policy": FIELD_ORIGIN_POLICY,
             },
         }
         contract = ProductCardVersionContract(

@@ -8,6 +8,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.card_content.constants import FIELD_ORIGIN_POLICY
+from app.agents.card_content.generators import reconcile_generated_text_origins
 from app.api.v1.cards.schemas import (
     CardDetail,
     CardSummary,
@@ -166,6 +168,32 @@ def readiness(
     )
 
 
+def presented_card_payload(card: ProductCard, profile: ContentProfileContract) -> tuple[dict[str, Any], dict[str, str]]:
+    """Отдаёт payload и происхождения полей; старые карточки без политики приводит к шаблону."""
+    raw = card.payload if isinstance(card.payload, dict) else {}
+    payload = dict(raw)
+    raw_generation = payload.get("generation")
+    generation: dict[str, Any] = raw_generation if isinstance(raw_generation, dict) else {}
+    origins = dict(payload.get("field_origins") or {})
+    if generation.get("field_origin_policy") == FIELD_ORIGIN_POLICY:
+        return payload, origins
+    raw_fields = payload.get("fields")
+    raw_facts = payload.get("facts")
+    fields: dict[str, Any] = raw_fields if isinstance(raw_fields, dict) else {}
+    facts: dict[str, Any] = raw_facts if isinstance(raw_facts, dict) else {}
+    locale_raw = generation.get("locale")
+    locale = locale_raw if isinstance(locale_raw, str) and locale_raw else "ru"
+    origins = reconcile_generated_text_origins(
+        origins,
+        fields=fields,
+        facts=facts,
+        profile=profile,
+        locale=locale,
+    )
+    payload["field_origins"] = origins
+    return payload, origins
+
+
 def detail(session: Session, card: ProductCard, profile: ContentProfileContract) -> CardDetail:
     media = media_for_card(session, card)
     job_clarifications = list_clarifications(session, card.processing_job_id)
@@ -173,10 +201,11 @@ def detail(session: Session, card: ProductCard, profile: ContentProfileContract)
         clarification_out(item) for item in job_clarifications if item.status != ClarificationStatus.RESOLVED.value
     ]
     is_approval_current = approval_current(session, card)
+    payload, field_origins = presented_card_payload(card, profile)
     return CardDetail(
         **summary(card).model_dump(),
-        payload=card.payload,
-        field_origins=dict(card.payload.get("field_origins") or {}),
+        payload=payload,
+        field_origins=field_origins,
         locales=[locale_out(versioning.locale_to_dict(row)) for row in versioning.list_locales(session, card)],
         review_items=review_items(session, card),
         media=media,

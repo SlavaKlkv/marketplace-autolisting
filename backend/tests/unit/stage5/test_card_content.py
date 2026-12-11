@@ -69,7 +69,11 @@ def test_deterministic_generation_uses_only_confirmed_facts() -> None:
     assert payload["price"] == {"amount": "1200.50", "currency": "RUB"}
     assert payload["category"]["code"] == "HOME.FURNITURE"
     assert payload["field_origins"]["category"] == "DETERMINISTIC"
-    assert payload["field_origins"]["title"] == "GENERATED"
+    assert payload["field_origins"]["title"] == "DETERMINISTIC"
+    assert payload["field_origins"]["description"] == "DETERMINISTIC"
+    assert payload["field_origins"]["short_description"] == "DETERMINISTIC"
+    assert payload["field_origins"]["bullets"] == "DETERMINISTIC"
+    assert payload["generation"]["field_origin_policy"] == "producer"
     assert payload["field_origins"]["attributes.color"] == "SOURCE_DOCUMENT"
     assert result.card.approval_status.value == "PENDING"
     assert len(result.card.fingerprint) == 64
@@ -84,6 +88,7 @@ def test_provider_output_with_unconfirmed_number_is_rejected_and_replaced() -> N
     issues = result.card.payload["generation"]["issues"]
     assert any(i["code"] == "UNCONFIRMED_NUMBER" and i["field"] == "title" for i in issues)
     assert "title" in result.card.payload["generation"]["fallback_fields"]
+    assert result.card.payload["field_origins"]["title"] == "DETERMINISTIC"
     assert agent.model_calls == 1
 
 
@@ -100,8 +105,56 @@ def test_provider_valid_text_is_accepted() -> None:
     )
     result = CardContentAgent(load_profile(), generator=ProviderCardGenerator(provider)).run(_input())
     assert result.card.payload["fields"]["title"] == "Кресло офисное Comfort EC-100"
+    assert result.card.payload["field_origins"]["title"] == "GENERATED"
+    assert result.card.payload["field_origins"]["description"] == "GENERATED"
     assert result.card.payload["generation"]["fallback_fields"] == []
     assert result.card.payload["generation"]["issues"] == []
+
+
+def test_verbatim_catalog_text_is_marked_as_source_document() -> None:
+    """Дословное название и описание остаются фактом каталога, склейка характеристик — правилом."""
+    facts = {
+        "title": "Ergo Comfort",
+        "brand": "Ergo",
+        "color": "чёрный",
+        "description": "Готовое описание из каталога",
+    }
+    payload = CardContentAgent(load_profile()).run(_input(facts)).card.payload
+    assert payload["fields"]["title"] == "Ergo Comfort"
+    assert payload["fields"]["description"] == "Готовое описание из каталога"
+    assert payload["field_origins"]["title"] == "SOURCE_DOCUMENT"
+    assert payload["field_origins"]["description"] == "SOURCE_DOCUMENT"
+    assert payload["field_origins"]["bullets"] == "DETERMINISTIC"
+    assert payload["field_origins"]["short_description"] == "DETERMINISTIC"
+
+
+def test_legacy_generated_label_follows_template_text() -> None:
+    """Старые карточки с меткой модели получают источник шаблона, если текст с ним совпадает."""
+    from app.agents.card_content.generators import reconcile_generated_text_origins
+
+    profile = load_profile()
+    payload = CardContentAgent(profile).run(_input()).card.payload
+    legacy = {
+        "title": "GENERATED",
+        "description": "GENERATED",
+        "short_description": "GENERATED",
+        "bullets": "GENERATED",
+    }
+    reconciled = reconcile_generated_text_origins(
+        legacy,
+        fields=payload["fields"],
+        facts=payload["facts"],
+        profile=profile,
+    )
+    assert reconciled["title"] == "DETERMINISTIC"
+    assert reconciled["description"] == "DETERMINISTIC"
+    kept = reconcile_generated_text_origins(
+        {"title": "GENERATED"},
+        fields={"title": "Текст, который написала модель"},
+        facts=payload["facts"],
+        profile=profile,
+    )
+    assert kept["title"] == "GENERATED"
 
 
 def test_provider_schema_violation_falls_back_to_template() -> None:

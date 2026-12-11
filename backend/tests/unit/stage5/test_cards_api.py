@@ -35,7 +35,8 @@ def test_list_and_get_card_detail(client: TestClient, session: Session, make_car
 
     detail = client.get(f"/api/v1/cards/{card.card_id}").json()
     assert detail["version"] == 1 and detail["approval_status"] == "PENDING"
-    assert detail["field_origins"]["title"] == "GENERATED"
+    assert detail["field_origins"]["title"] == "DETERMINISTIC"
+    assert detail["payload"]["generation"]["field_origin_policy"] == "producer"
     assert {loc["locale"] for loc in detail["locales"]} == {"ru", "en", "zh-CN"}
     ru = next(loc for loc in detail["locales"] if loc["locale"] == "ru")
     assert ru["is_original"] and ru["origin_label"] == "Оригинал"
@@ -47,6 +48,28 @@ def test_list_and_get_card_detail(client: TestClient, session: Session, make_car
     assert client.get(f"/api/v1/cards/{uuid4()}").json()["error"]["code"] == "CARD_NOT_FOUND"
     assert client.get(f"/api/v1/cards/{card.card_id}/locales").json()[0]["locale"] == "en"
     assert client.get(f"/api/v1/cards/{card.card_id}/media").json()[0]["is_primary"] is False
+
+
+def test_legacy_card_detail_relabels_template_text(
+    client: TestClient, session: Session, make_card: Callable[..., ProductCard]
+) -> None:
+    """Карточка без политики происхождения отдаёт дословный текст как факт каталога, склейку — как правило."""
+    card = make_card()
+    payload = dict(card.payload)
+    generation = dict(payload["generation"])
+    generation.pop("field_origin_policy", None)
+    payload["generation"] = generation
+    origins = dict(payload["field_origins"])
+    origins["title"] = "GENERATED"
+    origins["description"] = "GENERATED"
+    payload["field_origins"] = origins
+    card.payload = payload
+    session.commit()
+
+    detail = client.get(f"/api/v1/cards/{card.card_id}").json()
+    assert detail["field_origins"]["title"] == "DETERMINISTIC"
+    assert detail["field_origins"]["description"] == "SOURCE_DOCUMENT"
+    assert detail["payload"]["field_origins"]["description"] == "SOURCE_DOCUMENT"
 
 
 def test_edit_then_stale_review_is_blocked(client: TestClient, make_card: Callable[..., ProductCard]) -> None:
