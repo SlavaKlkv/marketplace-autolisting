@@ -24,6 +24,7 @@ from app.services.job_pipeline.vlm_checkpoint import (
     update_vlm_checkpoint,
     vlm_call_cost,
 )
+from app.services.job_pipeline.vlm_office import non_pdf_vlm_targets
 
 _REAL_OPENROUTER_PROVIDER = OpenRouterVisionProvider
 
@@ -166,10 +167,18 @@ def extract_rows_via_vlm(
             pending_pages=pending_pages,
         )
     else:
-        mime = document.detected_mime_type or document.declared_mime_type or "image/jpeg"
-        locator = str(image_blocks[0].get("source_locator") or f"{document.original_filename}:image:0")
-        total_targets = 1
-        target_iter = iter([(None, raw_bytes, mime, locator)])
+        targets = non_pdf_vlm_targets(
+            content=raw_bytes,
+            mime_type=document.detected_mime_type or document.declared_mime_type or "",
+            blocks=blocks,
+            image_blocks=image_blocks,
+            filename=document.original_filename,
+            text_threshold=text_threshold,
+        )
+        total_targets = len(targets)
+        if total_targets == 0:
+            return extracted_rows
+        target_iter = iter(targets)
 
     vlm, sequential_only = _build_vlm_provider(settings)
     if int(session.info.get("file_round") or 1) > 1:

@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import httpx
+import pytest
 
 from app.providers.vlm import (
     GeminiVisionProvider,
@@ -82,6 +83,21 @@ def test_vlm_provider_extracts_and_falls_back_to_spare_model() -> None:
     assert models_called == ["primary-vl", "fallback-vl"]
     assert provider.last_model_used == "fallback-vl"
     assert items == [{"title": "Yellow Sofa", "brand": "QIXIN", "color": "Yellow"}]
+
+
+def test_openrouter_http_error_includes_response_body() -> None:
+    """Текст ответа OpenRouter попадает в исключение, а не только код статуса."""
+
+    def _reject(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"message": "image not supported"}})
+
+    provider = OpenRouterVisionProvider(
+        api_key="test-key",
+        primary_model="primary-vl",
+        client=mock_httpx_client(_reject),
+    )
+    with pytest.raises(httpx.HTTPStatusError, match="image not supported"):
+        provider.extract_products_from_image(b"\xff\xd8\xff\xe0")
 
 
 def test_iter_pdf_pages_jpeg_streams_pages_and_respects_bounds() -> None:
