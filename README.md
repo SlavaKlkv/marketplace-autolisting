@@ -23,8 +23,6 @@
 
 <p align="center">
   <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://mp-autolisting.slvklkv.com">mp-autolisting.slvklkv.com</a>
 </p>
 
 Канал ввода — Telegram Mini App (и REST API). Файлы сначала попадают в S3 quarantine
