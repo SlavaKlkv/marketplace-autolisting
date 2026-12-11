@@ -21,10 +21,9 @@
   --radius-lg: 16px;
 }
 
-/* Стандартный компактный масштаб для десктопа (эквивалент ~85% браузерного зума). */
 @media (min-width: 900px) {
   :root {
-    --mantine-scale: 0.85;
+    --mantine-scale: 0.9;
   }
 }
 
@@ -95,10 +94,16 @@ body {
 
 @media (min-width: 1024px) {
   .mp-shell-container {
-    max-width: 1140px;
+    max-width: 960px;
     min-height: 100dvh;
     padding-top: 28px;
     padding-bottom: 48px;
+  }
+
+  .mp-shell-container:has(.mp-upload-layout),
+  .mp-shell-container:has(.mp-admin-workspace[data-has-detail='true']),
+  .mp-shell-container:has(.mp-cards-grid) {
+    max-width: 1080px;
   }
 }
 
@@ -210,9 +215,9 @@ body {
 
 @media (min-width: 900px) {
   .mp-dropzone {
-    min-height: 240px;
-    padding: 40px 28px;
-    gap: 12px;
+    min-height: clamp(260px, 32vh, 320px);
+    padding: 32px 24px;
+    gap: 10px;
   }
 }
 
@@ -223,15 +228,23 @@ body {
   align-items: start;
 }
 
+.mp-recent-panel[data-empty='true'] {
+  display: none;
+}
+
 @media (min-width: 900px) {
   .mp-upload-layout > .mp-surface {
-    padding: 28px 32px !important;
+    padding: 24px 28px !important;
   }
 }
 
 @media (min-width: 960px) {
-  .mp-upload-layout[data-has-recent='true'] {
+  .mp-upload-layout {
     grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  }
+
+  .mp-recent-panel[data-empty='true'] {
+    display: block;
   }
 }
 
@@ -245,6 +258,25 @@ body {
   .mp-cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+}
+
+/* Панель оператора: на десктопе master-detail (список слева, детали справа). */
+.mp-admin-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .mp-admin-workspace[data-has-detail='true'] {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  }
+
+  .mp-admin-side-detail {
+    position: sticky;
+    top: 16px;
   }
 }
 

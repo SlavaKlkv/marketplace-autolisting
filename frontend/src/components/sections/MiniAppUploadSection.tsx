@@ -355,45 +355,55 @@ export function MiniAppUploadSection({
           </Stack>
         </div>
 
-        {recentUploads.length > 0 ? (
-          <div className="mp-surface" style={{ padding: '18px 20px' }}>
-            <Stack gap="xs">
-              <Text size="sm" fw={600}>
-                {t('recentUploadsTitle')}
+        <div
+          className="mp-surface mp-recent-panel"
+          data-empty={recentUploads.length === 0 ? 'true' : 'false'}
+          style={{ padding: '18px 20px' }}
+        >
+          <Stack gap="xs">
+            <Text size="sm" fw={600}>
+              {t('recentUploadsTitle')}
+            </Text>
+            {recentUploads.length === 0 ? (
+              <Text size="xs" c="dimmed">
+                {t('adminJobsEmpty')}
               </Text>
-              {recentPagination.pageItems.map((item) => (
-                <button
-                  key={item.jobId}
-                  type="button"
-                  className="mp-recent-row"
-                  onClick={() => onOpenRecent(item.jobId)}
-                  disabled={busy}
-                >
-                  <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                    <Text size="sm" fw={500} truncate>
-                      {item.label}
+            ) : (
+              <>
+                {recentPagination.pageItems.map((item) => (
+                  <button
+                    key={item.jobId}
+                    type="button"
+                    className="mp-recent-row"
+                    onClick={() => onOpenRecent(item.jobId)}
+                    disabled={busy}
+                  >
+                    <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
+                      <Text size="sm" fw={500} truncate>
+                        {item.label}
+                      </Text>
+                      <Text size="xs" c="dimmed">
+                        {t('recentFilesCount', { count: item.fileCount })}
+                      </Text>
+                    </Stack>
+                    <Text size="xs" fw={600}>
+                      {t('loadJob')}
                     </Text>
-                    <Text size="xs" c="dimmed">
-                      {t('recentFilesCount', { count: item.fileCount })}
-                    </Text>
-                  </Stack>
-                  <Text size="xs" fw={600}>
-                    {t('loadJob')}
-                  </Text>
-                </button>
-              ))}
-              <ListPagination
-                page={recentPagination.page}
-                totalPages={recentPagination.totalPages}
-                pageSize={recentPagination.pageSize}
-                totalItems={recentPagination.totalItems}
-                onChange={recentPagination.setPage}
-                onPageSizeChange={recentPagination.setPageSize}
-                ariaLabel={t('recentUploadsTitle')}
-              />
-            </Stack>
-          </div>
-        ) : null}
+                  </button>
+                ))}
+                <ListPagination
+                  page={recentPagination.page}
+                  totalPages={recentPagination.totalPages}
+                  pageSize={recentPagination.pageSize}
+                  totalItems={recentPagination.totalItems}
+                  onChange={recentPagination.setPage}
+                  onPageSizeChange={recentPagination.setPageSize}
+                  ariaLabel={t('recentUploadsTitle')}
+                />
+              </>
+            )}
+          </Stack>
+        </div>
       </div>
 
       <Group justify="center">

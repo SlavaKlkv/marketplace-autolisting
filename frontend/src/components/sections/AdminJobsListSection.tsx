@@ -180,7 +180,7 @@ export function AdminJobsListSection({
                     </div>
 
                     {isExpanded && detail ? (
-                      <div style={{ padding: '0 14px 12px' }}>
+                      <div className="mp-admin-inline-detail" style={{ padding: '0 14px 12px' }}>
                         <AdminJobDetailSection
                           detail={detail}
                           evidence={evidence}
