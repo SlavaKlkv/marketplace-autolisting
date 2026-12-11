@@ -127,8 +127,8 @@ function ShellContent() {
   };
 
   return (
-    <Container size="md" py="lg">
-      <Stack gap="lg">
+    <Container className="mp-shell-container" size="lg" py="md">
+      <Stack gap="md">
         <div className="mp-shell-header">
           <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
             <BrandLogo height={26} />

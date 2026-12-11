@@ -443,7 +443,7 @@ export function JobReviewSection({
               />
             </Group>
 
-            <Stack gap="xs">
+            <div className="mp-cards-grid">
               {pageCards.map((card) => {
                 const approval = getApprovalStatusMeta(card.approval_status, t);
                 const publication = publicationsByCard[card.card_id];
@@ -523,7 +523,7 @@ export function JobReviewSection({
                   </Stack>
                 );
               })}
-            </Stack>
+            </div>
 
             <ListPagination
               page={page}
