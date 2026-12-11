@@ -1,0 +1,276 @@
+/* Пагинация списков (адаптирована под светлую/тёмную темы и Telegram Mini App) */
+.mp-pagination {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding-top: 0.625rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.mp-pagination-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  width: 100%;
+}
+
+.mp-pagination-per-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.mp-pagination-per-page select {
+  width: auto;
+  height: 1.875rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background-color: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mp-pagination-per-page select:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.mp-pagination-per-page select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mp-pagination-per-page select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mp-pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.mp-pagination-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.375rem;
+  max-width: 100%;
+}
+
+.mp-pagination-page {
+  min-width: 2.25rem;
+  height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  padding: 0 0.6875rem;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background-color: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.mp-pagination[data-size='xs'] .mp-pagination-page,
+.mp-pagination[data-size='xs'] .mp-pagination-jump-submit {
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  border-radius: 0.5rem;
+}
+
+.mp-pagination[data-size='md'] .mp-pagination-page,
+.mp-pagination[data-size='md'] .mp-pagination-jump-submit,
+.mp-pagination[data-size='lg'] .mp-pagination-page,
+.mp-pagination[data-size='lg'] .mp-pagination-jump-submit,
+.mp-pagination[data-size='xl'] .mp-pagination-page,
+.mp-pagination[data-size='xl'] .mp-pagination-jump-submit {
+  min-width: 2.375rem;
+  height: 2.375rem;
+}
+
+button.mp-pagination-page:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.mp-pagination-page:focus-visible,
+.mp-pagination-jump-trigger:focus-visible,
+.mp-pagination-page-input:focus-visible,
+.mp-pagination-jump-submit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mp-pagination-chevron {
+  width: 0.5rem;
+  height: 0.75rem;
+  display: block;
+  flex-shrink: 0;
+  fill: none;
+  color: var(--text);
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mp-pagination-page:disabled .mp-pagination-chevron {
+  color: var(--muted);
+}
+
+.mp-pagination-page:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mp-pagination-page.active {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 700;
+  cursor: default;
+}
+
+.mp-pagination-page.active.mp-pagination-page-editable {
+  cursor: text;
+}
+
+.mp-pagination-ellipsis {
+  padding: 0 0.25rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.mp-pagination-jump-trigger {
+  height: 2.25rem;
+  min-width: 1.25rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mp-pagination-jump-trigger:hover:not(:disabled) {
+  background-color: var(--panel-2);
+  color: var(--text);
+}
+
+.mp-pagination-jump-trigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mp-pagination-jump-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  max-width: 100%;
+}
+
+.mp-pagination-page-input {
+  min-width: 3ch;
+  max-width: 8ch;
+  padding-inline: 0.25rem;
+  cursor: text;
+  appearance: textfield;
+}
+
+.mp-pagination-jump-submit {
+  min-width: 2.25rem;
+  height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  border-radius: 0.625rem;
+  padding: 0 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 150ms ease;
+}
+
+.mp-pagination-jump-submit:hover {
+  opacity: 0.9;
+}
+
+.mp-pagination-jump-check {
+  width: 0.75rem;
+  height: 0.625rem;
+  display: block;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Адаптация под узкие экраны Telegram Mini App */
+@media (max-width: 430px) {
+  .mp-pagination-pages {
+    gap: 0.25rem;
+  }
+
+  .mp-pagination-page,
+  .mp-pagination[data-size='xs'] .mp-pagination-page,
+  .mp-pagination-jump-submit,
+  .mp-pagination[data-size='xs'] .mp-pagination-jump-submit {
+    min-width: 2.125rem;
+    height: 2.125rem;
+    padding: 0 0.4375rem;
+  }
+
+  .mp-pagination-page-input {
+    /* 16px предотвращает автозум iOS WebView при фокусе на поле ввода */
+    font-size: 1rem;
+    padding-inline: 0.25rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .mp-pagination-page-input {
+    font-size: 1rem;
+  }
+}

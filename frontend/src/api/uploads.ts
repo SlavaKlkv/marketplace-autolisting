@@ -1,0 +1,92 @@
+import { putToPresignedUrl, request } from './http';
+
+export interface UploadSessionPayload {
+  upload_session_id: string;
+  object_key: string;
+  bucket: string;
+  upload_url: string;
+  headers: Record<string, string>;
+  multipart: boolean;
+  upload_id?: string | null;
+}
+
+export const createUploadSession = (body: {
+  job_id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+}) => request<UploadSessionPayload>('/api/v1/uploads/sessions', { method: 'POST', body });
+
+export const completeUpload = (body: {
+  job_id: string;
+  object_key: string;
+  filename: string;
+  declared_mime_type?: string;
+  expected_size_bytes?: number;
+}) =>
+  request<{ source_document_id: string; scan_status: string }>('/api/v1/uploads/complete', {
+    method: 'POST',
+    body,
+  });
+
+interface PresignPartResponse {
+  upload_url: string;
+  headers: Record<string, string>;
+}
+
+const presignMultipartPart = (body: {
+  object_key: string;
+  upload_id: string;
+  part_number: number;
+}) =>
+  request<PresignPartResponse>('/api/v1/uploads/multipart/presign-part', {
+    method: 'POST',
+    body,
+  });
+
+const completeMultipartUpload = (body: {
+  object_key: string;
+  upload_id: string;
+  parts: { part_number: number; etag: string }[];
+}) => request<{ ok: boolean }>('/api/v1/uploads/multipart/complete', { method: 'POST', body });
+
+const MULTIPART_PART_SIZE = 8 * 1024 * 1024;
+
+/** Загружает файл в quarantine по сессии (single PUT или multipart). */
+export async function uploadFileForSession(
+  file: File,
+  session: UploadSessionPayload,
+): Promise<void> {
+  if (!session.multipart) {
+    if (!session.upload_url) {
+      throw new Error('Missing upload URL');
+    }
+    await putToPresignedUrl(session.upload_url, session.headers, file);
+    return;
+  }
+  const uploadId = session.upload_id;
+  if (!uploadId) {
+    throw new Error('Missing multipart upload_id');
+  }
+  const parts: { part_number: number; etag: string }[] = [];
+  let partNumber = 1;
+  for (let offset = 0; offset < file.size; offset += MULTIPART_PART_SIZE) {
+    const chunk = file.slice(offset, Math.min(offset + MULTIPART_PART_SIZE, file.size));
+    const presigned = await presignMultipartPart({
+      object_key: session.object_key,
+      upload_id: uploadId,
+      part_number: partNumber,
+    });
+    const etag = await putToPresignedUrl(presigned.upload_url, presigned.headers, chunk);
+    if (!etag) {
+      throw new Error(`S3 multipart PUT part ${partNumber}: missing ETag`);
+    }
+    parts.push({ part_number: partNumber, etag });
+    partNumber += 1;
+  }
+  await completeMultipartUpload({
+    object_key: session.object_key,
+    upload_id: uploadId,
+    parts,
+  });
+}

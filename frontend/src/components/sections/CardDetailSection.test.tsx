@@ -1,0 +1,596 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { CardDetail } from '../../api/client';
+import { renderWithProviders } from '../../test-utils';
+import { CardDetailSection } from './CardDetailSection';
+
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual<typeof import('../../api/client')>('../../api/client');
+  return {
+    ...actual,
+    reviewCard: vi.fn().mockResolvedValue({}),
+    editCard: vi.fn().mockResolvedValue({}),
+    uploadCardMedia: vi.fn().mockResolvedValue({}),
+    deleteCardMedia: vi.fn().mockResolvedValue({}),
+    acceptSuitableCandidates: vi.fn().mockResolvedValue({}),
+    answerClarification: vi.fn().mockResolvedValue({}),
+    moveCardMedia: vi.fn().mockResolvedValue({}),
+    sendUserRequest: vi.fn().mockResolvedValue({}),
+  };
+});
+
+import {
+  acceptSuitableCandidates,
+  answerClarification,
+  deleteCardMedia,
+  editCard,
+  reviewCard,
+  sendUserRequest,
+  uploadCardMedia,
+} from '../../api/client';
+
+const cardDetail: CardDetail = {
+  card_id: 'card-1',
+  version: 3,
+  fingerprint: 'fp-3',
+  approval_status: 'PENDING',
+  processing_job_id: 'job-1',
+  category_code: null,
+  category_path: null,
+  title: 'Localized',
+  price: null,
+  payload: {},
+  field_origins: { brand: 'catalog' },
+  locales: [
+    {
+      locale: 'ru',
+      title: 'Локаль',
+      description: 'Описание',
+      original_title: '原文',
+      original_description: '描述',
+      original_language: 'zh',
+      is_original: false,
+      origin_label: '',
+      fields: {},
+    },
+  ],
+  review_items: [
+    {
+      id: 'ri-1',
+      target_field: 'brand',
+      status: 'PENDING',
+      reason: null,
+      candidate_value: 'Acme',
+      evidence_id: null,
+      source_type: 'web',
+      publisher_domain: null,
+      canonical_url: null,
+    },
+  ],
+  media: [
+    {
+      id: 'm1',
+      storage_key: 'media/1.jpg',
+      mime_type: 'image/jpeg',
+      width: 100,
+      height: 100,
+      is_exact_duplicate: false,
+      is_primary: true,
+      is_excluded: false,
+    },
+  ],
+  clarifications: [
+    {
+      id: 'cl-1',
+      question_id: 'q-1',
+      question_version: 1,
+      scope_type: 'CARD',
+      target_field: 'brand',
+      reason: null,
+      question_text: 'Какой бренд?',
+      is_blocking: true,
+      answer_options: [],
+      answer_text: null,
+      status: 'OPEN',
+    },
+  ],
+  readiness: {
+    ready: false,
+    checks: [{ code: 'PRICE', ok: false, message: 'нет цены' }],
+  },
+  approval_current: true,
+};
+
+describe('CardDetailSection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('перелистывает карточки стрелками и горизонтальным свайпом', () => {
+    const onPreviousCard = vi.fn();
+    const onNextCard = vi.fn();
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+        onPreviousCard={onPreviousCard}
+        onNextCard={onNextCard}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Предыдущая карточка' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Следующая карточка' }));
+    expect(onPreviousCard).toHaveBeenCalledTimes(1);
+    expect(onNextCard).toHaveBeenCalledTimes(1);
+
+    const preview = screen.getByRole('button', { name: 'Следующая карточка' }).parentElement!;
+    fireEvent.touchStart(preview, { touches: [{ clientX: 220, clientY: 100 }] });
+    fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 110, clientY: 105 }] });
+    expect(onNextCard).toHaveBeenCalledTimes(2);
+    fireEvent.touchStart(preview, { touches: [{ clientX: 110, clientY: 100 }] });
+    fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 220, clientY: 105 }] });
+    expect(onPreviousCard).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'Правка' } });
+    expect(screen.getByRole('button', { name: 'Следующая карточка' })).toBeDisabled();
+    fireEvent.touchStart(preview, { touches: [{ clientX: 220, clientY: 100 }] });
+    fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 110, clientY: 105 }] });
+    expect(onNextCard).toHaveBeenCalledTimes(2);
+  });
+
+  it('показывает редактируемые поля, сравнение и запускает card actions', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+    const onAfterReview = vi.fn();
+    const onClarificationAnswerChange = vi.fn();
+    const onClarificationAnswerClear = vi.fn();
+    const onRequestTextChange = vi.fn();
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{ 'q-1': 'Acme' }}
+        onClarificationAnswerChange={onClarificationAnswerChange}
+        onClarificationAnswerClear={onClarificationAnswerClear}
+        requestText="проверь цену"
+        onRequestTextChange={onRequestTextChange}
+        onCardAction={onCardAction}
+        onAfterReview={onAfterReview}
+      />,
+    );
+
+    expect(screen.getByText('原文')).toBeInTheDocument();
+    expect(screen.getByLabelText('Название')).toHaveValue('Локаль');
+    expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
+    expect(screen.getByText('На проверке')).toBeInTheDocument();
+    expect(screen.queryByText('WooCommerce')).not.toBeInTheDocument();
+    expect(screen.getByText(/media\/1\.jpg/)).toBeInTheDocument();
+    expect(screen.getByText('нет цены')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Одобрить карточку' }));
+    await waitFor(() =>
+      expect(reviewCard).toHaveBeenCalledWith('card-1', {
+        version: 3,
+        fingerprint: 'fp-3',
+        decision: 'APPROVED',
+      }),
+    );
+    await waitFor(() => expect(onAfterReview).toHaveBeenCalledWith('APPROVED'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Отклонить' }));
+    await waitFor(() =>
+      expect(reviewCard).toHaveBeenCalledWith('card-1', {
+        version: 3,
+        fingerprint: 'fp-3',
+        decision: 'REJECTED',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Применить подходящие' }));
+    await waitFor(() =>
+      expect(acceptSuitableCandidates).toHaveBeenCalledWith('card-1', {
+        version: 3,
+        fingerprint: 'fp-3',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    await waitFor(() => {
+      expect(answerClarification).toHaveBeenCalledWith('q-1', {
+        answer_text: 'Acme',
+        question_version: 1,
+      });
+      expect(onClarificationAnswerClear).toHaveBeenCalledWith('q-1');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить правку' }));
+    await waitFor(() => {
+      expect(sendUserRequest).toHaveBeenCalledWith('card-1', { text: 'проверь цену' });
+      expect(onRequestTextChange).toHaveBeenCalledWith('');
+      expect(onCardAction).toHaveBeenCalledWith(
+        expect.any(Function),
+        'Правка применена — карточка обновлена',
+      );
+    });
+  });
+
+  it('сохраняет редактируемые поля, валидирует цену и сбрасывает черновик', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    const titleInput = screen.getByLabelText('Название');
+    fireEvent.change(titleInput, { target: { value: 'Автомат 16А' } });
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeDisabled();
+    expect(screen.getByText('Сохраните правки перед одобрением карточки')).toBeInTheDocument();
+
+    // Сброс возвращает исходное значение и разблокирует одобрение
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    expect(titleInput).toHaveValue('Локаль');
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+
+    // Невалидная цена показывает ошибку и не отправляет PATCH
+    fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '-10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    expect(screen.getByText('Введите корректную неотрицательную сумму')).toBeInTheDocument();
+    expect(editCard).not.toHaveBeenCalled();
+
+    // Валидное редактирование всех основных полей
+    fireEvent.change(titleInput, { target: { value: 'Автомат дифференциальный' } });
+    fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '1490.50' } });
+    fireEvent.change(screen.getByLabelText('Валюта'), { target: { value: 'USD' } });
+    fireEvent.change(screen.getByLabelText('Описание'), { target: { value: 'Белый корпус 16А' } });
+    fireEvent.change(screen.getByLabelText('Категория'), {
+      target: { value: 'Электрика / Автоматы' },
+    });
+    fireEvent.change(screen.getByLabelText('Бренд'), { target: { value: 'Chint' } });
+    fireEvent.change(screen.getByLabelText('Артикул'), { target: { value: 'DZ47-16' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    await waitFor(() =>
+      expect(editCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: {
+          title: 'Автомат дифференциальный',
+          description: 'Белый корпус 16А',
+          attributes: { brand: 'Chint', sku: 'DZ47-16' },
+        },
+        locale_edits: {
+          ru: {
+            title: 'Автомат дифференциальный',
+            description: 'Белый корпус 16А',
+          },
+        },
+        price: { amount: '1490.50', currency: 'USD' },
+        category: { code: 'MANUAL', path: 'Электрика / Автоматы' },
+      }),
+    );
+  });
+
+  it('позволяет выбрать одно или несколько фото по тапу и управлять галереей', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    const multiMediaCard: CardDetail = {
+      ...cardDetail,
+      media: [
+        {
+          id: 'm1',
+          storage_key: 'media/1.jpg',
+          mime_type: 'image/jpeg',
+          width: 100,
+          height: 100,
+          is_exact_duplicate: false,
+          is_primary: true,
+          is_excluded: false,
+          content_url: '/api/v1/cards/card-1/media/m1/content',
+        },
+        {
+          id: 'm2',
+          storage_key: 'media/2.png',
+          mime_type: 'image/png',
+          width: 200,
+          height: 200,
+          is_exact_duplicate: false,
+          is_primary: false,
+          is_excluded: false,
+          content_url: '/api/v1/cards/card-1/media/m2/content',
+        },
+      ],
+    };
+
+    const { rerender } = renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, media: [] }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    expect(screen.getByText('Нажмите, чтобы выбрать фото')).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText('Выбрать фотографии товара', {
+      selector: 'input',
+    }) as HTMLInputElement;
+    expect(fileInput).toHaveAttribute('multiple');
+    const clickSpy = vi.spyOn(fileInput, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать фотографии товара' }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    const fileA = new File(['a'], 'a.png', { type: 'image/png' });
+    const fileB = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+    fireEvent.change(fileInput, { target: { files: [fileA, fileB] } });
+
+    await waitFor(() => {
+      expect(uploadCardMedia).toHaveBeenCalledTimes(2);
+      expect(uploadCardMedia).toHaveBeenNthCalledWith(1, 'card-1', fileA);
+      expect(uploadCardMedia).toHaveBeenNthCalledWith(2, 'card-1', fileB);
+    });
+
+    // После загрузки переключаемся на второе фото и назначаем его главным / удаляем
+    rerender(
+      <CardDetailSection
+        cardDetail={multiMediaCard}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Фотографии товара #2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сделать главным' }));
+    await waitFor(() =>
+      expect(editCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        media: { primary: 'm2', excluded: [] },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(deleteCardMedia).toHaveBeenCalledWith('card-1', 'm2'));
+  });
+  it('пагинирует review_items и clarifications по 5 элементов', () => {
+    const richCard: CardDetail = {
+      ...cardDetail,
+      review_items: Array.from({ length: 7 }, (_, idx) => ({
+        id: `ri-${idx + 1}`,
+        target_field: `attr_${idx + 1}`,
+        status: 'PENDING',
+        reason: null,
+        candidate_value: `cand_${idx + 1}`,
+        evidence_id: null,
+        source_type: 'web',
+        publisher_domain: null,
+        canonical_url: null,
+      })),
+      clarifications: Array.from({ length: 6 }, (_, idx) => ({
+        id: `cl-${idx + 1}`,
+        question_id: `q-${idx + 1}`,
+        question_version: 1,
+        scope_type: 'CARD',
+        target_field: 'brand',
+        reason: null,
+        question_text: `Вопрос ${idx + 1}?`,
+        is_blocking: true,
+        answer_options: [],
+        answer_text: null,
+        status: 'OPEN',
+      })),
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={richCard}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={richCard.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText(/^Показаны 1–5 из /)).toHaveLength(2);
+    expect(screen.getByText('attr_1: cand_1')).toBeInTheDocument();
+    expect(screen.queryByText('attr_6: cand_6')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Предложения по улучшению')).getByRole('button', {
+        name: 'Страница 2',
+      }),
+    );
+    expect(screen.getByText('attr_6: cand_6')).toBeInTheDocument();
+    expect(screen.queryByText('attr_1: cand_1')).not.toBeInTheDocument();
+
+    expect(screen.getByText('Вопрос 1?')).toBeInTheDocument();
+    expect(screen.queryByText('Вопрос 6?')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Вопросы и правки')).getByRole('button', { name: 'Страница 2' }),
+    );
+    expect(screen.getByText('Вопрос 6?')).toBeInTheDocument();
+    expect(screen.queryByText('Вопрос 1?')).not.toBeInTheDocument();
+  });
+
+  it('показывает секцию публикации в WooCommerce и итоговый результат со ссылкой', () => {
+    const onCheckMarketplaceReadiness = vi.fn();
+    const onPublishToMarketplace = vi.fn();
+    const onRefreshMarketplacePublication = vi.fn();
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'APPROVED' }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+        marketplaceStatus={{
+          provider: 'woocommerce',
+          store_url: 'http://localhost:8081',
+          admin_url: 'http://localhost:8081/wp-admin/',
+          currency: 'RUB',
+          credentials: true,
+          connected: true,
+        }}
+        marketplaceReadiness={{
+          ready: true,
+          issues: [],
+          computed_fingerprint: 'fp',
+          checked_remote: false,
+        }}
+        marketplacePublication={{
+          card_id: 'card-1',
+          title: 'Локаль',
+          status: 'PUBLISHED',
+          confirmed_via_readback: true,
+          listing_id: '42',
+          listing_url: 'http://localhost:8081/product/lokal/',
+          admin_url: 'http://localhost:8081/wp-admin/post.php?post=42&action=edit',
+          sku: 'SKU-1',
+          marketplace_id: 'WOOCOMMERCE',
+          error_code: null,
+          error_message: null,
+          issues: [],
+          warnings: [],
+          updated_at: null,
+        }}
+        onCheckMarketplaceReadiness={onCheckMarketplaceReadiness}
+        onPublishToMarketplace={onPublishToMarketplace}
+        onRefreshMarketplacePublication={onRefreshMarketplacePublication}
+      />,
+    );
+
+    expect(screen.getByText('Публикация в WooCommerce')).toBeInTheDocument();
+    expect(screen.getByText('Карточка готова к публикации в магазин')).toBeInTheDocument();
+    expect(screen.getByText('ID товара: 42')).toBeInTheDocument();
+    expect(screen.getByText(/Подтверждено чтением из магазина/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть в магазине' })).toHaveAttribute(
+      'href',
+      'http://localhost:8081/product/lokal/',
+    );
+    expect(screen.getByRole('link', { name: 'Открыть в админке' })).toHaveAttribute(
+      'href',
+      'http://localhost:8081/wp-admin/post.php?post=42&action=edit',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить готовность' }));
+    expect(onCheckMarketplaceReadiness).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать в магазин' }));
+    expect(onPublishToMarketplace).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
+    expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
+  });
+  it('показывает действия уточнения как кнопки', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{
+          ...cardDetail,
+          clarifications: [
+            {
+              ...cardDetail.clarifications[0],
+              question_id: 'merge-q',
+              target_field: 'product_merge',
+              question_text: 'Это один товар?',
+              answer_options: [
+                { label: 'Объединить в один товар', action: 'merge' },
+                { label: 'Оставить разными товарами', action: 'keep_separate' },
+              ],
+            },
+          ],
+        }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Объединить в один товар' }));
+    await waitFor(() =>
+      expect(answerClarification).toHaveBeenCalledWith('merge-q', {
+        answer_text: 'merge',
+        question_version: 1,
+      }),
+    );
+  });
+});

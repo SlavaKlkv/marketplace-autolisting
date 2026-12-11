@@ -15,6 +15,10 @@ run_types() {
 }
 
 run_tests() {
+  # Интеграционные миграции включаются, когда доступен SYNC_DATABASE_URL (Docker TEST)
+  if [ -n "${SYNC_DATABASE_URL:-}" ]; then
+    export RUN_MIGRATION_TESTS=1
+  fi
   pytest --cov=app --cov-branch --cov-report=term-missing --cov-fail-under=85
 }
 

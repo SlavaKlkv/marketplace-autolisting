@@ -1,5 +1,5 @@
 # Override для разработки: Compose Watch, Vite HMR, uvicorn --reload.
-# Запуск: make dev  (или make dev-tunnel для публичного Cloudflare Quick Tunnel).
+# Запуск: make dev (локальный браузер; без туннеля и Mini App).
 # Имя БД зафиксировано как autolisting_dev, чтобы корневой .env не подменял DEV-схему.
 
 x-backend-watch: &backend-watch
@@ -30,7 +30,7 @@ x-backend-dev-env: &backend-dev-env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/autolisting_dev
   SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/autolisting_dev
   REDIS_URL: redis://redis:6379/0
-  RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672//
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/%2F
   S3_ENDPOINT_URL: http://s3:9000
   S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:9000}
   S3_REGION: ${S3_REGION:-eu-central-1}
@@ -40,6 +40,7 @@ x-backend-dev-env: &backend-dev-env
   S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-autolisting-storage}
   CLAMAV_HOST: clamav
   CLAMAV_PORT: "3310"
+  CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-300}
   CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
 
@@ -83,6 +84,7 @@ services:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend/alembic:/app/alembic
+      - woocommerce_secrets:/run/woocommerce:ro
     develop:
       watch: *backend-watch
 
@@ -179,6 +181,7 @@ services:
     image: marketplace-autolisting-frontend:dev
     environment:
       VITE_BACKEND_PROXY_TARGET: http://backend:8000
+      VITE_S3_PROXY_TARGET: http://s3:9000
       CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
       VITE_USE_POLLING: ${VITE_USE_POLLING:-true}
     ports: !override
@@ -224,5 +227,84 @@ services:
         - action: rebuild
           path: ./frontend/Dockerfile
 
-  cloudflared:
+  cloudflared-quick:
     command: ["tunnel", "--no-autoupdate", "--url", "${TUNNEL_TARGET_URL:-http://frontend:5173}"]
+
+  woocommerce-db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:-wordpress}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - woocommerce_db:/var/lib/mysql
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  woocommerce:
+    image: wordpress:6-php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      woocommerce-db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: woocommerce-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:-wordpress}
+      WORDPRESS_DB_NAME: wordpress
+      WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-http://localhost:8081}
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');
+        $$default_url = getenv('WOOCOMMERCE_PUBLIC_URL') ?: 'http://localhost:8081';
+        $$req_host = $$_SERVER['HTTP_HOST'] ?? '';
+        $$is_internal = ($$req_host === '' || $$req_host === 'woocommerce' || strpos($$req_host, 'woocommerce:') === 0 || $$req_host === '127.0.0.1');
+        $$scheme = ((!empty($$_SERVER['HTTPS']) && $$_SERVER['HTTPS'] !== 'off') || (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')) ? 'https' : 'http';
+        $$dynamic_url = $$is_internal ? $$default_url : ($$scheme . '://' . $$req_host);
+        define('WP_HOME', $$dynamic_url);
+        define('WP_SITEURL', $$dynamic_url);
+    ports:
+      - "0.0.0.0:${WOOCOMMERCE_PORT:-8081}:80"
+    volumes:
+      - woocommerce_html:/var/www/html
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/wp-login.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  woocommerce-setup:
+    image: wordpress:cli-php8.3
+    user: "0:0"
+    restart: "no"
+    depends_on:
+      woocommerce:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: woocommerce-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:-wordpress}
+      WORDPRESS_DB_NAME: wordpress
+      WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-http://localhost:8081}
+      WOOCOMMERCE_ADMIN_PASSWORD: ${WOOCOMMERCE_ADMIN_PASSWORD:-admin}
+      WOOCOMMERCE_CURRENCY: ${WOOCOMMERCE_CURRENCY:-RUB}
+    entrypoint: ["sh", "-c", "mkdir -p /var/www/html/wp-content/upgrade && chown 82:82 /run/woocommerce /var/www/html/wp-content/upgrade /var/www/html/wp-content/themes && exec su www-data -s /bin/sh -c 'sh /setup/setup.sh'"]
+    volumes:
+      - woocommerce_html:/var/www/html
+      - woocommerce_secrets:/run/woocommerce
+      - ./deploy/woocommerce/setup.sh:/setup/setup.sh:ro
+    networks:
+      - app_net
+
+volumes:
+  woocommerce_db:
+  woocommerce_html:
+  woocommerce_secrets:

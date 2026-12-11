@@ -1,0 +1,322 @@
+"""ContentProfile, локализация ru/en/zh-CN с оригиналом и «Оригинал», readiness."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+import json
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.orm import Session
+import yaml
+
+from app.agents.card_content import CardContentAgent
+from app.agents.contracts import CardContentInput
+from app.models import ContentProfile
+from app.providers.fx import SnapshotExchangeRates
+from app.services.content_profile import (
+    ContentProfileConfig,
+    default_content_profile,
+    fingerprint_config,
+    load_content_profile_file,
+    load_content_profiles_from_directory,
+    resolve_content_profile,
+    upsert_content_profile,
+)
+from app.services.localization import (
+    ORIGINAL_LABELS,
+    ProviderTextTranslator,
+    build_locales,
+    detect_language,
+    price_display,
+    required_fx_pairs,
+)
+from app.services.readiness import compute_readiness
+from tests.unit.stage5.conftest import FACTS, PROFILE_PATH, load_profile
+
+
+def test_load_default_profile_file() -> None:
+    profile = load_content_profile_file(PROFILE_PATH)
+    assert (profile.code, profile.version, profile.status) == ("default", "1.0.0", "ACTIVE")
+    assert profile.config.locales == ["ru", "en", "zh-CN"]
+    assert profile.config.limits.title_max_length == 120
+    assert profile.fingerprint == fingerprint_config(profile.config)
+    assert any(rule.code == "HOME.FURNITURE" for rule in profile.config.categories)
+
+
+def test_profile_rejects_unknown_keys_and_non_objects(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.safe_dump({"code": "x", "config": {"toon": "x"}}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_content_profile_file(bad)
+    listing = tmp_path / "list.json"
+    listing.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_content_profile_file(listing)
+
+
+def test_profile_fingerprint_is_stable_and_json_supported(tmp_path: Path) -> None:
+    config = {"tone": "formal", "locales": ["ru"]}
+    path = tmp_path / "formal.json"
+    path.write_text(json.dumps({"config": config}), encoding="utf-8")
+    first = load_content_profile_file(path)
+    path.write_text(json.dumps({"config": dict(reversed(list(config.items()))), "version": 2}), encoding="utf-8")
+    second = load_content_profile_file(path)
+    assert (first.code, first.version) == ("formal", "1") and second.version == "2"
+    assert first.fingerprint == second.fingerprint
+    assert fingerprint_config(ContentProfileConfig(tone="other")) != first.fingerprint
+
+
+def test_upsert_and_directory_loading(session: Session, tmp_path: Path) -> None:
+    (tmp_path / "readme.txt").write_text("ignore", encoding="utf-8")
+    (tmp_path / "a.yaml").write_text(yaml.safe_dump({"code": "a", "version": "1", "config": {}}), encoding="utf-8")
+    loaded = load_content_profiles_from_directory(session, tmp_path)
+    assert [item.code for item in loaded] == ["a"]
+    contract = load_content_profile_file(tmp_path / "a.yaml")
+    contract.config.tone = "changed"
+    updated = upsert_content_profile(session, contract)
+    assert updated.id == loaded[0].id and updated.config["tone"] == "changed"
+    assert session.query(ContentProfile).count() == 1
+
+
+def test_resolve_profile_falls_back_to_builtin(tmp_path: Path) -> None:
+    assert resolve_content_profile(PROFILE_PATH.parent).version == "1.0.0"
+    assert resolve_content_profile(tmp_path / "missing").version == "builtin"
+    (tmp_path / "other.yaml").write_text(yaml.safe_dump({"code": "other"}), encoding="utf-8")
+    (tmp_path / "skip.txt").write_text("x", encoding="utf-8")
+    assert resolve_content_profile(tmp_path, "default").version == "builtin"
+    assert resolve_content_profile(tmp_path, "other").code == "other"
+    assert default_content_profile().config.field_dependencies["title"]
+
+
+def _payload(facts: dict[str, Any] | None = None) -> dict[str, Any]:
+    agent = CardContentAgent(load_profile())
+    return agent.run(
+        CardContentInput(processing_job_id=uuid4(), product_id=uuid4(), confirmed_facts=facts or FACTS)
+    ).card.payload
+
+
+def test_locales_keep_verbatim_original_with_marker() -> None:
+    locales = {item["locale"]: item for item in build_locales(_payload(), profile=load_profile())}
+    assert set(locales) == {"ru", "en", "zh-CN"}
+    ru, en = locales["ru"], locales["en"]
+    assert ru["is_original"] and ru["fields"]["original_marker"] == "Оригинал"
+    assert ru["title"] == FACTS["title"] and ru["description"] == FACTS["description"]
+    assert ru["fields"]["translation_status"] == "ORIGINAL"
+    assert not en["is_original"] and en["fields"]["original_marker"] is None
+    # Дословный оригинал сохраняется во всех локалях
+    for item in locales.values():
+        assert item["original_title"] == FACTS["title"]
+        assert item["original_description"] == FACTS["description"]
+        assert item["original_language"] == "ru"
+    assert en["fields"]["translation_status"] == "TEMPLATE"
+    assert en["fields"]["bullets"][0] == "Color: чёрный"
+    assert locales["zh-CN"]["fields"]["origin_label"] == ORIGINAL_LABELS["zh-CN"]
+
+
+def test_english_source_marks_en_as_original() -> None:
+    facts = {"title": "Office chair Comfort", "price": "10", "currency": "USD"}
+    locales = {item["locale"]: item for item in build_locales(_payload(facts), profile=load_profile())}
+    assert locales["en"]["is_original"] and locales["en"]["original_language"] == "en"
+    assert locales["ru"]["fields"]["original_marker"] is None
+
+
+def test_english_title_is_translated_with_russian_description() -> None:
+    payload = _payload({"title": "Bathroom vanity cabinet", "description": "Тумба из МДФ серого цвета"})
+    translator = ProviderTextTranslator(
+        _Provider(lambda p: "Тумба для ванной комнаты" if p["target_language"] == "ru" else p["text"])
+    )
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+
+    assert locales["ru"]["title"] == "Тумба для ванной комнаты"
+    assert locales["ru"]["description"] == "Тумба из МДФ серого цвета"
+    assert locales["ru"]["original_title"] == "Bathroom vanity cabinet"
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+    assert locales["en"]["title"] == "Bathroom vanity cabinet"
+
+
+def test_untranslated_mixed_language_title_is_flagged() -> None:
+    payload = _payload({"title": "Bathroom vanity cabinet", "description": "Тумба из МДФ серого цвета"})
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["title"] == "Bathroom vanity cabinet"
+    assert locales["ru"]["fields"]["translation_issues"] == ["title"]
+
+
+def test_generated_russian_title_is_used_without_translator() -> None:
+    payload = _payload({"title": "Bathroom vanity cabinet", "description": "Тумба из МДФ серого цвета"})
+    payload["fields"]["title"] = "Тумба для ванной комнаты"
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["title"] == "Тумба для ванной комнаты"
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+
+
+class _Provider:
+    provider_name = "fake"
+
+    def __init__(self, response: Any) -> None:
+        self.response = response
+
+    def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        assert schema_name == "TranslationResult"
+        if isinstance(self.response, Exception):
+            raise self.response
+        return {"text": self.response(payload) if callable(self.response) else self.response}
+
+
+def test_translation_is_used_only_when_numbers_preserved() -> None:
+    payload = _payload()
+    good = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+    locales = {i["locale"]: i for i in build_locales(payload, profile=load_profile(), translator=good)}
+    assert locales["en"]["title"].startswith("[en] ")
+    assert locales["en"]["fields"]["translation_status"] == "TRANSLATED"
+    assert locales["en"]["original_title"] == FACTS["title"]  # оригинал не перезаписан
+    invented = ProviderTextTranslator(_Provider("Chair for 10 years 999"))
+    fallback = {i["locale"]: i for i in build_locales(payload, profile=load_profile(), translator=invented)}
+    assert fallback["en"]["fields"]["translation_status"] == "TEMPLATE"
+    for failing in (ProviderTextTranslator(_Provider(RuntimeError("down"))), ProviderTextTranslator(_Provider(None))):
+        result = {i["locale"]: i for i in build_locales(payload, profile=load_profile(), translator=failing)}
+        assert result["zh-CN"]["fields"]["translation_status"] == "TEMPLATE"
+
+
+def test_detect_language() -> None:
+    assert detect_language("办公椅") == "zh-CN"
+    assert detect_language("Кресло") == "ru"
+    assert detect_language("Chair") == "en"
+
+
+def test_price_display_uses_snapshot_decimal() -> None:
+    snapshot = SnapshotExchangeRates(uuid4(), {("RUB", "USD"): Decimal("0.011"), ("RUB", "CNY"): Decimal("0.08")})
+    price = {"amount": "1200.50", "currency": "RUB"}
+    en = price_display(price, "en", snapshot)
+    assert en is not None and en["converted"]["amount"] == "13.21" and en["converted"]["currency"] == "USD"
+    ru = price_display(price, "ru", snapshot)
+    assert ru is not None and ru["converted"] is None  # та же валюта
+    assert price_display(price, "en", None) == {"original": price, "converted": None}
+    no_pair = SnapshotExchangeRates(uuid4(), {("EUR", "USD"): Decimal("1.1")})
+    missing = price_display(price, "en", no_pair)
+    assert missing is not None and missing["converted"] is None
+    assert price_display(None, "en", snapshot) is None
+    assert required_fx_pairs(None) == []
+    assert required_fx_pairs("USD", ["ru", "en", "de"]) == [("USD", "RUB")]
+
+
+def test_readiness_checks() -> None:
+    profile = load_profile()
+    payload = _payload()
+    locales = [{"locale": loc, "title": "t"} for loc in profile.config.locales]
+    base: dict[str, Any] = {
+        "payload": payload,
+        "category_code": "FURNITURE.OFFICE.CHAIRS",
+        "locales": locales,
+        "media_count": 2,
+        "open_blocking_clarifications": 0,
+        "approval_current": True,
+        "profile": profile,
+    }
+    assert compute_readiness(**base).ready
+    failing = compute_readiness(
+        **{
+            **base,
+            "payload": {"fields": {}, "media": {"excluded": ["a", "b"]}},
+            "category_code": "UNCATEGORIZED",
+            "locales": locales[:1],
+            "open_blocking_clarifications": 2,
+            "approval_current": False,
+        }
+    )
+    codes = {check.code for check in failing.checks if not check.ok}
+    assert codes == {
+        "field:title",
+        "field:description",
+        "field:price",
+        "field:category",
+        "locales",
+        "media",
+        "clarifications",
+        "approval",
+    }
+    assert not failing.ready
+    untranslated = compute_readiness(
+        **{
+            **base,
+            "locales": [
+                {**item, "fields": {"translation_issues": ["title"]}} if item["locale"] == "ru" else item
+                for item in locales
+            ],
+        }
+    )
+    assert not untranslated.ready
+    assert any("Не переведено название" in check.message for check in untranslated.checks if not check.ok)
+    profile.config.readiness.required_fields = ["bullets"]
+    assert compute_readiness(**{**base, "payload": {"fields": {"bullets": ["x"]}}, "profile": profile}).ready
+
+
+def test_translator_prompt_includes_target_language_and_brand_rule() -> None:
+    """Промпт переводчика требует целевой язык и сохранение брендов/артикулов."""
+    captured: list[tuple[str, dict[str, Any]]] = []
+
+    class _CapturingTranslatorProvider:
+        provider_name = "capture"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            assert schema_name == "TranslationResult"
+            captured.append((prompt, payload))
+            return {"text": "УЗО Schneider"}
+
+    translator = ProviderTextTranslator(_CapturingTranslatorProvider())
+    out = translator.translate(text="Schneider Leakage Circuit Breaker", source_language="en", target_language="ru")
+    assert out == "УЗО Schneider"
+    assert "русском языке (ru)" in captured[0][0]
+    assert "брендов" in captured[0][0]
+    assert '{"text": "<перевод>"}' in captured[0][0]
+
+
+def test_build_locales_uses_generated_fields_for_generation_locale_without_retranslating() -> None:
+    """Если карточка уже сгенерирована на ru (при источнике на en), ru локаль берёт fields без вызова translator."""
+    calls: list[str] = []
+
+    class _CountingProvider:
+        provider_name = "counting"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt, schema_name
+            calls.append(str(payload["target_language"]))
+            return {"text": f"[{payload['target_language']}] {payload['text']}"}
+
+    payload = {
+        "facts": {"title": "Leakage Circuit Breaker", "description": "White breaker with purple switch"},
+        "fields": {
+            "title": "УЗО (выключатель дифференциального тока)",
+            "description": "Белый корпус с фиолетовым переключателем",
+            "bullets": [],
+        },
+        "generation": {"locale": "ru", "fallback_fields": []},
+    }
+    translator = ProviderTextTranslator(_CountingProvider())
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+    assert locales["en"]["is_original"] is True
+    assert locales["en"]["title"] == "Leakage Circuit Breaker"
+    assert locales["ru"]["title"] == "УЗО (выключатель дифференциального тока)"
+    assert locales["ru"]["description"] == "Белый корпус с фиолетовым переключателем"
+    assert locales["ru"]["original_title"] == "Leakage Circuit Breaker"
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+    assert "ru" not in calls
+    assert "zh-CN" in calls
+
+
+def test_translation_failure_logs_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ошибка провайдера при переводе логируется как warning, а не теряется молча."""
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        "app.services.localization.logger.warning",
+        lambda msg, *args: warnings.append(msg % args),
+    )
+    failing = ProviderTextTranslator(_Provider(RuntimeError("402 Payment Required")))
+    locales = {i["locale"]: i for i in build_locales(_payload(), profile=load_profile(), translator=failing)}
+
+    assert locales["en"]["fields"]["translation_status"] == "TEMPLATE"
+    assert any("Ошибка перевода (ru -> en): RuntimeError: 402 Payment Required" in item for item in warnings)

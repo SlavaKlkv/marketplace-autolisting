@@ -1,103 +1,191 @@
-<h1 align="center">Marketplace AutoListing</h1>
+<div align="center">
 
-<p align="center">
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&amp;logoColor=white" alt="Python 3.14"></a>
-  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI"></a>
-  <a href="https://docs.celeryq.dev/"><img src="https://img.shields.io/badge/Celery-RabbitMQ-37814A?logo=celery&amp;logoColor=white" alt="Celery + RabbitMQ"></a>
-  <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&amp;logoColor=white" alt="PostgreSQL 17"></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&amp;logoColor=black" alt="React 18"></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.6%2B-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
-  <a href="https://docs.docker.com/compose/"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&amp;logoColor=white" alt="Docker Compose"></a>
-</p>
+# Marketplace AutoListing
 
-<p align="center">
-  AI-платформа для автоматизации подготовки, проверки и размещения товарных карточек на маркетплейсах из каталогов, прайс-листов и изображений.
-</p>
+**AI-платформа для подготовки и авторазмещения товарных карточек для маркетплейсов
+из загруженных файлов.**
+
+[![CI](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml/badge.svg)](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.6%2B-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+
+</div>
 
 ---
 
-## Стек технологий
+> **принять → просканировать → разобрать → структурировать → согласовать →
+> экспортировать или опубликовать.**
+
+Канал ввода — Telegram Mini App (и REST API). Файлы сначала попадают в S3 quarantine
+и проходят ClamAV fail-closed; в pipeline допускаются только verified `VersionId`.
+Карточки версионируются (`PENDING` / `APPROVED` / `REJECTED`); публикация в магазин
+не подменяется экспортом.
+
+<p align="center">
+  <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога" width="320">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/assets/card-preview.png" alt="MP AutoListing: карточка товара Beats Studio Pro (Black)" width="320">
+</p>
+
+## Ключевые инварианты
+
+| Правило | Поведение |
+| --- | --- |
+| **Quarantine first** | Загрузка только в quarantine prefix; в validated — после `CLEAN` и фиксации `VersionId` / checksum |
+| **ClamAV fail-closed** | `INFECTED`, `SCAN_LIMIT_EXCEEDED`, `SCAN_ERROR` блокируют допуск в pipeline |
+| **AI budget** | Перед платным вызовом резервируется бюджет (`MAX_AI_BUDGET_PER_JOB`); без записи `AIUsageRecord` вызов не идёт |
+| **Версии карточек** | Правка или смена курса создаёт новую версию со статусом `PENDING`; устаревший fingerprint отклоняется |
+| **Export ≠ publish** | `ExportArtifact` (JSON/CSV) — аудит и диагностика; публикация только через `MarketplaceAdapter` |
+| **WooCommerce** | Без внешней регистрации и платежей; без кредов — `CONNECTION_REQUIRED` (409), без подмены mock/export |
+
+## Как это работает
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/pipeline-light.svg">
+  <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или WooCommerce; админка с X-Admin-Token">
+</picture>
+
+## Возможности
+
+| Возможность | Как устроена |
+| --- | --- |
+| **Приём файлов** | Presigned PUT / multipart (≥ 100 MiB), лимиты MVP, серверная проверка MIME/сигнатуры |
+| **Парсеры** | `ParserRegistry` по проверенному MIME: PDF, DOCX, PPTX, JPEG/PNG/TIFF/WEBP, TXT, CSV, XLSX |
+| **Структурирование** | Товарные блоки, варианты, комплекты, `PriceObservation` только с подтверждённым scope |
+| **SAFE_ENRICHMENT** | Allowlist/denylist доменов, защита от SSRF; AI-атрибуты только с маркером `AI_GENERATED` |
+| **Карточки** | Локали `ru` / `en` / `zh-CN`, Field Review, массовое согласование, Live Progress (polling) |
+| **Админка** | Заголовок `X-Admin-Token`; без токена в `prod` — `ADMIN_DISABLED` (403) |
+| **Экспорт** | Воспроизводимый `MarketplaceListingMapping`, spreadsheet-safe CSV, checksum в S3 |
+| **WooCommerce** | Магазин в DEV и PROD, загрузка фото в WordPress Media, upsert по SKU, read-back; детали — [`docs/woocommerce.md`](docs/woocommerce.md) |
+
+<br>
+
+## OCR и VLM
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fallback-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/fallback-light.svg">
+  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Gemini API primary (4-hydrogen, 3.8-flash) → OpenRouter / Lite fallback → auto-free с cooldown и half-open возвратом">
+</picture>
+
+Без `GEMINI_API_KEY` и `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
+продолжают работать. Без `TELEGRAM_BOT_TOKEN` канал Telegram не поднимается — остаётся HTTP API.
+
+## Стек
 
 | Контур | Технологии |
 | --- | --- |
-| **Backend и API** | Python 3.14 (`uv`), FastAPI, Pydantic v2, SQLAlchemy 2 (`asyncpg` + `psycopg`), Alembic, `aiogram 3` |
-| **Фоновые очереди** | Celery (`catalog_processing`, `model_io`, Beat), RabbitMQ, Transactional Outbox, Redis |
-| **Хранение и безопасность** | PostgreSQL 17, S3-совместимое хранилище (SeaweedFS в локальном контуре / AWS S3 в PROD), ClamAV |
-| **Парсинг, OCR и LLM** | `ParserRegistry` (PDF / DOCX / PPTX / JPEG / PNG / TIFF / WEBP / TXT / CSV / XLSX), `PP-StructureV3` ONNX / `Docling`, `ModelProvider` / `VisionModelProvider` |
-| **Frontend (Mini App + Админка)** | React 18, TypeScript, Mantine 7, TanStack Query, `i18next` (`ru` / `en` / `zh-CN`), Vite |
-| **Качество и инфраструктура** | Docker Compose (`DEV` / `TEST` / `PROD` + `cloudflared` / `Caddy`), `Ruff`, `mypy`, `pyright`, `pytest-cov`, `ESLint`, `Prettier`, `Vitest`, `Playwright` |
+| **Backend** | Python 3.14 (`uv`), FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, `aiogram` 3 |
+| **Очереди** | Celery (`catalog_processing`, `model_io`, Beat), RabbitMQ, Transactional Outbox, Redis |
+| **Хранение** | PostgreSQL 17, S3 (SeaweedFS локально / AWS S3 в PROD), ClamAV |
+| **Frontend** | React 18, TypeScript, Mantine 7, TanStack Query, `i18next`, Vite |
+| **Качество** | Ruff, mypy, pyright, pytest-cov (≥ 85% branch), ESLint, Prettier, Vitest, Playwright |
 
-## Структура проекта
+## Структура
 
 ```text
 marketplace-autolisting/
-├── backend/                     # FastAPI API, воркеры Celery, OutboxDispatcher, TelegramAdapter, тесты и Alembic
-│   ├── app/
-│   │   ├── api/                 # GET /health и версионированное API /api/v1/
-│   │   ├── channels/            # InputChannel и TelegramAdapter (aiogram 3)
-│   │   ├── models/              # Базовые ORM-модели SQLAlchemy 2
-│   │   ├── parsers/             # ParserRegistry и контракт SourceParser
-│   │   ├── providers/           # Контракты ModelProvider, VisionModelProvider, Search и FX
-│   │   ├── marketplace/         # Контракт MarketplaceAdapter (WB Sandbox на Этапе 7)
-│   │   ├── schemas/             # Pydantic-схемы и доменные перечисления
-│   │   └── workers/             # Celery (catalog_processing, model_io, Beat) и OutboxDispatcher
-│   ├── alembic/                 # Миграции БД
-│   ├── tests/                   # Unit- и API-тесты (pytest + branch coverage)
-│   ├── Dockerfile               # Multi-stage: dev | test | prod
-│   └── pyproject.toml           # Зависимости и настройки Ruff / mypy / pytest
-├── frontend/                    # Единый SPA-каркас для Telegram Mini App и админ-панели
-│   ├── src/
-│   │   ├── adapters/            # Изолированный адаптер Telegram WebApp
-│   │   ├── api/                 # Типизированный HTTP-клиент
-│   │   ├── i18n/                # Словари интерфейса (ru, en, zh-CN)
-│   │   └── pages/               # MiniAppPage и AdminPage
-│   ├── e2e/                     # Сценарии Playwright
-│   ├── Dockerfile               # Multi-stage: dev | test | build -> prod (Nginx)
-│   └── package.json
-├── configs/                     # Декларативные шаблоны CatalogProfile, ContentProfile и ExportTemplate
-├── deploy/                      # Конфигурации ClamAV (clamd.conf), S3 CORS и Caddy
-├── docker-compose.yml           # Базовый стек (PROD) + опциональные профили tunnel и vps
-├── docker-compose.dev.yml       # Override DEV (Compose Watch + Vite HMR + uvicorn --reload)
-├── docker-compose.test.yml      # Override TEST (изолированные проверки)
-├── Makefile                     # Единая точка входа для окружений и проверок
-└── ROADMAP.md                   # План реализации по этапам ТЗ
+├── backend/                 # FastAPI, Celery, Outbox, TelegramAdapter, Alembic, тесты
+├── frontend/                # SPA: Mini App + админ-панель
+├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
+├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
+├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
+├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
+├── docker-compose*.yml
+├── Makefile
+├── LICENSE
+└── THIRD_PARTY_NOTICES.md
 ```
 
-## Окружения и запуск
-
-| Окружение | Команда | Порты и особенности |
-| --- | --- | --- |
-| **DEV** | `make dev` | Frontend Vite HMR (`:5173`), FastAPI (`:8000`), RabbitMQ UI (`:15672`), SeaweedFS S3 (`:9000`), Compose Watch |
-| **DEV + Quick Tunnel** | `make dev-tunnel` | Всё из DEV + временный HTTPS-адрес `cloudflared` для проверки Telegram Mini App (`make tunnel-url`) |
-| **TEST** | `make test` | Изолированные контейнеры без публикации портов: `ruff`, `mypy`, `pyright`, `pytest`, `eslint`, `prettier`, `tsc`, `vitest`, `build` |
-| **PROD** | `make prod` | Оптимизированные образы `backend` (`:8001`) и `frontend` Nginx (`:3080`); профиль `vps` добавляет `Caddy` TLS |
-
-Инициализация локальных `.env.dev`, `.env.test` и `.env.prod` из шаблонов:
+## Быстрый старт
 
 ```bash
 make env-init
-```
-
-Запуск локальной разработки с автосинхронизацией кода:
-
-```bash
 make dev
 ```
 
-Полный прогон проверок в изолированном TEST-контуре:
+| Окружение | Команда | Порты |
+| --- | --- | --- |
+| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, WooCommerce `:8081`, RabbitMQ UI `:15672`, S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
+| **TEST** | `make test` | Изолированный прогон без публикации портов |
+| **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
 
-```bash
-make test
-```
+Шаблоны переменных: [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example),
+[`.env.test.example`](.env.test.example), [`.env.prod.example`](.env.prod.example).
 
-### Когда нужен `restart` или `rebuild` в DEV
-
-| Что изменилось | Действие |
+| Что изменилось | Действие в DEV |
 | --- | --- |
-| Исходный код `backend/app` или `frontend/src` | Ничего — Compose Watch синхронизирует и перезапускает автоматически |
-| Переменные в `.env.dev` | `make dev-restart` (пересоздание контейнеров без пересборки) |
-| `pyproject.toml`, `uv.lock`, `package.json`, `package-lock.json`, `Dockerfile` | `make dev-rebuild` (или автоматический `rebuild` через Watch) |
+| Код `backend/app` или `frontend/src` | Ничего — Compose Watch / HMR |
+| `.env.dev` | `make dev-restart` |
+| `pyproject.toml`, lock-файлы, Dockerfile | `make dev-rebuild` |
+
+Миграции: `make migrate-dev`. Откат: `cd backend && uv run alembic downgrade base`.
+
+## Переменные, без которых ломается сценарий
+
+| Переменная | Если пусто / не задана |
+| --- | --- |
+| `ADMIN_API_TOKEN` | В `prod` админка отключена (`403 ADMIN_DISABLED`); в DEV допускается `dev-admin` |
+| `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
+| `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
+| `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
+| `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачный VLM пропускается (приоритет моделей задаётся `VLM_MODEL_PRIORITY`) |
+| `WOOCOMMERCE_*` | В DEV поднимается автоматически через `woocommerce-setup`; без кредов публикация → `CONNECTION_REQUIRED`, export остаётся доступен |
+| `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |
+| `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |
+| `CLAMAV_ENABLED=false` | Только для отладки; в PROD сканирование должно быть включено |
+
+Полный список — в [`.env.example`](.env.example).
+
+## API (обзор)
+
+Базовый префикс: `/api/v1`. Проверка живости: `GET /health` (без секретов).
+
+| Область | Эндпоинты |
+| --- | --- |
+| **Meta** | `GET /meta` |
+| **Jobs** | `POST /jobs`, `GET /jobs/{id}`, `PATCH …/instructions`, `POST …/ai-decision`, `POST …/skip-file-retries`, `POST …/cancel`, `GET …/progress`, `GET …/quality-report` |
+| **Uploads** | `POST /uploads/sessions`, `POST /uploads/complete` |
+| **Cards** | список, версии, локали, media, review, regenerate, field-reviews, clarifications |
+| **Exports** | `POST /exports`, `GET /exports`, `GET /exports/{id}`, `GET …/download` |
+| **Admin** | `/admin/jobs…` (+ restart) — заголовок `X-Admin-Token` |
+| **WooCommerce** | `/marketplace/woocommerce/{status,jobs/{id}/publications,cards/…}` |
+
+## Экспорт
+
+- Mapping: версионируемый YAML/JSON в [`configs/marketplace_mappings/`](configs/marketplace_mappings/).
+- Повторный экспорт с тем же fingerprint не дублирует объект в S3 (`content_sha256` в ключе).
+- CSV: UTF-8 BOM, CRLF, защита от formula injection (`'` перед `=`, `+`, `-`, `@`).
+
+## CI / CD
+
+Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_request` и `push` в `main`/`develop`:
+
+| Job | Проверки |
+| --- | --- |
+| `backend` | `make test-backend` + pyright |
+| `frontend` | `make test-frontend` |
+| `compose` | `make compose-config` (dev / test / prod / prod+vps) |
+| `clamav` | `make clamav-smoke` |
+| `security` | `pip-audit`, `npm audit`, `gitleaks` |
+| `e2e` | Playwright после `frontend` |
+
+Workflow [`.github/workflows/cd.yml`](.github/workflows/cd.yml) при `push` в `main`, по тегу `v*.*.*` или вручную (`workflow_dispatch`) собирает production-образы в `ghcr.io`, синхронизирует конфиги на VPS и выполняет деплой с pre-deploy бэкапом БД и автооткатом; подробности — [`docs/deployment.md`](docs/deployment.md).
+
+Локально: `make test`. Лицензия проекта — [`AGPL-3.0`](LICENSE); реестр сторонних компонентов и ограничений — [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Материалы
 
-- Контрольные материалы и выборки — [MPA Benchmark (Google Drive)](https://drive.google.com/drive/folders/1njRhMHS6Y5x9s7vv8d0LsEnlO1gTDSEG?usp=drive_link).
+Контрольные выборки OCR/VLM — [MPA Benchmark (Google Drive)](https://drive.google.com/drive/folders/1njRhMHS6Y5x9s7vv8d0LsEnlO1gTDSEG?usp=drive_link).
+Корень пакета — `MPA_BENCHMARK_ROOT`; корпус QIXIN для кода/тестов — `QIXIN_CORPUS_ROOT`;
+реестр версий — `MPA_BENCHMARK_REGISTRY_URL`.

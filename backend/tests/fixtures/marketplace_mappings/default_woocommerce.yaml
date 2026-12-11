@@ -1,0 +1,45 @@
+# Стандартный mapping ProductCard -> payload WooCommerce.
+# Версия иммутабельна: любое изменение правил требует новой version.
+code: default_woocommerce
+version: "1"
+status: ACTIVE
+adapter_key: woocommerce
+marketplace_id: WOOCOMMERCE
+external_category_id: null
+locale: ru
+fallback_locales: [en, zh-CN]
+currency_code: RUB
+# Код категории карточки -> идентификатор категории площадки; неизвестные коды попадают в UNCLASSIFIED
+category_map: {}
+fields:
+  - target: sku
+    source: card_id
+    required: true
+  - target: title
+    source: "locales.{locale}.title"
+    required: true
+    transform: strip
+    max_length: 200
+  - target: description
+    source: "locales.{locale}.description"
+    transform: strip
+  - target: brand
+    source: payload.brand_name
+    transform: strip
+  - target: mpn
+    source: payload.manufacturer_model_code
+    transform: strip
+  - target: gtin
+    source: payload.gtin
+    transform: strip
+  - target: price
+    source: payload.price.amount
+    required: true
+    transform: decimal2
+  - target: currency
+    source: payload.price.currency
+    default: RUB
+    transform: upper
+  - target: quantity
+    default: 1
+    transform: int

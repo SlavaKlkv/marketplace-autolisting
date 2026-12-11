@@ -8,7 +8,8 @@ CODEX.md
 
 # Развёртывание и локальные заметки
 QIXIN_DEPLOY.md
-ROADMAP.md
+/docs/ROADMAP.md
+/docs/decisions.md
 .clasprc.json
 
 # Локальные файлы окружений
@@ -41,5 +42,5 @@ test-results/
 backups/
 tmp/
 
-# Локальный кэш Benchmark и рабочие артефакты
+# Рабочие локальные артефакты
 .local/

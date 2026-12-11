@@ -3,7 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Marketplace AutoListing</title>
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <title>MP AutoListing — Карточки для маркетплейсов</title>
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('mp-theme-mode');
+          const mode = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+          const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+          const root = document.documentElement;
+          root.setAttribute('data-theme-mode', mode);
+          root.setAttribute('data-theme', resolved);
+          const meta = document.querySelector('meta[name="color-scheme"]');
+          if (meta) {
+            meta.setAttribute('content', resolved);
+          }
+        } catch {
+          // ignore storage errors
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

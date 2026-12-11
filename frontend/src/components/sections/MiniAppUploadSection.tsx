@@ -1,0 +1,428 @@
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  CloseButton,
+  Collapse,
+  Group,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+} from '@mantine/core';
+import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import type { SystemLimits } from '../../api/client';
+import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
+import { ListPagination } from '../ListPagination';
+import { useListPagination } from '../../hooks/useListPagination';
+
+const FILES_PER_PAGE = 5;
+const RECENT_UPLOADS_PER_PAGE = 5;
+
+interface MiniAppUploadSectionProps {
+  formats: string[];
+  limits: SystemLimits;
+  files: File[];
+  onFilesChange: (files: File[]) => void;
+  instructions: string;
+  onInstructionsChange: (value: string) => void;
+  busy: boolean;
+  onSubmit: () => void;
+  recentUploads: RecentUploadEntry[];
+  onOpenRecent: (jobId: string) => void;
+  jobInput: string;
+  onJobInputChange: (value: string) => void;
+  onLoadJob: () => void;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileExtension(name: string): string {
+  const parts = name.split('.');
+  return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : 'FILE';
+}
+
+function supportedFormat(file: File, formats: string[]): boolean {
+  const extension = fileExtension(file.name);
+  const format = extension === 'JPG' ? 'JPEG' : extension === 'TIF' ? 'TIFF' : extension;
+  return formats.includes(format);
+}
+
+function fileKey(file: File, index: number): string {
+  return `${file.name}-${file.size}-${file.lastModified}-${index}`;
+}
+
+export function MiniAppUploadSection({
+  formats,
+  limits,
+  files,
+  onFilesChange,
+  instructions,
+  onInstructionsChange,
+  busy,
+  onSubmit,
+  recentUploads,
+  onOpenRecent,
+  jobInput,
+  onJobInputChange,
+  onLoadJob,
+}: MiniAppUploadSectionProps) {
+  const { t } = useTranslation();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
+  const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
+  const [showOpenByCode, setShowOpenByCode] = useState(false);
+  const filesPagination = useListPagination(files, FILES_PER_PAGE);
+  const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
+
+  const appendFiles = (incomingList: FileList | File[] | null) => {
+    if (!incomingList) {
+      return;
+    }
+    const incoming = Array.from(incomingList);
+    if (incoming.length === 0) {
+      return;
+    }
+    const accepted = incoming.filter((file) => supportedFormat(file, formats));
+    const rejected = incoming.filter((file) => !supportedFormat(file, formats));
+    if (rejected.length > 0) {
+      setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+    }
+    if (accepted.length > 0) {
+      onFilesChange([...files, ...accepted]);
+    }
+  };
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    appendFiles(event.currentTarget.files);
+    event.currentTarget.value = '';
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    if (busy) {
+      return;
+    }
+    appendFiles(event.dataTransfer.files);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!busy) {
+      setDragging(true);
+    }
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+  };
+
+  const openPicker = () => {
+    if (!busy) {
+      fileInputRef.current?.click();
+    }
+  };
+
+  const handleDropzoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openPicker();
+    }
+  };
+
+  const removeFile = (index: number) => {
+    onFilesChange(files.filter((_, fileIndex) => fileIndex !== index));
+  };
+
+  const clearFiles = () => {
+    onFilesChange([]);
+    setRejectedFiles([]);
+  };
+
+  return (
+    <Stack gap="md">
+      <div className="mp-surface" style={{ padding: '24px' }}>
+        <Stack gap="md">
+          <div>
+            <Title order={2} size="h3">
+              {t('miniAppHeading')}
+            </Title>
+            <Text size="sm" c="dimmed" mt={4}>
+              {t('miniAppDescription')}
+            </Text>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            onChange={handleInputChange}
+            disabled={busy}
+            aria-label={t('uploadFilesLabel')}
+            style={{ display: 'none' }}
+          />
+
+          <div
+            className="mp-dropzone"
+            role="button"
+            tabIndex={busy ? -1 : 0}
+            data-dragging={dragging ? 'true' : 'false'}
+            onClick={openPicker}
+            onKeyDown={handleDropzoneKeyDown}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            aria-label={t('dropzoneAction')}
+          >
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 16V4m0 0-4 4m4-4 4 4"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
+            <Text fw={600} size="sm">
+              {t('dropzoneTitle')}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('dropzoneHint')}
+            </Text>
+            <Button
+              size="xs"
+              variant="default"
+              mt={4}
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                openPicker();
+              }}
+            >
+              {files.length > 0 ? t('uploadFilesAddMore') : t('dropzoneAction')}
+            </Button>
+          </div>
+
+          <Stack gap={4}>
+            <Text size="xs" c="dimmed">
+              {t('formatsLine', { formats: formats.join(', ') })}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('limitsLine', {
+                maxFileSize: limits.max_file_size_mib,
+                maxFiles: limits.max_files_per_task,
+                maxPdfPages: limits.max_pdf_pages,
+              })}
+            </Text>
+          </Stack>
+
+          {rejectedFiles.length > 0 ? (
+            <Alert
+              color="red"
+              variant="light"
+              title={t('uploadUnsupportedTitle')}
+              withCloseButton
+              onClose={() => setRejectedFiles([])}
+              role="alert"
+            >
+              <Stack gap={2}>
+                {rejectedFiles.map((name, index) => (
+                  <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                    {name}
+                  </Text>
+                ))}
+              </Stack>
+              <Text size="sm" mt="xs">
+                {t('uploadUnsupportedHint')}
+              </Text>
+            </Alert>
+          ) : null}
+
+          {files.length > 0 ? (
+            <Stack gap="xs">
+              <Group justify="space-between" align="center">
+                <Text size="xs" fw={600} c="dimmed">
+                  {t('uploadFilesLabel')} ({files.length})
+                </Text>
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  size="compact-xs"
+                  onClick={clearFiles}
+                  disabled={busy}
+                >
+                  {t('uploadFilesClear')}
+                </Button>
+              </Group>
+
+              {filesPagination.pageItems.map((file, index) => {
+                const absoluteIndex = filesPagination.startIndex + index;
+                return (
+                  <Group
+                    key={fileKey(file, absoluteIndex)}
+                    justify="space-between"
+                    align="center"
+                    wrap="nowrap"
+                    gap="sm"
+                    p="sm"
+                    className="mp-surface-subtle"
+                  >
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                      <Badge variant="light" color="gray" size="sm" style={{ flexShrink: 0 }}>
+                        {fileExtension(file.name)}
+                      </Badge>
+                      <Stack gap={1} style={{ minWidth: 0, flex: 1 }}>
+                        <Text size="sm" fw={500} style={{ wordBreak: 'break-word' }}>
+                          {file.name}
+                        </Text>
+                        <Text size="xs" c="dimmed">
+                          {formatFileSize(file.size)}
+                        </Text>
+                      </Stack>
+                    </Group>
+                    <CloseButton
+                      aria-label={t('uploadFileRemoveAria', { name: file.name })}
+                      onClick={() => removeFile(absoluteIndex)}
+                      disabled={busy}
+                    />
+                  </Group>
+                );
+              })}
+              <ListPagination
+                page={filesPagination.page}
+                totalPages={filesPagination.totalPages}
+                pageSize={filesPagination.pageSize}
+                totalItems={filesPagination.totalItems}
+                onChange={filesPagination.setPage}
+                onPageSizeChange={filesPagination.setPageSize}
+                ariaLabel={t('uploadFilesLabel')}
+              />
+            </Stack>
+          ) : null}
+
+          <div>
+            <Anchor
+              component="button"
+              type="button"
+              size="xs"
+              onClick={() => setShowInstructions((open) => !open)}
+            >
+              {t('instructionsToggle')}
+            </Anchor>
+            <Collapse in={showInstructions}>
+              <Textarea
+                mt="xs"
+                label={t('taskInstructionsLabel')}
+                placeholder={t('taskInstructionsPlaceholder')}
+                minRows={2}
+                value={instructions}
+                onChange={(event) => onInstructionsChange(event.currentTarget.value)}
+              />
+            </Collapse>
+          </div>
+
+          <Group>
+            <Button onClick={onSubmit} loading={busy} disabled={files.length === 0 || busy}>
+              {t('uploadSubmit')}
+            </Button>
+          </Group>
+        </Stack>
+      </div>
+
+      {recentUploads.length > 0 ? (
+        <div className="mp-surface" style={{ padding: '18px 24px' }}>
+          <Stack gap="xs">
+            <Text size="sm" fw={600}>
+              {t('recentUploadsTitle')}
+            </Text>
+            {recentPagination.pageItems.map((item) => (
+              <button
+                key={item.jobId}
+                type="button"
+                className="mp-recent-row"
+                onClick={() => onOpenRecent(item.jobId)}
+                disabled={busy}
+              >
+                <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
+                  <Text size="sm" fw={500} truncate>
+                    {item.label}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t('recentFilesCount', { count: item.fileCount })}
+                  </Text>
+                </Stack>
+                <Text size="xs" fw={600}>
+                  {t('loadJob')}
+                </Text>
+              </button>
+            ))}
+            <ListPagination
+              page={recentPagination.page}
+              totalPages={recentPagination.totalPages}
+              pageSize={recentPagination.pageSize}
+              totalItems={recentPagination.totalItems}
+              onChange={recentPagination.setPage}
+              onPageSizeChange={recentPagination.setPageSize}
+              ariaLabel={t('recentUploadsTitle')}
+            />
+          </Stack>
+        </div>
+      ) : null}
+
+      <Group justify="center">
+        <Anchor
+          component="button"
+          type="button"
+          size="xs"
+          c="dimmed"
+          onClick={() => setShowOpenByCode((open) => !open)}
+        >
+          {showOpenByCode ? t('hideOpenOther') : t('openOtherUpload')}
+        </Anchor>
+      </Group>
+
+      <Collapse in={showOpenByCode}>
+        <div className="mp-surface" style={{ padding: '16px 24px' }}>
+          <Group align="flex-end" grow>
+            <TextInput
+              label={t('jobIdLabel')}
+              placeholder={t('jobIdPlaceholder')}
+              value={jobInput}
+              onChange={(event) => onJobInputChange(event.currentTarget.value)}
+              onClick={(event) => {
+                if (event.detail >= 3) {
+                  event.currentTarget.select();
+                }
+              }}
+            />
+            <Button onClick={onLoadJob} disabled={busy || !jobInput.trim()}>
+              {t('loadJob')}
+            </Button>
+          </Group>
+        </div>
+      </Collapse>
+    </Stack>
+  );
+}

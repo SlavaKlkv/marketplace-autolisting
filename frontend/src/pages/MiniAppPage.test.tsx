@@ -1,0 +1,230 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { renderWithProviders } from '../test-utils';
+import { MiniAppPage } from './MiniAppPage';
+
+const createJob = vi.fn();
+const cancelJob = vi.fn();
+const createUploadSession = vi.fn();
+const uploadFileForSession = vi.fn();
+const completeUpload = vi.fn();
+const fetchJobProgress = vi.fn();
+const fetchCards = vi.fn();
+const fetchCard = vi.fn();
+const bulkReviewCards = vi.fn();
+const getMarketplaceStatus = vi.fn();
+const getJobPublications = vi.fn();
+const publishCardsBulk = vi.fn();
+
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
+  return {
+    ...actual,
+    createJob: (...args: unknown[]) => createJob(...args),
+    cancelJob: (...args: unknown[]) => cancelJob(...args),
+    createUploadSession: (...args: unknown[]) => createUploadSession(...args),
+    uploadFileForSession: (...args: unknown[]) => uploadFileForSession(...args),
+    completeUpload: (...args: unknown[]) => completeUpload(...args),
+    fetchJobProgress: (...args: unknown[]) => fetchJobProgress(...args),
+    fetchCards: (...args: unknown[]) => fetchCards(...args),
+    fetchCard: (...args: unknown[]) => fetchCard(...args),
+    bulkReviewCards: (...args: unknown[]) => bulkReviewCards(...args),
+    getMarketplaceStatus: (...args: unknown[]) => getMarketplaceStatus(...args),
+    getJobPublications: (...args: unknown[]) => getJobPublications(...args),
+    publishCardsBulk: (...args: unknown[]) => publishCardsBulk(...args),
+  };
+});
+
+describe('MiniAppPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    getMarketplaceStatus.mockResolvedValue({
+      provider: 'woocommerce',
+      store_url: 'http://localhost:8081',
+      admin_url: 'http://localhost:8081/wp-admin/',
+      currency: 'RUB',
+      credentials: true,
+      connected: true,
+    });
+    getJobPublications.mockResolvedValue([]);
+    fetchJobProgress.mockResolvedValue({
+      job_id: '00000000-0000-0000-0000-000000000001',
+      workflow_status: 'RUNNING',
+      processing_outcome: 'NONE',
+      stages_total: 2,
+      stages_succeeded: 1,
+      stages_failed: 0,
+      stages_running: 1,
+      percent: 40,
+      cards_total: 1,
+      cards_approved: 0,
+      open_clarifications: 0,
+      current_clarification_id: null,
+      is_terminal: false,
+    });
+    fetchCards.mockResolvedValue([
+      {
+        card_id: 'card-1',
+        version: 1,
+        fingerprint: 'fp',
+        approval_status: 'PENDING',
+        processing_job_id: 'job',
+        category_code: null,
+        category_path: null,
+        title: 'Товар',
+        price: null,
+      },
+    ]);
+    fetchCard.mockResolvedValue({
+      card_id: 'card-1',
+      version: 1,
+      fingerprint: 'fp',
+      approval_status: 'PENDING',
+      processing_job_id: 'job',
+      category_code: null,
+      category_path: null,
+      title: 'Товар',
+      price: null,
+      payload: {},
+      field_origins: {},
+      locales: [
+        {
+          locale: 'ru',
+          title: 'Товар',
+          description: 'd',
+          original_title: '商品',
+          original_description: '描述',
+          original_language: 'zh',
+          is_original: false,
+          origin_label: '',
+          fields: {},
+        },
+      ],
+      review_items: [],
+      media: [],
+      clarifications: [],
+      readiness: { ready: true, checks: [] },
+      approval_current: true,
+    });
+  });
+
+  it('показывает пошаговый сценарий загрузки и свёрнутый вход по коду', () => {
+    renderWithProviders(<MiniAppPage />);
+    expect(screen.getByText('Загрузка каталога')).toBeInTheDocument();
+    expect(screen.getByText('Подготовка карточек')).toBeInTheDocument();
+    expect(screen.getByText('Проверка и размещение')).toBeInTheDocument();
+    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), {
+      target: { value: '00000000-0000-0000-0000-000000000001' },
+    });
+    expect(screen.getByDisplayValue('00000000-0000-0000-0000-000000000001')).toBeInTheDocument();
+  });
+
+  it('загружает задачу, переходит к проверке карточек и показывает детали товара', async () => {
+    renderWithProviders(<MiniAppPage />);
+
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), {
+      target: { value: '00000000-0000-0000-0000-000000000001' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+
+    await waitFor(() => expect(fetchJobProgress).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
+    expect(screen.queryByText('Карточка товара')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Товар'));
+    await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
+    expect(screen.queryByText('Проверка карточек')).not.toBeInTheDocument();
+    expect(screen.getByText('Из каталога')).toBeInTheDocument();
+    expect(screen.getByText('Без категории')).toBeInTheDocument();
+    expect(screen.queryByText('WooCommerce')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
+    await waitFor(() => expect(screen.getByText('Проверка карточек')).toBeInTheDocument());
+    expect(screen.queryByText('Карточка товара')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Назад к загрузке/ }));
+    await waitFor(() =>
+      expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument(),
+    );
+  });
+
+  it('отменяет обработку и показывает конечный статус', async () => {
+    const jobId = '00000000-0000-0000-0000-000000000001';
+    fetchCards.mockResolvedValue([]);
+    fetchJobProgress
+      .mockResolvedValueOnce({
+        job_id: jobId,
+        workflow_status: 'PROCESSING',
+        processing_outcome: 'IN_PROGRESS',
+        stages_total: 1,
+        stages_succeeded: 0,
+        stages_failed: 0,
+        stages_running: 1,
+        percent: 20,
+        cards_total: 0,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        is_terminal: false,
+      })
+      .mockResolvedValue({
+        job_id: jobId,
+        workflow_status: 'CANCELLED',
+        processing_outcome: 'CANCELLED',
+        stages_total: 1,
+        stages_succeeded: 0,
+        stages_failed: 0,
+        stages_running: 0,
+        percent: 20,
+        cards_total: 0,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        is_terminal: true,
+      });
+    cancelJob.mockResolvedValue({ id: jobId, workflow_status: 'CANCELLED' });
+    renderWithProviders(<MiniAppPage />);
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: jobId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    const button = await screen.findByRole('button', { name: 'Отменить обработку' });
+    fireEvent.click(button);
+    await waitFor(() => expect(cancelJob).toHaveBeenCalledWith(jobId));
+    await waitFor(() =>
+      expect(screen.getByText('Обработка была остановлена.')).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('button', { name: 'Отменить обработку' })).not.toBeInTheDocument();
+  });
+
+  it('использует meta для форматов и лимитов', () => {
+    renderWithProviders(
+      <MiniAppPage
+        meta={{
+          app_name: 'mpa',
+          environment: 'test',
+          api_version: 'v1',
+          default_ui_locale: 'ru',
+          supported_locales: ['ru'],
+          supported_formats: ['ONLY-PDF'],
+          limits: {
+            max_file_size_mib: 11,
+            max_task_size_gib: 2,
+            max_files_per_task: 3,
+            max_pdf_pages: 9,
+            multipart_threshold_mib: 4,
+          },
+          external_search_enabled: false,
+          ai_attribute_generation_enabled: false,
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/ONLY-PDF/)).toBeInTheDocument();
+    expect(screen.getByText(/до 11 МБ/)).toBeInTheDocument();
+  });
+});

@@ -7,6 +7,11 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _split_csv(raw: str) -> list[str]:
+    """Разбивает строку через запятую в список непустых значений в нижнем регистре."""
+    return [item.strip().lower() for item in raw.split(",") if item.strip()]
+
+
 class Settings(BaseSettings):
     """Параметры запуска API, воркеров, хранилищ и лимитов обработки."""
 
@@ -19,6 +24,8 @@ class Settings(BaseSettings):
 
     app_name: str = "Marketplace AutoListing"
     environment: Literal["dev", "test", "prod"] = "dev"
+    log_level: str = "INFO"
+    log_format: Literal["auto", "console", "json"] = "auto"
     api_v1_prefix: str = "/api/v1"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -27,7 +34,7 @@ class Settings(BaseSettings):
     sync_database_url: str = "postgresql+psycopg://postgres:postgres@postgres:5432/autolisting_dev"
 
     redis_url: str = "redis://redis:6379/0"
-    rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672//"
+    rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672/%2F"
 
     # Объектное хранилище (S3-совместимый интерфейс; по умолчанию MinIO в локальном Compose)
     s3_endpoint_url: str = "http://s3:9000"
@@ -43,7 +50,8 @@ class Settings(BaseSettings):
     # Антивирусная проверка ClamAV до допуска файла в pipeline
     clamav_host: str = "clamav"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
-    clamav_timeout_seconds: int = Field(default=30, ge=5)
+    # Должен покрывать стрим до max_file_size_mib и сканирование (см. clamd ReadTimeout).
+    clamav_timeout_seconds: int = Field(default=300, ge=5)
     clamav_enabled: bool = True
 
     # Начальные конфигурируемые лимиты загрузки MVP (раздел 12 ТЗ)
@@ -59,16 +67,124 @@ class Settings(BaseSettings):
     max_ai_budget_per_job: float = Field(default=5.0, ge=0.0)
     ai_budget_currency: str = "USD"
 
+    # Stage 4: лимиты детерминированного оркестратора агентов
+    agent_max_steps: int = Field(default=20, ge=1)
+    agent_max_model_calls: int = Field(default=30, ge=0)
+    agent_max_tool_calls: int = Field(default=50, ge=0)
+
+    # Stage 4: SAFE_ENRICHMENT — allow/deny-листы доменов (через запятую), поиск и лимиты загрузки
+    enrichment_search_api_key: str = ""
+    enrichment_search_url: str = "https://api.tavily.com/search"
+    enrichment_search_timeout_seconds: float = Field(default=10.0, gt=0)
+    enrichment_domain_allowlist: str = ""
+    enrichment_domain_denylist: str = ""
+    enrichment_fetch_max_bytes: int = Field(default=1048576, ge=1024)
+    enrichment_fetch_timeout_seconds: float = Field(default=10.0, gt=0)
+    enrichment_max_results: int = Field(default=5, ge=1, le=20)
+
+    # Stage 4: пороги дедупликации товаров (автопредложение и ручной review)
+    match_auto_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
+    match_review_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
+
+    # Stage 5: профили контента, внутренняя админ-панель и валютные курсы
+    content_profile_code: str = "default"
+    content_profiles_dir: str = "/app/configs/content_profiles"
+    # Пустой токен: в dev/test админ-API открыт, в prod закрыт; при заданном — заголовок X-Admin-Token
+    admin_api_token: str = ""
+    fx_provider_url: str = ""
+    fx_static_rates: str = "USD:RUB=90,USD:CNY=7.2,EUR:USD=1.08,EUR:RUB=97,CNY:RUB=12.5"
+
     # Настройки Telegram Bot API и Mini App
     telegram_bot_token: str = ""
     telegram_webapp_url: str = "http://localhost:5173"
     telegram_mode: Literal["polling", "webhook", "disabled"] = "polling"
 
-    # Секреты внешних провайдеров (заполняются только через окружение)
+    # Облачные VLM: Gemini API и OpenRouter (приоритетная цепочка с авто-подбором free-моделей)
     gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     openrouter_api_key: str = ""
-    wb_sandbox_content_token: str = ""
-    wb_sandbox_prices_token: str = ""
+    openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
+    # Текстовая модель для Card Content / правок пользователя (пусто — детерминированный генератор)
+    openrouter_text_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    vlm_model_priority: str = (
+        "gemini:gemini-4-hydrogen,"
+        "gemini:gemini-3.8-flash,"
+        "openrouter:nvidia/nemotron-3.5-super-vl:free,"
+        "gemini:gemini-3.5-flash-lite,"
+        "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    )
+    vlm_openrouter_discover_free: bool = True
+    vlm_openrouter_models_cache_seconds: int = Field(default=900, ge=60)
+    vlm_openrouter_auto_free_fallback: bool = True
+    vlm_concurrency: int = Field(default=3, ge=1, le=8)
+    vlm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
+    vlm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
+    vlm_max_resume_attempts: int = Field(default=3, ge=0)
+    vlm_request_timeout_seconds: float = Field(default=60.0, gt=0)
+    vlm_max_consecutive_failures: int = Field(default=5, ge=1)
+    vlm_stage_max_seconds: int = Field(default=1200, ge=60)
+
+    # Локальные VLM (заготовка LocalVisionModelProvider: Ollama / vLLM)
+    local_vision_enabled: bool = False
+    local_vision_provider: Literal["ollama", "vllm"] = "ollama"
+    local_vision_base_url: str = "http://127.0.0.1:11434/v1"
+    local_vision_api_key: str = ""
+    local_vision_model: str = ""
+
+    # WooCommerce (локальный магазин DEV)
+    woocommerce_base_url: str = "http://woocommerce"
+    woocommerce_public_url: str = "http://localhost:8081"
+    woocommerce_username: str = ""
+    woocommerce_app_password: str = ""
+    woocommerce_credentials_file: str = "/run/woocommerce/credentials.json"
+    woocommerce_currency: str = "RUB"
+    woocommerce_http_timeout_seconds: float = Field(default=20.0, gt=0)
+
+    # Лимит карточек при подготовке после parse (0 — без ограничения)
+    pipeline_max_cards: int = Field(default=0, ge=0, le=5000)
+
+    # Этап 6: каталог YAML/JSON-шаблонов MarketplaceListingMapping (пусто — стандартные расположения)
+    export_mappings_dir: str = ""
+
+    # Путь к пакету MPA Benchmark; реестр версий — Google Sheets
+    qixin_corpus_root: str = ""
+    mpa_benchmark_registry_url: str = (
+        "https://docs.google.com/spreadsheets/d/1VKc3jbUEE4bjr0chWQXiZfEnXOIOUG7UtLtn2z2p0RY/edit"
+    )
+    mpa_benchmark_skip_human_gates: bool = False
+
+    # OCR/Layout: Paddle primary, Docling fallback-only (auto). См. parsers/ocr_router.py
+    ocr_engine_mode: Literal["auto", "paddle", "docling"] = "auto"
+    ocr_primary: Literal["paddle"] = "paddle"
+    ocr_fallback: Literal["docling"] = "docling"
+    ocr_native_char_threshold: int = Field(default=200, ge=0)
+    ocr_empty_min_chars: int = Field(default=1, ge=0)
+
+    @property
+    def vlm_primary_model(self) -> str:
+        """Возвращает первую модель из приоритетной цепочки VLM_MODEL_PRIORITY."""
+        for token in self.vlm_model_priority.split(","):
+            part = token.strip()
+            if not part:
+                continue
+            if ":" in part:
+                _, model = part.split(":", 1)
+                model = model.strip()
+            else:
+                model = part
+            if model:
+                return model
+        return "openrouter/free"
+
+    @property
+    def enrichment_allowlist(self) -> list[str]:
+        """Возвращает нормализованный allowlist доменов обогащения."""
+        return _split_csv(self.enrichment_domain_allowlist)
+
+    @property
+    def enrichment_denylist(self) -> list[str]:
+        """Возвращает нормализованный denylist доменов обогащения."""
+        return _split_csv(self.enrichment_domain_denylist)
 
     @property
     def cors_origin_list(self) -> list[str]:

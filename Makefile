@@ -1,6 +1,6 @@
 .PHONY: help \
 	env-init compose-config \
-	dev dev-tunnel tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
+	dev tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
 	test test-backend test-frontend lint clamav-smoke check \
 	migrate-dev migration-dev migrate-prod \
 	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
@@ -8,7 +8,7 @@
 # --- Конфигурации Compose по окружениям ---
 COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compose.dev.yml  --env-file .env.dev
 COMPOSE_TEST = docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test
-COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml --env-file .env.prod
+COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod
 
 # Сообщение для make migration-dev MSG="описание"
 MSG ?= auto
@@ -22,30 +22,26 @@ env-init: ## Создать .env.dev / .env.test / .env.prod из example-фай
 	@test -f .env.prod || cp .env.prod.example .env.prod
 	@echo "Готово: .env.dev .env.test .env.prod"
 
-compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / tunnel / vps
+compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / vps
 	@test -f .env.dev  || $(MAKE) env-init
 	$(COMPOSE_DEV) config --quiet
-	$(COMPOSE_DEV) --profile tunnel config --quiet
 	$(COMPOSE_TEST) config --quiet
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile vps config --quiet
-	@echo "compose config: OK (dev, dev+tunnel, test, prod, prod+vps)"
+	@echo "compose config: OK (dev, test, prod, prod+vps)"
 
 # ─── DEV ─────────────────────────────────────────────────────────────────────
 
-dev: ## Запустить локальный DEV-стек с Compose Watch (HMR / reload)
+dev: ## Локальный DEV-стек (браузер http://localhost:5173; без туннеля и Mini App)
 	@test -f .env.dev || $(MAKE) env-init
 	$(COMPOSE_DEV) up --build --watch
 
-dev-tunnel: ## Запустить DEV-стек с опциональным Cloudflare Quick Tunnel
-	@test -f .env.dev || $(MAKE) env-init
-	$(COMPOSE_DEV) --profile tunnel up --build --watch
-
-tunnel-url: ## Вывести временный HTTPS-адрес Cloudflare Quick Tunnel из логов
-	@$(COMPOSE_DEV) --profile tunnel logs cloudflared 2>&1 | grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' | tail -n 1 || echo "URL туннеля ещё не получен"
+tunnel-url: ## HTTPS-адрес после деплоя (PROD / VPS), не для локальной отладки
+	@set -a && . ./.env.prod 2>/dev/null; set +a; \
+	  echo "$${PUBLIC_APP_URL:-https://mp-autolisting.slvklkv.com}"
 
 dev-down: ## Остановить DEV-стек (данные БД и S3 сохраняются)
-	$(COMPOSE_DEV) --profile tunnel down
+	$(COMPOSE_DEV) --profile tunnel --profile quick-tunnel down
 
 dev-logs: ## Логи DEV-сервисов
 	$(COMPOSE_DEV) logs -f --tail=100
@@ -60,7 +56,7 @@ dev-ps: ## Статус DEV-контейнеров
 	$(COMPOSE_DEV) ps
 
 dev-clean: ## Удалить DEV-контейнеры, сеть и все volumes
-	$(COMPOSE_DEV) --profile tunnel down -v --remove-orphans
+	$(COMPOSE_DEV) --profile tunnel --profile quick-tunnel down -v --remove-orphans
 
 # ─── TEST ────────────────────────────────────────────────────────────────────
 

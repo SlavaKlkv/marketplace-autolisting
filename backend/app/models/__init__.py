@@ -1,5 +1,91 @@
 """ORM-модели базы данных PostgreSQL."""
 
-from app.models.base import Base
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.cards import (
+    FieldReviewDecision,
+    FieldReviewItem,
+    ProductCard,
+    ProductCardChange,
+    ProductCardLocale,
+    ProductCardReview,
+    UserClarification,
+)
+from app.models.catalog import (
+    AssortmentPriceSegmentEntry,
+    Product,
+    ProductComponent,
+    ProductVariant,
+    SourceCatalogDirectionEntry,
+    SourceCatalogSubgroupEntry,
+)
+from app.models.pipeline import (
+    CatalogProfile,
+    CatalogProfileAssignment,
+    DocumentBlock,
+    DocumentBlockRelation,
+    DocumentPage,
+    FieldEvidence,
+    PriceObservation,
+    ProcessingJob,
+    ProductMatchCandidate,
+    ProductMedia,
+    SourceDocument,
+)
+from app.models.reliability import (
+    AIResultCacheEntry,
+    AIUsageRecord,
+    ContentProfile,
+    ExportArtifact,
+    MarketplaceListingMapping,
+    MarketplacePublication,
+    OCRCacheEntry,
+    OutboxEvent,
+    ProcessingIssue,
+    ProcessingQualityReport,
+    ProcessingStageRun,
+)
+from app.models.settings import PriceConversion, ProjectSettings, UserPreference
 
-__all__ = ["Base"]
+__all__ = [
+    "AIResultCacheEntry",
+    "AIUsageRecord",
+    "AssortmentPriceSegmentEntry",
+    "Base",
+    "CatalogProfile",
+    "CatalogProfileAssignment",
+    "ContentProfile",
+    "DocumentBlock",
+    "DocumentBlockRelation",
+    "DocumentPage",
+    "ExportArtifact",
+    "FieldEvidence",
+    "FieldReviewDecision",
+    "FieldReviewItem",
+    "MarketplaceListingMapping",
+    "MarketplacePublication",
+    "OCRCacheEntry",
+    "OutboxEvent",
+    "PriceConversion",
+    "PriceObservation",
+    "ProcessingIssue",
+    "ProcessingJob",
+    "ProcessingQualityReport",
+    "ProcessingStageRun",
+    "Product",
+    "ProductCard",
+    "ProductCardChange",
+    "ProductCardLocale",
+    "ProductCardReview",
+    "ProductComponent",
+    "ProductMatchCandidate",
+    "ProductMedia",
+    "ProductVariant",
+    "ProjectSettings",
+    "SourceCatalogDirectionEntry",
+    "SourceCatalogSubgroupEntry",
+    "SourceDocument",
+    "TimestampMixin",
+    "UserClarification",
+    "UserPreference",
+    "UUIDPrimaryKeyMixin",
+]

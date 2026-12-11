@@ -1,0 +1,425 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { renderWithProviders } from '../../test-utils';
+import { AdminAuthSection } from './AdminAuthSection';
+import { AdminJobDetailSection } from './AdminJobDetailSection';
+import { AdminJobsListSection } from './AdminJobsListSection';
+
+describe('Admin sections', () => {
+  it('AdminAuthSection передаёт токен и загружает jobs', () => {
+    const onTokenChange = vi.fn();
+    const onLoadJobs = vi.fn();
+
+    renderWithProviders(
+      <AdminAuthSection
+        token=""
+        onTokenChange={onTokenChange}
+        busy={false}
+        onLoadJobs={onLoadJobs}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'tok' } });
+    expect(onTokenChange).toHaveBeenCalledWith('tok');
+    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
+    expect(onLoadJobs).toHaveBeenCalledOnce();
+  });
+
+  it('AdminJobsListSection показывает empty, открывает по ID и из карточки списка, сворачивает inline-детали', () => {
+    const onOpenJob = vi.fn();
+    const onCloseJob = vi.fn();
+    const onRestart = vi.fn();
+    const { rerender } = renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={onOpenJob}
+        onCloseJob={onCloseJob}
+        onRestart={onRestart}
+      />,
+    );
+    expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
+    const jobIdInput = screen.getByLabelText('ID загрузки') as HTMLInputElement;
+    expect(jobIdInput).toBeInTheDocument();
+    fireEvent.change(jobIdInput, { target: { value: 'job-1' } });
+    fireEvent.click(jobIdInput, { detail: 3 });
+    expect(jobIdInput.selectionStart).toBe(0);
+    expect(jobIdInput.selectionEnd).toBe('job-1'.length);
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    expect(onOpenJob).toHaveBeenCalledWith('job-1');
+    fireEvent.change(jobIdInput, { target: { value: '' } });
+
+    const job9 = {
+      id: 'job-9',
+      workflow_status: 'READY_FOR_REVIEW',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: 'Stage timed out',
+      created_at: null,
+      updated_at: null,
+    };
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[job9]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={onOpenJob}
+        onCloseJob={onCloseJob}
+        onRestart={onRestart}
+      />,
+    );
+    expect(screen.getByText('Stage timed out')).toBeInTheDocument();
+    expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
+    expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
+    // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
+    expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
+    // Нижняя половина карточки (бейджи / ошибка) не кликабельна
+    fireEvent.click(screen.getByText('Stage timed out'));
+    expect(onOpenJob).toHaveBeenCalledTimes(1);
+    // Двойной и тройной клик по ID в карточке не открывает детали (позволяет выделять текст)
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
+    expect(onOpenJob).toHaveBeenCalledTimes(1);
+    // Верхняя половина карточки (одиночный клик по ID загрузки) открывает детали
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledWith('job-9');
+    expect(jobIdInput).toHaveValue('');
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[job9]}
+        selectedJobId="job-9"
+        detail={{
+          job: job9,
+          task_description: null,
+          counts: { cards: 2 },
+          ai_usage_calls: 1,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={onOpenJob}
+        onCloseJob={onCloseJob}
+        onRestart={onRestart}
+      />,
+    );
+
+    expect(screen.getByText('Детали загрузки')).toBeInTheDocument();
+    expect(jobIdInput).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    expect(onCloseJob).toHaveBeenCalledOnce();
+    // Двойной и тройной клик при раскрытой карточке также не сворачивают её
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
+    expect(onCloseJob).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
+    expect(onCloseJob).toHaveBeenCalledTimes(2);
+  });
+
+  it('AdminJobsListSection пагинирует список загрузок по 10 элементов', () => {
+    const jobs = Array.from({ length: 12 }, (_, idx) => ({
+      id: `job-${idx + 1}`,
+      workflow_status: 'COMPLETED',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: null,
+      created_at: null,
+      updated_at: null,
+    }));
+
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={jobs}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/^Показаны 1–10 из /)).toBeInTheDocument();
+    expect(screen.getByText('job-1')).toBeInTheDocument();
+    expect(screen.queryByText('job-11')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }));
+    expect(screen.getByText(/^Показаны 11–\d+ из /)).toBeInTheDocument();
+    expect(screen.getByText('job-11')).toBeInTheDocument();
+    expect(screen.queryByText('job-1')).not.toBeInTheDocument();
+  });
+
+  it('AdminJobDetailSection рендерит детали и restart', () => {
+    const onRestart = vi.fn();
+
+    const { container } = renderWithProviders(
+      <AdminJobDetailSection
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={onRestart}
+      />,
+    );
+    expect(container.querySelector('.mp-surface')).toBeNull();
+
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-1',
+            workflow_status: 'FAILED',
+            processing_outcome: 'ERROR',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { cards: 2 },
+          ai_usage_calls: 3,
+          stages: [
+            {
+              id: 's1',
+              stage_name: 'parse',
+              status: 'FAILED',
+              attempt: 1,
+              source_document_id: null,
+              page_id: null,
+              cache_hit: false,
+              error_code: 'TIMEOUT',
+              error_message: 'slow',
+            },
+          ],
+          issues: [
+            {
+              id: 'i1',
+              scope_type: 'JOB',
+              severity: 'ERROR',
+              code: 'X',
+              message: 'broken',
+              retryable: true,
+            },
+          ],
+        }}
+        evidence={[
+          {
+            id: 'e1',
+            target_field: 'brand',
+            association_status: 'LINKED',
+            source_type: 'web',
+            raw_value: 'Acme',
+            normalized_candidate: 'Acme',
+          },
+        ]}
+        prices={[
+          {
+            id: 'p1',
+            amount: '12.5',
+            currency_code: 'USD',
+            scope_confirmed: true,
+            raw_text: '$12.5',
+          },
+        ]}
+        busy={false}
+        onRestart={onRestart}
+      />,
+    );
+
+    expect(screen.getByText('parse')).toBeInTheDocument();
+    expect(screen.getAllByText('FAILED').length).toBeGreaterThan(0);
+    expect(screen.getByText('X: broken')).toBeInTheDocument();
+    expect(screen.getByText('12.5 USD')).toBeInTheDocument();
+    expect(screen.getByText('Подтверждена')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
+    expect(onRestart).toHaveBeenCalledOnce();
+  });
+
+  it('AdminJobDetailSection скрывает кнопку «Повторить с ошибками», если нет актуальных FAILED-этапов', () => {
+    const baseJob = {
+      id: 'job-ok',
+      workflow_status: 'READY_FOR_REVIEW',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: null,
+      created_at: null,
+      updated_at: null,
+    };
+
+    const { rerender } = renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: baseJob,
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [
+            {
+              id: 'w1',
+              scope_type: 'JOB',
+              severity: 'WARNING',
+              code: 'VLM_PAGE_LIMIT_TRUNCATED',
+              message: 'warn',
+              retryable: false,
+            },
+          ],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+        embedded
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+
+    rerender(
+      <AdminJobDetailSection
+        detail={{
+          job: baseJob,
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [
+            {
+              id: 's1',
+              stage_name: 'parse',
+              status: 'FAILED',
+              attempt: 1,
+              source_document_id: 'doc-1',
+              page_id: null,
+              cache_hit: false,
+              error_code: 'ERR',
+              error_message: 'err',
+            },
+            {
+              id: 's2',
+              stage_name: 'parse',
+              status: 'SUCCEEDED',
+              attempt: 2,
+              source_document_id: 'doc-1',
+              page_id: null,
+              cache_hit: false,
+              error_code: null,
+              error_message: null,
+            },
+          ],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+        embedded
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+  });
+
+  it('AdminJobDetailSection пагинирует stages, issues, evidence (включая >12 элементов) и prices по 10', () => {
+    const stages = Array.from({ length: 12 }, (_, idx) => ({
+      id: `stage-${idx + 1}`,
+      stage_name: `stage-name-${idx + 1}`,
+      status: 'SUCCEEDED',
+      attempt: 1,
+      source_document_id: null,
+      page_id: null,
+      cache_hit: false,
+      error_code: null,
+      error_message: null,
+    }));
+    const issues = Array.from({ length: 11 }, (_, idx) => ({
+      id: `issue-${idx + 1}`,
+      scope_type: 'JOB',
+      severity: 'WARNING',
+      code: `W${idx + 1}`,
+      message: `issue-msg-${idx + 1}`,
+      retryable: false,
+    }));
+    const evidence = Array.from({ length: 13 }, (_, idx) => ({
+      id: `ev-${idx + 1}`,
+      target_field: `field-${idx + 1}`,
+      association_status: 'LINKED',
+      source_type: 'catalog',
+      raw_value: `val-${idx + 1}`,
+      normalized_candidate: `norm-${idx + 1}`,
+    }));
+    const prices = Array.from({ length: 11 }, (_, idx) => ({
+      id: `price-${idx + 1}`,
+      amount: `${100 + idx + 1}`,
+      currency_code: 'RUB',
+      scope_confirmed: true,
+      raw_text: `${100 + idx + 1} RUB`,
+    }));
+
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-paginated',
+            workflow_status: 'READY_FOR_REVIEW',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages,
+          issues,
+        }}
+        evidence={evidence}
+        prices={prices}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(4);
+    expect(screen.getByText('stage-name-1')).toBeInTheDocument();
+    expect(screen.queryByText('stage-name-11')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Шаги обработки')).getByRole('button', { name: 'Страница 2' }),
+    );
+    expect(screen.getByText('stage-name-11')).toBeInTheDocument();
+    expect(screen.queryByText('stage-name-1')).not.toBeInTheDocument();
+
+    expect(screen.getByText('W1: issue-msg-1')).toBeInTheDocument();
+    expect(screen.queryByText('W11: issue-msg-11')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Проблемы')).getByRole('button', { name: 'Страница 2' }),
+    );
+    expect(screen.getByText('W11: issue-msg-11')).toBeInTheDocument();
+
+    expect(screen.getByText('field-1')).toBeInTheDocument();
+    expect(screen.queryByText('field-13')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Источники полей')).getByRole('button', { name: 'Страница 2' }),
+    );
+    expect(screen.getByText('field-13')).toBeInTheDocument();
+    expect(screen.getByText('norm-13')).toBeInTheDocument();
+
+    expect(screen.getByText('101 RUB')).toBeInTheDocument();
+    expect(screen.queryByText('111 RUB')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Цены')).getByRole('button', { name: 'Страница 2' }),
+    );
+    expect(screen.getByText('111 RUB')).toBeInTheDocument();
+  });
+});

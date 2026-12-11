@@ -1,24 +1,76 @@
-import './i18n';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-
+import i18n from './i18n';
 import { App } from './App';
 
+const fetchMeta = vi.fn();
+
+vi.mock('./api/client', async () => {
+  const actual = await vi.importActual<typeof import('./api/client')>('./api/client');
+  return {
+    ...actual,
+    fetchMeta: (...args: unknown[]) => fetchMeta(...args),
+  };
+});
+
+vi.mock('./adapters/telegram', () => ({
+  getTelegramContext: () => ({
+    isTelegramEnvironment: false,
+    initData: '',
+    languageCode: null,
+  }),
+}));
+
 describe('App shell', () => {
-  it('отображает Mini App, переключает вкладку админ-панели и локаль интерфейса', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    window.history.pushState({}, '', '/');
+    await i18n.changeLanguage('ru');
+    fetchMeta.mockResolvedValue({
+      app_name: 'MP AutoListing',
+      environment: 'test',
+      api_version: 'v1',
+      default_ui_locale: 'ru',
+      supported_locales: ['ru', 'en', 'zh-CN'],
+      supported_formats: ['PDF'],
+      limits: {
+        max_file_size_mib: 256,
+        max_task_size_gib: 1,
+        max_files_per_task: 20,
+        max_pdf_pages: 500,
+        multipart_threshold_mib: 100,
+      },
+      external_search_enabled: false,
+      ai_attribute_generation_enabled: false,
+    });
+  });
+
+  it('отображает Mini App, переключает вкладку, локаль и тему оформления', async () => {
+    const { render } = await import('@testing-library/react');
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'Marketplace AutoListing' })).toBeInTheDocument();
-    expect(screen.getByText('Рабочая область загрузки (Mini App)')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'MP AutoListing' })).toBeInTheDocument();
+    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Админ-панель'));
-    expect(screen.getByText('Внутренняя панель диагностики обработки')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Светлая тема' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    fireEvent.click(screen.getByText('Оператор'));
+    expect(screen.getByText('Панель оператора')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('EN'));
-    expect(screen.getByText('Internal Processing Diagnostics Panel')).toBeInTheDocument();
+    expect(screen.getByText('Operator panel')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('中文'));
-    expect(screen.getByText('内部处理诊断面板')).toBeInTheDocument();
+    expect(screen.getByText('运营面板')).toBeInTheDocument();
+  });
+
+  it('открывает admin-маршрут по pathname /admin', async () => {
+    window.history.pushState({}, '', '/admin');
+    const { render } = await import('@testing-library/react');
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeInTheDocument());
   });
 });

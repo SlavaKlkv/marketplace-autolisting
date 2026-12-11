@@ -1,0 +1,29 @@
+code: default
+version: "1"
+title: Универсальный профиль каталога MVP
+config:
+  prefers_deterministic: true
+  extraction_routing:
+    structured_mime:
+      - text/csv
+      - application/csv
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      - text/plain
+    pdf_text_layer: DETERMINISTIC
+    pdf_scanned: OCR_LAYOUT
+    images: OCR_LAYOUT
+  ocr:
+    # auto = native text → paddle → docling fallback; paddle|docling = принудительно один движок
+    engine: auto
+    native_char_threshold: 200
+    primary: paddle
+    fallback: docling
+  resource_limits:
+    inherit_from_settings: true
+  tables:
+    hidden_rows: keep_flagged
+    header_rows: first
+    merged_header_policy: annotate
+    sheet_roles:
+      catalog_tokens: [catalog, каталог, products, товар, sku, items]
+      price_list_tokens: [price, прайс, цен, prices, price_list]

@@ -1,7 +1,7 @@
 # Production-конфигурация (по умолчанию).
 # DEV:  make dev  (или docker compose -p mpa-dev -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev up --watch)
 # TEST: make test (или docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test ...)
-# Публичный Quick Tunnel (опционально): профиль `tunnel` (`make dev-tunnel`).
+# Профили tunnel / quick-tunnel — запасные (локальная отладка без них; Mini App — после деплоя на VPS).
 
 x-logging: &default-logging
   driver: json-file
@@ -14,7 +14,7 @@ x-backend-common: &backend-common
     context: ./backend
     dockerfile: Dockerfile
     target: prod
-  image: marketplace-autolisting-backend:${IMAGE_TAG:-prod}
+  image: ${IMAGE_REGISTRY:-}marketplace-autolisting-backend:${IMAGE_TAG:-prod}
   env_file:
     - path: ${ENV_FILE:-.env.prod}
       required: false
@@ -23,7 +23,7 @@ x-backend-common: &backend-common
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-autolisting}
     SYNC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-autolisting}
     REDIS_URL: redis://redis:6379/0
-    RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672//
+    RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/%2F
     S3_ENDPOINT_URL: http://s3:9000
     S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://127.0.0.1:9000}
     S3_REGION: ${S3_REGION:-eu-central-1}
@@ -33,8 +33,12 @@ x-backend-common: &backend-common
     S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-autolisting-storage}
     CLAMAV_HOST: clamav
     CLAMAV_PORT: "3310"
+    CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-300}
     CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3080,http://127.0.0.1:3080}
+  # Шаблоны MarketplaceListingMapping (Этап 6) читаются backend из /app/configs
+  volumes:
+    - ./configs:/app/configs:ro
   init: true
   security_opt:
     - no-new-privileges:true
@@ -148,13 +152,19 @@ services:
                     print(f"Bucket exists: {bucket}")
                 else:
                     raise
+        # VersionId обязателен для допуска в pipeline только проверенной версии объекта.
+        s3.put_bucket_versioning(
+            Bucket=os.environ["S3_QUARANTINE_BUCKET"],
+            VersioningConfiguration={"Status": "Enabled"},
+        )
+        print("Versioning enabled:", os.environ["S3_QUARANTINE_BUCKET"])
     restart: "no"
 
   clamav:
     build:
       context: ./deploy/clamav
       dockerfile: Dockerfile
-    image: marketplace-autolisting-clamav:${IMAGE_TAG:-prod}
+    image: ${IMAGE_REGISTRY:-}marketplace-autolisting-clamav:${IMAGE_TAG:-prod}
     volumes:
       - clamav_data:/var/lib/clamav
       - ./deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
@@ -302,7 +312,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       target: prod
-    image: marketplace-autolisting-frontend:${IMAGE_TAG:-prod}
+    image: ${IMAGE_REGISTRY:-}marketplace-autolisting-frontend:${IMAGE_TAG:-prod}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3080}:8080"
     depends_on:
@@ -324,6 +334,31 @@ services:
 
   cloudflared:
     profiles: ["tunnel"]
+    # Pin: latest на Docker Desktop/Mac часто рвёт edge (PQ/http2) → 502/520 у Vite-модулей.
+    image: cloudflare/cloudflared:2025.2.1
+    # http2: на Docker Desktop QUIC часто регистрируется и сразу падает → CF 503.
+    command:
+      [
+        "tunnel",
+        "--no-autoupdate",
+        "--protocol",
+        "http2",
+        "--edge-ip-version",
+        "4",
+        "run",
+        "--token",
+        "${CLOUDFLARE_TUNNEL_TOKEN}",
+      ]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  cloudflared-quick:
+    profiles: ["quick-tunnel"]
     image: cloudflare/cloudflared:latest
     command: ["tunnel", "--no-autoupdate", "--url", "${TUNNEL_TARGET_URL:-http://frontend:8080}"]
     depends_on:

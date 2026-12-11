@@ -1,0 +1,170 @@
+import { expect, test } from '@playwright/test';
+
+import { fixtures, mockCoreApi } from './helpers/api-mocks';
+
+test.beforeEach(async ({ page }) => {
+  await mockCoreApi(page);
+  await page.goto('/');
+});
+
+test('загрузка задачи показывает прогресс, список карточек и сравнение', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  await expect(page.getByText('100%')).toBeVisible();
+  const backToUpload = page.getByRole('button', { name: '← Назад к загрузке', exact: true });
+  await expect(backToUpload).toBeVisible();
+  const backBox = await backToUpload.boundingBox();
+  const reviewBox = await page.getByRole('heading', { name: 'Проверка карточек' }).boundingBox();
+  expect(backBox && reviewBox && backBox.y < reviewBox.y).toBeTruthy();
+  await page.screenshot({ path: testInfo.outputPath('review-mobile.png'), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({ path: testInfo.outputPath('review-mobile-dark.png'), fullPage: true });
+
+  await page.getByRole('button', { name: /E2E Товар/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue(
+    'E2E Товар',
+  );
+  await expect(page.getByText('Оригинал', { exact: true })).toBeVisible();
+  await expect(page.getByText('E2E Product')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Описание', exact: true })).toHaveValue(
+    'Описание e2e',
+  );
+  await expect(page.getByText('Готовность к публикации')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Одобрить карточку', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Отклонить', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: '← Назад к списку', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  await backToUpload.click();
+  await expect(
+    page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' }),
+  ).toBeVisible();
+});
+
+test('ожидание карточек поясняет внутренний прогресс обработки', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/v1/jobs/*/progress', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        job_id: fixtures.jobId,
+        workflow_status: 'RUNNING',
+        processing_outcome: 'NONE',
+        stages_total: 4,
+        stages_succeeded: 3,
+        stages_failed: 0,
+        stages_running: 1,
+        files_total: 4,
+        files_done: 3,
+        percent: 65,
+        cards_total: 0,
+        cards_expected: 12,
+        current_stage: 'catalog_extract',
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        is_terminal: false,
+      }),
+    });
+  });
+  await page.route('**/api/v1/cards?*', (route) =>
+    route.fulfill({ contentType: 'application/json', body: '[]' }),
+  );
+
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+
+  await expect(page.getByText('Обработано файлов: 3 из 4')).toBeVisible();
+  await expect(page.getByText('Создано карточек: 0 из 12')).not.toBeVisible();
+  await expect(page.getByText('Текущий этап: Поиск товаров')).toBeVisible();
+  await expect(page.getByText('Обработка файлов: 65%')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
+});
+
+test('при сбое AI предлагает решение и продолжает только после выбора', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let workflowStatus = 'AWAITING_AI_DECISION';
+  let receivedDecision = '';
+  await page.route('**/api/v1/jobs/*/progress', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        job_id: fixtures.jobId,
+        workflow_status: workflowStatus,
+        processing_outcome: 'IN_PROGRESS',
+        stages_total: 4,
+        stages_succeeded: 3,
+        stages_failed: 0,
+        stages_running: 0,
+        percent: 86,
+        cards_total: 2,
+        cards_expected: 113,
+        cards_approved: 0,
+        open_clarifications: 0,
+        current_clarification_id: null,
+        ai_provider_rounds: 2,
+        is_terminal: false,
+      }),
+    }),
+  );
+  await page.route('**/api/v1/cards?*', (route) =>
+    route.fulfill({ contentType: 'application/json', body: '[]' }),
+  );
+  await page.route('**/api/v1/jobs/*/ai-decision', async (route) => {
+    receivedDecision = route.request().postDataJSON().decision;
+    workflowStatus = 'PROCESSING';
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ id: fixtures.jobId, workflow_status: workflowStatus }),
+    });
+  });
+
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByLabel('ID загрузки', { exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+  await expect(page.getByText(/AI: 2/)).toBeVisible();
+  await expect(page.getByText('Создание карточек: 2%')).toBeVisible();
+  await expect(page.getByText('Создано карточек: 2 из 113')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile.png') });
+  await page.getByRole('button', { name: 'Тёмная тема' }).click();
+  await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile-dark.png') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: testInfo.outputPath('ai-decision-desktop-dark.png') });
+  await page.getByRole('button', { name: 'Создать без AI' }).click();
+  await expect(page.getByText(/AI: 2/)).not.toBeVisible();
+  expect(receivedDecision).toBe('deterministic');
+});
+
+test('форма загрузки принимает инструкции и показывает лимиты', async ({ page }) => {
+  await expect(page.getByText(/до 256 МБ/)).toBeVisible();
+  await page.getByText('Добавить пожелания к карточкам (необязательно)').click();
+  await page.getByLabel('Пожелания к карточкам').fill('без внешнего поиска');
+  await expect(page.getByLabel('Пожелания к карточкам')).toHaveValue('без внешнего поиска');
+  await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeVisible();
+});
+
+test('неподдерживаемые файлы отмечаются сразу, а PDF остаётся доступен для загрузки', async ({
+  page,
+}) => {
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'unsupported-sample.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
+    { name: 'unsupported-sample.json', mimeType: 'application/json', buffer: Buffer.from('{}') },
+    { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+  ]);
+
+  const warning = page.getByRole('alert');
+  await expect(warning).toContainText('unsupported-sample.svg');
+  await expect(warning).toContainText('unsupported-sample.json');
+  await expect(page.getByText('Каталог или прайс-лист (1)')).toBeVisible();
+  await expect(page.getByText('catalog.pdf')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
+});

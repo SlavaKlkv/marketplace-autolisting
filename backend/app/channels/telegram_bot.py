@@ -10,8 +10,16 @@ from aiogram.types import Message, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.config import Settings, get_settings
+from app.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
+
+
+def _upload_keyboard(settings: Settings) -> InlineKeyboardBuilder:
+    """Собирает inline-кнопку Web App для загрузки файлов."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text="Открыть загрузку", web_app=WebAppInfo(url=settings.telegram_webapp_url))
+    return builder
 
 
 def build_dispatcher(settings: Settings) -> Dispatcher:
@@ -21,11 +29,17 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
 
     @router.message(CommandStart())
     async def handle_start(message: Message) -> None:
-        builder = InlineKeyboardBuilder()
-        builder.button(text="Открыть загрузку", web_app=WebAppInfo(url=settings.telegram_webapp_url))
         await message.answer(
             "Добавь каталоги, прайс-листы и изображения через интерфейс загрузки.",
-            reply_markup=builder.as_markup(),
+            reply_markup=_upload_keyboard(settings).as_markup(),
+        )
+
+    @router.message()
+    async def handle_fallback(message: Message) -> None:
+        """Отвечает на любые сообщения кроме /start, снова предлагая Mini App."""
+        await message.answer(
+            "Загрузка идёт через Mini App. Нажми кнопку ниже или отправь /start.",
+            reply_markup=_upload_keyboard(settings).as_markup(),
         )
 
     dispatcher.include_router(router)
@@ -61,5 +75,10 @@ async def run_bot(settings: Settings | None = None, stop_event: asyncio.Event | 
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    asyncio.run(run_bot())
+    active_settings = get_settings()
+    configure_logging(
+        level=active_settings.log_level,
+        log_format=active_settings.log_format,
+        environment=active_settings.environment,
+    )
+    asyncio.run(run_bot(active_settings))

@@ -1,0 +1,218 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { renderWithProviders } from '../../test-utils';
+import { MiniAppUploadSection } from './MiniAppUploadSection';
+
+const limits = {
+  max_file_size_mib: 100,
+  max_task_size_gib: 1,
+  max_files_per_task: 10,
+  max_pdf_pages: 200,
+  multipart_threshold_mib: 50,
+};
+
+describe('MiniAppUploadSection', () => {
+  it('рендерит dropzone, форматы/лимиты и отключает отправку без файлов', () => {
+    const onInstructionsChange = vi.fn();
+
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF', 'CSV']}
+        limits={limits}
+        files={[]}
+        onFilesChange={vi.fn()}
+        instructions=""
+        onInstructionsChange={onInstructionsChange}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/PDF, CSV/)).toBeInTheDocument();
+    expect(screen.getByText(/100/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeDisabled();
+
+    fireEvent.click(screen.getByText('Добавить пожелания к карточкам (необязательно)'));
+    fireEvent.change(screen.getByLabelText('Пожелания к карточкам'), {
+      target: { value: 'без OCR' },
+    });
+    expect(onInstructionsChange).toHaveBeenCalledWith('без OCR');
+  });
+
+  it('показывает выбранные файлы списком, позволяет убрать и отправить', () => {
+    const onFilesChange = vi.fn();
+    const onSubmit = vi.fn();
+    const files = [
+      new File(['a'], 'catalog-a.pdf', { type: 'application/pdf' }),
+      new File(['bb'], 'catalog-b.pdf', { type: 'application/pdf' }),
+    ];
+
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={onSubmit}
+        recentUploads={[
+          {
+            jobId: 'job-99',
+            label: 'old-catalog.pdf',
+            fileCount: 1,
+            createdAt: '2026-12-09T10:00:00Z',
+          },
+        ]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('catalog-a.pdf')).toBeInTheDocument();
+    expect(screen.getByText('catalog-b.pdf')).toBeInTheDocument();
+    expect(screen.getByText('1 B')).toBeInTheDocument();
+    expect(screen.getByText('2 B')).toBeInTheDocument();
+    expect(screen.getByText('old-catalog.pdf')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать файл catalog-a.pdf' }));
+    expect(onFilesChange).toHaveBeenCalledWith([files[1]]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить список' }));
+    expect(onFilesChange).toHaveBeenCalledWith([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать карточки' }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('сразу отклоняет неподдерживаемые файлы из выбора, сохраняя подходящие', () => {
+    const onFilesChange = vi.fn();
+    const pdf = new File(['pdf'], 'catalog.pdf', { type: 'application/pdf' });
+    const svg = new File(['svg'], 'unsupported-sample.svg', { type: 'image/svg+xml' });
+    const json = new File(['{}'], 'unsupported-sample.json', { type: 'application/json' });
+    const props = {
+      formats: ['PDF', 'JPEG'],
+      limits,
+      files: [] as File[],
+      onFilesChange,
+      instructions: '',
+      onInstructionsChange: vi.fn(),
+      busy: false,
+      onSubmit: vi.fn(),
+      recentUploads: [],
+      onOpenRecent: vi.fn(),
+      jobInput: '',
+      onJobInputChange: vi.fn(),
+      onLoadJob: vi.fn(),
+    };
+    const { rerender } = renderWithProviders(<MiniAppUploadSection {...props} />);
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [svg, pdf, json] },
+    });
+
+    expect(onFilesChange).toHaveBeenCalledWith([pdf]);
+    expect(screen.getByRole('alert')).toHaveTextContent('unsupported-sample.svg');
+    expect(screen.getByRole('alert')).toHaveTextContent('unsupported-sample.json');
+    rerender(<MiniAppUploadSection {...props} files={[pdf]} />);
+    expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
+  });
+
+  it('при перетаскивании добавляет только поддерживаемые форматы и не блокирует отправку', () => {
+    const onFilesChange = vi.fn();
+    const jpeg = new File(['image'], 'photo.JPG', { type: 'image/jpeg' });
+    const svg = new File(['svg'], 'diagram.svg', { type: 'image/svg+xml' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['JPEG']}
+        limits={limits}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.drop(
+      screen.getByText('Перетащите каталог или прайс-лист сюда').closest('[role="button"]')!,
+      {
+        dataTransfer: { files: [svg, jpeg] },
+      },
+    );
+
+    expect(onFilesChange).toHaveBeenCalledWith([jpeg]);
+    expect(screen.getByRole('alert')).toHaveTextContent('diagram.svg');
+  });
+
+  it('пагинирует выбранные файлы и недавние загрузки по 5 элементов, удаляя файл по абсолютному индексу', () => {
+    const onFilesChange = vi.fn();
+    const files = Array.from({ length: 7 }, (_, idx) => {
+      return new File(['x'], `file-${idx + 1}.pdf`, { type: 'application/pdf' });
+    });
+    const recentUploads = Array.from({ length: 6 }, (_, idx) => ({
+      jobId: `job-${idx + 1}`,
+      label: `recent-${idx + 1}.pdf`,
+      fileCount: 1,
+      createdAt: '2026-12-09T10:00:00Z',
+    }));
+
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={recentUploads}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText(/^Показаны 1–5 из /)).toHaveLength(2);
+    expect(screen.getByText('file-1.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('file-6.pdf')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Каталог или прайс-лист' })).getByRole(
+        'button',
+        { name: 'Страница 2' },
+      ),
+    );
+    expect(screen.getByText('file-6.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('file-1.pdf')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать файл file-6.pdf' }));
+    expect(onFilesChange).toHaveBeenCalledWith(files.filter((_, idx) => idx !== 5));
+
+    expect(screen.getByText('recent-1.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('recent-6.pdf')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText('Недавние загрузки')).getByRole('button', {
+        name: 'Страница 2',
+      }),
+    );
+    expect(screen.getByText('recent-6.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('recent-1.pdf')).not.toBeInTheDocument();
+  });
+});

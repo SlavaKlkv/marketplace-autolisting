@@ -1,0 +1,519 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Badge,
+  Button,
+  Group,
+  ActionIcon,
+  NativeSelect,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+} from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+
+import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
+import { getApprovalStatusMeta } from '../../utils/statusLabels';
+import { CardPhotoGallery } from './CardPhotoGallery';
+import {
+  CURRENCY_OPTIONS,
+  areDraftsEqual,
+  buildCardEditPatch,
+  buildInitialDraft,
+  distinctDescription,
+  formatAttributeLabel,
+  isValidPriceAmount,
+  readStringRecord,
+  type CardDraft,
+  type CardEditPatch,
+} from './productCardDraft';
+
+export type { CardEditPatch };
+
+interface ProductCardPreviewProps {
+  cardDetail: CardDetail;
+  locale: CardLocaleCode;
+  onLocaleChange: (locale: CardLocaleCode) => void;
+  activeLocale: CardLocale | undefined;
+  busy: boolean;
+  uploadProgress: { current: number; total: number } | null;
+  onReview: (decision: 'APPROVED' | 'REJECTED') => void;
+  onPreviousCard?: () => void;
+  onNextCard?: () => void;
+  onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
+  onUploadPhotos: (files: File[]) => void;
+  onSetPrimaryPhoto: (mediaId: string) => void;
+  onDeletePhoto: (mediaId: string) => void;
+}
+
+interface CategorySuggestionItem {
+  code: string;
+  path: string;
+  origin: string;
+  source_domain?: string | null;
+}
+
+function readCategorySuggestions(payload: Record<string, unknown>): CategorySuggestionItem[] {
+  const category = payload.category;
+  if (!category || typeof category !== 'object' || Array.isArray(category)) return [];
+  const raw = (category as Record<string, unknown>).suggestions;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is CategorySuggestionItem =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as Record<string, unknown>).path === 'string' &&
+      Boolean((item as Record<string, unknown>).path),
+  );
+}
+
+function fieldOriginMeta(
+  origin: string | undefined,
+  t: (key: string) => string,
+): { label: string; color: string } | null {
+  switch (origin) {
+    case 'EXTERNAL_WEB':
+      return { label: t('categoryOriginExternalWeb'), color: 'teal' };
+    case 'GENERATED':
+      return { label: t('categoryOriginGenerated'), color: 'violet' };
+    case 'DETERMINISTIC':
+      return { label: t('categoryOriginDeterministic'), color: 'blue' };
+    case 'SOURCE_DOCUMENT':
+      return { label: t('categoryOriginSourceDocument'), color: 'gray' };
+    case 'USER_INPUT':
+      return { label: t('categoryOriginUserInput'), color: 'green' };
+    default:
+      return null;
+  }
+}
+
+function renderFieldLabel(text: string, origin: string | undefined, t: (key: string) => string) {
+  const meta = fieldOriginMeta(origin, t);
+  if (!meta) return text;
+  return (
+    <Group gap={6} component="span" display="inline-flex" align="center" wrap="nowrap">
+      <span>{text}</span>
+      <Badge color={meta.color} variant="light" size="xs">
+        {meta.label}
+      </Badge>
+    </Group>
+  );
+}
+
+/** Редактируемая карточка товара для проверки, загрузки фотографий и модерации. */
+export function ProductCardPreview({
+  cardDetail,
+  locale,
+  onLocaleChange,
+  activeLocale,
+  busy,
+  uploadProgress,
+  onReview,
+  onPreviousCard,
+  onNextCard,
+  onSaveEdit,
+  onUploadPhotos,
+  onSetPrimaryPhoto,
+  onDeletePhoto,
+}: ProductCardPreviewProps) {
+  const { t } = useTranslation();
+  const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
+  const facts = useMemo(
+    () => readStringRecord(cardDetail.payload.facts),
+    [cardDetail.payload.facts],
+  );
+
+  const marketplace =
+    typeof cardDetail.payload.marketplace === 'string' ? cardDetail.payload.marketplace.trim() : '';
+
+  const originalTitle = activeLocale?.original_title ?? facts.title ?? null;
+  const originalDescription = distinctDescription(
+    originalTitle,
+    activeLocale?.original_description ?? facts.description,
+  );
+
+  const initialDraft = useMemo(
+    () => buildInitialDraft(cardDetail, locale, activeLocale),
+    [cardDetail, locale, activeLocale],
+  );
+
+  const [draft, setDraft] = useState<CardDraft>(initialDraft);
+  const [priceError, setPriceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft(initialDraft);
+    setPriceError(null);
+  }, [initialDraft]);
+
+  const isDirty = !areDraftsEqual(draft, initialDraft);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchEnd = (event: React.TouchEvent) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || busy || isDirty || event.changedTouches.length !== 1) return;
+    const deltaX = event.changedTouches[0].clientX - start.x;
+    const deltaY = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(deltaX) < 70 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
+    if (deltaX > 0) onPreviousCard?.();
+    else onNextCard?.();
+  };
+
+  const currencyChoices = useMemo(() => {
+    const unique = new Set(CURRENCY_OPTIONS);
+    if (draft.priceCurrency) {
+      unique.add(draft.priceCurrency);
+    }
+    return Array.from(unique);
+  }, [draft.priceCurrency]);
+
+  const extraAttributeKeys = Object.keys(draft.extraAttributes);
+
+  const handleReset = () => {
+    setDraft(initialDraft);
+    setPriceError(null);
+  };
+
+  const handleSave = () => {
+    if (!isValidPriceAmount(draft.priceAmount)) {
+      setPriceError(t('priceInvalidError'));
+      return;
+    }
+    setPriceError(null);
+    const patch = buildCardEditPatch(cardDetail, locale, draft, initialDraft);
+    void onSaveEdit(patch);
+  };
+
+  return (
+    <Stack
+      gap="lg"
+      onTouchStart={(event) => {
+        if (event.touches.length === 1) {
+          touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+        }
+      }}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={() => {
+        touchStart.current = null;
+      }}
+    >
+      {/* Верхняя строка: категория, статусы, переключатель языка */}
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <Stack gap={6} style={{ minWidth: 0, flex: '1 1 240px' }}>
+          <Group gap="xs" align="center" wrap="wrap">
+            <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+              {t('sideBySideHeading')}
+            </Text>
+            <Badge color={approvalMeta.color} variant="light" size="sm">
+              {approvalMeta.label}
+            </Badge>
+            {marketplace ? (
+              <Badge color="gray" variant="light" size="sm">
+                {t('marketplaceTargetLabel')}: {marketplace}
+              </Badge>
+            ) : null}
+          </Group>
+          <Group gap={6} wrap="wrap">
+            <Text size="xs" c="dimmed">
+              {draft.category.trim() || t('categoryNotSet')}
+            </Text>
+            {(() => {
+              const meta =
+                draft.category.trim() && cardDetail.category_code !== 'UNCATEGORIZED'
+                  ? fieldOriginMeta(cardDetail.field_origins?.category, t)
+                  : null;
+              return meta ? (
+                <Badge color={meta.color} variant="light" size="xs">
+                  {meta.label}
+                </Badge>
+              ) : null;
+            })()}
+          </Group>
+        </Stack>
+
+        <SegmentedControl
+          aria-label={t('cardLocaleLabel')}
+          size="xs"
+          value={locale}
+          onChange={(value) => onLocaleChange(value as CardLocaleCode)}
+          data={[
+            { label: 'RU', value: 'ru' },
+            { label: 'EN', value: 'en' },
+            { label: '中文', value: 'zh-CN' },
+          ]}
+        />
+      </Group>
+
+      {/* Основная витринная сетка: интерактивная фото-зона слева + редактируемые поля справа */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '20px',
+          alignItems: 'flex-start',
+        }}
+      >
+        <CardPhotoGallery
+          cardId={cardDetail.card_id}
+          media={cardDetail.media}
+          busy={busy}
+          uploadProgress={uploadProgress}
+          onUploadFiles={onUploadPhotos}
+          onSetPrimary={onSetPrimaryPhoto}
+          onDeleteMedia={onDeletePhoto}
+        />
+
+        <Stack gap="sm" style={{ flex: '1 1 260px', minWidth: 0 }}>
+          <TextInput
+            label={renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
+            placeholder={t('titlePlaceholder')}
+            value={draft.title}
+            disabled={busy}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setDraft((current) => ({ ...current, title: value }));
+            }}
+          />
+
+          <Group gap="xs" align="flex-start" wrap="nowrap">
+            <TextInput
+              style={{ flex: 1, minWidth: 0 }}
+              label={renderFieldLabel(t('priceAmountLabel'), cardDetail.field_origins?.price, t)}
+              placeholder={t('priceAmountPlaceholder')}
+              inputMode="decimal"
+              value={draft.priceAmount}
+              error={priceError}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setPriceError(null);
+                setDraft((current) => ({ ...current, priceAmount: value }));
+              }}
+            />
+            <NativeSelect
+              w={96}
+              label={t('priceCurrencyLabel')}
+              data={currencyChoices}
+              value={draft.priceCurrency}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft((current) => ({ ...current, priceCurrency: value }));
+              }}
+            />
+          </Group>
+
+          <Textarea
+            label={renderFieldLabel(
+              t('descriptionHeading'),
+              cardDetail.field_origins?.description,
+              t,
+            )}
+            placeholder={t('descriptionPlaceholder')}
+            autosize
+            minRows={3}
+            maxRows={10}
+            value={draft.description}
+            disabled={busy}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setDraft((current) => ({ ...current, description: value }));
+            }}
+          />
+
+          {isDirty ? (
+            <Stack gap={6} mt={4}>
+              <Group gap="xs" wrap="wrap">
+                <Button loading={busy} onClick={handleSave}>
+                  {t('saveChanges')}
+                </Button>
+                <Button variant="default" disabled={busy} onClick={handleReset}>
+                  {t('resetChanges')}
+                </Button>
+              </Group>
+              <Text size="xs" c="dimmed">
+                {t('unsavedChangesHint')}
+              </Text>
+            </Stack>
+          ) : null}
+
+          <div className="mp-card-review-bar">
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={t('previousCard')}
+              disabled={busy || isDirty || !onPreviousCard}
+              onClick={onPreviousCard}
+            >
+              <span className="mp-card-review-chevron" aria-hidden="true">
+                ‹
+              </span>
+            </ActionIcon>
+            <Button
+              className="mp-card-review-approve"
+              size="sm"
+              loading={busy}
+              disabled={busy || isDirty}
+              variant={isDirty ? 'default' : 'filled'}
+              onClick={() => onReview('APPROVED')}
+            >
+              {t('approveCard')}
+            </Button>
+            <Button
+              size="sm"
+              color="red"
+              variant="light"
+              loading={busy}
+              disabled={busy}
+              onClick={() => onReview('REJECTED')}
+            >
+              {t('rejectCard')}
+            </Button>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={t('nextCard')}
+              disabled={busy || isDirty || !onNextCard}
+              onClick={onNextCard}
+            >
+              <span className="mp-card-review-chevron" aria-hidden="true">
+                ›
+              </span>
+            </ActionIcon>
+          </div>
+        </Stack>
+      </div>
+
+      {/* Редактируемые характеристики */}
+      <Stack gap="xs">
+        <Text fw={600} size="sm">
+          {t('specsHeading')}
+        </Text>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          <Stack gap={4}>
+            <TextInput
+              label={renderFieldLabel(
+                t('factLabelCategory'),
+                cardDetail.category_code !== 'UNCATEGORIZED'
+                  ? cardDetail.field_origins?.category
+                  : undefined,
+                t,
+              )}
+              placeholder={t('categoryPlaceholder')}
+              value={draft.category}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft((current) => ({ ...current, category: value }));
+              }}
+            />
+            {(() => {
+              const suggestions = readCategorySuggestions(cardDetail.payload);
+              if (suggestions.length <= 1) return null;
+              return (
+                <Group gap={4} wrap="wrap">
+                  <Text size="xs" c="dimmed">
+                    {t('categorySuggestionsLabel')}
+                  </Text>
+                  {suggestions.map((item) => (
+                    <Button
+                      key={`${item.origin}-${item.path}`}
+                      type="button"
+                      variant={draft.category.trim() === item.path ? 'filled' : 'light'}
+                      size="compact-xs"
+                      disabled={busy}
+                      onClick={() => setDraft((current) => ({ ...current, category: item.path }))}
+                    >
+                      {item.source_domain ? `${item.path} (${item.source_domain})` : item.path}
+                    </Button>
+                  ))}
+                </Group>
+              );
+            })()}
+          </Stack>
+          <TextInput
+            label={renderFieldLabel(
+              t('factLabelBrand'),
+              cardDetail.field_origins?.['attributes.brand'] ?? cardDetail.field_origins?.brand,
+              t,
+            )}
+            placeholder={t('fieldPlaceholderEmpty')}
+            value={draft.brand}
+            disabled={busy}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setDraft((current) => ({ ...current, brand: value }));
+            }}
+          />
+          <TextInput
+            label={renderFieldLabel(
+              t('factLabelSku'),
+              cardDetail.field_origins?.['attributes.sku'] ??
+                cardDetail.field_origins?.['attributes.source_product_code'],
+              t,
+            )}
+            placeholder={t('fieldPlaceholderEmpty')}
+            value={draft.sku}
+            disabled={busy}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setDraft((current) => ({ ...current, sku: value }));
+            }}
+          />
+          {extraAttributeKeys.map((key) => (
+            <TextInput
+              key={key}
+              label={renderFieldLabel(
+                formatAttributeLabel(key, t),
+                cardDetail.field_origins?.[`attributes.${key}`],
+                t,
+              )}
+              placeholder={t('fieldPlaceholderEmpty')}
+              value={draft.extraAttributes[key]}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft((current) => ({
+                  ...current,
+                  extraAttributes: { ...current.extraAttributes, [key]: value },
+                }));
+              }}
+            />
+          ))}
+        </SimpleGrid>
+      </Stack>
+
+      {/* Оригинал из каталога для быстрой сверки */}
+      {originalTitle || originalDescription ? (
+        <div className="mp-surface-subtle" style={{ padding: '12px 14px' }}>
+          <Stack gap={4}>
+            <Group justify="space-between" align="center">
+              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                {t('originalColumn')}
+              </Text>
+              {activeLocale?.is_original || activeLocale?.origin_label ? (
+                <Badge color="gray" variant="light" size="xs">
+                  {activeLocale.origin_label || t('originalMarker')}
+                </Badge>
+              ) : (
+                <Badge color="gray" variant="light" size="xs">
+                  {t('originalSourceHeading')}
+                </Badge>
+              )}
+            </Group>
+            <Text size="sm" fw={600}>
+              {originalTitle ?? '—'}
+            </Text>
+            {originalDescription ? (
+              <Text size="xs" c="dimmed">
+                {originalDescription}
+              </Text>
+            ) : null}
+          </Stack>
+        </div>
+      ) : null}
+    </Stack>
+  );
+}

@@ -1,0 +1,289 @@
+"""Мультипровайдерный VLM-роутер с приоритетной цепочкой и возвратом к старшим моделям."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import logging
+import threading
+from types import TracebackType
+from typing import Any, Self
+
+import httpx
+
+from app.providers.vlm.clients import GeminiVisionProvider, OpenRouterVisionProvider
+from app.providers.vlm.resilience import (
+    AIMDThrottle,
+    ModelCooldownTracker,
+    OpenRouterFreeModelDiscovery,
+    _derive_openrouter_models_url,
+    _parse_retry_after,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ModelCandidate:
+    """Кандидат маршрутизации VLM."""
+
+    provider: str
+    model: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+
+def parse_vlm_model_priority(raw: str) -> list[ModelCandidate]:
+    """Разбирает строку приоритета формата `provider:model,...` в упорядоченный список кандидатов."""
+    candidates: list[ModelCandidate] = []
+    seen: set[str] = set()
+    for token in raw.split(","):
+        part = token.strip()
+        if not part:
+            continue
+        if ":" in part:
+            provider, model = part.split(":", 1)
+            provider = provider.strip().lower()
+            model = model.strip()
+        else:
+            provider, model = "openrouter", part
+        if not model or provider not in {"gemini", "openrouter"}:
+            continue
+        candidate = ModelCandidate(provider=provider, model=model)
+        if candidate.key not in seen:
+            seen.add(candidate.key)
+            candidates.append(candidate)
+    return candidates
+
+
+class ResilientVisionRouter:
+    """Мультипровайдерный VLM-роутер (Gemini + OpenRouter + динамический free-подбор + half-open пробы)."""
+
+    def __init__(
+        self,
+        *,
+        gemini_api_key: str = "",
+        gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        openrouter_api_key: str = "",
+        openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions",
+        model_priority: str = "",
+        discover_free: bool = True,
+        auto_free_fallback: bool = True,
+        models_cache_seconds: int = 900,
+        timeout_seconds: float = 60.0,
+        cooldown_seconds: float = 30.0,
+        timeout_cooldown_seconds: float = 90.0,
+        max_cooldown_seconds: float = 300.0,
+        max_concurrency: int = 3,
+        gemini_provider: GeminiVisionProvider | None = None,
+        openrouter_provider: OpenRouterVisionProvider | None = None,
+        discovery: OpenRouterFreeModelDiscovery | None = None,
+    ) -> None:
+        self._gemini_key = gemini_api_key.strip()
+        self._openrouter_key = openrouter_api_key.strip()
+        self._priority_candidates = parse_vlm_model_priority(model_priority)
+        self._discover_free = discover_free
+        self._auto_free_fallback = auto_free_fallback
+        self._owns_gemini = gemini_provider is None and bool(self._gemini_key)
+        self._owns_openrouter = openrouter_provider is None and bool(self._openrouter_key)
+        self._owns_discovery = discovery is None and bool(self._openrouter_key) and discover_free
+
+        self._gemini = gemini_provider or (
+            GeminiVisionProvider(
+                api_key=self._gemini_key,
+                base_url=gemini_base_url,
+                timeout_seconds=timeout_seconds,
+            )
+            if self._gemini_key
+            else None
+        )
+        self._openrouter = openrouter_provider or (
+            OpenRouterVisionProvider(
+                api_key=self._openrouter_key,
+                primary_model="openrouter/free",
+                url=openrouter_url,
+                timeout_seconds=timeout_seconds,
+            )
+            if self._openrouter_key
+            else None
+        )
+        self._discovery = discovery or (
+            OpenRouterFreeModelDiscovery(
+                api_key=self._openrouter_key,
+                models_url=_derive_openrouter_models_url(openrouter_url),
+                cache_seconds=models_cache_seconds,
+            )
+            if self._openrouter_key and discover_free
+            else None
+        )
+        self.cooldowns = ModelCooldownTracker(
+            cooldown_seconds=cooldown_seconds,
+            timeout_cooldown_seconds=timeout_cooldown_seconds,
+            max_cooldown_seconds=max_cooldown_seconds,
+        )
+        self.throttle = AIMDThrottle(max_concurrency=max_concurrency)
+        self.last_provider_used: str | None = None
+        self.last_model_used: str | None = None
+        self._state_lock = threading.Lock()
+
+    @property
+    def provider_name(self) -> str:
+        """Возвращает имя последнего сработавшего провайдера либо доступного основного."""
+        with self._state_lock:
+            if self.last_provider_used:
+                return self.last_provider_used
+        if self._gemini is not None:
+            return "gemini"
+        return "openrouter"
+
+    def close(self) -> None:
+        """Освобождает внутренние HTTP-клиенты провайдеров и discovery."""
+        if self._owns_gemini and self._gemini is not None:
+            self._gemini.close()
+        if self._owns_openrouter and self._openrouter is not None:
+            self._openrouter.close()
+        if self._owns_discovery and self._discovery is not None:
+            self._discovery.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def build_candidates(self) -> list[ModelCandidate]:
+        """Собирает итоговый приоритетный список доступных моделей для текущего запроса."""
+        candidates: list[ModelCandidate] = []
+        seen: set[str] = set()
+
+        def _append(provider: str, model: str) -> None:
+            if provider == "gemini" and self._gemini is None:
+                return
+            if provider == "openrouter" and self._openrouter is None:
+                return
+            item = ModelCandidate(provider=provider, model=model)
+            if item.key not in seen:
+                seen.add(item.key)
+                candidates.append(item)
+
+        for item in self._priority_candidates:
+            _append(item.provider, item.model)
+
+        if self._discovery is not None:
+            for model_id in self._discovery.list_free_vision_models():
+                _append("openrouter", model_id)
+
+        if self._auto_free_fallback:
+            _append("openrouter", "openrouter/free")
+
+        return candidates
+
+    def _call_candidate(
+        self,
+        candidate: ModelCandidate,
+        *,
+        image_bytes: bytes,
+        mime_type: str,
+        filename: str | None,
+        page_number: int | None,
+    ) -> list[dict[str, Any]]:
+        if candidate.provider == "gemini":
+            assert self._gemini is not None
+            return self._gemini.extract_products_from_image(
+                image_bytes,
+                mime_type=mime_type,
+                filename=filename,
+                page_number=page_number,
+                model_override=candidate.model,
+            )
+        assert self._openrouter is not None
+        return self._openrouter.extract_products_from_image(
+            image_bytes,
+            mime_type=mime_type,
+            filename=filename,
+            page_number=page_number,
+            model_override=candidate.model,
+        )
+
+    def _record_failure(self, candidate: ModelCandidate, exc: Exception) -> None:
+        is_timeout = isinstance(exc, httpx.TimeoutException)
+        retry_after: float | None = None
+        if isinstance(exc, httpx.HTTPStatusError):
+            if exc.response.status_code == 429:
+                self.throttle.record_rate_limited()
+            retry_after = _parse_retry_after(exc.response)
+        self.cooldowns.mark_failed(candidate.key, is_timeout=is_timeout, retry_after=retry_after)
+
+    def extract_products_from_image(
+        self,
+        image_bytes: bytes,
+        *,
+        mime_type: str = "image/jpeg",
+        filename: str | None = None,
+        page_number: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Пробует модели по приоритету; после cooldown выполняет single-flight пробу старших моделей."""
+        candidates = self.build_candidates()
+        if not candidates:
+            raise ValueError("Нет доступных VLM-провайдеров для обработки изображения")
+
+        last_exc: Exception | None = None
+        tried_any = False
+
+        for candidate in candidates:
+            if not self.cooldowns.try_acquire_probe(candidate.key):
+                continue
+            tried_any = True
+            settled = False
+            try:
+                products = self._call_candidate(
+                    candidate,
+                    image_bytes=image_bytes,
+                    mime_type=mime_type,
+                    filename=filename,
+                    page_number=page_number,
+                )
+                self.cooldowns.mark_success(candidate.key)
+                self.throttle.record_success()
+                settled = True
+                with self._state_lock:
+                    self.last_provider_used = candidate.provider
+                    self.last_model_used = candidate.model
+                return products
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                self._record_failure(candidate, exc)
+                settled = True
+                logger.warning("VLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
+            finally:
+                if not settled:
+                    self.cooldowns.release_probe(candidate.key)
+
+        if not tried_any:
+            fallback = min(candidates, key=lambda c: self.cooldowns.remaining(c.key))
+            try:
+                products = self._call_candidate(
+                    fallback,
+                    image_bytes=image_bytes,
+                    mime_type=mime_type,
+                    filename=filename,
+                    page_number=page_number,
+                )
+                self.cooldowns.mark_success(fallback.key)
+                self.throttle.record_success()
+                with self._state_lock:
+                    self.last_provider_used = fallback.provider
+                    self.last_model_used = fallback.model
+                return products
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                self._record_failure(fallback, exc)
+
+        assert last_exc is not None
+        raise last_exc

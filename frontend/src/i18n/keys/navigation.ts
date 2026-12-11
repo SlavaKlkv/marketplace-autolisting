@@ -1,0 +1,203 @@
+/** Ключи навигации, темы, шагов мастера и загрузки файлов. */
+import type { LocaleDictionary } from '../types';
+
+export const navigationKeys = {
+  // Базовые заголовки приложения и формы загрузки
+  appTitle: {
+    ru: 'MP AutoListing',
+    en: 'MP AutoListing',
+    'zh-CN': 'MP AutoListing',
+  },
+  appSubtitle: {
+    ru: 'Карточки для маркетплейсов',
+    en: 'Marketplace product cards',
+    'zh-CN': '快速生成商品卡',
+  },
+  navMiniApp: {
+    ru: 'Продавец',
+    en: 'Seller',
+    'zh-CN': '卖家端',
+  },
+  navAdmin: {
+    ru: 'Оператор',
+    en: 'Operator',
+    'zh-CN': '运营端',
+  },
+  miniAppHeading: {
+    ru: 'Загрузите каталог или прайс-лист',
+    en: 'Upload your catalog or price list',
+    'zh-CN': '上传商品目录或价格表',
+  },
+  miniAppDescription: {
+    ru: 'Обработаем файлы, сформируем и дополним карточки, а после вашей проверки — разместим на маркетплейсе.',
+    en: 'We process your files, build and enrich product cards, and publish them after your review.',
+    'zh-CN': '处理文件、生成并完善商品卡，经您确认后发布到平台。',
+  },
+  adminHeading: {
+    ru: 'Панель оператора',
+    en: 'Operator panel',
+    'zh-CN': '运营面板',
+  },
+  adminDescription: {
+    ru: 'Статус обработок, проблемы и повтор шагов с ошибкой.',
+    en: 'Processing status, issues, and retries for failed steps.',
+    'zh-CN': '查看处理状态、问题，并重试失败步骤。',
+  },
+  uploadFilesLabel: {
+    ru: 'Каталог или прайс-лист',
+    en: 'Catalog or price list',
+    'zh-CN': '商品目录或价格表',
+  },
+  uploadFilesAddMore: {
+    ru: 'Добавить ещё файлы',
+    en: 'Add more files',
+    'zh-CN': '继续添加文件',
+  },
+  uploadFilesClear: {
+    ru: 'Очистить список',
+    en: 'Clear list',
+    'zh-CN': '清空列表',
+  },
+  uploadFileRemoveAria: {
+    ru: 'Убрать файл {{name}}',
+    en: 'Remove file {{name}}',
+    'zh-CN': '移除文件 {{name}}',
+  },
+  uploadUnsupportedTitle: {
+    ru: 'Эти файлы не добавлены: формат не поддерживается',
+    en: 'These files were not added: unsupported format',
+    'zh-CN': '以下文件未添加：格式不受支持',
+  },
+  uploadUnsupportedHint: {
+    ru: 'Остальные файлы можно загрузить.',
+    en: 'You can upload the remaining files.',
+    'zh-CN': '其余文件仍可上传。',
+  },
+  taskInstructionsLabel: {
+    ru: 'Пожелания к карточкам',
+    en: 'Notes for cards',
+    'zh-CN': '生成要求',
+  },
+  taskInstructionsPlaceholder: {
+    ru: 'Например: выделить бренд, пропускать архивные модели, названия писать короче',
+    en: 'e.g. highlight brand name, skip discontinued SKUs, keep titles concise',
+    'zh-CN': '例如：突出品牌名、跳过停产款、标题简洁',
+  },
+  uploadSubmit: {
+    ru: 'Создать карточки',
+    en: 'Create cards',
+    'zh-CN': '生成商品卡',
+  },
+  uploadSelectFiles: {
+    ru: 'Добавьте хотя бы один файл каталога',
+    en: 'Add at least one catalog file',
+    'zh-CN': '请至少添加一个目录文件',
+  },
+  uploadFailed: {
+    ru: 'Не удалось загрузить файлы. Проверьте соединение и попробуйте снова.',
+    en: 'Could not upload files. Please check your connection and try again.',
+    'zh-CN': '上传失败，请检查网络后重试。',
+  },
+  localeLabel: {
+    ru: 'Язык',
+    en: 'Language',
+    'zh-CN': '语言',
+  },
+
+  // Навигация и тема
+  navLabel: {
+    ru: 'Режим работы',
+    en: 'Workspace mode',
+    'zh-CN': '工作模式',
+  },
+  themeGroupLabel: {
+    ru: 'Тема оформления',
+    en: 'Color theme',
+    'zh-CN': '主题模式',
+  },
+  themeDark: {
+    ru: 'Тёмная тема',
+    en: 'Dark theme',
+    'zh-CN': '深色主题',
+  },
+  themeLight: {
+    ru: 'Светлая тема',
+    en: 'Light theme',
+    'zh-CN': '浅色主题',
+  },
+  themeSystem: {
+    ru: 'Как в системе',
+    en: 'System theme',
+    'zh-CN': '跟随系统',
+  },
+
+  // Шаги сценария продавца
+  stepUpload: {
+    ru: 'Загрузка каталога',
+    en: 'Upload catalog',
+    'zh-CN': '上传目录',
+  },
+  stepProcessing: {
+    ru: 'Подготовка карточек',
+    en: 'Preparing cards',
+    'zh-CN': '生成商品卡',
+  },
+  stepReview: {
+    ru: 'Проверка и размещение',
+    en: 'Review & publish',
+    'zh-CN': '核对并发布',
+  },
+
+  // Шаг 1: Загрузка
+  dropzoneTitle: {
+    ru: 'Перетащите каталог или прайс-лист сюда',
+    en: 'Drop your catalog or price list here',
+    'zh-CN': '将商品目录或价格表拖放到此处',
+  },
+  dropzoneHint: {
+    ru: 'или нажмите, чтобы выбрать файлы с устройства',
+    en: 'or click to choose files from your device',
+    'zh-CN': '或点击从设备选择文件',
+  },
+  dropzoneAction: {
+    ru: 'Выбрать файлы',
+    en: 'Choose files',
+    'zh-CN': '选择文件',
+  },
+  formatsLine: {
+    ru: 'Форматы: {{formats}}',
+    en: 'Formats: {{formats}}',
+    'zh-CN': '支持格式：{{formats}}',
+  },
+  limitsLine: {
+    ru: 'Лимиты: до {{maxFileSize}} МБ на файл · до {{maxFiles}} файлов · PDF до {{maxPdfPages}} стр.',
+    en: 'Limits: up to {{maxFileSize}} MiB/file · up to {{maxFiles}} files · PDF up to {{maxPdfPages}} pages',
+    'zh-CN':
+      '限制：单文件 ≤ {{maxFileSize}} MiB · ≤ {{maxFiles}} 个文件 · PDF ≤ {{maxPdfPages}} 页',
+  },
+  instructionsToggle: {
+    ru: 'Добавить пожелания к карточкам (необязательно)',
+    en: 'Add notes for card generation (optional)',
+    'zh-CN': '添加生成要求（可选）',
+  },
+  recentUploadsTitle: {
+    ru: 'Недавние загрузки',
+    en: 'Recent uploads',
+    'zh-CN': '最近上传',
+  },
+  recentFilesCount: {
+    ru: 'Файлов: {{count}}',
+    en: '{{count}} file(s)',
+    'zh-CN': '{{count}} 个文件',
+  },
+  uploadNewCatalog: {
+    ru: 'Загрузить новый каталог',
+    en: 'Upload another catalog',
+    'zh-CN': '上传新目录',
+  },
+  backToUpload: {
+    ru: 'Назад к загрузке',
+    en: 'Back to upload',
+    'zh-CN': '返回上传',
+  },
+} satisfies LocaleDictionary;

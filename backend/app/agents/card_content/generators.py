@@ -1,0 +1,228 @@
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from app.agents.card_content.constants import (
+    ATTRIBUTE_KEYS,
+    BULLET_KEYS,
+    DEFAULT_FACT_ORIGIN,
+    FACT_LABELS,
+    GENERATED_TEXT_FIELDS,
+    ORIGIN_DETERMINISTIC,
+    ORIGIN_GENERATED,
+)
+from app.domain.card_fingerprint import to_jsonable
+from app.providers.contracts import ModelProvider
+from app.services.content_profile import ContentProfileContract
+
+LOCALE_LANGUAGE_NAMES: dict[str, str] = {
+    "ru": "русском языке (ru)",
+    "en": "английском языке (en)",
+    "zh-CN": "упрощённом китайском языке (zh-CN)",
+}
+
+
+_VERBATIM_FACT_BY_FIELD: dict[str, str] = {
+    "title": "title",
+    "description": "description",
+    "short_description": "short_description",
+    "bullets": "bullets",
+}
+
+
+def _same_fact_value(value: Any, fact: Any) -> bool:
+    """Сравнивает значение поля с фактом: строки — без краевых пробелов."""
+    if isinstance(value, str) and isinstance(fact, str):
+        return value.strip() == fact.strip()
+    return value == fact
+
+
+def template_field_origin(field: str, value: Any, facts: Mapping[str, Any]) -> str:
+    """Происхождение текста, собранного без модели: дословный факт или правило шаблона."""
+    fact_key = _VERBATIM_FACT_BY_FIELD.get(field)
+    if fact_key is not None and fact_key in facts and _same_fact_value(value, facts[fact_key]):
+        return DEFAULT_FACT_ORIGIN
+    return ORIGIN_DETERMINISTIC
+
+
+def reconcile_generated_text_origins(
+    origins: Mapping[str, str],
+    *,
+    fields: Mapping[str, Any],
+    facts: Mapping[str, Any],
+    profile: ContentProfileContract,
+    locale: str = "ru",
+) -> dict[str, str]:
+    """Заменяет `GENERATED` на источник шаблона, если сохранённый текст совпадает со сборкой без модели."""
+    updated = dict(origins)
+    pending = [name for name in GENERATED_TEXT_FIELDS if name in fields and updated.get(name) == ORIGIN_GENERATED]
+    if not pending or not isinstance(facts, Mapping):
+        return updated
+    cleaned = clean_facts(facts)
+    rendered = DeterministicCardGenerator().generate(
+        facts=cleaned,
+        fields=pending,
+        profile=profile,
+        locale=locale,
+    )
+    for name in pending:
+        if name not in rendered or rendered[name] != fields[name]:
+            continue
+        updated[name] = template_field_origin(name, fields[name], cleaned)
+    return updated
+
+
+def clean_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
+    """JSON-совместимые факты без пустых значений."""
+    cleaned: dict[str, Any] = {}
+    for key, value in facts.items():
+        normalized = to_jsonable(value)
+        if normalized is None or (isinstance(normalized, str) and not normalized.strip()):
+            continue
+        cleaned[str(key)] = normalized.strip() if isinstance(normalized, str) else normalized
+    return cleaned
+
+
+def truncate(text: str, limit: int) -> str:
+    """Обрезка по границе слова до `limit` символов."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.-")
+    return cut or text[:limit]
+
+
+def label(key: str, locale: str) -> str:
+    """Локализованная подпись факта (при неизвестной локали — русская, затем ключ)."""
+    labels = FACT_LABELS.get(key, {})
+    return labels.get(locale) or labels.get("ru") or key
+
+
+_NON_ATTRIBUTE_FACT_KEYS: frozenset[str] = frozenset(
+    {"title", "description", "price", "currency", "sku", "source_product_code", "gtin", "category", "language"}
+)
+
+
+def attributes_from_facts(facts: Mapping[str, Any]) -> dict[str, str]:
+    """Атрибуты карточки берутся из подтверждённых фактов дословно, включая произвольные поля."""
+    result: dict[str, str] = {}
+    for key in ATTRIBUTE_KEYS:
+        if key in facts and str(facts[key]).strip():
+            result[key] = str(facts[key])
+    for key, value in facts.items():
+        if key in result or key in _NON_ATTRIBUTE_FACT_KEYS or value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            result[key] = text
+    return result
+
+
+class DeterministicCardGenerator:
+    """Шаблонный генератор без LLM: собирает текст из фактов, сохраняя их значения дословно."""
+
+    def generate(
+        self,
+        *,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        profile: ContentProfileContract,
+        locale: str,
+        task_instructions: str | None = None,
+    ) -> dict[str, Any]:
+        del task_instructions
+        limits = profile.config.limits
+        out: dict[str, Any] = {"used_facts": []}
+        used: list[str] = out["used_facts"]
+        # Не дублируем бренд, если он уже есть в title («Catalog» + «Catalog page 1»).
+        title_fact = facts.get("title")
+        brand = facts.get("brand")
+        model_code = facts.get("model_code")
+        if title_fact is not None and str(title_fact).strip():
+            title = str(title_fact).strip()
+            used.append("title")
+            if brand is not None and str(brand).strip():
+                brand_text = str(brand).strip()
+                if brand_text.lower() not in title.lower():
+                    title = f"{brand_text} {title}".strip()
+                    used.append("brand")
+            if model_code is not None and str(model_code).strip():
+                code_text = str(model_code).strip()
+                if code_text.lower() not in title.lower():
+                    title = f"{title} {code_text}".strip()
+                    used.append("model_code")
+        else:
+            title_parts: list[str] = []
+            for key in ("brand", "model_code"):
+                value = facts.get(key)
+                if value is not None and str(value).strip() and str(value) not in title_parts:
+                    title_parts.append(str(value).strip())
+                    used.append(key)
+            title = " ".join(title_parts)
+        title = truncate(title, limits.title_max_length)
+        if "title" in fields and title:
+            out["title"] = title
+        specs = [f"{label(key, locale)}: {facts[key]}" for key in BULLET_KEYS if key in facts]
+        if "short_description" in fields and title:
+            out["short_description"] = truncate("; ".join([title, *specs[:2]]), limits.short_description_max_length)
+        if "description" in fields:
+            source_description = facts.get("description")
+            if source_description is not None:
+                out["description"] = truncate(str(source_description), limits.description_max_length)
+                used.append("description")
+            elif title:
+                out["description"] = truncate("\n".join([title, *specs]), limits.description_max_length)
+        if "bullets" in fields and specs:
+            out["bullets"] = [truncate(item, limits.bullet_max_length) for item in specs[: limits.bullets_max]]
+            used.extend(key for key in BULLET_KEYS if key in facts)
+        out["used_facts"] = sorted(set(used))
+        return out
+
+
+class ProviderCardGenerator:
+    """Генератор на `ModelProvider`: промпт ограничивает ответ фактами, схема валидируется агентом."""
+
+    def __init__(self, provider: ModelProvider) -> None:
+        self._provider = provider
+        self.calls = 0
+
+    @property
+    def provider(self) -> ModelProvider:
+        """Возвращает провайдер генерации текста."""
+        return self._provider
+
+    def generate(
+        self,
+        *,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        profile: ContentProfileContract,
+        locale: str,
+        task_instructions: str | None = None,
+    ) -> dict[str, Any]:
+        self.calls += 1
+        instructions = (task_instructions or "").strip()
+        language_name = LOCALE_LANGUAGE_NAMES.get(locale, locale)
+        prompt = (
+            f"Сгенерируй поля товарной карточки ({', '.join(fields)}) на {language_name} "
+            "ТОЛЬКО из переданных подтверждённых фактов. "
+            "Все названия, краткие описания, полные описания и характеристики должны быть написаны "
+            f"на {language_name}, кроме названий брендов, моделей/артикулов, кодов и устоявшихся терминов, "
+            "которые должны оставаться на английском или языке оригинала. "
+            "Не добавляй чисел, характеристик и утверждений, которых нет в фактах."
+        )
+        request_payload: dict[str, Any] = {
+            "facts": facts,
+            "fields": list(fields),
+            "locale": locale,
+            "tone": profile.config.tone,
+            "limits": profile.config.limits.model_dump(),
+        }
+        if instructions:
+            prompt += f" Учитывай пожелания пользователя к оформлению и формулировкам: {instructions}"
+            request_payload["task_instructions"] = instructions
+        return self._provider.generate_structured(
+            prompt=prompt,
+            schema_name="GeneratedCardFields",
+            payload=request_payload,
+        )

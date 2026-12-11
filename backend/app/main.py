@@ -1,17 +1,30 @@
 """Точка входа HTTP API FastAPI платформы Marketplace AutoListing."""
 
-from fastapi import FastAPI
+from collections.abc import Awaitable, Callable
+import time
+from uuid import uuid4
+
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
 from app.api.v1.router import api_v1_router
 from app.config import get_settings
 from app.errors import register_exception_handlers
+from app.logging_config import bind_log_context, clear_log_context, configure_logging, get_logger
+
+logger = get_logger(__name__)
 
 
 def create_app() -> FastAPI:
     """Создаёт и конфигурирует экземпляр приложения FastAPI."""
     settings = get_settings()
+    configure_logging(
+        level=settings.log_level,
+        log_format=settings.log_format,
+        environment=settings.environment,
+    )
+
     application = FastAPI(
         title=settings.app_name,
         version="0.1.0",
@@ -26,6 +39,28 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.middleware("http")
+    async def request_logging_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        raw_request_id = request.headers.get("X-Request-ID")
+        request_id = raw_request_id.strip() if raw_request_id and raw_request_id.strip() else str(uuid4())
+        request.state.request_id = request_id
+
+        clear_log_context()
+        bind_log_context(request_id=request_id, method=request.method, path=request.url.path)
+        started_at = time.perf_counter()
+        try:
+            response = await call_next(request)
+            duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
+            response.headers["X-Request-ID"] = request_id
+            log_method = logger.debug if request.url.path == "/health" else logger.info
+            log_method("http_request_completed", status_code=response.status_code, duration_ms=duration_ms)
+            return response
+        finally:
+            clear_log_context()
 
     register_exception_handlers(application)
     application.include_router(health_router)

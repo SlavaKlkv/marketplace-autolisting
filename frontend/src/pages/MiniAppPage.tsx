@@ -1,7 +1,23 @@
-import { Badge, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import type { MetaPayload } from '../api/client';
+import {
+  bulkReviewCards,
+  cancelJob,
+  decideAIFallback,
+  mergeCards,
+  skipFileRetries,
+  type MetaPayload,
+} from '../api/client';
+import { CardDetailSection } from '../components/sections/CardDetailSection';
+import { JobReviewSection } from '../components/sections/JobReviewSection';
+import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
+import { useCardDetail } from '../hooks/useCardDetail';
+import { useFileUpload } from '../hooks/useFileUpload';
+import { useJobWorkspace } from '../hooks/useJobWorkspace';
+import { useMarketplacePublishing } from '../hooks/useMarketplacePublishing';
+import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 
 interface MiniAppPageProps {
   meta?: MetaPayload;
@@ -31,36 +47,306 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     multipart_threshold_mib: 100,
   };
 
+  const workspace = useJobWorkspace();
+  const upload = useFileUpload();
+  const market = useMarketplacePublishing(workspace.jobId);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [decidingAI, setDecidingAI] = useState(false);
+
+  const {
+    cardDetail,
+    locale,
+    setLocale,
+    activeLocale,
+    guard,
+    requestText,
+    setRequestText,
+    clarificationAnswers,
+    setClarificationAnswer,
+    clearClarificationAnswer,
+    reloadCardDetail,
+    loadError,
+  } = useCardDetail(workspace.activeCardId);
+
+  useEffect(() => {
+    if (workspace.activeCardId) {
+      window.scrollTo?.({ top: 0 });
+    }
+  }, [workspace.activeCardId]);
+
+  const { refreshJobData } = workspace;
+  const refreshJob = useCallback(async () => {
+    await refreshJobData();
+  }, [refreshJobData]);
+
+  const reloadCard = useCallback(async () => {
+    await reloadCardDetail();
+  }, [reloadCardDetail]);
+
+  const actions = useVersionedCardAction({ refreshJob, reloadCard });
+
+  const handleUpload = () => {
+    setUploadError(null);
+    const snapshot = [...upload.files];
+    void upload
+      .submitUpload(async (jobId) => {
+        workspace.rememberUpload(jobId, snapshot);
+        workspace.setJobInput(jobId);
+        await workspace.loadJob(jobId);
+        upload.setFiles([]);
+      })
+      .catch((error: unknown) => {
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+      });
+  };
+
+  const handleLoadJobById = (jobId: string) => {
+    setUploadError(null);
+    void workspace.loadJob(jobId).catch((error: unknown) => {
+      setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+    });
+  };
+
+  const handleBulkReview = (decision: 'APPROVED' | 'REJECTED') => {
+    void actions.runCardAction(async () => {
+      await bulkReviewCards({
+        decision,
+        items: workspace.cards
+          .filter((card) => workspace.selectedIds.includes(card.card_id))
+          .map((card) => ({
+            card_id: card.card_id,
+            version: card.version,
+            fingerprint: card.fingerprint,
+          })),
+      });
+    });
+  };
+
+  const handleAfterReview = useCallback(() => {
+    const currentId = workspace.activeCardId;
+    const ordered = workspace.cards;
+    if (!currentId || ordered.length === 0) {
+      return;
+    }
+    const currentIndex = ordered.findIndex((card) => card.card_id === currentId);
+    const nextPending = ordered.find(
+      (card, index) => index > currentIndex && card.approval_status === 'PENDING',
+    );
+    const wrapPending = ordered.find(
+      (card, index) => index < currentIndex && card.approval_status === 'PENDING',
+    );
+    const nextCard = nextPending ?? wrapPending;
+    if (nextCard) {
+      workspace.setActiveCardId(nextCard.card_id);
+    }
+  }, [workspace]);
+
+  const handleCancelProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void cancelJob(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleSkipFileRetries = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void skipFileRetries(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleAIDecision = (decision: 'retry_ai' | 'deterministic') => {
+    if (!workspace.jobId || decidingAI) return;
+    setDecidingAI(true);
+    void decideAIFallback(workspace.jobId, decision)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setDecidingAI(false));
+  };
+
+  const busy = upload.busy || actions.busy || cancelling || decidingAI;
+  const activeCardIndex = workspace.cards.findIndex(
+    (card) => card.card_id === workspace.activeCardId,
+  );
+  const navigateCard = (direction: -1 | 1) => {
+    const nextCard = workspace.cards[activeCardIndex + direction];
+    if (nextCard && !busy) {
+      workspace.setActiveCardId(nextCard.card_id);
+    }
+  };
+
+  const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
+  const currentStep = !hasActiveJob
+    ? 1
+    : workspace.progress?.workflow_status === 'CANCELLED'
+      ? 2
+      : workspace.cards.length > 0 || workspace.progress?.is_terminal
+        ? 3
+        : 2;
+
+  const steps = [
+    { num: 1, label: t('stepUpload') },
+    { num: 2, label: t('stepProcessing') },
+    { num: 3, label: t('stepReview') },
+  ];
+
+  const errorMessage = uploadError ?? loadError ?? market.publishError;
+
   return (
-    <Card withBorder radius="md" padding="lg">
-      <Stack gap="md">
-        <Title order={2}>{t('miniAppHeading')}</Title>
-        <Text size="sm" c="dimmed">
-          {t('miniAppDescription')}
-        </Text>
+    <Stack gap="md">
+      <Group gap="xs" wrap="wrap" role="list" aria-label={t('navMiniApp')}>
+        {steps.map((step) => {
+          const state =
+            step.num < currentStep ? 'done' : step.num === currentStep ? 'active' : 'upcoming';
+          return (
+            <div key={step.num} className="mp-step-chip" data-state={state} role="listitem">
+              <span className="mp-step-num">{step.num < currentStep ? '✓' : step.num}</span>
+              <span>{step.label}</span>
+            </div>
+          );
+        })}
+      </Group>
 
-        <div>
-          <Text size="xs" fw={600} mb="xs">
-            {t('supportedFormatsLabel')}
-          </Text>
-          <Group gap="xs">
-            {formats.map((format) => (
-              <Badge key={format} variant="light" color="gray">
-                {format}
-              </Badge>
-            ))}
+      {errorMessage ? (
+        <Alert
+          color="red"
+          variant="light"
+          withCloseButton
+          onClose={() => {
+            setUploadError(null);
+            market.setPublishError(null);
+          }}
+        >
+          {errorMessage}
+        </Alert>
+      ) : null}
+
+      {actions.status ? (
+        <Alert color="gray" variant="light">
+          {actions.status}
+        </Alert>
+      ) : null}
+
+      {currentStep === 1 ? (
+        <MiniAppUploadSection
+          formats={formats}
+          limits={limits}
+          files={upload.files}
+          onFilesChange={upload.setFiles}
+          instructions={upload.instructions}
+          onInstructionsChange={upload.setInstructions}
+          busy={busy}
+          onSubmit={handleUpload}
+          recentUploads={workspace.recentUploads}
+          onOpenRecent={handleLoadJobById}
+          jobInput={workspace.jobInput}
+          onJobInputChange={workspace.setJobInput}
+          onLoadJob={() => handleLoadJobById(workspace.jobInput)}
+        />
+      ) : workspace.activeCardId && cardDetail && guard ? (
+        <Stack gap="md">
+          <Group justify="flex-start">
+            <Button
+              variant="subtle"
+              color="gray"
+              size="sm"
+              onClick={() => workspace.setActiveCardId(null)}
+            >
+              ← {t('backToCatalog')}
+            </Button>
           </Group>
-        </div>
-
-        <div>
-          <Text size="xs" fw={600} mb="xs">
-            {t('limitsLabel')}
-          </Text>
-          <Text size="sm" c="dimmed">
-            {`≤ ${limits.max_file_size_mib} MiB / файл · ≤ ${limits.max_task_size_gib} GiB / задача · ≤ ${limits.max_files_per_task} файлов · ≤ ${limits.max_pdf_pages} стр. PDF`}
-          </Text>
-        </div>
-      </Stack>
-    </Card>
+          <CardDetailSection
+            cardDetail={cardDetail}
+            otherCards={workspace.cards.filter((card) => card.card_id !== cardDetail.card_id)}
+            onMergeCards={async (targetCardId) => {
+              try {
+                await mergeCards(cardDetail.card_id, targetCardId);
+                workspace.setActiveCardId(null);
+                await workspace.refreshJobData();
+                workspace.setActiveCardId(targetCardId);
+              } catch (error) {
+                setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+              }
+            }}
+            guard={guard}
+            locale={locale}
+            onLocaleChange={setLocale}
+            activeLocale={activeLocale}
+            busy={busy}
+            clarificationAnswers={clarificationAnswers}
+            onClarificationAnswerChange={setClarificationAnswer}
+            onClarificationAnswerClear={clearClarificationAnswer}
+            requestText={requestText}
+            onRequestTextChange={setRequestText}
+            onCardAction={actions.runCardAction}
+            onAfterReview={handleAfterReview}
+            onPreviousCard={activeCardIndex > 0 ? () => navigateCard(-1) : undefined}
+            onNextCard={
+              activeCardIndex >= 0 && activeCardIndex < workspace.cards.length - 1
+                ? () => navigateCard(1)
+                : undefined
+            }
+            marketplaceStatus={market.marketplaceStatus}
+            marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
+            marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
+            onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
+            onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
+            onRefreshMarketplacePublication={() =>
+              void market.refreshPublication(cardDetail.card_id)
+            }
+            publishingMarketplace={market.publishing}
+          />
+        </Stack>
+      ) : (
+        <Stack gap="md">
+          <Group justify="flex-start">
+            <Button
+              variant="subtle"
+              color="gray"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setUploadError(null);
+                market.setPublishError(null);
+                workspace.resetWorkspace();
+              }}
+            >
+              ← {t('backToUpload')}
+            </Button>
+          </Group>
+          <JobReviewSection
+            progress={workspace.progress}
+            cards={workspace.cards}
+            selectedIds={workspace.selectedIds}
+            onToggleSelection={workspace.toggleCardSelection}
+            onToggleAllSelection={workspace.toggleAllSelection}
+            activeCardId={workspace.activeCardId}
+            onOpenCard={workspace.setActiveCardId}
+            busy={busy}
+            onBulkReview={handleBulkReview}
+            onCancelProcessing={handleCancelProcessing}
+            onSkipFileRetries={handleSkipFileRetries}
+            onAIDecision={handleAIDecision}
+            marketplaceStatus={market.marketplaceStatus}
+            publicationsByCard={market.publicationsByCard}
+            bulkPublishSummary={market.bulkSummary}
+            onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
+            onDismissPublishSummary={() => market.setBulkSummary(null)}
+            publishing={market.publishing}
+          />
+        </Stack>
+      )}
+    </Stack>
   );
 }

@@ -1,0 +1,229 @@
+# Профиль контента по умолчанию для генерации товарных карточек (Этап 5).
+# Загружается `app.services.content_profile`; fingerprint вычисляется по содержимому `config`.
+code: default
+version: "1.0.0"
+title: Универсальный профиль контента MVP
+status: ACTIVE
+config:
+  tone: neutral_factual
+  # Генерируются и публикуются только подтверждённые факты (ни одно неподтверждённое значение не попадает в текст)
+  require_verified_facts_only: true
+  default_locale: ru
+  locales:
+    - ru
+    - en
+    - zh-CN
+  limits:
+    title_max_length: 120
+    short_description_max_length: 200
+    description_max_length: 2000
+    bullets_max: 8
+    bullet_max_length: 160
+  # Какие факты влияют на каждое поле — основа инкрементальной перегенерации
+  field_dependencies:
+    title: [brand, model_code, title]
+    short_description: [brand, title, color, material]
+    description: [brand, model_code, title, color, material, dimensions, description]
+    bullets: [color, material, dimensions, weight, warranty]
+  # Внутренняя схема категоризации (7 универсальных категорий маркетплейсов; ru/en/zh-CN)
+  categories:
+    - code: ELECTRONICS.DEVICES
+      path: Электроника / Гаджеты и устройства
+      keywords:
+        [
+          смартфон,
+          телефон,
+          ноутбук,
+          планшет,
+          наушники,
+          колонка,
+          камера,
+          монитор,
+          клавиатура,
+          мышь,
+          зарядка,
+          адаптер,
+          powerbank,
+          smartphone,
+          phone,
+          laptop,
+          tablet,
+          headphones,
+          speaker,
+          camera,
+          monitor,
+          keyboard,
+          mouse,
+          charger,
+          手机,
+          耳机,
+          充电器,
+        ]
+    - code: HOME.FURNITURE
+      path: Дом и сад / Мебель
+      keywords:
+        [
+          кресло,
+          стул,
+          стол,
+          диван,
+          шкаф,
+          тумба,
+          полка,
+          кровать,
+          матрас,
+          стеллаж,
+          chair,
+          desk,
+          table,
+          sofa,
+          cabinet,
+          shelf,
+          bed,
+          椅,
+          桌,
+          柜,
+        ]
+    - code: HOME.PLUMBING
+      path: Дом и ремонт / Сантехника
+      keywords:
+        [
+          унитаз,
+          раковина,
+          умывальник,
+          смеситель,
+          кран,
+          душ,
+          ванна,
+          ванной,
+          toilet,
+          sink,
+          washbasin,
+          faucet,
+          mixer,
+          shower,
+          bathtub,
+          vanity,
+          bathroom,
+          马桶,
+          洗手盆,
+          水龙头,
+          浴室柜,
+        ]
+    - code: HOME.APPLIANCES
+      path: Бытовая техника / Техника для дома и кухни
+      keywords:
+        [
+          пылесос,
+          чайник,
+          кофемашина,
+          кофеварка,
+          блендер,
+          миксер,
+          утюг,
+          фен,
+          обогреватель,
+          увлажнитель,
+          холодильник,
+          микроволновка,
+          vacuum,
+          kettle,
+          coffee,
+          blender,
+          iron,
+          dryer,
+          heater,
+          humidifier,
+          microwave,
+          吸尘器,
+          电水壶,
+          吹风机,
+        ]
+    - code: APPAREL.CLOTHING_SHOES
+      path: Одежда и обувь
+      keywords:
+        [
+          куртка,
+          футболка,
+          рубашка,
+          брюки,
+          джинсы,
+          платье,
+          кроссовки,
+          ботинки,
+          туфли,
+          рюкзак,
+          сумка,
+          jacket,
+          t-shirt,
+          shirt,
+          pants,
+          jeans,
+          dress,
+          sneakers,
+          boots,
+          shoes,
+          backpack,
+          bag,
+          外套,
+          衬衫,
+          鞋,
+          背包,
+        ]
+    - code: BEAUTY.HEALTH
+      path: Красота и здоровье
+      keywords:
+        [
+          крем,
+          шампунь,
+          сыворотка,
+          маска,
+          парфюм,
+          духи,
+          массажёр,
+          косметика,
+          cream,
+          shampoo,
+          serum,
+          perfume,
+          cosmetics,
+          toothbrush,
+          massager,
+          skincare,
+          护肤,
+          洗发水,
+          香水,
+        ]
+    - code: TOOLS.HARDWARE
+      path: Строительство и ремонт / Инструменты и крепёж
+      keywords:
+        [
+          дрель,
+          шуруповёрт,
+          перфоратор,
+          пила,
+          отвёртка,
+          винт,
+          болт,
+          гайка,
+          шуруп,
+          саморез,
+          drill,
+          screwdriver,
+          saw,
+          wrench,
+          screw,
+          bolt,
+          nut,
+          fastener,
+          螺丝,
+          工具,
+          电钻,
+        ]
+  fallback_category:
+    code: UNCATEGORIZED
+    path: Без категории
+  # Предварительная Marketplace Listing Readiness
+  readiness:
+    required_fields: [title, description, price, category]
+    min_media: 1

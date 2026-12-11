@@ -1,29 +1,82 @@
-/** Типизированный HTTP-клиент для общего API Mini App и внутренней админ-панели. */
+/** Публичный фасад API: реэкспорт модулей для минимального churn импортов. */
 
-export interface SystemLimits {
-  max_file_size_mib: number;
-  max_task_size_gib: number;
-  max_files_per_task: number;
-  max_pdf_pages: number;
-  multipart_threshold_mib: number;
-}
+export { ApiError } from './http';
 
-export interface MetaPayload {
-  app_name: string;
-  environment: 'dev' | 'test' | 'prod';
-  api_version: string;
-  default_ui_locale: string;
-  supported_locales: string[];
-  supported_formats: string[];
-  limits: SystemLimits;
-  external_search_enabled: boolean;
-  ai_attribute_generation_enabled: boolean;
-}
+export type { SystemLimits, MetaPayload } from './meta';
+export { fetchMeta } from './meta';
 
-export async function fetchMeta(): Promise<MetaPayload> {
-  const response = await fetch('/api/v1/meta');
-  if (!response.ok) {
-    throw new Error(`Ошибка загрузки метаданных: ${response.status}`);
-  }
-  return (await response.json()) as MetaPayload;
-}
+export type { JobPayload, JobProgress, QualityReport } from './jobs';
+export {
+  cancelJob,
+  createJob,
+  decideAIFallback,
+  fetchJobProgress,
+  fetchQualityReport,
+  skipFileRetries,
+} from './jobs';
+
+export type { UploadSessionPayload } from './uploads';
+export { createUploadSession, completeUpload, uploadFileForSession } from './uploads';
+
+export type {
+  CardLocaleCode,
+  CardSummary,
+  CardLocale,
+  FieldReviewItem,
+  CardMedia,
+  Clarification,
+  ReadinessReport,
+  CardDetail,
+  EditResult,
+  VersionGuard,
+} from './cards';
+export {
+  fetchCards,
+  fetchCard,
+  reviewCard,
+  bulkReviewCards,
+  editCard,
+  uploadCardMedia,
+  deleteCardMedia,
+  moveCardMedia,
+  mergeCards,
+  regenerateCard,
+  decideFieldReview,
+  acceptSuitableCandidates,
+  answerClarification,
+  sendUserRequest,
+} from './cards';
+
+export type {
+  AdminJobRow,
+  AdminStageRun,
+  AdminIssue,
+  AdminJobDetail,
+  AdminEvidence,
+  AdminPrice,
+  AdminAuth,
+} from './admin';
+export {
+  fetchAdminJobs,
+  fetchAdminJob,
+  fetchAdminEvidence,
+  fetchAdminPrices,
+  restartFailedScope,
+} from './admin';
+
+export type {
+  MarketplaceStatus,
+  MarketplacePublicationStatus,
+  MarketplaceReadinessIssue,
+  MarketplaceReadinessReport,
+  CardPublicationSummary,
+  BulkPublishResponse,
+} from './marketplace';
+export {
+  getMarketplaceStatus,
+  getJobPublications,
+  checkCardReadiness,
+  publishCard,
+  publishCardsBulk,
+  refreshCardPublication,
+} from './marketplace';

@@ -1,7 +1,7 @@
 import '@mantine/core/styles.css';
+import './styles/theme.css';
 
 import {
-  Badge,
   Container,
   Group,
   MantineProvider,
@@ -9,6 +9,10 @@ import {
   Stack,
   Text,
   Title,
+  createTheme,
+  defaultVariantColorsResolver,
+  type CSSVariablesResolver,
+  type VariantColorsResolver,
 } from '@mantine/core';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -16,6 +20,8 @@ import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
 import { fetchMeta } from './api/client';
+import { BrandLogo } from './components/BrandLogo';
+import { ThemeToggle } from './components/ThemeToggle';
 import { AdminPage } from './pages/AdminPage';
 import { MiniAppPage } from './pages/MiniAppPage';
 
@@ -25,6 +31,77 @@ const queryClient = new QueryClient({
       retry: false,
     },
   },
+});
+
+const variantColorResolver: VariantColorsResolver = (input) => {
+  const resolved = defaultVariantColorsResolver(input);
+  if (input.variant === 'filled' && (!input.color || input.color === 'mono')) {
+    return {
+      ...resolved,
+      background: 'var(--accent)',
+      hover: 'var(--accent-hover)',
+      color: 'var(--accent-fg)',
+    };
+  }
+  return resolved;
+};
+
+const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {
+    '--mantine-color-mono-filled': '#111827',
+    '--mantine-color-mono-filled-hover': '#1f2937',
+    '--mantine-color-mono-light': 'rgba(17, 24, 39, 0.08)',
+    '--mantine-color-mono-light-hover': 'rgba(17, 24, 39, 0.12)',
+    '--mantine-color-mono-light-color': '#111827',
+    '--mantine-color-mono-outline': '#111827',
+    '--mantine-color-mono-outline-hover': 'rgba(17, 24, 39, 0.06)',
+    '--mantine-primary-color-contrast': '#ffffff',
+    '--mantine-color-anchor': '#374151',
+  },
+  dark: {
+    '--mantine-color-mono-filled': '#f3f4f6',
+    '--mantine-color-mono-filled-hover': '#e5e7eb',
+    '--mantine-color-mono-light': 'rgba(243, 244, 246, 0.12)',
+    '--mantine-color-mono-light-hover': 'rgba(243, 244, 246, 0.18)',
+    '--mantine-color-mono-light-color': '#f3f4f6',
+    '--mantine-color-mono-outline': '#d1d5db',
+    '--mantine-color-mono-outline-hover': 'rgba(243, 244, 246, 0.08)',
+    '--mantine-primary-color-contrast': '#0a0b0d',
+    '--mantine-color-anchor': '#d1d5db',
+  },
+});
+
+const mantineTheme = createTheme({
+  colors: {
+    mono: [
+      '#f5f5f5',
+      '#e5e5e5',
+      '#d4d4d4',
+      '#a3a3a3',
+      '#737373',
+      '#525252',
+      '#404040',
+      '#262626',
+      '#171717',
+      '#0a0a0a',
+    ],
+    dark: [
+      '#f3f4f6',
+      '#d1d5db',
+      '#9ca3af',
+      '#6b7280',
+      '#262a33',
+      '#1e222a',
+      '#171a20',
+      '#0a0b0d',
+      '#111317',
+      '#07080a',
+    ],
+  },
+  primaryColor: 'mono',
+  variantColorResolver,
+  defaultRadius: 'md',
 });
 
 function ShellContent() {
@@ -40,7 +117,7 @@ function ShellContent() {
     }
   }, [i18n]);
 
-  const { data: meta, isSuccess } = useQuery({
+  const { data: meta } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
   });
@@ -50,41 +127,47 @@ function ShellContent() {
   };
 
   return (
-    <Container size="md" py="xl">
+    <Container size="md" py="lg">
       <Stack gap="lg">
-        <Group justify="space-between" align="flex-start" wrap="wrap">
-          <div>
-            <Title order={1}>{t('appTitle')}</Title>
-            <Text size="sm" c="dimmed">
-              {t('appSubtitle')}
-            </Text>
-          </div>
-          <Group gap="sm">
-            <Badge color={isSuccess ? 'teal' : 'gray'} variant="dot">
-              {isSuccess ? t('apiOnline') : t('apiOffline')}
-            </Badge>
-            <SegmentedControl
-              aria-label={t('localeLabel')}
-              size="xs"
-              value={i18n.language}
-              onChange={handleLocaleChange}
-              data={[
-                { label: 'RU', value: 'ru' },
-                { label: 'EN', value: 'en' },
-                { label: '中文', value: 'zh-CN' },
-              ]}
-            />
+        <div className="mp-shell-header">
+          <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
+            <BrandLogo height={26} />
+            <div>
+              <Title order={1} size="h3" lh={1.2}>
+                {t('appTitle')}
+              </Title>
+              <Text size="xs" c="dimmed">
+                {t('appSubtitle')}
+              </Text>
+            </div>
           </Group>
-        </Group>
 
-        <SegmentedControl
-          value={route}
-          onChange={(value) => setRoute(value as 'miniapp' | 'admin')}
-          data={[
-            { label: t('navMiniApp'), value: 'miniapp' },
-            { label: t('navAdmin'), value: 'admin' },
-          ]}
-        />
+          <ThemeToggle />
+
+          <SegmentedControl
+            className="mp-shell-role"
+            aria-label={t('navLabel')}
+            size="xs"
+            value={route}
+            onChange={(value) => setRoute(value as 'miniapp' | 'admin')}
+            data={[
+              { label: t('navMiniApp'), value: 'miniapp' },
+              { label: t('navAdmin'), value: 'admin' },
+            ]}
+          />
+          <SegmentedControl
+            className="mp-shell-locale"
+            aria-label={t('localeLabel')}
+            size="xs"
+            value={i18n.language}
+            onChange={handleLocaleChange}
+            data={[
+              { label: 'RU', value: 'ru' },
+              { label: 'EN', value: 'en' },
+              { label: '中文', value: 'zh-CN' },
+            ]}
+          />
+        </div>
 
         {route === 'miniapp' ? <MiniAppPage meta={meta} /> : <AdminPage />}
       </Stack>
@@ -95,7 +178,11 @@ function ShellContent() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <MantineProvider defaultColorScheme="auto">
+      <MantineProvider
+        theme={mantineTheme}
+        cssVariablesResolver={cssVariablesResolver}
+        defaultColorScheme="auto"
+      >
         <ShellContent />
       </MantineProvider>
     </QueryClientProvider>
