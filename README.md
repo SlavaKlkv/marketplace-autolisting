@@ -2,7 +2,7 @@
 
 # Marketplace AutoListing
 
-**AI-платформа автоматической подготовки товарных карточек для маркетплейсов
+**AI-платформа для подготовки и авторазмещения товарных карточек для маркетплейсов
 из загруженных файлов.**
 
 [![CI](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml/badge.svg)](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml)
@@ -21,14 +21,14 @@
 > **принять → просканировать → разобрать → структурировать → согласовать →
 > экспортировать или опубликовать.**
 
-<p align="center">
-  <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
-</p>
-
 Канал ввода — Telegram Mini App (и REST API). Файлы сначала попадают в S3 quarantine
 и проходят ClamAV fail-closed; в pipeline допускаются только verified `VersionId`.
 Карточки версионируются (`PENDING` / `APPROVED` / `REJECTED`); публикация в магазин
 не подменяется экспортом.
+
+<p align="center">
+  <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
+</p>
 
 <p align="center">
   <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога" width="320">
