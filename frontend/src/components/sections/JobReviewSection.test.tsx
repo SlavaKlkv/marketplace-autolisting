@@ -210,6 +210,21 @@ describe('JobReviewSection', () => {
       vi.advanceTimersByTime(500);
     });
     expect(screen.getByText('14%')).toBeInTheDocument();
+
+    rerender(
+      <JobReviewSection
+        progress={{ ...updated, job_id: 'job-2', percent: 73 }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('73%')).toBeInTheDocument();
   });
 
   it('поддерживает выбор всех карточек и состояние indeterminate', () => {
