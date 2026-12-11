@@ -23,7 +23,7 @@
 
 @media (min-width: 900px) {
   :root {
-    --mantine-scale: 0.9;
+    --mantine-scale: 1.4;
   }
 }
 
@@ -94,16 +94,10 @@ body {
 
 @media (min-width: 1024px) {
   .mp-shell-container {
-    max-width: 960px;
+    max-width: 1400px;
     min-height: 100dvh;
     padding-top: 28px;
     padding-bottom: 48px;
-  }
-
-  .mp-shell-container:has(.mp-upload-layout),
-  .mp-shell-container:has(.mp-admin-workspace[data-has-detail='true']),
-  .mp-shell-container:has(.mp-cards-grid) {
-    max-width: 1080px;
   }
 }
 

@@ -169,7 +169,12 @@ function ShellContent() {
           />
         </div>
 
-        {route === 'miniapp' ? <MiniAppPage meta={meta} /> : <AdminPage />}
+        <div hidden={route !== 'miniapp'}>
+          <MiniAppPage meta={meta} />
+        </div>
+        <div hidden={route !== 'admin'}>
+          <AdminPage />
+        </div>
       </Stack>
     </Container>
   );
