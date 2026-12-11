@@ -183,6 +183,75 @@ def test_repeated_header_row_is_skipped() -> None:
     assert titles == {"Лампа", "Стул"}
 
 
+def _office_cell(source: str, table: str, row: int, col: int, text: str, *, header: bool) -> dict[str, object]:
+    return {
+        "block_family": "table",
+        "block_type": "header_cell" if header else "cell",
+        "source_locator": f"{source}:{table}:row={row}:col={col}",
+        "raw_content": text,
+        "metadata": {"is_header_row": "true" if header else "false"},
+    }
+
+
+def test_docx_key_value_sheet_becomes_one_product() -> None:
+    """Лист Field/Source value без metadata.row собирается в одну карточку, а не в строки абзацев."""
+    sheet = [
+        (0, "Field", "Source value", True),
+        (1, "Manufacturer model code", "SYN-FMT-001", False),
+        (2, "Product name", "Bathroom vanity cabinet", False),
+        (3, "Dimensions", "800 x 450 x 500 mm", False),
+        (4, "Material", "MDF", False),
+        (5, "Color", "Matte grey", False),
+        (6, "Price", "USD 240.00", False),
+    ]
+    blocks = [
+        _office_cell("supplier_document.docx", "table=0", row, col, text, header=header)
+        for row, left, right, header in sheet
+        for col, text in ((0, left), (1, right))
+    ]
+    extraction, issues = CatalogExtractionAgent().extract_rows(blocks)
+    assert issues == []
+    assert extraction.rows == [
+        {
+            "model_code": "SYN-FMT-001",
+            "title": "Bathroom vanity cabinet",
+            "Dimensions": "800 x 450 x 500 mm",
+            "Material": "MDF",
+            "Color": "Matte grey",
+            "price": "240.00",
+            "currency": "USD",
+        }
+    ]
+    assert extraction.locators[0]["title"].endswith(":row=2:col=1")
+
+
+def test_labeled_slide_and_text_become_product_rows() -> None:
+    blocks = [
+        {
+            "block_family": "text",
+            "block_type": "shape_text",
+            "source_locator": "supplier_presentation.pptx:slide=1:shape=0",
+            "raw_content": ("Model: SYN-FMT-001\nName: Bathroom vanity cabinet\nPrice: USD 240.00\nColor: Matte grey"),
+        },
+        {
+            "block_family": "text",
+            "block_type": "document",
+            "source_locator": "supplier_free_text_v0.3.txt",
+            "raw_content": "Supplier SKU: TXT-009\nModel: TXT-A\nPrice: EUR 12.50 / pc\nNote: ignore this",
+        },
+    ]
+    rows = CatalogExtractionAgent().extract_labeled_rows(blocks)
+    assert rows[0]["title"] == "Bathroom vanity cabinet"
+    assert rows[0]["model_code"] == "SYN-FMT-001"
+    assert rows[0]["price"] == "240.00"
+    assert rows[0]["currency"] == "USD"
+    assert rows[1]["source_product_code"] == "TXT-009"
+    assert rows[1]["model_code"] == "TXT-A"
+    assert rows[1]["price"] == "12.50"
+    assert rows[1]["currency"] == "EUR"
+    assert rows[1]["Note"] == "ignore this"
+
+
 def test_model_code_is_normalized() -> None:
     block = ParsedBlock(
         block_family="text",

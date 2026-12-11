@@ -14,6 +14,7 @@ from app.agents.card_content.generators import attributes_from_facts
 from app.agents.text_extractor import collect_text_blocks, extract_rows_from_text_blocks
 from app.config import Settings
 from app.models import Base, DocumentBlock, ProcessingJob, ProductCard, SourceDocument
+from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import WorkflowStatus
 from app.services.job_pipeline import continue_after_parse
 
@@ -96,6 +97,16 @@ def test_extract_rows_from_text_blocks_handles_errors() -> None:
 
     assert extract_rows_from_text_blocks(blocks, provider=_BrokenProvider()) == []
     assert extract_rows_from_text_blocks(blocks, provider=_MalformedProvider()) == []
+
+    class _ExhaustedProvider:
+        provider_name = "exhausted"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt, schema_name, payload
+            raise ProviderCycleExhausted("Все модели завершились ошибкой в текущем цикле")
+
+    with pytest.raises(ProviderCycleExhausted):
+        extract_rows_from_text_blocks(blocks, provider=_ExhaustedProvider())
 
 
 def test_attributes_from_facts_keeps_arbitrary_fields() -> None:

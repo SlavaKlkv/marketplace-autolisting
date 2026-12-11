@@ -8,6 +8,7 @@ from typing import Any
 from app.agents.catalog_extraction import _as_dict
 from app.logging_config import get_logger
 from app.providers.contracts import ModelProvider
+from app.providers.text_router import ProviderCycleExhausted
 
 logger = get_logger(__name__)
 
@@ -113,6 +114,8 @@ def extract_rows_from_text_blocks(
             schema_name="ExtractedTextProducts",
             payload={"text": text, "max_items": max_items},
         )
+    except ProviderCycleExhausted:
+        raise
     except Exception as exc:
         logger.warning(
             "text_product_extraction_failed",
