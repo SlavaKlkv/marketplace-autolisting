@@ -339,53 +339,50 @@ export function ProductCardPreview({
             </Stack>
           ) : null}
 
-          <Group gap="xs" mt="xs" wrap="nowrap" justify="space-between">
+          <div className="mp-card-review-bar">
             <ActionIcon
               variant="subtle"
               color="gray"
-              size="lg"
               aria-label={t('previousCard')}
               disabled={busy || isDirty || !onPreviousCard}
               onClick={onPreviousCard}
             >
-              <span aria-hidden="true" style={{ fontSize: 28, lineHeight: 1 }}>
+              <span className="mp-card-review-chevron" aria-hidden="true">
                 ‹
               </span>
             </ActionIcon>
-            <Group gap="xs" wrap="nowrap" justify="center">
-              <Button
-                size="sm"
-                loading={busy}
-                disabled={busy || isDirty}
-                variant={isDirty ? 'default' : 'filled'}
-                onClick={() => onReview('APPROVED')}
-              >
-                {t('approveCard')}
-              </Button>
-              <Button
-                size="sm"
-                color="red"
-                variant="light"
-                loading={busy}
-                disabled={busy}
-                onClick={() => onReview('REJECTED')}
-              >
-                {t('rejectCard')}
-              </Button>
-            </Group>
+            <Button
+              className="mp-card-review-approve"
+              size="sm"
+              loading={busy}
+              disabled={busy || isDirty}
+              variant={isDirty ? 'default' : 'filled'}
+              onClick={() => onReview('APPROVED')}
+            >
+              {t('approveCard')}
+            </Button>
+            <Button
+              size="sm"
+              color="red"
+              variant="light"
+              loading={busy}
+              disabled={busy}
+              onClick={() => onReview('REJECTED')}
+            >
+              {t('rejectCard')}
+            </Button>
             <ActionIcon
               variant="subtle"
               color="gray"
-              size="lg"
               aria-label={t('nextCard')}
               disabled={busy || isDirty || !onNextCard}
               onClick={onNextCard}
             >
-              <span aria-hidden="true" style={{ fontSize: 28, lineHeight: 1 }}>
+              <span className="mp-card-review-chevron" aria-hidden="true">
                 ›
               </span>
             </ActionIcon>
-          </Group>
+          </div>
         </Stack>
       </div>
 
