@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ProcessingJob
 from app.providers.fx import (
+    RATE_QUANTUM,
     ExchangeRateError,
     HttpExchangeRateProvider,
     SnapshotExchangeRates,
@@ -59,6 +60,24 @@ def test_static_provider_direct_inverse_same_and_missing() -> None:
     assert provider.get_rate(base_currency="USD", target_currency="USD") == 1
     with pytest.raises(ExchangeRateError):
         provider.get_rate(base_currency="USD", target_currency="CNY")
+
+
+def test_static_provider_cross_via_usd_hub() -> None:
+    provider = StaticExchangeRateProvider(
+        {
+            ("USD", "RUB"): "82.58",
+            ("USD", "CNY"): "6.69",
+            ("USD", "EUR"): "0.9265",
+            ("USD", "KZT"): "470.39",
+        }
+    )
+    # EUR→CNY = (1 / USD:EUR) * USD:CNY; каждое плечо квантуется как обратный курс
+    eur_usd = (Decimal(1) / Decimal("0.9265")).quantize(RATE_QUANTUM)
+    expected_eur_cny = (eur_usd * Decimal("6.69")).quantize(RATE_QUANTUM)
+    assert provider.get_rate(base_currency="EUR", target_currency="CNY") == expected_eur_cny
+    kzt_usd = (Decimal(1) / Decimal("470.39")).quantize(RATE_QUANTUM)
+    expected_kzt_rub = (kzt_usd * Decimal("82.58")).quantize(RATE_QUANTUM)
+    assert provider.get_rate(base_currency="KZT", target_currency="RUB") == expected_kzt_rub
 
 
 def test_http_provider_parses_float_json_as_decimal() -> None:
@@ -153,3 +172,10 @@ def test_parse_static_rates() -> None:
     assert parse_static_rates("") == {}
     with pytest.raises(ExchangeRateError):
         parse_static_rates("USDRUB90")
+
+
+def test_supported_price_currencies_match_ui_contract() -> None:
+    from app.domain.normalization import ISO_4217_CODES, SUPPORTED_PRICE_CURRENCIES
+
+    assert SUPPORTED_PRICE_CURRENCIES == ("RUB", "USD", "CNY", "EUR", "KZT")
+    assert all(code in ISO_4217_CODES for code in SUPPORTED_PRICE_CURRENCIES)

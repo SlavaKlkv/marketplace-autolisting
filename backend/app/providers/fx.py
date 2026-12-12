@@ -91,7 +91,11 @@ def quantize_money(amount: Decimal, currency: str) -> Decimal:
 
 
 class StaticExchangeRateProvider:
-    """Фиксированные курсы (тесты, офлайн-режим, fallback). Поддерживает обратный курс."""
+    """Фиксированные курсы (тесты, офлайн-режим, fallback).
+
+    Поддерживает прямой курс, обратный (`1/rate`) и кросс через общий хаб (обычно USD),
+    если в таблице есть оба плеча.
+    """
 
     def __init__(self, rates: Mapping[tuple[str, str], Decimal | str]) -> None:
         self._rates = {
@@ -99,16 +103,32 @@ class StaticExchangeRateProvider:
             for (base, target), rate in rates.items()
         }
 
-    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
-        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
-        if base == target:
-            return Decimal(1)
+    def _direct_or_inverse(self, base: str, target: str) -> Decimal | None:
         direct = self._rates.get((base, target))
         if direct is not None:
             return direct
         inverse = self._rates.get((target, base))
         if inverse is not None:
             return (Decimal(1) / inverse).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+        return None
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        found = self._direct_or_inverse(base, target)
+        if found is not None:
+            return found
+        mids = {code for pair in self._rates for code in pair}
+        # USD первым: статический фолбэк задаётся хабом USD:QUOTE
+        ordered_mids = ["USD", *[code for code in sorted(mids) if code != "USD"]]
+        for mid in ordered_mids:
+            if mid in {base, target}:
+                continue
+            leg_a = self._direct_or_inverse(base, mid)
+            leg_b = self._direct_or_inverse(mid, target)
+            if leg_a is not None and leg_b is not None:
+                return (leg_a * leg_b).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
         raise ExchangeRateError(f"Нет курса {base}→{target}")
 
 
