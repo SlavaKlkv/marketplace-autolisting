@@ -8,6 +8,11 @@ export interface SystemLimits {
   multipart_threshold_mib: number;
 }
 
+export interface CurrencyMeta {
+  code: string;
+  minor_units: number;
+}
+
 export interface MetaPayload {
   app_name: string;
   environment: 'dev' | 'test' | 'prod';
@@ -16,6 +21,8 @@ export interface MetaPayload {
   supported_locales: string[];
   supported_formats: string[];
   limits: SystemLimits;
+  currencies?: CurrencyMeta[];
+  locale_currencies?: Record<string, string>;
   external_search_enabled: boolean;
   ai_attribute_generation_enabled: boolean;
   ai_access_required?: boolean;

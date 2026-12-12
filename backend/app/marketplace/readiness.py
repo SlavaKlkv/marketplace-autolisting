@@ -28,7 +28,12 @@ def _issue(code: str, message: str, field_name: str | None = None, *, warning: b
 
 
 def _check_price(
-    price: Decimal | None, confirmed: bool, currency: str, store_currency: str | None
+    price: Decimal | None,
+    confirmed: bool,
+    currency: str,
+    store_currency: str | None,
+    *,
+    adapter_key: str = "woocommerce",
 ) -> list[ReadinessIssue]:
     issues: list[ReadinessIssue] = []
     if price is None:
@@ -41,14 +46,26 @@ def _check_price(
         )
     if not re.fullmatch(r"[A-Z]{3}", currency):
         issues.append(_issue("CURRENCY_INVALID", "Код валюты должен быть ISO 4217 (например, RUB).", "currency"))
-    elif store_currency and currency != store_currency.upper():
-        issues.append(
-            _issue(
-                "CURRENCY_MISMATCH",
-                f"Валюта карточки {currency} не совпадает с валютой магазина {store_currency.upper()}.",
-                "currency",
+    else:
+        from app.services.currency_catalog import get_currency_catalog
+
+        catalog = get_currency_catalog()
+        if not catalog.marketplace_supported(adapter_key, currency):
+            issues.append(
+                _issue(
+                    "CURRENCY_UNSUPPORTED",
+                    f"Валюта {currency} не поддерживается для площадки {adapter_key}.",
+                    "currency",
+                )
             )
-        )
+        elif store_currency and currency != store_currency.upper():
+            issues.append(
+                _issue(
+                    "CURRENCY_MISMATCH",
+                    f"Валюта карточки {currency} не совпадает с валютой магазина {store_currency.upper()}.",
+                    "currency",
+                )
+            )
     return issues
 
 
@@ -57,6 +74,7 @@ def check_readiness(
     *,
     current_card_version: int | None = None,
     store_currency: str | None = None,
+    adapter_key: str = "woocommerce",
     extra_issues: list[ReadinessIssue] | None = None,
 ) -> ReadinessReport:
     """Проверяет черновик: версия/fingerprint, SKU, заголовок, цена, остаток и фото."""
@@ -97,7 +115,15 @@ def check_readiness(
     if draft.quantity < 0:
         issues.append(_issue("QUANTITY_INVALID", "Количество не может быть отрицательным.", "quantity"))
 
-    issues.extend(_check_price(draft.price, draft.price_confirmed, draft.currency, store_currency))
+    issues.extend(
+        _check_price(
+            draft.price,
+            draft.price_confirmed,
+            draft.currency,
+            store_currency,
+            adapter_key=adapter_key,
+        )
+    )
 
     if not draft.image_urls:
         issues.append(

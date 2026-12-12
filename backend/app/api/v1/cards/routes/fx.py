@@ -13,26 +13,25 @@ from app.api.v1.cards.schemas import FxRatesResponse, FxRefreshResponse
 from app.api.v1.job_access import get_processing_job_or_404
 from app.api.v1.stage5_deps import get_exchange_rate_provider
 from app.deps import get_sync_session
-from app.domain.normalization import SUPPORTED_PRICE_CURRENCIES
 from app.models import ProductCard
 from app.providers.contracts import ExchangeRateProvider
 from app.providers.fx import ExchangeRateError, SnapshotExchangeRates, normalize_iso_currency
 from app.services import card_versioning as versioning
+from app.services.currency_catalog import get_currency_catalog
 from app.services.localization import required_fx_pairs
-
-_DEFAULT_TARGETS = ",".join(SUPPORTED_PRICE_CURRENCIES)
 
 
 @router.get("/fx-rates", response_model=FxRatesResponse)
 def get_fx_rates(
     base: str = "USD",
-    targets: str = _DEFAULT_TARGETS,
+    targets: str | None = None,
     provider: ExchangeRateProvider = Depends(get_exchange_rate_provider),
 ) -> FxRatesResponse:
     """Возвращает актуальные курсы из базовой валюты в запрошенные валюты."""
     base_code = normalize_iso_currency(base)
     rates: dict[str, str] = {base_code: "1"}
-    for raw_target in targets.split(","):
+    raw_targets = targets if targets is not None else ",".join(get_currency_catalog().enabled_codes())
+    for raw_target in raw_targets.split(","):
         cleaned = raw_target.strip()
         if not cleaned:
             continue

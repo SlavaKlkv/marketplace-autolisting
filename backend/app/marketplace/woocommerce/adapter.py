@@ -100,6 +100,7 @@ class WooCommerceAdapter:
             draft,
             current_card_version=current_card_version,
             store_currency=self.store_currency,
+            adapter_key="woocommerce",
         )
 
     def readiness(self, draft: ListingDraft, *, current_card_version: int | None = None) -> ReadinessReport:
@@ -119,6 +120,7 @@ class WooCommerceAdapter:
             draft,
             current_card_version=current_card_version,
             store_currency=self.store_currency,
+            adapter_key="woocommerce",
             extra_issues=extra,
         )
 

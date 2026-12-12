@@ -12,13 +12,14 @@ import {
   TextInput,
   Textarea,
 } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
+import { fetchMeta } from '../../api/meta';
 import { getApprovalStatusMeta } from '../../utils/statusLabels';
 import { CardPhotoGallery } from './CardPhotoGallery';
 import {
-  CURRENCY_OPTIONS,
   areDraftsEqual,
   buildCardEditPatch,
   buildInitialDraft,
@@ -52,14 +53,13 @@ interface ProductCardPreviewProps {
   onRefreshFx?: (baseCurrency: string) => void;
 }
 
-const ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK']);
-
 function convertAmountByFx(
   amountRaw: string,
   fromCurrency: string,
   toCurrency: string,
   fxBase: string | null | undefined,
   fxRates: Record<string, string> | null | undefined,
+  minorUnitsByCode: Record<string, number>,
 ): string | null {
   if (!amountRaw.trim() || !fromCurrency || !toCurrency || fromCurrency === toCurrency) {
     return null;
@@ -84,7 +84,7 @@ function convertAmountByFx(
   if (rate === null || !Number.isFinite(rate) || rate <= 0) {
     return null;
   }
-  const digits = ZERO_DECIMAL_CURRENCIES.has(to) ? 0 : 2;
+  const digits = minorUnitsByCode[to] ?? 2;
   return (normalized * rate).toFixed(digits);
 }
 
@@ -163,6 +163,18 @@ export function ProductCardPreview({
   onRefreshFx,
 }: ProductCardPreviewProps) {
   const { t } = useTranslation();
+  const { data: meta } = useQuery({ queryKey: ['meta'], queryFn: fetchMeta });
+  const currencyOptions = useMemo(
+    () => (meta?.currencies ?? []).map((item) => item.code),
+    [meta?.currencies],
+  );
+  const minorUnitsByCode = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const item of meta?.currencies ?? []) {
+      map[item.code] = item.minor_units;
+    }
+    return map;
+  }, [meta?.currencies]);
   const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
   const facts = useMemo(
     () => readStringRecord(cardDetail.payload.facts),
@@ -206,12 +218,12 @@ export function ProductCardPreview({
   };
 
   const currencyChoices = useMemo(() => {
-    const unique = new Set(CURRENCY_OPTIONS);
+    const unique = new Set(currencyOptions);
     if (draft.priceCurrency) {
       unique.add(draft.priceCurrency);
     }
     return Array.from(unique);
-  }, [draft.priceCurrency]);
+  }, [currencyOptions, draft.priceCurrency]);
 
   const extraAttributeKeys = Object.keys(draft.extraAttributes);
 
@@ -352,6 +364,7 @@ export function ProductCardPreview({
                     nextCurrency,
                     fxBase,
                     fxRates,
+                    minorUnitsByCode,
                   );
                   return {
                     ...current,

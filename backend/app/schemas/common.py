@@ -30,6 +30,13 @@ class SystemLimitsResponse(BaseModel):
     multipart_threshold_mib: int
 
 
+class CurrencyMeta(BaseModel):
+    """Элемент справочника валют для UI (только enabled)."""
+
+    code: str
+    minor_units: int = 2
+
+
 class MetaResponse(BaseModel):
     """Справочная метаинформация `/api/v1/meta` для Mini App и админ-панели."""
 
@@ -40,6 +47,8 @@ class MetaResponse(BaseModel):
     supported_locales: list[str] = Field(default_factory=lambda: ["ru", "en", "zh-CN"])
     supported_formats: list[str]
     limits: SystemLimitsResponse
+    currencies: list[CurrencyMeta] = Field(default_factory=list)
+    locale_currencies: dict[str, str] = Field(default_factory=dict)
     external_search_enabled: bool
     ai_attribute_generation_enabled: bool
     ai_access_required: bool = False
