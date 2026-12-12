@@ -9,14 +9,19 @@ import logging
 import threading
 import time
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import httpx
 from redis import Redis
 
 from app.providers import openrouter as openrouter_mod
 from app.providers.openrouter import _extract_json_object
-from app.providers.vlm.resilience import ModelCooldownTracker, _parse_retry_after
+from app.providers.vlm.resilience import (
+    ModelCooldownTracker,
+    OpenRouterFreeModelDiscovery,
+    _derive_openrouter_models_url,
+    _parse_retry_after,
+)
 from app.providers.vlm.router import ModelCandidate, parse_vlm_model_priority
 
 logger = logging.getLogger(__name__)
@@ -142,6 +147,10 @@ class ResilientTextRouter:
         openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions",
         model_priority: str = "",
         openrouter_fallback_model: str = "",
+        discover_free: bool = False,
+        auto_free_fallback: bool = False,
+        models_cache_seconds: int = 900,
+        default_tier: Literal["standard", "heavy"] = "standard",
         timeout_seconds: float = 60.0,
         cooldown_seconds: float = 30.0,
         timeout_cooldown_seconds: float = 90.0,
@@ -154,10 +163,24 @@ class ResilientTextRouter:
         self._gemini_base_url = gemini_base_url
         self._openrouter_key = openrouter_api_key.strip()
         self._openrouter_url = openrouter_url
+        self._discover_free = discover_free
+        self._auto_free_fallback = auto_free_fallback
+        self._default_tier: Literal["standard", "heavy"] = default_tier
         self._timeout_seconds = timeout_seconds
         self._external_client = client
         self._request_limit_redis_url = request_limit_redis_url
         self._openrouter_cls = openrouter_cls or openrouter_mod.OpenRouterChatProvider
+        self._discovery = (
+            OpenRouterFreeModelDiscovery(
+                api_key=self._openrouter_key,
+                models_url=_derive_openrouter_models_url(self._openrouter_url),
+                cache_seconds=models_cache_seconds,
+                client=client,
+                require_vision=False,
+            )
+            if self._openrouter_key and self._discover_free
+            else None
+        )
 
         candidates: list[ModelCandidate] = []
         seen: set[str] = set()
@@ -190,14 +213,37 @@ class ResilientTextRouter:
     @property
     def has_candidates(self) -> bool:
         """Есть ли хотя бы один доступный кандидат с настроенным API-ключом."""
-        return bool(self._candidates)
+        return bool(self._candidates) or (
+            bool(self._openrouter_key) and (self._discover_free or self._auto_free_fallback)
+        )
 
-    def build_candidates(self) -> list[ModelCandidate]:
-        """Возвращает упорядоченный список кандидатов маршрутизации."""
-        return list(self._candidates)
+    def build_candidates(self, *, tier: Literal["standard", "heavy"] | None = None) -> list[ModelCandidate]:
+        """Возвращает упорядоченный список кандидатов маршрутизации (с учётом tier, free discovery и fallback)."""
+        effective_tier = tier or self._default_tier
+        candidates = list(self._candidates)
+        seen = {item.key for item in candidates}
+        if self._discovery is not None:
+            for model_id in self._discovery.list_free_vision_models():
+                item = ModelCandidate(provider="openrouter", model=model_id)
+                if item.key not in seen:
+                    seen.add(item.key)
+                    candidates.append(item)
+        if self._openrouter_key and self._auto_free_fallback:
+            auto_item = ModelCandidate(provider="openrouter", model="openrouter/free")
+            if auto_item.key not in seen:
+                seen.add(auto_item.key)
+                candidates.append(auto_item)
+        if effective_tier == "heavy":
+            paid = [item for item in candidates if not item.is_free]
+            if paid:
+                free = [item for item in candidates if item.is_free]
+                return [*paid, *free]
+        return candidates
 
     def close(self) -> None:
-        """Совместимость с context-manager; внутренний клиент открывается только на время запроса."""
+        """Закрывает discovery-клиент при наличии."""
+        if self._discovery is not None:
+            self._discovery.close()
 
     def _call_candidate(
         self,
@@ -262,10 +308,15 @@ class ResilientTextRouter:
         schema_name: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
+        candidates = self.build_candidates()
+        has_paid = any(not c.is_free for c in candidates)
+        escalate_to_paid = False
         last_exc: Exception | None = None
         tried_any = False
 
-        for candidate in self._candidates:
+        for candidate in candidates:
+            if escalate_to_paid and candidate.is_free:
+                continue
             if not self.cooldowns.try_acquire_probe(candidate.key):
                 continue
             tried_any = True
@@ -284,7 +335,15 @@ class ResilientTextRouter:
                 last_exc = exc
                 self._record_failure(candidate, exc)
                 settled = True
-                logger.warning("LLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
+                if isinstance(exc, ValueError) and candidate.is_free and has_paid:
+                    escalate_to_paid = True
+                    logger.warning(
+                        "LLM %s вернула некорректный JSON (%s), эскалирую в платный слой (heavy)",
+                        candidate.key,
+                        exc,
+                    )
+                else:
+                    logger.warning("LLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
             finally:
                 if not settled:
                     self.cooldowns.release_probe(candidate.key)

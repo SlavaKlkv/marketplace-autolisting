@@ -157,6 +157,7 @@ def test_build_text_provider_respects_vlm_model_priority_with_gemini_only() -> N
         _env_file=None,  # type: ignore[call-arg]
         gemini_api_key="gem-key",
         openrouter_api_key="",
+        text_model_priority="",
         vlm_model_priority="gemini:gemini-4-hydrogen,openrouter:foo,gemini:gemini-3.8-flash",
     )
     provider = build_text_provider(settings)
@@ -172,3 +173,99 @@ def test_build_text_provider_respects_vlm_model_priority_with_gemini_only() -> N
         openrouter_api_key="",
     )
     assert build_text_provider(empty_settings) is None
+
+
+def test_build_text_provider_prefers_text_model_priority_and_falls_back_to_vlm() -> None:
+    """build_text_provider использует TEXT_MODEL_PRIORITY, а при пустом значении откатывается на VLM_MODEL_PRIORITY."""
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        gemini_api_key="gem-key",
+        openrouter_api_key="or-key",
+        text_model_priority="openrouter:text-primary:free,gemini:gemini-3.8-flash",
+        vlm_model_priority="gemini:gemini-4-hydrogen",
+        openrouter_text_model="",
+        openrouter_discover_free=False,
+        openrouter_auto_free_fallback=False,
+    )
+    provider = build_text_provider(settings)
+    assert isinstance(provider, ResilientTextRouter)
+    assert [(c.provider, c.model) for c in provider.build_candidates()] == [
+        ("openrouter", "text-primary:free"),
+        ("gemini", "gemini-3.8-flash"),
+    ]
+
+
+def test_text_router_supports_discover_free_and_auto_free_fallback() -> None:
+    """ResilientTextRouter поддерживает общий free-discovery (включая текстовые модели) и openrouter/free fallback."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/models")
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "nvidia/nemotron-3-ultra:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "paid/model",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0.0001", "completion": "0.0002"},
+                    },
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:explicit-model:free",
+        discover_free=True,
+        auto_free_fallback=True,
+        client=client,
+    )
+    assert [(c.provider, c.model) for c in router.build_candidates()] == [
+        ("openrouter", "explicit-model:free"),
+        ("openrouter", "nvidia/nemotron-3-ultra:free"),
+        ("openrouter", "openrouter/free"),
+    ]
+    router.close()
+    client.close()
+
+
+def test_text_router_heavy_tier_skips_free_models_and_reactive_escalation() -> None:
+    """В heavy сначала идут платные, а :free — fallback в конце; при реактивной эскалации :free больше не вызываются."""
+    router_heavy = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
+        default_tier="heavy",
+    )
+    assert [(c.provider, c.model) for c in router_heavy.build_candidates()] == [
+        ("openrouter", "paid-a"),
+        ("openrouter", "free-a:free"),
+        ("openrouter", "free-b:free"),
+    ]
+
+    calls: list[str] = []
+
+    class _FakeOR:
+        def __init__(self, *, model: str, **_kwargs: Any) -> None:
+            self._model = model
+
+        def generate_structured(self, **_kwargs: Any) -> dict[str, Any]:
+            calls.append(self._model)
+            if self._model == "free-a:free":
+                raise ValueError("broken json")
+            return {"ok": True}
+
+    router_std = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
+        openrouter_cls=_FakeOR,
+        request_limit_redis_url=None,
+    )
+    assert router_std.generate_structured(prompt="p", schema_name="S", payload={}) == {"ok": True}
+    # free-b:free пропущена: после сломанного JSON от free-a:free сразу эскалировали в paid-a.
+    assert calls == ["free-a:free", "paid-a"]

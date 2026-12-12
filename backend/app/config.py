@@ -91,8 +91,15 @@ class Settings(BaseSettings):
     content_profiles_dir: str = "/app/configs/content_profiles"
     # Пустой токен: в dev/test админ-API открыт, в prod закрыт; при заданном — заголовок X-Admin-Token
     admin_api_token: str = ""
-    fx_provider_url: str = ""
-    fx_static_rates: str = "USD:RUB=90,USD:CNY=7.2,EUR:USD=1.08,EUR:RUB=97,CNY:RUB=12.5"
+    # Токен доступа к облачным LLM/VLM (заголовок X-AI-Token). В prod пустой = AI закрыт (базовый режим).
+    ai_access_token: str = ""
+    fx_provider_url: str = (
+        "https://open.er-api.com/v6/latest/{base},"
+        "https://api.frankfurter.app/latest,"
+        "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base_lower}.json"
+    )
+    # Хаб USD → поддерживаемые валюты цены (RUB/CNY/EUR/KZT); кросс считается через USD
+    fx_static_rates: str = "USD:RUB=82.58,USD:CNY=6.69,USD:EUR=0.9265,USD:KZT=470.39"
 
     # Настройки Telegram Bot API и Mini App
     telegram_bot_token: str = ""
@@ -106,21 +113,21 @@ class Settings(BaseSettings):
     openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
     # Текстовая модель для Card Content / правок пользователя (пусто — детерминированный генератор)
     openrouter_text_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    text_model_priority: str = ""
     vlm_model_priority: str = (
-        "gemini:gemini-4-hydrogen,"
-        "gemini:gemini-3.8-flash,"
         "openrouter:nvidia/nemotron-3.5-super-vl:free,"
-        "gemini:gemini-3.5-flash-lite,"
-        "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+        "openrouter:google/gemma-4-31b-it:free,"
+        "gemini:gemini-3.8-flash,"
+        "gemini:gemini-4-hydrogen"
     )
-    vlm_openrouter_discover_free: bool = True
-    vlm_openrouter_models_cache_seconds: int = Field(default=900, ge=60)
-    vlm_openrouter_auto_free_fallback: bool = True
+    openrouter_discover_free: bool = True
+    openrouter_models_cache_seconds: int = Field(default=900, ge=60)
+    openrouter_auto_free_fallback: bool = True
+    llm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
+    llm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
+    llm_request_timeout_seconds: float = Field(default=60.0, gt=0)
     vlm_concurrency: int = Field(default=3, ge=1, le=8)
-    vlm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
-    vlm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
     vlm_max_resume_attempts: int = Field(default=3, ge=0)
-    vlm_request_timeout_seconds: float = Field(default=60.0, gt=0)
     vlm_max_consecutive_failures: int = Field(default=5, ge=1)
     vlm_stage_max_seconds: int = Field(default=1200, ge=60)
 
@@ -159,6 +166,11 @@ class Settings(BaseSettings):
     ocr_fallback: Literal["docling"] = "docling"
     ocr_native_char_threshold: int = Field(default=200, ge=0)
     ocr_empty_min_chars: int = Field(default=1, ge=0)
+
+    @property
+    def effective_text_model_priority(self) -> str:
+        """Возвращает TEXT_MODEL_PRIORITY или откатывается к VLM_MODEL_PRIORITY, если он не задан."""
+        return self.text_model_priority.strip() or self.vlm_model_priority
 
     @property
     def vlm_primary_model(self) -> str:

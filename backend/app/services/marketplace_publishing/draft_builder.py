@@ -29,10 +29,17 @@ def _sanitize_sku(raw: str | None, card_id: UUID) -> str:
     return candidate[:64]
 
 
-def _pick_locale(locales: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Выбирает приоритетную локаль (`ru` → `en` → `zh-CN`)."""
+def _pick_locale(
+    locales: list[dict[str, Any]],
+    *,
+    preferred_locale: str | None = None,
+) -> dict[str, Any] | None:
+    """Выбирает приоритетную локаль: сначала `preferred_locale`, затем `ru` → `en` → `zh-CN`."""
     by_code = {str(item.get("locale")): item for item in locales if item.get("locale")}
-    for code in _LOCALE_PREFERENCE:
+    candidates = ([preferred_locale] if preferred_locale else []) + [
+        code for code in _LOCALE_PREFERENCE if code != preferred_locale
+    ]
+    for code in candidates:
         item = by_code.get(code)
         if item and (item.get("title") or item.get("description")):
             return item
@@ -130,7 +137,11 @@ def build_listing_draft_from_card(
     fields: dict[str, Any] = dict(raw_fields) if isinstance(raw_fields, dict) else {}
 
     locales = [versioning.locale_to_dict(row) for row in versioning.list_locales(session, card)]
-    chosen_locale = _pick_locale(locales)
+    raw_generation = payload.get("generation")
+    generation: dict[str, Any] = raw_generation if isinstance(raw_generation, dict) else {}
+    raw_preferred = payload.get("approved_locale") or generation.get("locale")
+    preferred_locale = str(raw_preferred).strip() if isinstance(raw_preferred, str) and raw_preferred.strip() else None
+    chosen_locale = _pick_locale(locales, preferred_locale=preferred_locale)
 
     raw_title = (
         str((chosen_locale or {}).get("title") or "").strip()
@@ -162,13 +173,17 @@ def build_listing_draft_from_card(
     price, currency = _parse_price(payload, locales, store_currency)
     price_confirmed = price is not None and card.approval_status == ApprovalStatus.APPROVED.value
 
+    chosen_fields = chosen_locale.get("fields") if isinstance(chosen_locale, dict) else None
+    locale_category = str(chosen_fields.get("category_path") or "").strip() if isinstance(chosen_fields, dict) else ""
+    category_path = locale_category or (card.category_path or "").strip()
+
     draft = ListingDraft(
         marketplace_id="WOOCOMMERCE",
         sku=sku,
         title=title,
         description=description,
         category_id=card.category_code,
-        categories=[card.category_path] if card.category_path else [],
+        categories=[category_path] if category_path else [],
         brand=brand,
         mpn=mpn,
         gtin=gtin,

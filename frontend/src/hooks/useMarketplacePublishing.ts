@@ -13,7 +13,7 @@ import {
   type MarketplaceStatus,
 } from '../api/client';
 
-export function useMarketplacePublishing(jobId: string | null) {
+export function useMarketplacePublishing(jobId: string | null, isActive = true) {
   const [marketplaceStatus, setMarketplaceStatus] = useState<MarketplaceStatus | null>(null);
   const [publicationsByCard, setPublicationsByCard] = useState<
     Record<string, CardPublicationSummary>
@@ -26,6 +26,9 @@ export function useMarketplacePublishing(jobId: string | null) {
   const [publishError, setPublishError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isActive) {
+      return;
+    }
     let active = true;
     void getMarketplaceStatus()
       .then((status) => {
@@ -41,7 +44,7 @@ export function useMarketplacePublishing(jobId: string | null) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isActive]);
 
   const reloadPublications = useCallback(async (targetJobId: string | null) => {
     if (!targetJobId) {
@@ -64,8 +67,10 @@ export function useMarketplacePublishing(jobId: string | null) {
     setBulkSummary(null);
     setReadinessByCard({});
     setPublishError(null);
-    void reloadPublications(jobId);
-  }, [jobId, reloadPublications]);
+    if (isActive) {
+      void reloadPublications(jobId);
+    }
+  }, [isActive, jobId, reloadPublications]);
 
   const checkReadiness = useCallback(
     async (cardId: string): Promise<MarketplaceReadinessReport | null> => {

@@ -47,7 +47,12 @@ _LOCALE_NAMES: dict[str, str] = {
 }
 
 
-def categorize(facts: Mapping[str, Any], profile: ContentProfileContract) -> CategoryAssignment:
+def categorize(
+    facts: Mapping[str, Any],
+    profile: ContentProfileContract,
+    *,
+    locale: str = "ru",
+) -> CategoryAssignment:
     """Категория по внутренней схеме: правило с наибольшим числом совпавших ключевых слов."""
     haystack = " ".join(str(facts.get(key, "")) for key in ("title", "description", "category")).lower()
     best: tuple[int, CategoryAssignment] | None = None
@@ -58,7 +63,7 @@ def categorize(facts: Mapping[str, Any], profile: ContentProfileContract) -> Cat
                 len(matched),
                 CategoryAssignment(
                     code=rule.code,
-                    path=rule.path,
+                    path=rule.path_for_locale(locale),
                     matched=matched,
                     origin=ORIGIN_DETERMINISTIC,
                 ),
@@ -66,7 +71,11 @@ def categorize(facts: Mapping[str, Any], profile: ContentProfileContract) -> Cat
     if best is not None:
         return best[1]
     fallback = profile.config.fallback_category
-    return CategoryAssignment(code=fallback.code, path=fallback.path, origin=ORIGIN_DETERMINISTIC)
+    return CategoryAssignment(
+        code=fallback.code,
+        path=fallback.path_for_locale(locale),
+        origin=ORIGIN_DETERMINISTIC,
+    )
 
 
 def _category_query_terms(facts: Mapping[str, Any]) -> list[str]:
@@ -184,7 +193,7 @@ def resolve_category(
     product_id: UUID | None = None,
 ) -> CategoryAssignment:
     """Каскад определения категории: детерминированные правила → открытые источники → LLM → документ/fallback."""
-    deterministic = categorize(facts, profile)
+    deterministic = categorize(facts, profile, locale=locale)
     fallback_code = profile.config.fallback_category.code
     if deterministic.code != fallback_code:
         return deterministic

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.errors import AppError
-from app.models import ProcessingStageRun, SourceDocument
+from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.vlm import OpenRouterVisionProvider, ResilientVisionRouter, iter_pdf_pages_jpeg
 from app.services.ai_budget import AIBudgetService
@@ -39,7 +39,7 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
             api_key=openrouter_key,
             primary_model=settings.vlm_primary_model,
             url=settings.openrouter_chat_completions_url,
-            timeout_seconds=settings.vlm_request_timeout_seconds,
+            timeout_seconds=settings.llm_request_timeout_seconds,
         )
         return provider, True
 
@@ -49,19 +49,19 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
         openrouter_api_key=openrouter_key,
         openrouter_url=settings.openrouter_chat_completions_url,
         model_priority=settings.vlm_model_priority,
-        discover_free=settings.vlm_openrouter_discover_free,
-        auto_free_fallback=settings.vlm_openrouter_auto_free_fallback,
-        models_cache_seconds=settings.vlm_openrouter_models_cache_seconds,
-        timeout_seconds=settings.vlm_request_timeout_seconds,
-        cooldown_seconds=settings.vlm_cooldown_seconds,
-        timeout_cooldown_seconds=settings.vlm_timeout_cooldown_seconds,
+        discover_free=settings.openrouter_discover_free,
+        auto_free_fallback=settings.openrouter_auto_free_fallback,
+        models_cache_seconds=settings.openrouter_models_cache_seconds,
+        timeout_seconds=settings.llm_request_timeout_seconds,
+        cooldown_seconds=settings.llm_cooldown_seconds,
+        timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,
         max_concurrency=settings.vlm_concurrency,
         openrouter_provider=(
             OpenRouterVisionProvider(
                 api_key=openrouter_key,
                 primary_model=settings.vlm_primary_model,
                 url=settings.openrouter_chat_completions_url,
-                timeout_seconds=settings.vlm_request_timeout_seconds,
+                timeout_seconds=settings.llm_request_timeout_seconds,
             )
             if is_monkeypatched and openrouter_key
             else None
@@ -113,6 +113,9 @@ def extract_rows_via_vlm(
 ) -> list[dict[str, Any]]:
     """Извлекает товары через VLM-роутер (Gemini + OpenRouter) с потоковым рендерингом и resume."""
     stage_run_id = extract_run.id
+    job = session.get(ProcessingJob, job_id)
+    if job is not None and (job.settings_snapshot or {}).get("vlm_disabled"):
+        return []
     if not settings.gemini_api_key.strip() and not settings.openrouter_api_key.strip():
         return []
 
@@ -295,7 +298,12 @@ def extract_rows_via_vlm(
                 )
                 break
 
-            batch_outcomes = execute_vlm_batch(vlm, reserved_batch, filename=document.original_filename)
+            batch_outcomes = execute_vlm_batch(
+                vlm,
+                reserved_batch,
+                filename=document.original_filename,
+                tier="heavy" if completed_pages else "standard",
+            )
             circuit_tripped = False
             for target_page_no, locator, products, page_error in batch_outcomes:
                 processed_count += 1

@@ -41,6 +41,25 @@ def test_put_object_bytes_and_presign() -> None:
     assert service.presigned_get_url(bucket="b", key="k") == "https://signed/get_object/k?ttl=900"
 
 
+def test_put_object_bytes_percent_encodes_non_ascii_metadata() -> None:
+    """Кириллица и NBSP в имени файла кодируются в ASCII — иначе boto3 отклоняет Metadata."""
+    client = _Client()
+    service = S3StorageService(Settings(), client=cast(Any, client))
+    original = "Снимок экрана\xa0— 2026-12-11 в\xa019.24.06.png"
+    service.put_object_bytes(
+        bucket="b",
+        key="k",
+        data=b"x",
+        content_type="image/png",
+        metadata={"filename": original, "sha256": "abc"},
+    )
+    meta = client.put["Metadata"]
+    assert meta["sha256"] == "abc"
+    assert meta["filename"].isascii()
+    assert original not in meta["filename"]
+    assert "%D0%A1" in meta["filename"]
+
+
 def test_put_object_failure_is_retryable_app_error() -> None:
     """Сбой S3 превращается в повторяемую ошибку STORAGE_ERROR."""
     service = S3StorageService(Settings(), client=cast(Any, _Client(fail=True)))

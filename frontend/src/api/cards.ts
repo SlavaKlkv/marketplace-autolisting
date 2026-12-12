@@ -90,6 +90,21 @@ export interface VersionGuard {
   fingerprint: string;
 }
 
+export interface CardVersion {
+  from_version: number | null;
+  to_version: number;
+  change_source: string;
+  from_fingerprint: string | null;
+  to_fingerprint: string;
+}
+
+export interface FxRefreshResponse {
+  snapshot_fingerprint: string;
+  rates: Record<string, string>;
+  new_versions: number;
+  unchanged: number;
+}
+
 export const fetchCards = (jobId: string) =>
   request<CardSummary[]>(`/api/v1/cards?job_id=${encodeURIComponent(jobId)}`);
 
@@ -97,7 +112,12 @@ export const fetchCard = (cardId: string) => request<CardDetail>(`/api/v1/cards/
 
 export const reviewCard = (
   cardId: string,
-  body: VersionGuard & { decision: 'APPROVED' | 'REJECTED'; reviewer?: string; comment?: string },
+  body: VersionGuard & {
+    decision: 'APPROVED' | 'REJECTED';
+    reviewer?: string;
+    comment?: string;
+    locale?: CardLocaleCode;
+  },
 ) => request<CardSummary>(`/api/v1/cards/${cardId}/review`, { method: 'POST', body });
 
 export const bulkReviewCards = (body: {
@@ -184,3 +204,23 @@ export const answerClarification = (
 
 export const sendUserRequest = (cardId: string, body: { text: string }) =>
   request<Clarification>(`/api/v1/cards/${cardId}/requests`, { method: 'POST', body });
+
+export const fetchCardVersions = (cardId: string) =>
+  request<CardVersion[]>(`/api/v1/cards/${cardId}/versions`);
+
+export interface FxRatesResponse {
+  base: string;
+  source: string;
+  rates: Record<string, string>;
+}
+
+export const refreshJobFxSnapshot = (jobId: string) =>
+  request<FxRefreshResponse>(`/api/v1/cards/jobs/${jobId}/fx-snapshot`, { method: 'POST' });
+
+export const fetchFxRates = (base: string, targets?: string[]) => {
+  const query = new URLSearchParams({ base });
+  if (targets && targets.length > 0) {
+    query.set('targets', targets.join(','));
+  }
+  return request<FxRatesResponse>(`/api/v1/cards/fx-rates?${query.toString()}`);
+};

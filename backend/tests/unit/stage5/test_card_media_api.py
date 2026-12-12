@@ -155,6 +155,25 @@ def test_upload_list_fetch_and_delete_card_media(
     assert client.get(f"/api/v1/cards/{card.card_id}").json()["media"] == []
 
 
+def test_upload_card_media_accepts_macos_screenshot_filename(
+    client: TestClient,
+    make_card: Callable[..., ProductCard],
+) -> None:
+    """Имя macOS-скрина с кириллицей/NBSP/em-dash принимается API (metadata в S3 кодируется отдельно)."""
+    _install_fakes(client)
+    card = make_card()
+    response = client.post(
+        f"/api/v1/cards/{card.card_id}/media",
+        params={"filename": "Снимок экрана\xa0— 2026-12-11 в\xa019.24.06.png"},
+        content=_make_image_bytes("PNG", (10, 10, 10), (36, 36)),
+        headers={"Content-Type": "image/png"},
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["mime_type"] == "image/png"
+    assert body["is_primary"] is True
+
+
 def test_upload_card_media_validation_and_quarantine_fallback(
     client: TestClient,
     session: Session,

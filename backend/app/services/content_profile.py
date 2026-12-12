@@ -36,7 +36,12 @@ class CategoryRule(BaseModel):
 
     code: str = Field(min_length=1)
     path: str = Field(min_length=1)
+    localized_paths: dict[str, str] = Field(default_factory=dict)
     keywords: list[str] = Field(default_factory=list)
+
+    def path_for_locale(self, locale: str) -> str:
+        """Возвращает путь категории для указанной локали с фолбэком на основной `path`."""
+        return self.localized_paths.get(locale) or self.path
 
 
 class FallbackCategory(BaseModel):
@@ -46,6 +51,11 @@ class FallbackCategory(BaseModel):
 
     code: str = "UNCATEGORIZED"
     path: str = "Без категории"
+    localized_paths: dict[str, str] = Field(default_factory=dict)
+
+    def path_for_locale(self, locale: str) -> str:
+        """Возвращает путь категории по умолчанию для указанной локали."""
+        return self.localized_paths.get(locale) or self.path
 
 
 class ReadinessRules(BaseModel):
@@ -154,16 +164,6 @@ def upsert_content_profile(session: Session, contract: ContentProfileContract) -
         existing.fingerprint = contract.fingerprint
     session.flush()
     return existing
-
-
-def load_content_profiles_from_directory(session: Session, directory: Path) -> list[ContentProfile]:
-    """Загружает все YAML/JSON профили контента из каталога `configs/content_profiles`."""
-    loaded: list[ContentProfile] = []
-    for path in sorted(directory.glob("*")):
-        if path.suffix.lower() not in {".yaml", ".yml", ".json"}:
-            continue
-        loaded.append(upsert_content_profile(session, load_content_profile_file(path)))
-    return loaded
 
 
 def resolve_content_profile(directory: Path, code: str = "default") -> ContentProfileContract:

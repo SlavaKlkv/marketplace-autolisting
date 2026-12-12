@@ -6,19 +6,17 @@ import io
 
 import pytest
 
-from app.export.checksum import sha256_hex, verify_sha256
+from app.export.checksum import sha256_hex
 from app.export.mapping import ListingMapping, parse_mapping
 from app.export.service import ExportService, csv_safe
 from app.models import ProcessingJob
 from tests.unit.stage6.conftest import make_card
 
 
-def test_sha256_known_vector_and_verify() -> None:
-    """SHA-256 стабилен и сверяется независимо от регистра hex."""
+def test_sha256_known_vector() -> None:
+    """SHA-256 стабилен."""
     digest = sha256_hex(b"abc")
     assert digest == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    assert verify_sha256(b"abc", digest.upper())
-    assert not verify_sha256(b"abd", digest)
 
 
 @pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "\t", "\r", "\n"])

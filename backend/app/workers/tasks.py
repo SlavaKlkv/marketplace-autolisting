@@ -388,12 +388,6 @@ def resume_card_generation_stage(
         engine.dispose()
 
 
-@celery_app.task(name="app.workers.tasks.run_model_io_stage")
-def run_model_io_stage(job_id: str, stage_run_id: str) -> dict[str, str]:
-    """Каркасная задача сетевого вызова модели в выделенном пуле `model_io`."""
-    return {"status": "accepted", "job_id": job_id, "stage_run_id": stage_run_id}
-
-
 @celery_app.task(name="app.workers.tasks.reconcile_stale_stage_runs")
 def reconcile_stale_stage_runs() -> dict[str, str | int]:
     """Возобновляет осиротевшие документы после потери worker, сохраняя чекпоинты."""

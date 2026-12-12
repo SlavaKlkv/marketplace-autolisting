@@ -2,7 +2,6 @@
 
 from typing import Any
 
-from app.schemas.domain import FieldEvidenceContract
 from app.schemas.enums import AssociationStatus, EvidenceSourceType, FactConfirmationSource
 
 _TRUSTED_SOURCES = frozenset({EvidenceSourceType.SOURCE_DOCUMENT, EvidenceSourceType.USER_INPUT})
@@ -51,20 +50,3 @@ def apply_confirmed_fact(
     updated = dict(facts)
     updated[target_field] = value
     return updated
-
-
-def apply_evidence(
-    facts: dict[str, Any],
-    evidence: FieldEvidenceContract,
-    *,
-    confirmation_source: FactConfirmationSource = FactConfirmationSource.NONE,
-) -> dict[str, Any]:
-    """Применяет `normalized_candidate` evidence к фактам через те же проверки."""
-    return apply_confirmed_fact(
-        facts,
-        evidence.target_field,
-        evidence.normalized_candidate if evidence.normalized_candidate is not None else evidence.raw_value,
-        source_type=evidence.source_type,
-        association_status=evidence.association_status,
-        confirmation_source=confirmation_source,
-    )

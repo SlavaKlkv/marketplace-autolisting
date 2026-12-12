@@ -8,6 +8,11 @@ export const adminKeys = {
     'zh-CN': '访问令牌',
   },
   adminTokenPlaceholder: {
+    ru: 'Токен',
+    en: 'Token',
+    'zh-CN': '令牌',
+  },
+  adminTokenPlaceholderDev: {
     ru: 'Токен (в DEV можно оставить пустым)',
     en: 'Token (can be empty in DEV)',
     'zh-CN': '令牌（开发环境可留空）',
@@ -126,5 +131,35 @@ export const adminKeys = {
     ru: 'Не подтверждена',
     en: 'Unconfirmed',
     'zh-CN': '未确认',
+  },
+  adminActorLabel: {
+    ru: 'Актор (опционально)',
+    en: 'Actor (optional)',
+    'zh-CN': '操作人（可选）',
+  },
+  adminActorPlaceholder: {
+    ru: 'Имя или ID оператора',
+    en: 'Operator name or ID',
+    'zh-CN': '操作员姓名或 ID',
+  },
+  adminPagesHeading: {
+    ru: 'Страницы',
+    en: 'Pages',
+    'zh-CN': '页面',
+  },
+  adminPagesEmpty: {
+    ru: 'Страниц пока нет',
+    en: 'No pages yet',
+    'zh-CN': '暂无页面',
+  },
+  adminBlocksHeading: {
+    ru: 'Блоки',
+    en: 'Blocks',
+    'zh-CN': '内容块',
+  },
+  adminBlocksEmpty: {
+    ru: 'Блоков пока нет',
+    en: 'No blocks yet',
+    'zh-CN': '暂无内容块',
   },
 } satisfies LocaleDictionary;

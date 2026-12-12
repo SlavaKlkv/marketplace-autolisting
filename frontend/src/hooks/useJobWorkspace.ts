@@ -50,7 +50,7 @@ function writeRecentUploads(items: RecentUploadEntry[]) {
   }
 }
 
-export function useJobWorkspace() {
+export function useJobWorkspace(isActive = true) {
   const [jobId, setJobId] = useState('');
   const [jobInput, setJobInput] = useState('');
   const [progress, setProgress] = useState<JobProgress | null>(null);
@@ -80,7 +80,7 @@ export function useJobWorkspace() {
   );
 
   useEffect(() => {
-    if (!jobId || progress?.is_terminal) {
+    if (!isActive || !jobId || progress?.is_terminal) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -100,7 +100,7 @@ export function useJobWorkspace() {
         .catch(() => undefined);
     }, 2500);
     return () => window.clearInterval(timer);
-  }, [jobId, progress?.is_terminal]);
+  }, [isActive, jobId, progress?.is_terminal]);
 
   const toggleCardSelection = useCallback((cardId: string, checked: boolean) => {
     setSelectedIds((current) =>

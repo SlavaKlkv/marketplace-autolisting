@@ -248,16 +248,6 @@ class OcrEngineMode(StrEnum):
     DOCLING = "docling"
 
 
-class PageProcessingStatus(StrEnum):
-    """Агрегированный статус обработки страницы."""
-
-    PENDING = "PENDING"
-    IN_PROGRESS = "IN_PROGRESS"
-    COMPLETED = "COMPLETED"
-    COMPLETED_WITH_ERRORS = "COMPLETED_WITH_ERRORS"
-    FAILED = "FAILED"
-
-
 class BenchmarkSplit(StrEnum):
     """Фиксированные выборки MPA Benchmark без дублирования наборов."""
 

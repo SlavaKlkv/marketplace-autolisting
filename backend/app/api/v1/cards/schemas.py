@@ -163,6 +163,7 @@ class ReviewRequest(VersionGuard):
     decision: Literal["APPROVED", "REJECTED"]
     reviewer: str | None = None
     comment: str | None = None
+    locale: Literal["ru", "en", "zh-CN"] | None = None
 
 
 class BulkReviewItem(VersionGuard):
@@ -177,6 +178,7 @@ class BulkReviewRequest(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
     items: list[BulkReviewItem] = Field(min_length=1, max_length=200)
     reviewer: str | None = None
+    locale: Literal["ru", "en", "zh-CN"] | None = None
 
 
 class BulkReviewResult(BaseModel):
@@ -241,3 +243,11 @@ class FxRefreshResponse(BaseModel):
     rates: dict[str, str]
     new_versions: int
     unchanged: int
+
+
+class FxRatesResponse(BaseModel):
+    """Актуальные курсы валют относительно базовой валюты."""
+
+    base: str
+    source: str
+    rates: dict[str, str]

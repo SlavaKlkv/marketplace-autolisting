@@ -1,7 +1,7 @@
 /** Типы и вспомогательные функции словарей UI-локализации. */
-export type UiLocale = 'ru' | 'en' | 'zh-CN';
+type UiLocale = 'ru' | 'en' | 'zh-CN';
 
-export type LocaleEntry = Record<UiLocale, string>;
+type LocaleEntry = Record<UiLocale, string>;
 
 export type LocaleDictionary = Record<string, LocaleEntry>;
 

@@ -2,15 +2,39 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from app.parsers.ocr_router import (
     DOCLING_ENGINE_VERSION,
     PADDLE_ENGINE_VERSION,
     OcrAttempt,
+    OcrEngineRunner,
     OcrRouter,
     build_ocr_cache_key,
-    callable_runner,
 )
 from app.schemas.enums import OcrEngine, OcrEngineMode
+
+
+def callable_runner(
+    engine: OcrEngine,
+    engine_version: str,
+    fn: Callable[..., str],
+) -> OcrEngineRunner:
+    class _Runner:
+        name = engine
+        version = engine_version
+
+        def run(self, *, page_ref: str, native_text: str) -> OcrAttempt:
+            text = fn(page_ref=page_ref, native_text=native_text)
+            return OcrAttempt(
+                engine=engine,
+                engine_version=engine_version,
+                ok=True,
+                text=text,
+                reason="ok",
+            )
+
+    return _Runner()
 
 
 def test_ocr_cache_key_includes_engine_and_version() -> None:
@@ -192,18 +216,3 @@ def test_profile_engine_overrides_settings() -> None:
     router = OcrRouter(mode=OcrEngineMode.AUTO)
     assert router.resolve_mode("docling") == OcrEngineMode.DOCLING
     assert router.resolve_mode(None) == OcrEngineMode.AUTO
-
-
-def test_default_catalog_profile_contains_ocr_policy() -> None:
-    """Дефолтный YAML содержит OCR primary/fallback policy."""
-    from pathlib import Path
-
-    from app.services.catalog_profile import load_profile_file
-
-    path = Path(__file__).resolve().parents[1] / "fixtures" / "catalog_profiles" / "default.yaml"
-    contract = load_profile_file(path)
-    ocr = contract.config["ocr"]
-    assert ocr["engine"] == "auto"
-    assert ocr["primary"] == "paddle"
-    assert ocr["fallback"] == "docling"
-    assert ocr["native_char_threshold"] == 200

@@ -32,7 +32,6 @@
 
 <p align="center">
   <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога" width="320">
-  &nbsp;&nbsp;&nbsp;
   <img src="docs/assets/card-preview.png" alt="MP AutoListing: карточка товара Beats Studio Pro (Black)" width="320">
 </p>
 
@@ -114,11 +113,19 @@ make env-init
 make dev
 ```
 
-| Окружение | Команда | Порты |
+| Окружение | Команда | Описание |
 | --- | --- | --- |
-| **DEV** | `make dev` | Frontend `:5173`, API `:8000`, WooCommerce `:8081`, RabbitMQ UI `:15672`, S3 `:9000`. Локально — браузер, без туннеля и без Telegram Mini App |
-| **TEST** | `make test` | Изолированный прогон без публикации портов |
-| **PROD** | `make prod` | Backend `:8001`, Frontend Nginx `:3080`; профиль `vps` — Caddy TLS + HTTPS для Mini App ([`https://mp-autolisting.slvklkv.com`](https://mp-autolisting.slvklkv.com)) |
+| **DEV** | `make dev` | Локальная разработка в браузере (Watch / HMR, без туннеля и Mini App) |
+| **TEST** | `make test` | Изолированный прогон проверок без публикации портов |
+| **PROD** | `make prod` | Production-стек локально; профиль `vps` — Caddy TLS + HTTPS для Mini App |
+
+| Сервис | DEV | PROD |
+| --- | --- | --- |
+| **Приложение (Frontend)** | [localhost:5173](http://localhost:5173) | [mp-autolisting.slvklkv.com](https://mp-autolisting.slvklkv.com) · [localhost:3080](http://localhost:3080) |
+| **API (Swagger)** | [localhost:8000/docs](http://localhost:8000/docs) | [localhost:8001/docs](http://localhost:8001/docs) |
+| **WooCommerce** | [localhost:8081](http://localhost:8081) | — |
+| **RabbitMQ UI** | [localhost:15672](http://localhost:15672) | — |
+| **S3 API** | `:9000` | внутренний (`app_net`) |
 
 Шаблоны переменных: [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example),
 [`.env.test.example`](.env.test.example), [`.env.prod.example`](.env.prod.example).
@@ -139,7 +146,7 @@ make dev
 | `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
 | `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
 | `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
-| `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачный VLM пропускается (приоритет моделей задаётся `VLM_MODEL_PRIORITY`) |
+| `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачные LLM/VLM пропускаются; цепочки моделей (`VLM_MODEL_PRIORITY`, `TEXT_MODEL_PRIORITY`), уровни сложности (`standard` / `heavy`) и общие fallback-флаги (`OPENROUTER_DISCOVER_FREE`, `OPENROUTER_AUTO_FREE_FALLBACK`) описаны в [`docs/llm-routing.md`](docs/llm-routing.md) |
 | `WOOCOMMERCE_*` | В DEV поднимается автоматически через `woocommerce-setup`; без кредов публикация → `CONNECTION_REQUIRED`, export остаётся доступен |
 | `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |
 | `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |

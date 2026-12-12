@@ -5,22 +5,33 @@ import {
   Badge,
   Button,
   Checkbox,
+  Divider,
   Group,
   Progress,
   Stack,
   Text,
+  Textarea,
   Title,
+  Tooltip,
 } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
 
-import type {
-  BulkPublishResponse,
-  CardPublicationSummary,
-  CardSummary,
-  JobProgress,
-  MarketplaceStatus,
+import {
+  createExport,
+  fetchExports,
+  fetchQualityReport,
+  getExportDownloadUrl,
+  refreshJobFxSnapshot,
+  updateJobInstructions,
+  type BulkPublishResponse,
+  type CardPublicationSummary,
+  type CardSummary,
+  type ExportArtifact,
+  type JobProgress,
+  type MarketplaceStatus,
+  type QualityReport,
 } from '../../api/client';
 import {
   getApprovalStatusMeta,
@@ -49,6 +60,7 @@ interface JobReviewSectionProps {
   onBulkPublish?: () => void;
   onDismissPublishSummary?: () => void;
   publishing?: boolean;
+  onJobUpdated?: () => void;
 }
 
 export function JobReviewSection({
@@ -70,10 +82,120 @@ export function JobReviewSection({
   onBulkPublish,
   onDismissPublishSummary,
   publishing = false,
+  onJobUpdated,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
+  const [loadingQuality, setLoadingQuality] = useState(false);
+  const [exportsList, setExportsList] = useState<ExportArtifact[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [instructionsText, setInstructionsText] = useState('');
+  const [savingInstructions, setSavingInstructions] = useState(false);
+  const [refreshingFx, setRefreshingFx] = useState(false);
+  const [toolNotice, setToolNotice] = useState<string | null>(null);
+
+  const currentJobId = progress?.job_id ?? null;
+
+  useEffect(() => {
+    setQualityReport(null);
+    setExportsList([]);
+    setToolNotice(null);
+    if (!currentJobId) {
+      return;
+    }
+    let cancelled = false;
+    void fetchExports(currentJobId)
+      .then((items) => {
+        if (!cancelled) {
+          setExportsList(items);
+        }
+      })
+      .catch(() => undefined);
+    if (progress?.is_terminal) {
+      setLoadingQuality(true);
+      void fetchQualityReport(currentJobId)
+        .then((report) => {
+          if (!cancelled) {
+            setQualityReport(report);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingQuality(false);
+          }
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [currentJobId, progress?.is_terminal]);
+
+  const handleLoadQualityReport = () => {
+    if (!currentJobId || loadingQuality) return;
+    setLoadingQuality(true);
+    void fetchQualityReport(currentJobId)
+      .then((report) => setQualityReport(report))
+      .catch(() => undefined)
+      .finally(() => setLoadingQuality(false));
+  };
+
+  const handleCreateExport = () => {
+    if (!currentJobId || exporting) return;
+    setExporting(true);
+    setToolNotice(null);
+    void createExport({ job_id: currentJobId })
+      .then((res) => {
+        setExportsList(res.artifacts);
+        setToolNotice(t('exportsCreated'));
+      })
+      .catch(() => undefined)
+      .finally(() => setExporting(false));
+  };
+
+  const handleDownloadExport = (artifactId: string) => {
+    if (downloadingId) return;
+    setDownloadingId(artifactId);
+    void getExportDownloadUrl(artifactId)
+      .then((res) => {
+        if (res.download_url) {
+          window.open(res.download_url, '_blank', 'noopener,noreferrer');
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setDownloadingId(null));
+  };
+
+  const handleSaveInstructions = () => {
+    if (!currentJobId || !instructionsText.trim() || savingInstructions) return;
+    setSavingInstructions(true);
+    setToolNotice(null);
+    void updateJobInstructions(currentJobId, instructionsText.trim())
+      .then(() => {
+        setToolNotice(t('instructionsSaved'));
+        onJobUpdated?.();
+      })
+      .catch(() => undefined)
+      .finally(() => setSavingInstructions(false));
+  };
+
+  const handleRefreshFx = () => {
+    if (!currentJobId || refreshingFx) return;
+    setRefreshingFx(true);
+    setToolNotice(null);
+    void refreshJobFxSnapshot(currentJobId)
+      .then((res) => {
+        setToolNotice(
+          t('fxRefreshed', { newVersions: res.new_versions, unchanged: res.unchanged }),
+        );
+        onJobUpdated?.();
+      })
+      .catch(() => undefined)
+      .finally(() => setRefreshingFx(false));
+  };
   const cardsExpected = progress?.cards_expected ?? 0;
   const creatingCards = ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(
     progress?.workflow_status ?? '',
@@ -145,6 +267,7 @@ export function JobReviewSection({
   const selectedCount = cards.filter((card) => selectedIds.includes(card.card_id)).length;
   const allSelected = cards.length > 0 && selectedCount === cards.length;
   const someSelected = selectedCount > 0 && !allSelected;
+  const marketDisconnected = marketplaceStatus?.connected === false;
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -282,6 +405,14 @@ export function JobReviewSection({
                 {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
               </Text>
               <Group gap="xs">
+                <Button
+                  size="xs"
+                  variant="light"
+                  disabled={busy}
+                  onClick={() => onAIDecision?.('retry_ai')}
+                >
+                  {t('aiDecisionRetry')}
+                </Button>
                 <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
                   {t('aiDecisionDeterministic')}
                 </Button>
@@ -320,16 +451,23 @@ export function JobReviewSection({
                   {t('bulkReject')}
                 </Button>
                 {onBulkPublish ? (
-                  <Button
-                    size="xs"
-                    color="blue"
-                    variant="light"
-                    disabled={selectedIds.length === 0 || busy || publishing}
-                    loading={publishing}
-                    onClick={onBulkPublish}
-                  >
-                    {t('marketBulkPublish')}
-                  </Button>
+                  <Tooltip label={t('marketDisconnectedHint')} disabled={!marketDisconnected}>
+                    <span title={marketDisconnected ? t('marketDisconnectedHint') : undefined}>
+                      <Button
+                        size="xs"
+                        color="blue"
+                        variant="light"
+                        disabled={
+                          selectedIds.length === 0 || busy || publishing || marketDisconnected
+                        }
+                        loading={publishing}
+                        title={marketDisconnected ? t('marketDisconnectedHint') : undefined}
+                        onClick={onBulkPublish}
+                      >
+                        {t('marketBulkPublish')}
+                      </Button>
+                    </span>
+                  </Tooltip>
                 ) : null}
               </Group>
             </Group>
@@ -551,6 +689,128 @@ export function JobReviewSection({
           <Text size="sm" c="dimmed">
             {t('reviewEmpty')}
           </Text>
+        ) : null}
+
+        {currentJobId ? (
+          <>
+            <Divider />
+            {toolNotice ? (
+              <Alert
+                color="teal"
+                variant="light"
+                withCloseButton
+                onClose={() => setToolNotice(null)}
+              >
+                {toolNotice}
+              </Alert>
+            ) : null}
+
+            <Stack gap="xs" className="mp-surface-subtle" p="sm">
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text fw={600} size="sm">
+                  {t('qualityReportHeading')}
+                </Text>
+                <Button
+                  size="xs"
+                  variant="default"
+                  loading={loadingQuality}
+                  onClick={handleLoadQualityReport}
+                >
+                  {t('qualityReportLoad')}
+                </Button>
+              </Group>
+              {qualityReport ? (
+                <Group gap="xs" wrap="wrap">
+                  <Badge variant="light" color="teal" size="sm">
+                    {t('qualityReportApproved')}: {qualityReport.approved_cards_count}
+                  </Badge>
+                  <Badge variant="light" color="gray" size="sm">
+                    {t('qualityReportAiCost')}:{' '}
+                    {qualityReport.ai_cost_actual ?? qualityReport.ai_cost_estimated ?? '—'}{' '}
+                    {qualityReport.ai_cost_currency}
+                  </Badge>
+                  <Badge variant="outline" color="gray" size="sm">
+                    {t('qualityReportTokens')}: {qualityReport.metrics.ai.input_tokens} /{' '}
+                    {qualityReport.metrics.ai.output_tokens}
+                  </Badge>
+                </Group>
+              ) : null}
+            </Stack>
+
+            <Stack gap="xs" className="mp-surface-subtle" p="sm">
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text fw={600} size="sm">
+                  {t('exportsHeading')}
+                </Text>
+                <Button
+                  size="xs"
+                  variant="light"
+                  loading={exporting}
+                  disabled={busy}
+                  onClick={handleCreateExport}
+                >
+                  {t('exportsRun')}
+                </Button>
+              </Group>
+              {exportsList.length === 0 ? (
+                <Text size="xs" c="dimmed">
+                  {t('exportsEmpty')}
+                </Text>
+              ) : (
+                exportsList.map((artifact) => (
+                  <Group key={artifact.id} justify="space-between" align="center" gap="xs">
+                    <Group gap="xs">
+                      <Badge size="xs" variant="light">
+                        {artifact.format}
+                      </Badge>
+                      <Text size="xs">{artifact.template_code}</Text>
+                    </Group>
+                    <Button
+                      size="compact-xs"
+                      variant="default"
+                      loading={downloadingId === artifact.id}
+                      onClick={() => handleDownloadExport(artifact.id)}
+                    >
+                      {t('exportsDownload')}
+                    </Button>
+                  </Group>
+                ))
+              )}
+            </Stack>
+
+            <Stack gap="xs" className="mp-surface-subtle" p="sm">
+              <Text fw={600} size="sm">
+                {t('instructionsEditHeading')}
+              </Text>
+              <Textarea
+                size="xs"
+                minRows={2}
+                placeholder={t('instructionsEditPlaceholder')}
+                value={instructionsText}
+                onChange={(event) => setInstructionsText(event.currentTarget.value)}
+              />
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Button
+                  size="xs"
+                  variant="default"
+                  disabled={!instructionsText.trim() || busy}
+                  loading={savingInstructions}
+                  onClick={handleSaveInstructions}
+                >
+                  {t('instructionsSave')}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="light"
+                  disabled={busy}
+                  loading={refreshingFx}
+                  onClick={handleRefreshFx}
+                >
+                  {t('fxRefreshButton')}
+                </Button>
+              </Group>
+            </Stack>
+          </>
         ) : null}
       </Stack>
     </div>

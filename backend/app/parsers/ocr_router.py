@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hashlib
 from typing import Any, Protocol
@@ -268,27 +268,3 @@ class OcrRouter:
             attempts=tuple(attempts),
             issue=None,
         )
-
-
-def callable_runner(
-    engine: OcrEngine,
-    engine_version: str,
-    fn: Callable[..., str],
-) -> OcrEngineRunner:
-    """Адаптер тестового/простого callable к протоколу runner."""
-
-    class _Runner:
-        name = engine
-        version = engine_version
-
-        def run(self, *, page_ref: str, native_text: str) -> OcrAttempt:
-            text = fn(page_ref=page_ref, native_text=native_text)
-            return OcrAttempt(
-                engine=engine,
-                engine_version=engine_version,
-                ok=True,
-                text=text,
-                reason="ok",
-            )
-
-    return _Runner()

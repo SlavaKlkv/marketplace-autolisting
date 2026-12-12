@@ -150,6 +150,35 @@ def _resolve_locale_text(
     return _translate_safely(translator, original_value, source_language, locale)
 
 
+def _resolve_locale_category_path(
+    *,
+    category: Mapping[str, Any] | None,
+    locale: str,
+    gen_locale: Any,
+    profile: ContentProfileContract,
+    translator: TextTranslator | None,
+) -> str | None:
+    """Возвращает путь категории на целевом языке локали (из правил профиля или через переводчик)."""
+    if not category:
+        return None
+    code = str(category.get("code") or "").strip()
+    path = str(category.get("path") or "").strip()
+    for rule in profile.config.categories:
+        if rule.code == code:
+            return rule.path_for_locale(locale)
+    if code == profile.config.fallback_category.code:
+        return profile.config.fallback_category.path_for_locale(locale)
+    if not path:
+        return None
+    if locale == gen_locale:
+        return path
+    cat_language = detect_language(path)
+    if cat_language == locale:
+        return path
+    translated, ok = _translate_safely(translator, path, cat_language, locale)
+    return translated if ok and translated else path
+
+
 def build_locales(
     payload: Mapping[str, Any],
     *,
@@ -246,6 +275,15 @@ def build_locales(
             extra["translation_status"] = "TRANSLATED" if (title_ok or desc_ok) else "TEMPLATE"
         extra["bullets"] = bullets
         extra["price_display"] = price_display(payload.get("price"), locale, snapshot)
+        category_path = _resolve_locale_category_path(
+            category=payload.get("category"),
+            locale=locale,
+            gen_locale=gen_locale,
+            profile=active_profile,
+            translator=translator,
+        )
+        if category_path:
+            extra["category_path"] = category_path
         locales.append(
             {
                 "locale": locale,

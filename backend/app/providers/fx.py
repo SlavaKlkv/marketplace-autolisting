@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import hashlib
@@ -18,6 +18,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.domain.normalization import ISO_4217_CODES
@@ -25,6 +26,8 @@ from app.errors import AppError, ErrorCategory
 from app.models import PriceConversion
 from app.providers.contracts import ExchangeRateProvider
 from app.schemas.domain import PriceConversionContract
+from app.services.circuit_breaker import CircuitBreaker
+from app.services.http_client import get_sync_http_client
 
 # Валюты с нестандартным числом знаков после запятой (ISO 4217 minor units)
 _MINOR_UNITS: dict[str, int] = {
@@ -88,7 +91,11 @@ def quantize_money(amount: Decimal, currency: str) -> Decimal:
 
 
 class StaticExchangeRateProvider:
-    """Фиксированные курсы (тесты, офлайн-режим, fallback). Поддерживает обратный курс."""
+    """Фиксированные курсы (тесты, офлайн-режим, fallback).
+
+    Поддерживает прямой курс, обратный (`1/rate`) и кросс через общий хаб (обычно USD),
+    если в таблице есть оба плеча.
+    """
 
     def __init__(self, rates: Mapping[tuple[str, str], Decimal | str]) -> None:
         self._rates = {
@@ -96,63 +103,170 @@ class StaticExchangeRateProvider:
             for (base, target), rate in rates.items()
         }
 
-    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
-        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
-        if base == target:
-            return Decimal(1)
+    def _direct_or_inverse(self, base: str, target: str) -> Decimal | None:
         direct = self._rates.get((base, target))
         if direct is not None:
             return direct
         inverse = self._rates.get((target, base))
         if inverse is not None:
             return (Decimal(1) / inverse).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+        return None
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        found = self._direct_or_inverse(base, target)
+        if found is not None:
+            return found
+        mids = {code for pair in self._rates for code in pair}
+        # USD первым: статический фолбэк задаётся хабом USD:QUOTE
+        ordered_mids = ["USD", *[code for code in sorted(mids) if code != "USD"]]
+        for mid in ordered_mids:
+            if mid in {base, target}:
+                continue
+            leg_a = self._direct_or_inverse(base, mid)
+            leg_b = self._direct_or_inverse(mid, target)
+            if leg_a is not None and leg_b is not None:
+                return (leg_a * leg_b).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
         raise ExchangeRateError(f"Нет курса {base}→{target}")
 
 
 class HttpExchangeRateProvider:
     """HTTP-провайдер: `GET {base_url}?base=XXX` → JSON `{"rates": {"EUR": "0.9"}}` (разбор без float)."""
 
-    def __init__(self, base_url: str, client: httpx.Client | None = None, timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        client: httpx.Client | None = None,
+        timeout: float = 5.0,
+        circuit_breaker: CircuitBreaker | None = None,
+    ) -> None:
         self._base_url = base_url
-        self._client = client or httpx.Client(timeout=timeout)
+        self._timeout = timeout
+        self._uses_shared_client = client is None
+        self._client = client or get_sync_http_client()
+        self._circuit_breaker = circuit_breaker or CircuitBreaker()
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        if not self._circuit_breaker.allow():
+            raise ExchangeRateError(
+                "Провайдер курсов временно недоступен (circuit breaker открыт)",
+                code="FX_CIRCUIT_OPEN",
+            )
+        try:
+            get_kwargs: dict[str, Any] = {}
+            if "{base_lower}" in self._base_url:
+                url = self._base_url.replace("{base_lower}", base.lower())
+            elif "{base}" in self._base_url:
+                url = self._base_url.replace("{base}", base)
+            else:
+                url = self._base_url
+                get_kwargs["params"] = {"base": base}
+            if self._uses_shared_client:
+                get_kwargs["timeout"] = self._timeout
+            response = self._client.get(url, **get_kwargs)
+            response.raise_for_status()
+            data = response.json(parse_float=Decimal)
+        except (httpx.HTTPError, ValueError) as exc:
+            self._circuit_breaker.record_failure()
+            raise ExchangeRateError("Провайдер курсов недоступен") from exc
+        raw_rates: Any = None
+        if isinstance(data, dict):
+            raw_rates = data.get("rates")
+            if not isinstance(raw_rates, dict):
+                raw_rates = data.get(base.lower())
+        if not isinstance(raw_rates, dict):
+            self._circuit_breaker.record_failure()
+            raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
+        normalized_rates = {str(k).upper(): v for k, v in raw_rates.items()}
+        if target not in normalized_rates:
+            self._circuit_breaker.record_failure()
+            raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
+        rate = parse_rate(normalized_rates[target])
+        self._circuit_breaker.record_success()
+        return rate
+
+
+class DatabaseExchangeRateProvider:
+    """Читает последний сохранённый курс из таблицы `price_conversions` (поддерживает обратный курс)."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
 
     def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
         base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
         if base == target:
             return Decimal(1)
         try:
-            response = self._client.get(self._base_url, params={"base": base})
-            response.raise_for_status()
-            data = response.json(parse_float=Decimal)
-        except (httpx.HTTPError, ValueError) as exc:
-            raise ExchangeRateError("Провайдер курсов недоступен") from exc
-        rates = data.get("rates") if isinstance(data, dict) else None
-        if not isinstance(rates, dict) or target not in rates:
-            raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
-        return parse_rate(rates[target])
+            direct = self._session.execute(
+                select(PriceConversion.rate)
+                .where(
+                    PriceConversion.from_currency == base,
+                    PriceConversion.to_currency == target,
+                )
+                .order_by(desc(PriceConversion.rate_timestamp), desc(PriceConversion.created_at))
+                .limit(1)
+            ).scalar_one_or_none()
+            if direct is not None and direct > 0:
+                return parse_rate(direct)
+            inverse = self._session.execute(
+                select(PriceConversion.rate)
+                .where(
+                    PriceConversion.from_currency == target,
+                    PriceConversion.to_currency == base,
+                )
+                .order_by(desc(PriceConversion.rate_timestamp), desc(PriceConversion.created_at))
+                .limit(1)
+            ).scalar_one_or_none()
+            if inverse is not None and inverse > 0:
+                return (Decimal(1) / parse_rate(inverse)).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+        except Exception as exc:
+            raise ExchangeRateError("БД курсов временно недоступна") from exc
+        raise ExchangeRateError(f"Нет сохранённого курса {base}→{target} в БД")
 
 
 class StaticOrHttpExchangeRateProvider:
-    """Основной HTTP-провайдер (если задан) с откатом на статические курсы."""
+    """Цепочка: HTTP-провайдеры по приоритету → последний курс из БД → статические курсы."""
 
     def __init__(
         self,
         static: StaticExchangeRateProvider,
-        http: HttpExchangeRateProvider | None = None,
+        http: HttpExchangeRateProvider | Sequence[HttpExchangeRateProvider] | None = None,
+        db: DatabaseExchangeRateProvider | None = None,
     ) -> None:
         self._static = static
-        self._http = http
+        self._db = db
+        if http is None:
+            self._http_providers: tuple[HttpExchangeRateProvider, ...] = ()
+        elif isinstance(http, HttpExchangeRateProvider):
+            self._http_providers = (http,)
+        else:
+            self._http_providers = tuple(http)
         self.last_source = "static"
 
     def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
-        if self._http is not None:
+        for provider in self._http_providers:
             try:
-                rate = self._http.get_rate(base_currency=base_currency, target_currency=target_currency)
+                rate = provider.get_rate(base_currency=base_currency, target_currency=target_currency)
+            except ExchangeRateError as exc:
+                if exc.code == "FX_INVALID_CURRENCY":
+                    raise
+                continue
+            else:
+                self.last_source = "http"
+                return rate
+        if self._db is not None:
+            try:
+                rate = self._db.get_rate(base_currency=base_currency, target_currency=target_currency)
             except ExchangeRateError as exc:
                 if exc.code == "FX_INVALID_CURRENCY":
                     raise
             else:
-                self.last_source = "http"
+                self.last_source = "db"
                 return rate
         self.last_source = "static"
         return self._static.get_rate(base_currency=base_currency, target_currency=target_currency)

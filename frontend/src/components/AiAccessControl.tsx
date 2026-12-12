@@ -1,0 +1,103 @@
+import { Badge, Button, Group, Modal, PasswordInput, Stack, Text } from '@mantine/core';
+import { useState } from 'react';
+
+import { getStoredAiToken, setStoredAiToken } from '../api/http';
+import type { MetaPayload } from '../api/meta';
+
+interface AiAccessControlProps {
+  meta: MetaPayload | undefined;
+  onTokenChanged: () => void;
+}
+
+/** Индикатор режима AI (AI включён / Базовый режим) и окно ввода токена доступа для устройства. */
+export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) {
+  const [opened, setOpened] = useState(false);
+  const [draft, setDraft] = useState(() => getStoredAiToken());
+
+  if (!meta) {
+    return null;
+  }
+
+  const required = Boolean(meta.ai_access_required);
+  const authorized = meta.ai_access_authorized !== false;
+  const hasStored = Boolean(getStoredAiToken());
+
+  const handleSave = () => {
+    setStoredAiToken(draft);
+    onTokenChanged();
+    setOpened(false);
+  };
+
+  const handleClear = () => {
+    setDraft('');
+    setStoredAiToken('');
+    onTokenChanged();
+    setOpened(false);
+  };
+
+  return (
+    <>
+      <Badge
+        component="button"
+        type="button"
+        variant="light"
+        color={authorized ? 'teal' : 'yellow'}
+        size="sm"
+        style={{ cursor: 'pointer', border: 'none' }}
+        onClick={() => {
+          setDraft(getStoredAiToken());
+          setOpened(true);
+        }}
+        title={authorized ? 'Облачные AI-модели активны' : 'Базовый режим без облачных AI-моделей'}
+      >
+        {authorized ? 'AI: вкл' : 'Без AI'}
+      </Badge>
+
+      <Modal
+        opened={opened}
+        onClose={() => setOpened(false)}
+        title="Доступ к AI-моделям"
+        size="sm"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm" c="dimmed">
+            {authorized
+              ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
+              : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
+          </Text>
+          {required && hasStored && !authorized ? (
+            <Text size="xs" c="red">
+              Сохранённый токен не подошёл. Проверьте значение и сохраните снова.
+            </Text>
+          ) : null}
+          <PasswordInput
+            label="Токен доступа"
+            placeholder="Введите AI_ACCESS_TOKEN"
+            value={draft}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                handleSave();
+              }
+            }}
+          />
+          <Group justify="space-between" mt="xs">
+            <Button
+              variant="subtle"
+              color="gray"
+              size="xs"
+              onClick={handleClear}
+              disabled={!hasStored}
+            >
+              Сбросить
+            </Button>
+            <Button size="xs" onClick={handleSave}>
+              Сохранить
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </>
+  );
+}

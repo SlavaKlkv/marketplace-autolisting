@@ -162,7 +162,7 @@ def test_edit_locale_and_bulk_review(client: TestClient, make_card: Callable[...
 
 def test_regenerate_endpoint(client: TestClient, make_card: Callable[..., ProductCard]) -> None:
     card = make_card()
-    ok = client.post(f"/api/v1/cards/{card.card_id}/regenerate", json={"fields": ["title"], "locale": "en"})
+    ok = client.post(f"/api/v1/cards/{card.card_id}/regenerate", json={"fields": ["title"], "locale": "ru"})
     assert ok.status_code == 200 and ok.json()["created_new_version"] is False
     bad = client.post(f"/api/v1/cards/{card.card_id}/regenerate", json={"fields": ["gtin"]})
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "UNKNOWN_FIELD"
@@ -294,3 +294,8 @@ def test_readiness_endpoint_and_fx_snapshot(
     assert client.get(f"/api/v1/cards/{card.card_id}").json()["version"] == 3
     assert client.post(f"/api/v1/cards/jobs/{uuid4()}/fx-snapshot").status_code == 404
     assert Decimal(second["rates"]["RUBUSD"]) == Decimal("0.012")
+    fx_rates = client.get("/api/v1/cards/fx-rates", params={"base": "RUB", "targets": "USD,CNY,RUB"}).json()
+    assert fx_rates["base"] == "RUB"
+    assert fx_rates["rates"]["RUB"] == "1"
+    assert Decimal(fx_rates["rates"]["USD"]) == Decimal("0.012")
+    assert Decimal(fx_rates["rates"]["CNY"]) == Decimal("0.08")

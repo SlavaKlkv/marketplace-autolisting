@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 
-export interface StatusMeta {
+interface StatusMeta {
   label: string;
   description?: string;
   color: 'teal' | 'yellow' | 'red' | 'gray';

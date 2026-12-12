@@ -2,16 +2,19 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <title>MP AutoListing — Карточки для маркетплейсов</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
       (() => {
         try {
           const saved = localStorage.getItem('mp-theme-mode');
-          const mode = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
-          const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const mode =
+            saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+          const systemDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
           const root = document.documentElement;
           root.setAttribute('data-theme-mode', mode);

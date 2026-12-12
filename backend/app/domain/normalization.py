@@ -13,6 +13,9 @@ ISO_4217_CODES: frozenset[str] = frozenset(
     {"RUB", "USD", "EUR", "CNY", "GBP", "JPY", "KZT", "BYN", "UAH", "TRY", "CHF", "PLN", "CZK", "AED", "INR", "KRW"}
 )
 
+# Валюты цены в редакторе и статическом FX-фолбэке: локали (RUB/USD/CNY) + факты каталогов (EUR/KZT)
+SUPPORTED_PRICE_CURRENCIES: tuple[str, ...] = ("RUB", "USD", "CNY", "EUR", "KZT")
+
 # Однозначные обозначения валют; «$» и «¥» трактуются по умолчанию как USD и CNY
 _CURRENCY_ALIASES: dict[str, str] = {
     "₽": "RUB",

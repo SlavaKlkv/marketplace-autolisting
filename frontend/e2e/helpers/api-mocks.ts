@@ -183,6 +183,16 @@ export async function mockCoreApi(page: Page) {
       return;
     }
 
+    if (pathname === `/api/v1/admin/jobs/${JOB_ID}/pages` && method === 'GET') {
+      await json(route, []);
+      return;
+    }
+
+    if (pathname === `/api/v1/admin/jobs/${JOB_ID}/blocks` && method === 'GET') {
+      await json(route, []);
+      return;
+    }
+
     await json(route, { error: { code: 'UNMOCKED', message: pathname } }, 404);
   });
 }

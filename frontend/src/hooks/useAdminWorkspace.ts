@@ -3,32 +3,39 @@ import { useTranslation } from 'react-i18next';
 
 import {
   ApiError,
+  fetchAdminBlocks,
   fetchAdminEvidence,
   fetchAdminJob,
   fetchAdminJobs,
+  fetchAdminPages,
   fetchAdminPrices,
   restartFailedScope,
+  type AdminBlock,
   type AdminEvidence,
   type AdminJobDetail,
   type AdminJobRow,
+  type AdminPageRow,
   type AdminPrice,
 } from '../api/client';
 
 export function useAdminWorkspace() {
   const { t } = useTranslation();
   const [token, setToken] = useState('');
+  const [actor, setActor] = useState('');
   const [jobs, setJobs] = useState<AdminJobRow[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminJobDetail | null>(null);
   const [evidence, setEvidence] = useState<AdminEvidence[]>([]);
   const [prices, setPrices] = useState<AdminPrice[]>([]);
+  const [pages, setPages] = useState<AdminPageRow[]>([]);
+  const [blocks, setBlocks] = useState<AdminBlock[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [loadingJob, setLoadingJob] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const busy = loadingJobs || loadingJob || restarting;
 
-  const auth = { token: token || undefined };
+  const auth = { token: token || undefined, actor: actor.trim() || undefined };
 
   const loadJobs = async () => {
     setLoadingJobs(true);
@@ -48,15 +55,19 @@ export function useAdminWorkspace() {
     setLoadingJob(true);
     setStatus(null);
     try {
-      const [nextDetail, nextEvidence, nextPrices] = await Promise.all([
+      const [nextDetail, nextEvidence, nextPrices, nextPages, nextBlocks] = await Promise.all([
         fetchAdminJob(jobId, auth),
         fetchAdminEvidence(jobId, auth),
         fetchAdminPrices(jobId, auth),
+        fetchAdminPages(jobId, auth),
+        fetchAdminBlocks(jobId, auth),
       ]);
       setSelectedJobId(jobId);
       setDetail(nextDetail);
       setEvidence(nextEvidence);
       setPrices(nextPrices);
+      setPages(nextPages);
+      setBlocks(nextBlocks);
     } catch (error) {
       setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
     } finally {
@@ -68,6 +79,8 @@ export function useAdminWorkspace() {
     setDetail(null);
     setEvidence([]);
     setPrices([]);
+    setPages([]);
+    setBlocks([]);
   };
 
   const restart = async () => {
@@ -90,12 +103,16 @@ export function useAdminWorkspace() {
   return {
     token,
     setToken,
+    actor,
+    setActor,
     jobs,
     selectedJobId,
     setSelectedJobId,
     detail,
     evidence,
     prices,
+    pages,
+    blocks,
     status,
     busy,
     loadingJobs,

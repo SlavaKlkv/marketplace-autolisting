@@ -71,6 +71,22 @@ describe('App shell', () => {
     window.history.pushState({}, '', '/admin');
     const { render } = await import('@testing-library/react');
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeVisible());
+  });
+
+  it('сохраняет состояние вкладок при переключении между Продавцом и Оператором', async () => {
+    const { render } = await import('@testing-library/react');
+    render(<App />);
+
+    fireEvent.click(screen.getByText('Оператор'));
+    const tokenInput = screen.getByLabelText('Токен доступа');
+    fireEvent.change(tokenInput, { target: { value: 'secret-token' } });
+
+    fireEvent.click(screen.getByText('Продавец'));
+    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
+    expect(screen.getByText('Панель оператора')).not.toBeVisible();
+
+    fireEvent.click(screen.getByText('Оператор'));
+    expect(screen.getByLabelText('Токен доступа')).toHaveValue('secret-token');
   });
 });

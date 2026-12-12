@@ -21,7 +21,6 @@ from app.services.content_profile import (
     default_content_profile,
     fingerprint_config,
     load_content_profile_file,
-    load_content_profiles_from_directory,
     resolve_content_profile,
     upsert_content_profile,
 )
@@ -69,15 +68,15 @@ def test_profile_fingerprint_is_stable_and_json_supported(tmp_path: Path) -> Non
     assert fingerprint_config(ContentProfileConfig(tone="other")) != first.fingerprint
 
 
-def test_upsert_and_directory_loading(session: Session, tmp_path: Path) -> None:
-    (tmp_path / "readme.txt").write_text("ignore", encoding="utf-8")
-    (tmp_path / "a.yaml").write_text(yaml.safe_dump({"code": "a", "version": "1", "config": {}}), encoding="utf-8")
-    loaded = load_content_profiles_from_directory(session, tmp_path)
-    assert [item.code for item in loaded] == ["a"]
-    contract = load_content_profile_file(tmp_path / "a.yaml")
+def test_upsert_content_profile(session: Session, tmp_path: Path) -> None:
+    path = tmp_path / "a.yaml"
+    path.write_text(yaml.safe_dump({"code": "a", "version": "1", "config": {}}), encoding="utf-8")
+    contract = load_content_profile_file(path)
+    created = upsert_content_profile(session, contract)
+    assert created.code == "a"
     contract.config.tone = "changed"
     updated = upsert_content_profile(session, contract)
-    assert updated.id == loaded[0].id and updated.config["tone"] == "changed"
+    assert updated.id == created.id and updated.config["tone"] == "changed"
     assert session.query(ContentProfile).count() == 1
 
 
@@ -320,3 +319,78 @@ def test_translation_failure_logs_warning(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert locales["en"]["fields"]["translation_status"] == "TEMPLATE"
     assert any("Ошибка перевода (ru -> en): RuntimeError: 402 Payment Required" in item for item in warnings)
+
+
+def test_categorize_returns_localized_path_for_selected_locale() -> None:
+    """Детерминированная категоризация возвращает путь категории на выбранном языке карточки."""
+    from app.agents.card_content.categorize import categorize
+
+    profile = load_profile()
+    facts = {"title": "Beats Wireless Headphones"}
+    assert categorize(facts, profile, locale="ru").path == "Электроника / Гаджеты и устройства"
+    assert categorize(facts, profile, locale="en").path == "Electronics / Gadgets & Devices"
+    assert categorize(facts, profile, locale="zh-CN").path == "电子产品 / 数码设备"
+
+    unknown = {"title": "Неизвестный товар XYZ"}
+    assert categorize(unknown, profile, locale="ru").path == "Без категории"
+    assert categorize(unknown, profile, locale="en").path == "Uncategorized"
+    assert categorize(unknown, profile, locale="zh-CN").path == "未分类"
+
+
+def test_build_locales_populates_localized_category_path() -> None:
+    """Локали карточки содержат category_path на языке каждой локали (из правил или через переводчик)."""
+    profile = load_profile()
+    payload = _payload()
+    payload["category"] = {"code": "ELECTRONICS.DEVICES", "path": "Электроника / Гаджеты и устройства"}
+    locales = {item["locale"]: item for item in build_locales(payload, profile=profile)}
+    assert locales["ru"]["fields"]["category_path"] == "Электроника / Гаджеты и устройства"
+    assert locales["en"]["fields"]["category_path"] == "Electronics / Gadgets & Devices"
+    assert locales["zh-CN"]["fields"]["category_path"] == "电子产品 / 数码设备"
+
+    class _CategoryTranslator:
+        def translate(self, *, text: str, source_language: str, target_language: str) -> str:
+            del source_language
+            return f"[{target_language}] {text}"
+
+    generated_payload = _payload()
+    generated_payload["category"] = {"code": "GENERATED", "path": "Электроника / Наушники"}
+    generated_payload["generation"] = {"locale": "ru", "fallback_fields": []}
+    gen_locales = {
+        item["locale"]: item
+        for item in build_locales(generated_payload, profile=profile, translator=_CategoryTranslator())
+    }
+    assert gen_locales["ru"]["fields"]["category_path"] == "Электроника / Наушники"
+    assert gen_locales["en"]["fields"]["category_path"] == "[en] Электроника / Наушники"
+    assert gen_locales["zh-CN"]["fields"]["category_path"] == "[zh-CN] Электроника / Наушники"
+
+
+def test_listing_draft_uses_approved_locale_and_localized_category(session: Session, make_card: Any) -> None:
+    """Публикация использует язык, на котором карточка была одобрена (включая ручные правки и категорию)."""
+    from app.config import Settings
+    from app.schemas.enums import ApprovalStatus
+    from app.services.card_versioning import decide_card, edit_card
+    from app.services.marketplace_publishing.draft_builder import build_listing_draft_from_card
+
+    card = make_card({"title": "Beats Wireless Headphones", "price": "25000", "currency": "RUB"})
+    edited = edit_card(
+        session,
+        card.card_id,
+        expected_version=card.version,
+        expected_fingerprint=card.fingerprint,
+        locale_edits={
+            "ru": {"title": "Наушники Beats (RU правка)", "description": "Описание RU"},
+            "zh-CN": {"title": "Beats 无线耳机 (ZH правка)", "description": "中文描述"},
+        },
+    ).card
+    approved = decide_card(
+        session,
+        edited.card_id,
+        decision=ApprovalStatus.APPROVED,
+        version=edited.version,
+        fingerprint=edited.fingerprint,
+        locale="zh-CN",
+    )
+    draft = build_listing_draft_from_card(session, approved, Settings(environment="test"))
+    assert draft.title == "Beats 无线耳机 (ZH правка)"
+    assert draft.description == "中文描述"
+    assert draft.categories == ["电子产品 / 数码设备"]

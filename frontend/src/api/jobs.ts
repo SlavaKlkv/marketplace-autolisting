@@ -76,3 +76,9 @@ export const fetchJobProgress = (jobId: string) =>
 
 export const fetchQualityReport = (jobId: string) =>
   request<QualityReport>(`/api/v1/jobs/${jobId}/quality-report`);
+
+export const updateJobInstructions = (jobId: string, taskInstructions: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/instructions`, {
+    method: 'PATCH',
+    body: { task_instructions: taskInstructions },
+  });

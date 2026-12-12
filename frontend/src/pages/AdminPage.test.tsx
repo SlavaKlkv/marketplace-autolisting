@@ -8,6 +8,8 @@ const fetchAdminJobs = vi.fn();
 const fetchAdminJob = vi.fn();
 const fetchAdminEvidence = vi.fn();
 const fetchAdminPrices = vi.fn();
+const fetchAdminPages = vi.fn();
+const fetchAdminBlocks = vi.fn();
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
@@ -17,6 +19,8 @@ vi.mock('../api/client', async () => {
     fetchAdminJob: (...args: unknown[]) => fetchAdminJob(...args),
     fetchAdminEvidence: (...args: unknown[]) => fetchAdminEvidence(...args),
     fetchAdminPrices: (...args: unknown[]) => fetchAdminPrices(...args),
+    fetchAdminPages: (...args: unknown[]) => fetchAdminPages(...args),
+    fetchAdminBlocks: (...args: unknown[]) => fetchAdminBlocks(...args),
     restartFailedScope: vi.fn(),
   };
 });
@@ -24,6 +28,8 @@ vi.mock('../api/client', async () => {
 describe('AdminPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchAdminPages.mockResolvedValue([]);
+    fetchAdminBlocks.mockResolvedValue([]);
   });
 
   it('рендерит диагностическую панель и поле токена', () => {

@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
 import { fetchMeta } from './api/client';
+import { AiAccessControl } from './components/AiAccessControl';
 import { BrandLogo } from './components/BrandLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AdminPage } from './pages/AdminPage';
@@ -104,11 +105,33 @@ const mantineTheme = createTheme({
   defaultRadius: 'md',
 });
 
+type AppRoute = 'miniapp' | 'admin';
+
+function resolveRouteFromPath(pathname: string): AppRoute {
+  return pathname.startsWith('/admin') ? 'admin' : 'miniapp';
+}
+
 function ShellContent() {
   const { t, i18n } = useTranslation();
-  const [route, setRoute] = useState<'miniapp' | 'admin'>(() =>
-    window.location.pathname.startsWith('/admin') ? 'admin' : 'miniapp',
+  const [route, setRoute] = useState<AppRoute>(() =>
+    resolveRouteFromPath(window.location.pathname),
   );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoute(resolveRouteFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleRouteChange = (nextRoute: AppRoute) => {
+    setRoute(nextRoute);
+    const targetPath = nextRoute === 'admin' ? '/admin' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+  };
 
   useEffect(() => {
     const tg = getTelegramContext();
@@ -117,7 +140,7 @@ function ShellContent() {
     }
   }, [i18n]);
 
-  const { data: meta } = useQuery({
+  const { data: meta, refetch: refetchMeta } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
   });
@@ -142,34 +165,42 @@ function ShellContent() {
             </div>
           </Group>
 
-          <ThemeToggle />
-
           <SegmentedControl
             className="mp-shell-role"
             aria-label={t('navLabel')}
             size="xs"
             value={route}
-            onChange={(value) => setRoute(value as 'miniapp' | 'admin')}
+            onChange={(value) => handleRouteChange(value as AppRoute)}
             data={[
               { label: t('navMiniApp'), value: 'miniapp' },
               { label: t('navAdmin'), value: 'admin' },
             ]}
           />
-          <SegmentedControl
-            className="mp-shell-locale"
-            aria-label={t('localeLabel')}
-            size="xs"
-            value={i18n.language}
-            onChange={handleLocaleChange}
-            data={[
-              { label: 'RU', value: 'ru' },
-              { label: 'EN', value: 'en' },
-              { label: '中文', value: 'zh-CN' },
-            ]}
-          />
+
+          <div className="mp-shell-utils">
+            <AiAccessControl meta={meta} onTokenChanged={() => void refetchMeta()} />
+            <SegmentedControl
+              className="mp-shell-locale"
+              aria-label={t('localeLabel')}
+              size="xs"
+              value={i18n.language}
+              onChange={handleLocaleChange}
+              data={[
+                { label: 'RU', value: 'ru' },
+                { label: 'EN', value: 'en' },
+                { label: '中文', value: 'zh-CN' },
+              ]}
+            />
+            <ThemeToggle />
+          </div>
         </div>
 
-        {route === 'miniapp' ? <MiniAppPage meta={meta} /> : <AdminPage />}
+        <div hidden={route !== 'miniapp'}>
+          <MiniAppPage meta={meta} isActive={route === 'miniapp'} />
+        </div>
+        <div hidden={route !== 'admin'}>
+          <AdminPage environment={meta?.environment} />
+        </div>
       </Stack>
     </Container>
   );

@@ -1,6 +1,7 @@
 """Точка входа HTTP API FastAPI платформы Marketplace AutoListing."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 import time
 from uuid import uuid4
 
@@ -12,8 +13,18 @@ from app.api.v1.router import api_v1_router
 from app.config import get_settings
 from app.errors import register_exception_handlers
 from app.logging_config import bind_log_context, clear_log_context, configure_logging, get_logger
+from app.services.http_client import close_http_clients
 
 logger = get_logger(__name__)
+
+
+@asynccontextmanager
+async def _lifespan(_application: FastAPI) -> AsyncIterator[None]:
+    """Управляет жизненным циклом приложения и закрывает общие HTTP-клиенты при остановке."""
+    try:
+        yield
+    finally:
+        close_http_clients()
 
 
 def create_app() -> FastAPI:
@@ -30,6 +41,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         openapi_url=f"{settings.api_v1_prefix}/openapi.json",
         docs_url=f"{settings.api_v1_prefix}/docs",
+        lifespan=_lifespan,
     )
 
     application.add_middleware(

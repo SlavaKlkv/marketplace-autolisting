@@ -7,47 +7,13 @@ from PIL import Image
 import pytest
 
 from app.domain import media
-from app.domain.media import ImageMetadataError, dedupe_exact, extract_image_metadata, plan_derivatives
+from app.domain.media import ImageMetadataError, extract_image_metadata
 
 
 def _png(width: int = 4, height: int = 3, mode: str = "RGB", fmt: str = "PNG") -> bytes:
     buffer = BytesIO()
     Image.new(mode, (width, height)).save(buffer, format=fmt)
     return buffer.getvalue()
-
-
-def test_dedupe_exact_keeps_first_and_tracks_duplicates() -> None:
-    items = [
-        {"id": "1", "content_sha256": "AA"},
-        {"id": "2", "content_sha256": "bb"},
-        {"id": "3", "content_sha256": "aa"},
-        {"id": "4", "content_sha256": "aa"},
-    ]
-    result = dedupe_exact(items)
-    assert [i["id"] for i in result.unique] == ["1", "2"]
-    assert result.duplicates == {"3": "1", "4": "1"}
-
-
-def test_plan_derivatives_never_upscales() -> None:
-    plan = plan_derivatives(
-        [
-            {"id": "big", "width": 4000, "height": 2000},
-            {"id": "small", "width": 300, "height": 100},
-            {"id": "tiny", "width": 10, "height": 10},
-            {"id": "zero", "width": 0, "height": 0},
-        ]
-    )
-    big = [p for p in plan if p["source_id"] == "big"]
-    assert [p["kind"] for p in big] == ["THUMBNAIL", "PREVIEW", "MARKETPLACE"]
-    assert big[0]["width"] == 256 and big[0]["height"] == 128 and big[0]["format"] == "WEBP"
-    assert big[1]["format"] == "JPEG"
-    assert [p["kind"] for p in plan if p["source_id"] == "small"] == ["THUMBNAIL"]
-    assert {p["source_id"] for p in plan} == {"big", "small"}
-
-
-def test_plan_derivatives_minimum_one_pixel() -> None:
-    plan = plan_derivatives([{"id": "wide", "width": 5000, "height": 1}])
-    assert all(p["height"] == 1 for p in plan)
 
 
 def test_extract_metadata() -> None:

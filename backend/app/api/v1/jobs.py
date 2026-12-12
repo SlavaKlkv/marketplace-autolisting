@@ -6,12 +6,13 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api.v1.job_access import get_processing_job_or_404
+from app.api.v1.stage5_deps import is_ai_authorized
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.models import ProcessingJob
@@ -48,8 +49,10 @@ def create_job(
     body: CreateJobRequest,
     session: Session = Depends(get_sync_session),
     settings: Settings = Depends(get_settings),
+    x_ai_token: str | None = Header(default=None),
 ) -> JobResponse:
-    """Создаёт ProcessingJob со снимком настроек обогащения и бюджета AI."""
+    """Создаёт ProcessingJob со снимком настроек обогащения, бюджета и режима AI-доступа."""
+    ai_allowed = is_ai_authorized(settings, x_ai_token)
     job = ProcessingJob(
         external_user_id=body.external_user_id,
         task_description=body.task_description,
@@ -68,6 +71,8 @@ def create_job(
             "max_file_size_mib": settings.max_file_size_mib,
             "max_files_per_task": settings.max_files_per_task,
             "max_pdf_pages": settings.max_pdf_pages,
+            "card_generation_mode": "ai" if ai_allowed else "deterministic",
+            "vlm_disabled": not ai_allowed,
         },
     )
     session.add(job)

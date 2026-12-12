@@ -457,6 +457,31 @@ export const cardKeys = {
     en: 'Choose product photos',
     'zh-CN': '选择商品照片',
   },
+  mediaOpenLightbox: {
+    ru: 'Открыть увеличенный просмотр',
+    en: 'Open enlarged photo view',
+    'zh-CN': '打开大图预览',
+  },
+  mediaLightboxAria: {
+    ru: 'Увеличенный просмотр фотографий',
+    en: 'Enlarged photo gallery',
+    'zh-CN': '大图相册',
+  },
+  mediaLightboxClose: {
+    ru: 'Закрыть просмотр',
+    en: 'Close gallery',
+    'zh-CN': '关闭预览',
+  },
+  mediaLightboxPrev: {
+    ru: 'Предыдущее фото',
+    en: 'Previous photo',
+    'zh-CN': '上一张',
+  },
+  mediaLightboxNext: {
+    ru: 'Следующее фото',
+    en: 'Next photo',
+    'zh-CN': '下一张',
+  },
   readinessHeading: {
     ru: 'Готовность к публикации',
     en: 'Ready to publish',
@@ -511,5 +536,135 @@ export const cardKeys = {
     ru: 'Карточка обновилась — откройте её снова и повторите действие',
     en: 'The card was updated — open it again and confirm',
     'zh-CN': '商品卡已更新，请重新打开后再确认',
+  },
+  regenerateCard: {
+    ru: 'Перегенерировать текст',
+    en: 'Regenerate text',
+    'zh-CN': '重新生成文案',
+  },
+  cardRegenerated: {
+    ru: 'Карточка перегенерирована',
+    en: 'Card regenerated',
+    'zh-CN': '商品卡已重新生成',
+  },
+  fieldReviewAccept: {
+    ru: 'Принять',
+    en: 'Accept',
+    'zh-CN': '采纳',
+  },
+  fieldReviewReject: {
+    ru: 'Отклонить',
+    en: 'Reject',
+    'zh-CN': '拒绝',
+  },
+  cardVersionsHeading: {
+    ru: 'История версий',
+    en: 'Version history',
+    'zh-CN': '版本历史',
+  },
+  cardVersionsEmpty: {
+    ru: 'История версий пуста',
+    en: 'No version history',
+    'zh-CN': '暂无版本历史',
+  },
+  cardVersionsShow: {
+    ru: 'Показать историю',
+    en: 'Show history',
+    'zh-CN': '显示历史',
+  },
+  cardVersionsHide: {
+    ru: 'Скрыть историю',
+    en: 'Hide history',
+    'zh-CN': '隐藏历史',
+  },
+  aiDecisionRetry: {
+    ru: 'Повторить с ИИ',
+    en: 'Retry with AI',
+    'zh-CN': '使用 AI 重试',
+  },
+  qualityReportHeading: {
+    ru: 'Сводка качества',
+    en: 'Quality report',
+    'zh-CN': '质量报告',
+  },
+  qualityReportLoad: {
+    ru: 'Загрузить сводку',
+    en: 'Load report',
+    'zh-CN': '加载报告',
+  },
+  qualityReportApproved: {
+    ru: 'Одобрено карточек',
+    en: 'Approved cards',
+    'zh-CN': '已批准商品卡',
+  },
+  qualityReportAiCost: {
+    ru: 'Стоимость ИИ',
+    en: 'AI cost',
+    'zh-CN': 'AI 成本',
+  },
+  qualityReportTokens: {
+    ru: 'Токены',
+    en: 'Tokens',
+    'zh-CN': '令牌数',
+  },
+  exportsHeading: {
+    ru: 'Экспорт карточек',
+    en: 'Export cards',
+    'zh-CN': '导出商品卡',
+  },
+  exportsRun: {
+    ru: 'Экспортировать',
+    en: 'Export',
+    'zh-CN': '导出',
+  },
+  exportsEmpty: {
+    ru: 'Экспортов пока нет',
+    en: 'No exports yet',
+    'zh-CN': '暂无导出',
+  },
+  exportsDownload: {
+    ru: 'Скачать',
+    en: 'Download',
+    'zh-CN': '下载',
+  },
+  exportsCreated: {
+    ru: 'Экспорт создан',
+    en: 'Export created',
+    'zh-CN': '导出已创建',
+  },
+  instructionsEditHeading: {
+    ru: 'Инструкции задачи',
+    en: 'Task instructions',
+    'zh-CN': '任务说明',
+  },
+  instructionsEditPlaceholder: {
+    ru: 'Введите дополнительные инструкции для задачи',
+    en: 'Enter additional instructions for the task',
+    'zh-CN': '输入任务的附加说明',
+  },
+  instructionsSave: {
+    ru: 'Сохранить инструкции',
+    en: 'Save instructions',
+    'zh-CN': '保存说明',
+  },
+  instructionsSaved: {
+    ru: 'Инструкции обновлены',
+    en: 'Instructions updated',
+    'zh-CN': '说明已更新',
+  },
+  fxRefreshHeading: {
+    ru: 'Курсы валют (FX)',
+    en: 'Exchange rates (FX)',
+    'zh-CN': '汇率 (FX)',
+  },
+  fxRefreshButton: {
+    ru: 'Обновить курсы',
+    en: 'Refresh rates',
+    'zh-CN': '刷新汇率',
+  },
+  fxRefreshed: {
+    ru: 'Курсы обновлены (новых версий: {{newVersions}}, без изменений: {{unchanged}})',
+    en: 'Rates refreshed (new versions: {{newVersions}}, unchanged: {{unchanged}})',
+    'zh-CN': '汇率已刷新（新版本：{{newVersions}}，未变更：{{unchanged}}）',
   },
 } satisfies LocaleDictionary;

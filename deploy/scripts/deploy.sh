@@ -31,6 +31,14 @@ COMPOSE_CMD=(
   --profile vps
 )
 
+# Запускаем контейнер ClamAV только когда CLAMAV_ENABLED=true в .env.prod
+CLAMAV_ENABLED_VAL="$(grep -E '^CLAMAV_ENABLED=' .env.prod | tail -n1 | cut -d= -f2- | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' || true)"
+if [[ "${CLAMAV_ENABLED_VAL:-true}" == "true" || "${CLAMAV_ENABLED_VAL:-}" == "1" || "${CLAMAV_ENABLED_VAL:-}" == "yes" ]]; then
+  COMPOSE_CMD+=(--profile clamav)
+else
+  echo "[deploy] CLAMAV_ENABLED=${CLAMAV_ENABLED_VAL} — контейнер clamav не запускается"
+fi
+
 STATE_DIR="$DEPLOY_DIR/.deploy-state"
 mkdir -p "$STATE_DIR"
 
@@ -123,7 +131,7 @@ rollback_to_previous() {
   fi
 
   echo "[deploy] Rolling back to previous tag: $PREV_TAG" >&2
-  IMAGE_TAG="$PREV_TAG" "${COMPOSE_CMD[@]}" pull backend frontend clamav || true
+  IMAGE_TAG="$PREV_TAG" "${COMPOSE_CMD[@]}" pull || true
   IMAGE_TAG="$PREV_TAG" "${COMPOSE_CMD[@]}" up -d --no-build --remove-orphans || true
 }
 
