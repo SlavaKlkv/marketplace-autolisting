@@ -185,7 +185,8 @@ services:
       CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
       VITE_USE_POLLING: ${VITE_USE_POLLING:-true}
     ports: !override
-      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+      # 0.0.0.0 — доступ с телефона в той же LAN (как WooCommerce :8081)
+      - "0.0.0.0:${FRONTEND_PORT:-5173}:5173"
     healthcheck:
       test:
         [
