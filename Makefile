@@ -10,6 +10,13 @@ COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compos
 COMPOSE_TEST = docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test
 COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod
 
+# Параметры SSH на VPS для `sync-env-prod` (локальный `.env.vps`, gitignored; либо export в shell).
+-include .env.vps
+VPS_USER ?= deploy
+VPS_PORT ?= 22
+VPS_SSH_KEY ?= $(HOME)/.ssh/mpa_deploy
+VPS_DEPLOY_PATH ?= /opt/marketplace-autolisting
+
 # Сообщение для make migration-dev MSG="описание"
 MSG ?= auto
 
@@ -22,11 +29,16 @@ env-init: ## Создать .env.dev / .env.test / .env.prod из example-фай
 	@test -f .env.prod || cp .env.prod.example .env.prod
 	@echo "Готово: .env.dev .env.test .env.prod"
 
-sync-env-prod: ## Залить локальный .env.prod в GitHub Environment secret ENV_PROD_FILE (для CD → VPS)
+sync-env-prod: ## Залить локальный .env.prod на VPS по SSH (параллельно с CI/CD после старта деплоя)
 	@test -f .env.prod || { echo "ERROR: .env.prod не найден (сначала make env-init и заполните секреты)"; exit 1; }
-	@command -v gh >/dev/null || { echo "ERROR: нужен GitHub CLI (gh)"; exit 1; }
-	@gh secret set ENV_PROD_FILE --env production < .env.prod
-	@echo "ENV_PROD_FILE обновлён из .env.prod (Environment production). На следующем CD файл попадёт на VPS."
+	@test -n "$(VPS_HOST)" || { echo "ERROR: задайте VPS_HOST в .env.vps или окружении (см. .env.vps.example)"; exit 1; }
+	@test -f "$(VPS_SSH_KEY)" || { echo "ERROR: SSH-ключ не найден: $(VPS_SSH_KEY)"; exit 1; }
+	@command -v rsync >/dev/null || { echo "ERROR: нужен rsync"; exit 1; }
+	@SSH_OPTS="-i $(VPS_SSH_KEY) -p $(VPS_PORT) -o StrictHostKeyChecking=accept-new"; \
+	  rsync -az -e "ssh $$SSH_OPTS" \
+	    .env.prod \
+	    "$(VPS_USER)@$(VPS_HOST):$(VPS_DEPLOY_PATH)/.env.prod"
+	@echo "Залито: .env.prod → $(VPS_USER)@$(VPS_HOST):$(VPS_DEPLOY_PATH)/.env.prod"
 
 compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / vps
 	@test -f .env.dev  || $(MAKE) env-init

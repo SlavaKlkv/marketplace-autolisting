@@ -18,6 +18,7 @@ QIXIN_DEPLOY.md
 .env.dev
 .env.test
 .env.prod
+.env.vps
 
 # Python
 __pycache__/
