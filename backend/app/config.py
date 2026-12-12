@@ -93,7 +93,11 @@ class Settings(BaseSettings):
     admin_api_token: str = ""
     # Токен доступа к облачным LLM/VLM (заголовок X-AI-Token). В prod пустой = AI закрыт (базовый режим).
     ai_access_token: str = ""
-    fx_provider_url: str = ""
+    fx_provider_url: str = (
+        "https://open.er-api.com/v6/latest/{base},"
+        "https://api.frankfurter.app/latest,"
+        "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base_lower}.json"
+    )
     fx_static_rates: str = "USD:RUB=90,USD:CNY=7.2,EUR:USD=1.08,EUR:RUB=97,CNY:RUB=12.5"
 
     # Настройки Telegram Bot API и Mini App

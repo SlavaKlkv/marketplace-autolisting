@@ -56,10 +56,11 @@ def get_card_agent(
 
 
 def get_exchange_rate_provider(settings: Settings = Depends(get_settings)) -> StaticOrHttpExchangeRateProvider:
-    """HTTP-провайдер курсов (если задан URL) с откатом на статические курсы из настроек."""
+    """Цепочка HTTP-провайдеров курсов по приоритету с откатом на статические курсы из настроек."""
     static = StaticExchangeRateProvider(parse_static_rates(settings.fx_static_rates))
-    http = HttpExchangeRateProvider(settings.fx_provider_url) if settings.fx_provider_url else None
-    return StaticOrHttpExchangeRateProvider(static, http)
+    urls = [item.strip() for item in settings.fx_provider_url.split(",") if item.strip()]
+    http_providers = [HttpExchangeRateProvider(url) for url in urls]
+    return StaticOrHttpExchangeRateProvider(static, http_providers or None)
 
 
 def get_media_storage(settings: Settings = Depends(get_settings)) -> S3StorageService:

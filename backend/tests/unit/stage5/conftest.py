@@ -129,7 +129,7 @@ def admin_client(client: TestClient) -> TestClient:
 
 
 def fixed_settings(**overrides: Any) -> Settings:
-    return Settings(**{"environment": "test", **overrides})
+    return Settings(**{"environment": "test", "fx_provider_url": "", **overrides})
 
 
 def override_settings(client: TestClient, **overrides: Any) -> None:

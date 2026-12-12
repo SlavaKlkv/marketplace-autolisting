@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import hashlib
@@ -137,43 +137,64 @@ class HttpExchangeRateProvider:
                 code="FX_CIRCUIT_OPEN",
             )
         try:
-            get_kwargs: dict[str, Any] = {"params": {"base": base}}
+            get_kwargs: dict[str, Any] = {}
+            if "{base_lower}" in self._base_url:
+                url = self._base_url.replace("{base_lower}", base.lower())
+            elif "{base}" in self._base_url:
+                url = self._base_url.replace("{base}", base)
+            else:
+                url = self._base_url
+                get_kwargs["params"] = {"base": base}
             if self._uses_shared_client:
                 get_kwargs["timeout"] = self._timeout
-            response = self._client.get(self._base_url, **get_kwargs)
+            response = self._client.get(url, **get_kwargs)
             response.raise_for_status()
             data = response.json(parse_float=Decimal)
         except (httpx.HTTPError, ValueError) as exc:
             self._circuit_breaker.record_failure()
             raise ExchangeRateError("Провайдер курсов недоступен") from exc
-        rates = data.get("rates") if isinstance(data, dict) else None
-        if not isinstance(rates, dict) or target not in rates:
+        raw_rates: Any = None
+        if isinstance(data, dict):
+            raw_rates = data.get("rates")
+            if not isinstance(raw_rates, dict):
+                raw_rates = data.get(base.lower())
+        if not isinstance(raw_rates, dict):
             self._circuit_breaker.record_failure()
             raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
-        rate = parse_rate(rates[target])
+        normalized_rates = {str(k).upper(): v for k, v in raw_rates.items()}
+        if target not in normalized_rates:
+            self._circuit_breaker.record_failure()
+            raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
+        rate = parse_rate(normalized_rates[target])
         self._circuit_breaker.record_success()
         return rate
 
 
 class StaticOrHttpExchangeRateProvider:
-    """Основной HTTP-провайдер (если задан) с откатом на статические курсы."""
+    """Цепочка HTTP-провайдеров по приоритету (если заданы) с откатом на статические курсы."""
 
     def __init__(
         self,
         static: StaticExchangeRateProvider,
-        http: HttpExchangeRateProvider | None = None,
+        http: HttpExchangeRateProvider | Sequence[HttpExchangeRateProvider] | None = None,
     ) -> None:
         self._static = static
-        self._http = http
+        if http is None:
+            self._http_providers: tuple[HttpExchangeRateProvider, ...] = ()
+        elif isinstance(http, HttpExchangeRateProvider):
+            self._http_providers = (http,)
+        else:
+            self._http_providers = tuple(http)
         self.last_source = "static"
 
     def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
-        if self._http is not None:
+        for provider in self._http_providers:
             try:
-                rate = self._http.get_rate(base_currency=base_currency, target_currency=target_currency)
+                rate = provider.get_rate(base_currency=base_currency, target_currency=target_currency)
             except ExchangeRateError as exc:
                 if exc.code == "FX_INVALID_CURRENCY":
                     raise
+                continue
             else:
                 self.last_source = "http"
                 return rate

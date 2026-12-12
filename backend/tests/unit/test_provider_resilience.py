@@ -191,3 +191,27 @@ def test_app_lifespan_closes_http_clients(monkeypatch: pytest.MonkeyPatch) -> No
 
     asyncio.run(_run())
     assert closed == [True]
+
+
+def test_fx_provider_cascade_fallback_and_url_templates() -> None:
+    """Цепочка HTTP-провайдеров поддерживает {base}/{base_lower} и каскадный фолбэк."""
+    from app.providers.fx import StaticExchangeRateProvider, StaticOrHttpExchangeRateProvider
+
+    failing_client = _FakeHttpClient([httpx.ConnectError("primary down")])
+    cdn_client = _FakeHttpClient([_FakeResponse({"usd": {"rub": Decimal("91.5")}})])
+
+    primary = HttpExchangeRateProvider(
+        "https://open.er-api.com/v6/latest/{base}",
+        client=failing_client,  # type: ignore[arg-type]
+    )
+    fallback = HttpExchangeRateProvider(
+        "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base_lower}.json",
+        client=cdn_client,  # type: ignore[arg-type]
+    )
+    static = StaticExchangeRateProvider({("USD", "RUB"): Decimal("80")})
+    chained = StaticOrHttpExchangeRateProvider(static, [primary, fallback])
+
+    assert chained.get_rate(base_currency="USD", target_currency="RUB") == Decimal("91.5")
+    assert chained.last_source == "http"
+    assert failing_client.calls[0]["url"] == "https://open.er-api.com/v6/latest/USD"
+    assert cdn_client.calls[0]["url"].endswith("/currencies/usd.json")
