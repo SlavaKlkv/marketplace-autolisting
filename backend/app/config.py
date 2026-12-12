@@ -114,9 +114,9 @@ class Settings(BaseSettings):
         "gemini:gemini-3.5-flash-lite,"
         "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
     )
-    vlm_openrouter_discover_free: bool = True
+    openrouter_discover_free: bool = True
     vlm_openrouter_models_cache_seconds: int = Field(default=900, ge=60)
-    vlm_openrouter_auto_free_fallback: bool = True
+    openrouter_auto_free_fallback: bool = True
     vlm_concurrency: int = Field(default=3, ge=1, le=8)
     vlm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
     vlm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)

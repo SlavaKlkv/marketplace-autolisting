@@ -183,8 +183,8 @@ def test_build_text_provider_prefers_text_model_priority_and_falls_back_to_vlm()
         text_model_priority="openrouter:text-primary:free,gemini:gemini-3.8-flash",
         vlm_model_priority="gemini:gemini-4-hydrogen",
         openrouter_text_model="",
-        vlm_openrouter_discover_free=False,
-        vlm_openrouter_auto_free_fallback=False,
+        openrouter_discover_free=False,
+        openrouter_auto_free_fallback=False,
     )
     provider = build_text_provider(settings)
     assert isinstance(provider, ResilientTextRouter)
