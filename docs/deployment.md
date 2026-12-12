@@ -50,13 +50,15 @@ ssh-keygen -t ed25519 -C "github-actions-mpa-deploy" -f ~/.ssh/mpa_deploy -N ""
 | `VPS_PORT` | Нет | SSH-порт (по умолчанию `22`) |
 | `VPS_KNOWN_HOSTS` | Нет | Результат `ssh-keyscan -H <VPS_HOST>` (если не задан, вычисляется автоматически) |
 
-Обновление `ENV_PROD_FILE` из локального канона (после правок `.env.prod`):
+Обновление `ENV_PROD_FILE` из локального канона (после правок `.env.prod` и **перед** production-деплоем / релизом):
 
 ```bash
-gh secret set ENV_PROD_FILE --env production < .env.prod
+make sync-env-prod
 ```
 
-На каждом CD файл на VPS перезаписывается снимком из этого secret. Локальный `.env.prod` ↔ GitHub Environment сами не синкаются — после локальных правок обновите secret командой выше.
+Эквивалент вручную: `gh secret set ENV_PROD_FILE --env production < .env.prod`.
+
+На каждом CD файл на VPS перезаписывается снимком из этого secret. Локальный `.env.prod` ↔ GitHub Environment сами не синкаются — перед деплоем обязательно `make sync-env-prod`.
 
 ### Variables
 
