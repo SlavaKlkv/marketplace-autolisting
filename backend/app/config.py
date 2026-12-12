@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     # Stage 5: профили контента, внутренняя админ-панель и валютные курсы
     content_profile_code: str = "default"
     content_profiles_dir: str = "/app/configs/content_profiles"
+    currencies_dir: str = "/app/configs/currencies"
+    currency_catalog_code: str = "default"
     # Пустой токен: в dev/test админ-API открыт, в prod закрыт; при заданном — заголовок X-Admin-Token
     admin_api_token: str = ""
     # Токен доступа к облачным LLM/VLM (заголовок X-AI-Token). В prod пустой = AI закрыт (базовый режим).
@@ -98,8 +100,12 @@ class Settings(BaseSettings):
         "https://api.frankfurter.app/latest,"
         "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base_lower}.json"
     )
-    # Хаб USD → поддерживаемые валюты цены (RUB/CNY/EUR/KZT); кросс считается через USD
-    fx_static_rates: str = "USD:RUB=82.58,USD:CNY=6.69,USD:EUR=0.9265,USD:KZT=470.39"
+    # Хаб USD → все enabled-валюты из configs/currencies; кросс считается через USD
+    fx_static_rates: str = (
+        "USD:RUB=82.58,USD:EUR=0.9265,USD:CNY=6.69,USD:KZT=470.39,USD:GBP=0.7739,"
+        "USD:SGD=1.2965,USD:HKD=7.8307,USD:AED=3.6725,USD:TRY=51.2038,USD:INR=92.5739,"
+        "USD:JPY=161.3244,USD:KRW=1325.4869,USD:CAD=1.4369,USD:AUD=1.5330"
+    )
 
     # Настройки Telegram Bot API и Mini App
     telegram_bot_token: str = ""

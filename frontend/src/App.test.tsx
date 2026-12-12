@@ -42,6 +42,12 @@ describe('App shell', () => {
         max_pdf_pages: 500,
         multipart_threshold_mib: 100,
       },
+      currencies: [
+        { code: 'USD', minor_units: 2 },
+        { code: 'RUB', minor_units: 2 },
+        { code: 'JPY', minor_units: 0 },
+      ],
+      locale_currencies: { ru: 'RUB', en: 'USD', 'zh-CN': 'CNY' },
       external_search_enabled: false,
       ai_attribute_generation_enabled: false,
     });

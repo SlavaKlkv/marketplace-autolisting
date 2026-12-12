@@ -19,7 +19,22 @@ logger = logging.getLogger(__name__)
 
 # Метка оригинала на каждом языке интерфейса (основная — «Оригинал»)
 ORIGINAL_LABELS: dict[str, str] = {"ru": "Оригинал", "en": "Original", "zh-CN": "原文"}
-# Валюта отображения цены для локали
+
+
+def _locale_currencies() -> dict[str, str]:
+    """Валюты отображения по локали из справочника configs/currencies."""
+    from app.services.currency_catalog import get_currency_catalog
+
+    catalog = get_currency_catalog()
+    result: dict[str, str] = {}
+    for locale in ("ru", "en", "zh-CN"):
+        currency = catalog.locale_currency(locale)
+        if currency is not None:
+            result[locale] = currency
+    return result
+
+
+# Совместимость: зеркало locale_defaults справочника (обновляется через _locale_currencies в рантайме)
 LOCALE_CURRENCIES: dict[str, str] = {"ru": "RUB", "en": "USD", "zh-CN": "CNY"}
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
@@ -72,7 +87,8 @@ def required_fx_pairs(price_currency: str | None, locales: list[str] | None = No
     """Пары валют, которые должен покрывать снимок курса для локалей карточки."""
     if not price_currency:
         return []
-    targets = {LOCALE_CURRENCIES[loc] for loc in (locales or list(LOCALE_CURRENCIES)) if loc in LOCALE_CURRENCIES}
+    locale_map = _locale_currencies()
+    targets = {locale_map[loc] for loc in (locales or list(locale_map)) if loc in locale_map}
     return sorted((price_currency, target) for target in targets if target != price_currency)
 
 
@@ -83,7 +99,7 @@ def price_display(
     if not price:
         return None
     display: dict[str, Any] = {"original": {"amount": price["amount"], "currency": price["currency"]}}
-    target = LOCALE_CURRENCIES.get(locale)
+    target = _locale_currencies().get(locale)
     if snapshot is None or target is None or target == price["currency"]:
         display["converted"] = None
         return display

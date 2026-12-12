@@ -2,9 +2,6 @@ import type { TFunction } from 'i18next';
 
 import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
 
-/** Валюты цены в редакторе: локали (RUB/USD/CNY) + факты каталогов (EUR/KZT). */
-export const CURRENCY_OPTIONS: string[] = ['RUB', 'USD', 'CNY', 'EUR', 'KZT'];
-
 const KNOWN_EXTRA_ATTRIBUTE_KEYS = [
   'model_code',
   'color',
