@@ -179,6 +179,7 @@ function ShellContent() {
 
           <div className="mp-shell-utils">
             <AiAccessControl meta={meta} onTokenChanged={() => void refetchMeta()} />
+            <ThemeToggle />
             <SegmentedControl
               className="mp-shell-locale"
               aria-label={t('localeLabel')}
@@ -191,7 +192,6 @@ function ShellContent() {
                 { label: '中文', value: 'zh-CN' },
               ]}
             />
-            <ThemeToggle />
           </div>
         </div>
 
