@@ -20,6 +20,34 @@ vi.mock('../../api/client', async () => {
   };
 });
 
+vi.mock('../../api/meta', () => ({
+  fetchMeta: vi.fn().mockResolvedValue({
+    app_name: 'MP AutoListing',
+    environment: 'test',
+    api_version: 'v1',
+    default_ui_locale: 'ru',
+    supported_locales: ['ru', 'en', 'zh-CN'],
+    supported_formats: ['PDF'],
+    limits: {
+      max_file_size_mib: 256,
+      max_task_size_gib: 1,
+      max_files_per_task: 20,
+      max_pdf_pages: 500,
+      multipart_threshold_mib: 100,
+    },
+    currencies: [
+      { code: 'RUB', minor_units: 2 },
+      { code: 'USD', minor_units: 2 },
+      { code: 'CNY', minor_units: 2 },
+      { code: 'EUR', minor_units: 2 },
+      { code: 'JPY', minor_units: 0 },
+    ],
+    locale_currencies: { ru: 'RUB', en: 'USD', 'zh-CN': 'CNY' },
+    external_search_enabled: false,
+    ai_attribute_generation_enabled: false,
+  }),
+}));
+
 import {
   acceptSuitableCandidates,
   answerClarification,
@@ -276,6 +304,9 @@ describe('CardDetailSection', () => {
     // Валидное редактирование всех основных полей
     fireEvent.change(titleInput, { target: { value: 'Автомат дифференциальный' } });
     fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '1490.50' } });
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'USD' })).toBeInTheDocument();
+    });
     fireEvent.change(screen.getByLabelText('Валюта'), { target: { value: 'USD' } });
     fireEvent.change(screen.getByLabelText('Описание'), { target: { value: 'Белый корпус 16А' } });
     fireEvent.change(screen.getByLabelText('Категория'), {

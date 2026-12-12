@@ -1,0 +1,63 @@
+# Справочник валют приложения. Добавление валюты — правка этого файла (без кода/миграций).
+code: default
+version: "1"
+currencies:
+  - code: USD
+    minor_units: 2
+    enabled: true
+    aliases: ["$"]
+  - code: EUR
+    minor_units: 2
+    enabled: true
+    aliases: ["€"]
+  - code: CNY
+    minor_units: 2
+    enabled: true
+    aliases: ["¥", "元", "￥"]
+  - code: RUB
+    minor_units: 2
+    enabled: true
+    aliases: ["₽", "РУБ", "РУБ.", "Р."]
+  - code: KZT
+    minor_units: 2
+    enabled: true
+    aliases: ["₸"]
+  - code: GBP
+    minor_units: 2
+    enabled: true
+    aliases: ["£"]
+  - code: SGD
+    minor_units: 2
+    enabled: true
+  - code: HKD
+    minor_units: 2
+    enabled: true
+  - code: AED
+    minor_units: 2
+    enabled: true
+  - code: TRY
+    minor_units: 2
+    enabled: true
+  - code: INR
+    minor_units: 2
+    enabled: true
+  - code: JPY
+    minor_units: 0
+    enabled: true
+  - code: KRW
+    minor_units: 0
+    enabled: true
+  - code: CAD
+    minor_units: 2
+    enabled: true
+  - code: AUD
+    minor_units: 2
+    enabled: true
+locale_defaults:
+  ru: RUB
+  en: USD
+  zh-CN: CNY
+marketplaces:
+  woocommerce:
+    # Пустой список = все enabled-валюты из каталога
+    supported_currencies: []

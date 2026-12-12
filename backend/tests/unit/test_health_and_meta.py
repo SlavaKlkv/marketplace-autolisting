@@ -24,6 +24,27 @@ def test_meta_endpoint_returns_limits_and_formats() -> None:
     assert "PDF" in payload["supported_formats"]
     assert "XLSX" in payload["supported_formats"]
     assert payload["limits"]["max_file_size_mib"] == 256
+    codes = [item["code"] for item in payload["currencies"]]
+    assert codes == [
+        "USD",
+        "EUR",
+        "CNY",
+        "RUB",
+        "KZT",
+        "GBP",
+        "SGD",
+        "HKD",
+        "AED",
+        "TRY",
+        "INR",
+        "JPY",
+        "KRW",
+        "CAD",
+        "AUD",
+    ]
+    assert payload["locale_currencies"]["ru"] == "RUB"
+    jpy = next(item for item in payload["currencies"] if item["code"] == "JPY")
+    assert jpy["minor_units"] == 0
 
 
 def test_health_endpoint_ok_and_degraded() -> None:

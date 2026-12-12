@@ -21,27 +21,13 @@ import httpx
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from app.domain.normalization import ISO_4217_CODES
 from app.errors import AppError, ErrorCategory
 from app.models import PriceConversion
 from app.providers.contracts import ExchangeRateProvider
 from app.schemas.domain import PriceConversionContract
 from app.services.circuit_breaker import CircuitBreaker
+from app.services.currency_catalog import get_currency_catalog
 from app.services.http_client import get_sync_http_client
-
-# Валюты с нестандартным числом знаков после запятой (ISO 4217 minor units)
-_MINOR_UNITS: dict[str, int] = {
-    "JPY": 0,
-    "KRW": 0,
-    "VND": 0,
-    "CLP": 0,
-    "ISK": 0,
-    "BHD": 3,
-    "KWD": 3,
-    "OMR": 3,
-    "JOD": 3,
-    "TND": 3,
-}
 
 RATE_QUANTUM = Decimal("0.00000001")
 
@@ -62,7 +48,7 @@ class ExchangeRateError(AppError):
 def normalize_iso_currency(code: str) -> str:
     """Возвращает код ISO 4217 в верхнем регистре либо бросает `ExchangeRateError`."""
     normalized = code.strip().upper()
-    if normalized not in ISO_4217_CODES:
+    if not get_currency_catalog().is_known(normalized):
         raise ExchangeRateError(
             f"Неизвестный код валюты ISO 4217: {code!r}", code="FX_INVALID_CURRENCY", retryable=False
         )
@@ -85,8 +71,8 @@ def parse_rate(value: Any) -> Decimal:
 
 
 def quantize_money(amount: Decimal, currency: str) -> Decimal:
-    """Округляет сумму до minor units валюты (ROUND_HALF_UP)."""
-    digits = _MINOR_UNITS.get(currency, 2)
+    """Округляет сумму до minor units валюты из справочника (ROUND_HALF_UP)."""
+    digits = get_currency_catalog().minor_units(currency)
     return amount.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
 
 

@@ -8,30 +8,6 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _DASHES_RE = re.compile(r"[\u2010-\u2015\u2212_/\\\s-]+")
 _NUMBER_RE = re.compile(r"[-+]?\d[\d\s.,]*")
 
-# Минимальный справочник ISO 4217, достаточный для каталогов MVP
-ISO_4217_CODES: frozenset[str] = frozenset(
-    {"RUB", "USD", "EUR", "CNY", "GBP", "JPY", "KZT", "BYN", "UAH", "TRY", "CHF", "PLN", "CZK", "AED", "INR", "KRW"}
-)
-
-# Валюты цены в редакторе и статическом FX-фолбэке: локали (RUB/USD/CNY) + факты каталогов (EUR/KZT)
-SUPPORTED_PRICE_CURRENCIES: tuple[str, ...] = ("RUB", "USD", "CNY", "EUR", "KZT")
-
-# Однозначные обозначения валют; «$» и «¥» трактуются по умолчанию как USD и CNY
-_CURRENCY_ALIASES: dict[str, str] = {
-    "₽": "RUB",
-    "РУБ": "RUB",
-    "РУБ.": "RUB",
-    "Р.": "RUB",
-    "€": "EUR",
-    "$": "USD",
-    "£": "GBP",
-    "¥": "CNY",
-    "元": "CNY",
-    "￥": "CNY",
-    "₸": "KZT",
-    "₴": "UAH",
-}
-
 
 def normalize_title(value: str | None) -> str:
     """Приводит название к NFKC, нижнему регистру и единичным пробелам; None даёт пустую строку."""
@@ -71,14 +47,17 @@ def normalize_gtin(value: str | None) -> str | None:
 
 
 def normalize_currency(value: str | None) -> str | None:
-    """Приводит код/символ валюты к ISO 4217 в верхнем регистре; неизвестное значение даёт None."""
+    """Приводит код/символ валюты к ISO 4217 по справочнику; неизвестное значение даёт None."""
     if not value:
         return None
     text = unicodedata.normalize("NFKC", value).strip().upper()
-    alias = _CURRENCY_ALIASES.get(text)
+    from app.services.currency_catalog import get_currency_catalog
+
+    catalog = get_currency_catalog()
+    alias = catalog.aliases_map().get(text)
     if alias:
         return alias
-    return text if text in ISO_4217_CODES else None
+    return text if catalog.is_known(text) else None
 
 
 def parse_decimal_amount(value: str | int | float | Decimal | None) -> Decimal | None:

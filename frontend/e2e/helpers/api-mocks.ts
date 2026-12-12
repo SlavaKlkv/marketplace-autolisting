@@ -38,6 +38,14 @@ export async function mockCoreApi(page: Page) {
           max_pdf_pages: 500,
           multipart_threshold_mib: 100,
         },
+        currencies: [
+          { code: 'USD', minor_units: 2 },
+          { code: 'EUR', minor_units: 2 },
+          { code: 'CNY', minor_units: 2 },
+          { code: 'RUB', minor_units: 2 },
+          { code: 'KZT', minor_units: 2 },
+        ],
+        locale_currencies: { ru: 'RUB', en: 'USD', 'zh-CN': 'CNY' },
         external_search_enabled: false,
         ai_attribute_generation_enabled: false,
       });

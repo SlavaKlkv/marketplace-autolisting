@@ -119,7 +119,7 @@ def test_composite_prefers_http_and_falls_back_to_static() -> None:
 def test_quantize_money_uses_minor_units() -> None:
     assert quantize_money(Decimal("10.005"), "USD") == Decimal("10.01")
     assert quantize_money(Decimal("10.5"), "JPY") == Decimal("11")
-    assert quantize_money(Decimal("1.0005"), "KWD") == Decimal("1.001")
+    assert quantize_money(Decimal("10.5"), "KRW") == Decimal("11")
 
 
 def test_snapshot_is_consistent_and_deterministic() -> None:
@@ -174,8 +174,28 @@ def test_parse_static_rates() -> None:
         parse_static_rates("USDRUB90")
 
 
-def test_supported_price_currencies_match_ui_contract() -> None:
-    from app.domain.normalization import ISO_4217_CODES, SUPPORTED_PRICE_CURRENCIES
+def test_currency_catalog_enabled_codes() -> None:
+    from app.services.currency_catalog import get_currency_catalog
 
-    assert SUPPORTED_PRICE_CURRENCIES == ("RUB", "USD", "CNY", "EUR", "KZT")
-    assert all(code in ISO_4217_CODES for code in SUPPORTED_PRICE_CURRENCIES)
+    get_currency_catalog.cache_clear()
+    catalog = get_currency_catalog()
+    codes = catalog.enabled_codes()
+    assert codes == [
+        "USD",
+        "EUR",
+        "CNY",
+        "RUB",
+        "KZT",
+        "GBP",
+        "SGD",
+        "HKD",
+        "AED",
+        "TRY",
+        "INR",
+        "JPY",
+        "KRW",
+        "CAD",
+        "AUD",
+    ]
+    assert catalog.minor_units("JPY") == 0
+    assert catalog.marketplace_supported("woocommerce", "USD")
