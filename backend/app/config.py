@@ -98,7 +98,7 @@ class Settings(BaseSettings):
         "https://api.frankfurter.app/latest,"
         "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base_lower}.json"
     )
-    fx_static_rates: str = "USD:RUB=90,USD:CNY=7.2,EUR:USD=1.08,EUR:RUB=97,CNY:RUB=12.5"
+    fx_static_rates: str = "USD:RUB=82.58,USD:CNY=6.69,EUR:USD=1.08,EUR:RUB=89.62,CNY:RUB=12.33"
 
     # Настройки Telegram Bot API и Mini App
     telegram_bot_token: str = ""

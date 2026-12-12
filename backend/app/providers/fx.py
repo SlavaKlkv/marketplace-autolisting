@@ -18,6 +18,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.domain.normalization import ISO_4217_CODES
@@ -170,15 +171,55 @@ class HttpExchangeRateProvider:
         return rate
 
 
+class DatabaseExchangeRateProvider:
+    """Читает последний сохранённый курс из таблицы `price_conversions` (поддерживает обратный курс)."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
+        base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
+        if base == target:
+            return Decimal(1)
+        try:
+            direct = self._session.execute(
+                select(PriceConversion.rate)
+                .where(
+                    PriceConversion.from_currency == base,
+                    PriceConversion.to_currency == target,
+                )
+                .order_by(desc(PriceConversion.rate_timestamp), desc(PriceConversion.created_at))
+                .limit(1)
+            ).scalar_one_or_none()
+            if direct is not None and direct > 0:
+                return parse_rate(direct)
+            inverse = self._session.execute(
+                select(PriceConversion.rate)
+                .where(
+                    PriceConversion.from_currency == target,
+                    PriceConversion.to_currency == base,
+                )
+                .order_by(desc(PriceConversion.rate_timestamp), desc(PriceConversion.created_at))
+                .limit(1)
+            ).scalar_one_or_none()
+            if inverse is not None and inverse > 0:
+                return (Decimal(1) / parse_rate(inverse)).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+        except Exception as exc:
+            raise ExchangeRateError("БД курсов временно недоступна") from exc
+        raise ExchangeRateError(f"Нет сохранённого курса {base}→{target} в БД")
+
+
 class StaticOrHttpExchangeRateProvider:
-    """Цепочка HTTP-провайдеров по приоритету (если заданы) с откатом на статические курсы."""
+    """Цепочка: HTTP-провайдеры по приоритету → последний курс из БД → статические курсы."""
 
     def __init__(
         self,
         static: StaticExchangeRateProvider,
         http: HttpExchangeRateProvider | Sequence[HttpExchangeRateProvider] | None = None,
+        db: DatabaseExchangeRateProvider | None = None,
     ) -> None:
         self._static = static
+        self._db = db
         if http is None:
             self._http_providers: tuple[HttpExchangeRateProvider, ...] = ()
         elif isinstance(http, HttpExchangeRateProvider):
@@ -197,6 +238,15 @@ class StaticOrHttpExchangeRateProvider:
                 continue
             else:
                 self.last_source = "http"
+                return rate
+        if self._db is not None:
+            try:
+                rate = self._db.get_rate(base_currency=base_currency, target_currency=target_currency)
+            except ExchangeRateError as exc:
+                if exc.code == "FX_INVALID_CURRENCY":
+                    raise
+            else:
+                self.last_source = "db"
                 return rate
         self.last_source = "static"
         return self._static.get_rate(base_currency=base_currency, target_currency=target_currency)

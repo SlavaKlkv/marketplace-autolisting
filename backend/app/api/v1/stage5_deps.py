@@ -6,11 +6,14 @@ import hmac
 import logging
 
 from fastapi import Depends, Header
+from sqlalchemy.orm import Session
 
 from app.agents.card_content import CardContentAgent
 from app.config import Settings, get_settings
+from app.deps import get_sync_session
 from app.errors import AppError, ErrorCategory
 from app.providers.fx import (
+    DatabaseExchangeRateProvider,
     HttpExchangeRateProvider,
     StaticExchangeRateProvider,
     StaticOrHttpExchangeRateProvider,
@@ -55,12 +58,16 @@ def get_card_agent(
     return build_card_agent(settings, profile, tier="heavy")
 
 
-def get_exchange_rate_provider(settings: Settings = Depends(get_settings)) -> StaticOrHttpExchangeRateProvider:
-    """Цепочка HTTP-провайдеров курсов по приоритету с откатом на статические курсы из настроек."""
+def get_exchange_rate_provider(
+    settings: Settings = Depends(get_settings),
+    session: Session = Depends(get_sync_session),
+) -> StaticOrHttpExchangeRateProvider:
+    """Цепочка курсов: HTTP-провайдеры по приоритету → последний курс из БД → статический фолбэк."""
     static = StaticExchangeRateProvider(parse_static_rates(settings.fx_static_rates))
     urls = [item.strip() for item in settings.fx_provider_url.split(",") if item.strip()]
     http_providers = [HttpExchangeRateProvider(url) for url in urls]
-    return StaticOrHttpExchangeRateProvider(static, http_providers or None)
+    db_provider = DatabaseExchangeRateProvider(session) if settings.environment != "test" else None
+    return StaticOrHttpExchangeRateProvider(static, http_providers or None, db=db_provider)
 
 
 def get_media_storage(settings: Settings = Depends(get_settings)) -> S3StorageService:

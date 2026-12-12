@@ -215,3 +215,53 @@ def test_fx_provider_cascade_fallback_and_url_templates() -> None:
     assert chained.last_source == "http"
     assert failing_client.calls[0]["url"] == "https://open.er-api.com/v6/latest/USD"
     assert cdn_client.calls[0]["url"].endswith("/currencies/usd.json")
+
+
+def test_fx_provider_falls_back_to_db_before_static() -> None:
+    """При отказе HTTP провайдер берёт последний курс из БД и только потом static."""
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.models import Base, PriceConversion, ProcessingJob
+    from app.providers.fx import (
+        DatabaseExchangeRateProvider,
+        StaticExchangeRateProvider,
+        StaticOrHttpExchangeRateProvider,
+    )
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(engine)
+    with SessionLocal() as session:
+        job = ProcessingJob(id=uuid4(), workflow_status="DONE")
+        session.add(job)
+        session.add(
+            PriceConversion(
+                processing_job_id=job.id,
+                from_currency="USD",
+                to_currency="RUB",
+                rate=Decimal("83.45"),
+                rate_timestamp=datetime.now(UTC),
+                provider="open.er-api",
+                snapshot_fingerprint="fp-db",
+            )
+        )
+        session.commit()
+
+        failing_http = HttpExchangeRateProvider(
+            "https://open.er-api.com/v6/latest/{base}",
+            client=_FakeHttpClient([httpx.ConnectError("down"), httpx.ConnectError("down")]),  # type: ignore[arg-type]
+        )
+        db_provider = DatabaseExchangeRateProvider(session)
+        static = StaticExchangeRateProvider({("USD", "RUB"): Decimal("80"), ("EUR", "RUB"): Decimal("90")})
+        chained = StaticOrHttpExchangeRateProvider(static, [failing_http], db=db_provider)
+
+        assert chained.get_rate(base_currency="USD", target_currency="RUB") == Decimal("83.45")
+        assert chained.last_source == "db"
+        # Если пары нет в БД — откат на static
+        assert chained.get_rate(base_currency="EUR", target_currency="RUB") == Decimal("90")
+        assert chained.last_source == "static"
+    engine.dispose()
