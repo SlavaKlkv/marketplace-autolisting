@@ -20,10 +20,25 @@ describe('Admin sections', () => {
       />,
     );
 
+    expect(screen.getByPlaceholderText('Токен')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'tok' } });
     expect(onTokenChange).toHaveBeenCalledWith('tok');
     fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
     expect(onLoadJobs).toHaveBeenCalledOnce();
+  });
+
+  it('AdminAuthSection в DEV показывает пояснение у плейсхолдера токена', () => {
+    renderWithProviders(
+      <AdminAuthSection
+        token=""
+        onTokenChange={vi.fn()}
+        busy={false}
+        onLoadJobs={vi.fn()}
+        environment="dev"
+      />,
+    );
+
+    expect(screen.getByPlaceholderText('Токен (в DEV можно оставить пустым)')).toBeInTheDocument();
   });
 
   it('AdminJobsListSection показывает empty, открывает по ID и из карточки списка, сворачивает inline-детали', () => {

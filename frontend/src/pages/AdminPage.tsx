@@ -1,12 +1,17 @@
 import { Stack, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 
+import type { MetaPayload } from '../api/meta';
 import { AdminAuthSection } from '../components/sections/AdminAuthSection';
 import { AdminJobDetailSection } from '../components/sections/AdminJobDetailSection';
 import { AdminJobsListSection } from '../components/sections/AdminJobsListSection';
 import { useAdminWorkspace } from '../hooks/useAdminWorkspace';
 
-export function AdminPage() {
+interface AdminPageProps {
+  environment?: MetaPayload['environment'];
+}
+
+export function AdminPage({ environment }: AdminPageProps) {
   const admin = useAdminWorkspace();
   const isDesktop = useMediaQuery('(min-width: 960px)') ?? false;
   const jobBusy = admin.loadingJob || admin.restarting;
@@ -24,6 +29,7 @@ export function AdminPage() {
         onActorChange={admin.setActor}
         busy={admin.loadingJobs}
         onLoadJobs={() => void admin.loadJobs()}
+        environment={environment}
       />
 
       <div className="mp-admin-workspace" data-has-detail={showSideDetail ? 'true' : 'false'}>

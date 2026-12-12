@@ -199,7 +199,7 @@ function ShellContent() {
           <MiniAppPage meta={meta} isActive={route === 'miniapp'} />
         </div>
         <div hidden={route !== 'admin'}>
-          <AdminPage />
+          <AdminPage environment={meta?.environment} />
         </div>
       </Stack>
     </Container>

@@ -12,6 +12,11 @@ export const adminKeys = {
     en: 'Token',
     'zh-CN': '令牌',
   },
+  adminTokenPlaceholderDev: {
+    ru: 'Токен (в DEV можно оставить пустым)',
+    en: 'Token (can be empty in DEV)',
+    'zh-CN': '令牌（开发环境可留空）',
+  },
   adminLoadJobs: {
     ru: 'Показать загрузки',
     en: 'Show uploads',
