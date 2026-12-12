@@ -221,11 +221,6 @@ class ResilientTextRouter:
         """Возвращает упорядоченный список кандидатов маршрутизации (с учётом tier, free discovery и fallback)."""
         effective_tier = tier or self._default_tier
         candidates = list(self._candidates)
-        if effective_tier == "heavy":
-            paid = [item for item in candidates if not item.is_free]
-            if paid:
-                return paid
-
         seen = {item.key for item in candidates}
         if self._discovery is not None:
             for model_id in self._discovery.list_free_vision_models():
@@ -238,6 +233,11 @@ class ResilientTextRouter:
             if auto_item.key not in seen:
                 seen.add(auto_item.key)
                 candidates.append(auto_item)
+        if effective_tier == "heavy":
+            paid = [item for item in candidates if not item.is_free]
+            if paid:
+                free = [item for item in candidates if item.is_free]
+                return [*paid, *free]
         return candidates
 
     def close(self) -> None:
@@ -310,7 +310,7 @@ class ResilientTextRouter:
     ) -> dict[str, Any]:
         candidates = self.build_candidates()
         has_paid = any(not c.is_free for c in candidates)
-        escalate_to_paid = self._default_tier == "heavy"
+        escalate_to_paid = False
         last_exc: Exception | None = None
         tried_any = False
 

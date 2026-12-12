@@ -180,17 +180,18 @@ class ResilientVisionRouter:
         for item in self._priority_candidates:
             _append(item.provider, item.model)
 
-        if tier == "heavy":
-            paid = [item for item in candidates if not item.is_free]
-            if paid:
-                return paid
-
         if self._discovery is not None:
             for model_id in self._discovery.list_free_vision_models():
                 _append("openrouter", model_id)
 
         if self._auto_free_fallback:
             _append("openrouter", "openrouter/free")
+
+        if tier == "heavy":
+            paid = [item for item in candidates if not item.is_free]
+            if paid:
+                free = [item for item in candidates if item.is_free]
+                return [*paid, *free]
 
         return candidates
 
@@ -245,7 +246,7 @@ class ResilientVisionRouter:
             raise ValueError("Нет доступных VLM-провайдеров для обработки изображения")
 
         has_paid = any(not c.is_free for c in candidates)
-        escalate_to_paid = tier == "heavy"
+        escalate_to_paid = False
         last_exc: Exception | None = None
         tried_any = False
 

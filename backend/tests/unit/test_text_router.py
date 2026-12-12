@@ -235,13 +235,17 @@ def test_text_router_supports_discover_free_and_auto_free_fallback() -> None:
 
 
 def test_text_router_heavy_tier_skips_free_models_and_reactive_escalation() -> None:
-    """Режим heavy пропускает :free модели; в standard невалидный JSON от :free сразу эскалирует в платные."""
+    """В heavy сначала идут платные, а :free — fallback в конце; при реактивной эскалации :free больше не вызываются."""
     router_heavy = ResilientTextRouter(
         openrouter_api_key="or-key",
         model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
         default_tier="heavy",
     )
-    assert [(c.provider, c.model) for c in router_heavy.build_candidates()] == [("openrouter", "paid-a")]
+    assert [(c.provider, c.model) for c in router_heavy.build_candidates()] == [
+        ("openrouter", "paid-a"),
+        ("openrouter", "free-a:free"),
+        ("openrouter", "free-b:free"),
+    ]
 
     calls: list[str] = []
 
