@@ -125,25 +125,34 @@ body {
 
 .mp-shell-header {
   display: grid;
-  /* AI между ролью и локалью в одном ряду — не над шапкой */
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* Роль слева, тема+язык справа — без вертикального столбика */
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
-    'brand brand theme'
-    'role ai locale';
-  align-items: center;
+    'brand brand'
+    'role utils';
+  align-items: start;
   column-gap: 8px;
   row-gap: 10px;
   width: 100%;
 }
 
 .mp-shell-utils {
-  display: contents;
+  grid-area: utils;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+  align-self: start;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: max-content;
+  max-width: 100%;
 }
 
 @media (min-width: 768px) {
   .mp-shell-header {
-    /* Равные боковые колонки — роль в оптическом центре шапки */
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    /* Бренд + роль слева, utils справа */
+    grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-areas: 'brand role utils';
     align-items: center;
     column-gap: 12px;
@@ -154,7 +163,8 @@ body {
   }
 
   .mp-shell-role {
-    justify-self: center;
+    justify-self: start;
+    align-self: center;
     max-width: none;
     border-radius: 999px;
     padding: 3px;
@@ -170,29 +180,8 @@ body {
   }
 
   .mp-shell-utils {
-    grid-area: utils;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    justify-self: end;
+    align-self: center;
     flex-wrap: nowrap;
-    justify-content: flex-end;
-    width: max-content;
-    max-width: 100%;
-  }
-
-  .mp-shell-ai,
-  .mp-shell-locale,
-  .mp-shell-header .mp-theme-pill {
-    flex-shrink: 0;
-  }
-
-  .mp-shell-ai {
-    justify-self: auto;
-  }
-
-  .mp-shell-locale {
-    max-width: none;
   }
 
   .mp-shell-role .mantine-SegmentedControl-label,
@@ -211,11 +200,7 @@ body {
   min-width: 0;
 }
 
-/* Не `>`: при display:contents у .mp-shell-utils плашка — DOM-внук шапки */
 .mp-shell-header .mp-theme-pill {
-  grid-area: theme;
-  justify-self: end;
-  align-self: center;
   flex-shrink: 0;
   width: max-content;
 }
@@ -223,15 +208,12 @@ body {
 .mp-shell-role {
   grid-area: role;
   justify-self: start;
-  align-self: center;
+  align-self: start;
   min-width: 0;
   max-width: 100%;
 }
 
 .mp-shell-locale {
-  grid-area: locale;
-  justify-self: end;
-  align-self: center;
   flex-shrink: 0;
   width: max-content;
   max-width: 100%;
@@ -240,16 +222,14 @@ body {
 }
 
 .mp-shell-ai {
-  grid-area: ai;
-  justify-self: center;
-  align-self: center;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   max-width: 100%;
   min-width: 0;
 }
 
-/* AI-бейдж компактный, по центру между ролью и локалью */
+/* AI-бейдж компактный в группе utils справа */
 .mp-shell-ai .mantine-Badge-root {
   height: auto;
   min-height: calc(28px * var(--mantine-scale, 1));
@@ -280,33 +260,6 @@ body {
   white-space: nowrap;
   padding-inline: 8px;
   line-height: 1.2;
-}
-
-/* Очень узкие экраны: столбик, AI между ролью и локалью */
-@media (max-width: 359px) {
-  .mp-shell-header {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'brand'
-      'theme'
-      'role'
-      'ai'
-      'locale';
-    column-gap: 0;
-  }
-
-  .mp-shell-header .mp-theme-pill,
-  .mp-shell-role,
-  .mp-shell-locale,
-  .mp-shell-ai {
-    justify-self: center;
-  }
-
-  .mp-shell-role.mantine-SegmentedControl-root,
-  .mp-shell-locale.mantine-SegmentedControl-root {
-    width: max-content;
-    max-width: 100%;
-  }
 }
 
 /* Бейджи: текст остаётся внутри, без вертикального/горизонтального вылета */
