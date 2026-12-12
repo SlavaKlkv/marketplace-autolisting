@@ -340,14 +340,17 @@ body {
 .mp-step-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  /* Как у shell-контролов — учитываем --mantine-scale (1.4 на ≥900px) */
+  gap: calc(8px * var(--mantine-scale, 1));
+  padding: calc(6px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
   border-radius: 999px;
-  font-size: 13px;
+  font-size: calc(13px * var(--mantine-scale, 1));
   font-weight: 500;
+  line-height: 1.25;
   border: 1px solid var(--line);
   background-color: var(--panel);
   color: var(--muted);
+  box-sizing: border-box;
 }
 
 .mp-step-chip[data-state='active'] {
@@ -365,13 +368,14 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: calc(20px * var(--mantine-scale, 1));
+  height: calc(20px * var(--mantine-scale, 1));
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--mantine-scale, 1));
   font-weight: 700;
   background-color: var(--panel-2);
   color: var(--muted);
+  flex-shrink: 0;
 }
 
 .mp-step-chip[data-state='active'] .mp-step-num {
