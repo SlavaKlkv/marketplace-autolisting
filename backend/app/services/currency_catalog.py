@@ -101,22 +101,7 @@ class CurrencyCatalog(BaseModel):
 
 
 def _builtin_catalog() -> CurrencyCatalog:
-    """Встроенный фолбэк, если YAML недоступен."""
-    codes_two = [
-        "USD",
-        "EUR",
-        "CNY",
-        "RUB",
-        "KZT",
-        "GBP",
-        "SGD",
-        "HKD",
-        "AED",
-        "TRY",
-        "INR",
-        "CAD",
-        "AUD",
-    ]
+    """Встроенный фолбэк, если YAML недоступен (порядок = configs/currencies/default.yaml)."""
     aliases = {
         "USD": ["$"],
         "EUR": ["€"],
@@ -125,15 +110,28 @@ def _builtin_catalog() -> CurrencyCatalog:
         "KZT": ["₸"],
         "GBP": ["£"],
     }
-    entries = [
-        CurrencyEntry(code=code, minor_units=2, enabled=True, aliases=aliases.get(code, [])) for code in codes_two
+    # Порядок и minor_units совпадают с YAML-каталогом.
+    specs: list[tuple[str, int]] = [
+        ("USD", 2),
+        ("EUR", 2),
+        ("CNY", 2),
+        ("RUB", 2),
+        ("KZT", 2),
+        ("GBP", 2),
+        ("SGD", 2),
+        ("HKD", 2),
+        ("AED", 2),
+        ("TRY", 2),
+        ("INR", 2),
+        ("JPY", 0),
+        ("KRW", 0),
+        ("CAD", 2),
+        ("AUD", 2),
     ]
-    entries.extend(
-        [
-            CurrencyEntry(code="JPY", minor_units=0, enabled=True),
-            CurrencyEntry(code="KRW", minor_units=0, enabled=True),
-        ]
-    )
+    entries = [
+        CurrencyEntry(code=code, minor_units=units, enabled=True, aliases=aliases.get(code, []))
+        for code, units in specs
+    ]
     return CurrencyCatalog(
         code="default",
         version="builtin",
@@ -191,10 +189,15 @@ def resolve_currency_catalog_for_settings(settings: Settings) -> CurrencyCatalog
 
 @lru_cache(maxsize=1)
 def get_currency_catalog() -> CurrencyCatalog:
-    """Кэш на процесс: путь repo configs (для domain-слоя без Settings).
+    """Кэш на процесс: /app/configs → repo configs → builtin (для domain-слоя без Settings).
 
     В runtime API/воркеров предпочтителен `resolve_currency_catalog_for_settings`.
     Кэш сбрасывается через `get_currency_catalog.cache_clear()` в тестах.
     """
-    repo_dir = Path(__file__).resolve().parents[3] / "configs" / "currencies"
-    return resolve_currency_catalog(repo_dir, "default")
+    for directory in (
+        Path("/app/configs/currencies"),
+        Path(__file__).resolve().parents[3] / "configs" / "currencies",
+    ):
+        if directory.is_dir():
+            return resolve_currency_catalog(directory, "default")
+    return _builtin_catalog()
