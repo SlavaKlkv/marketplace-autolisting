@@ -33,7 +33,7 @@ logger = get_logger(__name__)
 
 
 def build_text_provider(settings: Settings) -> ModelProvider | None:
-    """Создаёт текстовый роутер по `VLM_MODEL_PRIORITY` (Gemini + OpenRouter)."""
+    """Создаёт текстовый роутер по `TEXT_MODEL_PRIORITY` (с откатом на `VLM_MODEL_PRIORITY`)."""
     if not settings.openrouter_text_model.strip() and not settings.gemini_api_key.strip():
         return None
     router = ResilientTextRouter(
@@ -41,8 +41,11 @@ def build_text_provider(settings: Settings) -> ModelProvider | None:
         gemini_base_url=settings.gemini_base_url,
         openrouter_api_key=settings.openrouter_api_key,
         openrouter_url=settings.openrouter_chat_completions_url,
-        model_priority=settings.vlm_model_priority,
+        model_priority=settings.effective_text_model_priority,
         openrouter_fallback_model=settings.openrouter_text_model,
+        discover_free=settings.vlm_openrouter_discover_free,
+        auto_free_fallback=settings.vlm_openrouter_auto_free_fallback,
+        models_cache_seconds=settings.vlm_openrouter_models_cache_seconds,
         timeout_seconds=settings.vlm_request_timeout_seconds,
         cooldown_seconds=settings.vlm_cooldown_seconds,
         timeout_cooldown_seconds=settings.vlm_timeout_cooldown_seconds,

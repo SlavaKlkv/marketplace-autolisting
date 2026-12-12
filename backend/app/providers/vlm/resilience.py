@@ -45,12 +45,14 @@ class OpenRouterFreeModelDiscovery:
         cache_seconds: int = 900,
         timeout_seconds: float = 15.0,
         client: httpx.Client | None = None,
+        require_vision: bool = True,
     ) -> None:
         self._api_key = api_key
         self._models_url = models_url
         self._cache_seconds = cache_seconds
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
+        self._require_vision = require_vision
         self._lock = threading.Lock()
         self._cached_models: list[str] = []
         self._cached_at: float | None = None
@@ -61,16 +63,17 @@ class OpenRouterFreeModelDiscovery:
             self._client.close()
 
     @staticmethod
-    def _is_free_vision_model(entry: Any) -> bool:
+    def _is_free_vision_model(entry: Any, *, require_vision: bool = True) -> bool:
         if not isinstance(entry, dict):
             return False
         model_id = str(entry.get("id") or "").strip()
         if not model_id or model_id == "openrouter/free":
             return False
         arch = entry.get("architecture") or {}
-        modalities = arch.get("input_modalities") or []
-        if not isinstance(modalities, list) or "image" not in modalities:
-            return False
+        if require_vision:
+            modalities = arch.get("input_modalities") or []
+            if not isinstance(modalities, list) or "image" not in modalities:
+                return False
         output_modalities = arch.get("output_modalities")
         if isinstance(output_modalities, list) and "text" not in output_modalities:
             return False
@@ -97,7 +100,7 @@ class OpenRouterFreeModelDiscovery:
                 discovered: list[str] = []
                 seen: set[str] = set()
                 for item in raw_data:
-                    if not self._is_free_vision_model(item):
+                    if not self._is_free_vision_model(item, require_vision=self._require_vision):
                         continue
                     model_id = str(item["id"]).strip()
                     if model_id not in seen:

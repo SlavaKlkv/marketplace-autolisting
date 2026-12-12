@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     openrouter_chat_completions_url: str = "https://openrouter.ai/api/v1/chat/completions"
     # Текстовая модель для Card Content / правок пользователя (пусто — детерминированный генератор)
     openrouter_text_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    text_model_priority: str = ""
     vlm_model_priority: str = (
         "gemini:gemini-4-hydrogen,"
         "gemini:gemini-3.8-flash,"
@@ -159,6 +160,11 @@ class Settings(BaseSettings):
     ocr_fallback: Literal["docling"] = "docling"
     ocr_native_char_threshold: int = Field(default=200, ge=0)
     ocr_empty_min_chars: int = Field(default=1, ge=0)
+
+    @property
+    def effective_text_model_priority(self) -> str:
+        """Возвращает TEXT_MODEL_PRIORITY или откатывается к VLM_MODEL_PRIORITY, если он не задан."""
+        return self.text_model_priority.strip() or self.vlm_model_priority
 
     @property
     def vlm_primary_model(self) -> str:

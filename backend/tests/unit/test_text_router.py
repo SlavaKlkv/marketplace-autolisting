@@ -172,3 +172,63 @@ def test_build_text_provider_respects_vlm_model_priority_with_gemini_only() -> N
         openrouter_api_key="",
     )
     assert build_text_provider(empty_settings) is None
+
+
+def test_build_text_provider_prefers_text_model_priority_and_falls_back_to_vlm() -> None:
+    """build_text_provider использует TEXT_MODEL_PRIORITY, а при пустом значении откатывается на VLM_MODEL_PRIORITY."""
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        gemini_api_key="gem-key",
+        openrouter_api_key="or-key",
+        text_model_priority="openrouter:text-primary:free,gemini:gemini-3.8-flash",
+        vlm_model_priority="gemini:gemini-4-hydrogen",
+        openrouter_text_model="",
+        vlm_openrouter_discover_free=False,
+        vlm_openrouter_auto_free_fallback=False,
+    )
+    provider = build_text_provider(settings)
+    assert isinstance(provider, ResilientTextRouter)
+    assert [(c.provider, c.model) for c in provider.build_candidates()] == [
+        ("openrouter", "text-primary:free"),
+        ("gemini", "gemini-3.8-flash"),
+    ]
+
+
+def test_text_router_supports_discover_free_and_auto_free_fallback() -> None:
+    """ResilientTextRouter поддерживает общий free-discovery (включая текстовые модели) и openrouter/free fallback."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/models")
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "nvidia/nemotron-3-ultra:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "paid/model",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0.0001", "completion": "0.0002"},
+                    },
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:explicit-model:free",
+        discover_free=True,
+        auto_free_fallback=True,
+        client=client,
+    )
+    assert [(c.provider, c.model) for c in router.build_candidates()] == [
+        ("openrouter", "explicit-model:free"),
+        ("openrouter", "nvidia/nemotron-3-ultra:free"),
+        ("openrouter", "openrouter/free"),
+    ]
+    router.close()
+    client.close()
