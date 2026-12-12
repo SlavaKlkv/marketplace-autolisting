@@ -29,11 +29,29 @@ def get_content_profile(settings: Settings = Depends(get_settings)) -> ContentPr
     return resolve_content_profile_for_settings(settings)
 
 
+def is_ai_access_required(settings: Settings) -> bool:
+    """Требуется ли токен `X-AI-Token` для вызова облачных LLM/VLM."""
+    return bool(settings.ai_access_token.strip()) or settings.environment == "prod"
+
+
+def is_ai_authorized(settings: Settings, x_ai_token: str | None) -> bool:
+    """Проверяет право на вызов облачных LLM/VLM по заголовку `X-AI-Token`."""
+    expected = settings.ai_access_token.strip()
+    if not expected:
+        return settings.environment != "prod"
+    if not x_ai_token:
+        return False
+    return hmac.compare_digest(x_ai_token, expected)
+
+
 def get_card_agent(
     profile: ContentProfileContract = Depends(get_content_profile),
     settings: Settings = Depends(get_settings),
+    x_ai_token: str | None = Header(default=None),
 ) -> CardContentAgent:
-    """Card Content Agent для ручной регенерации/правок (heavy-слой: сразу сильные платные модели)."""
+    """Card Content Agent: heavy-слой при валидном `X-AI-Token`, иначе базовый deterministic-режим."""
+    if not is_ai_authorized(settings, x_ai_token):
+        return build_card_agent(settings, profile, deterministic=True)
     return build_card_agent(settings, profile, tier="heavy")
 
 

@@ -1,5 +1,30 @@
 /** Общий HTTP-транспорт для JSON API (`/api/v1/...`). */
 
+const AI_TOKEN_STORAGE_KEY = 'mpa_ai_token';
+
+/** Возвращает сохранённый на устройстве токен доступа к AI-моделям. */
+export function getStoredAiToken(): string {
+  try {
+    return window.localStorage.getItem(AI_TOKEN_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Сохраняет или сбрасывает токен доступа к AI-моделям в `localStorage`. */
+export function setStoredAiToken(token: string): void {
+  try {
+    const trimmed = token.trim();
+    if (trimmed) {
+      window.localStorage.setItem(AI_TOKEN_STORAGE_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(AI_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // недоступный localStorage (например, приватный режим WebView)
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
@@ -43,6 +68,10 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
   if (options.adminActor) {
     headers['X-Admin-Actor'] = options.adminActor;
   }
+  const aiToken = getStoredAiToken();
+  if (aiToken) {
+    headers['X-AI-Token'] = aiToken;
+  }
   const response = await fetch(path, {
     method: options.method ?? 'GET',
     headers,
@@ -56,9 +85,14 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
 
 /** Бинарная POST-загрузка файла в API (например, фотография карточки). */
 export async function uploadBinary<T>(path: string, body: Blob, contentType: string): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': contentType };
+  const aiToken = getStoredAiToken();
+  if (aiToken) {
+    headers['X-AI-Token'] = aiToken;
+  }
   const response = await fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': contentType },
+    headers,
     body,
   });
   if (!response.ok) {

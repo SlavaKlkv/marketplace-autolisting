@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.errors import AppError
-from app.models import ProcessingStageRun, SourceDocument
+from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.vlm import OpenRouterVisionProvider, ResilientVisionRouter, iter_pdf_pages_jpeg
 from app.services.ai_budget import AIBudgetService
@@ -113,6 +113,9 @@ def extract_rows_via_vlm(
 ) -> list[dict[str, Any]]:
     """Извлекает товары через VLM-роутер (Gemini + OpenRouter) с потоковым рендерингом и resume."""
     stage_run_id = extract_run.id
+    job = session.get(ProcessingJob, job_id)
+    if job is not None and (job.settings_snapshot or {}).get("vlm_disabled"):
+        return []
     if not settings.gemini_api_key.strip() and not settings.openrouter_api_key.strip():
         return []
 

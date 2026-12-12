@@ -1,8 +1,9 @@
 """Сводный роутер `/api/v1` и базовый endpoint метаданных."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 
 from app.api.v1 import admin, cards, exports, jobs, marketplace, uploads
+from app.api.v1.stage5_deps import is_ai_access_required, is_ai_authorized
 from app.config import Settings, get_settings
 from app.schemas.common import MetaResponse, SystemLimitsResponse
 from app.schemas.enums import SupportedLocale, SupportedSourceFormat
@@ -11,8 +12,11 @@ api_v1_router = APIRouter()
 
 
 @api_v1_router.get("/meta", response_model=MetaResponse, tags=["meta"], summary="Метаданные платформы и лимиты")
-async def get_meta(settings: Settings = Depends(get_settings)) -> MetaResponse:
-    """Возвращает активные лимиты, поддерживаемые форматы и локали для Mini App и админки."""
+async def get_meta(
+    settings: Settings = Depends(get_settings),
+    x_ai_token: str | None = Header(default=None),
+) -> MetaResponse:
+    """Возвращает активные лимиты, поддерживаемые форматы, локали и статус AI-доступа."""
     return MetaResponse(
         app_name=settings.app_name,
         environment=settings.environment,
@@ -28,6 +32,8 @@ async def get_meta(settings: Settings = Depends(get_settings)) -> MetaResponse:
         ),
         external_search_enabled=settings.external_search_enabled,
         ai_attribute_generation_enabled=settings.ai_attribute_generation_enabled,
+        ai_access_required=is_ai_access_required(settings),
+        ai_access_authorized=is_ai_authorized(settings, x_ai_token),
     )
 
 

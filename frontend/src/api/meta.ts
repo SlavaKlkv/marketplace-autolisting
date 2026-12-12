@@ -18,6 +18,8 @@ export interface MetaPayload {
   limits: SystemLimits;
   external_search_enabled: boolean;
   ai_attribute_generation_enabled: boolean;
+  ai_access_required?: boolean;
+  ai_access_authorized?: boolean;
 }
 
 export const fetchMeta = () => request<MetaPayload>('/api/v1/meta');

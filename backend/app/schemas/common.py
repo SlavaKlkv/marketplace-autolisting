@@ -42,3 +42,5 @@ class MetaResponse(BaseModel):
     limits: SystemLimitsResponse
     external_search_enabled: bool
     ai_attribute_generation_enabled: bool
+    ai_access_required: bool = False
+    ai_access_authorized: bool = True

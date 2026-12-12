@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
 import { fetchMeta } from './api/client';
+import { AiAccessControl } from './components/AiAccessControl';
 import { BrandLogo } from './components/BrandLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AdminPage } from './pages/AdminPage';
@@ -139,7 +140,7 @@ function ShellContent() {
     }
   }, [i18n]);
 
-  const { data: meta } = useQuery({
+  const { data: meta, refetch: refetchMeta } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
   });
@@ -177,6 +178,7 @@ function ShellContent() {
           />
 
           <div className="mp-shell-utils">
+            <AiAccessControl meta={meta} onTokenChanged={() => void refetchMeta()} />
             <SegmentedControl
               className="mp-shell-locale"
               aria-label={t('localeLabel')}
