@@ -39,7 +39,7 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
             api_key=openrouter_key,
             primary_model=settings.vlm_primary_model,
             url=settings.openrouter_chat_completions_url,
-            timeout_seconds=settings.vlm_request_timeout_seconds,
+            timeout_seconds=settings.llm_request_timeout_seconds,
         )
         return provider, True
 
@@ -51,17 +51,17 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
         model_priority=settings.vlm_model_priority,
         discover_free=settings.openrouter_discover_free,
         auto_free_fallback=settings.openrouter_auto_free_fallback,
-        models_cache_seconds=settings.vlm_openrouter_models_cache_seconds,
-        timeout_seconds=settings.vlm_request_timeout_seconds,
-        cooldown_seconds=settings.vlm_cooldown_seconds,
-        timeout_cooldown_seconds=settings.vlm_timeout_cooldown_seconds,
+        models_cache_seconds=settings.openrouter_models_cache_seconds,
+        timeout_seconds=settings.llm_request_timeout_seconds,
+        cooldown_seconds=settings.llm_cooldown_seconds,
+        timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,
         max_concurrency=settings.vlm_concurrency,
         openrouter_provider=(
             OpenRouterVisionProvider(
                 api_key=openrouter_key,
                 primary_model=settings.vlm_primary_model,
                 url=settings.openrouter_chat_completions_url,
-                timeout_seconds=settings.vlm_request_timeout_seconds,
+                timeout_seconds=settings.llm_request_timeout_seconds,
             )
             if is_monkeypatched and openrouter_key
             else None

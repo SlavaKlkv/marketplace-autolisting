@@ -108,20 +108,19 @@ class Settings(BaseSettings):
     openrouter_text_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
     text_model_priority: str = ""
     vlm_model_priority: str = (
-        "gemini:gemini-4-hydrogen,"
-        "gemini:gemini-3.8-flash,"
         "openrouter:nvidia/nemotron-3.5-super-vl:free,"
-        "gemini:gemini-3.5-flash-lite,"
-        "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+        "openrouter:google/gemma-4-31b-it:free,"
+        "gemini:gemini-3.8-flash,"
+        "gemini:gemini-4-hydrogen"
     )
     openrouter_discover_free: bool = True
-    vlm_openrouter_models_cache_seconds: int = Field(default=900, ge=60)
+    openrouter_models_cache_seconds: int = Field(default=900, ge=60)
     openrouter_auto_free_fallback: bool = True
+    llm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
+    llm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
+    llm_request_timeout_seconds: float = Field(default=60.0, gt=0)
     vlm_concurrency: int = Field(default=3, ge=1, le=8)
-    vlm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
-    vlm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
     vlm_max_resume_attempts: int = Field(default=3, ge=0)
-    vlm_request_timeout_seconds: float = Field(default=60.0, gt=0)
     vlm_max_consecutive_failures: int = Field(default=5, ge=1)
     vlm_stage_max_seconds: int = Field(default=1200, ge=60)
 
