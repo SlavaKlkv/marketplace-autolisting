@@ -13,13 +13,14 @@ from app.api.v1.cards.schemas import FxRatesResponse, FxRefreshResponse
 from app.api.v1.job_access import get_processing_job_or_404
 from app.api.v1.stage5_deps import get_exchange_rate_provider
 from app.deps import get_sync_session
+from app.domain.normalization import SUPPORTED_PRICE_CURRENCIES
 from app.models import ProductCard
 from app.providers.contracts import ExchangeRateProvider
 from app.providers.fx import ExchangeRateError, SnapshotExchangeRates, normalize_iso_currency
 from app.services import card_versioning as versioning
 from app.services.localization import required_fx_pairs
 
-_DEFAULT_TARGETS = "RUB,USD,EUR,CNY,GBP,KZT"
+_DEFAULT_TARGETS = ",".join(SUPPORTED_PRICE_CURRENCIES)
 
 
 @router.get("/fx-rates", response_model=FxRatesResponse)

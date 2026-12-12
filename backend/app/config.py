@@ -98,7 +98,8 @@ class Settings(BaseSettings):
         "https://api.frankfurter.app/latest,"
         "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{base_lower}.json"
     )
-    fx_static_rates: str = "USD:RUB=82.58,USD:CNY=6.69,EUR:USD=1.08,EUR:RUB=89.62,CNY:RUB=12.33"
+    # Хаб USD → поддерживаемые валюты цены (RUB/CNY/EUR/KZT); кросс считается через USD
+    fx_static_rates: str = "USD:RUB=82.58,USD:CNY=6.69,USD:EUR=0.9265,USD:KZT=470.39"
 
     # Настройки Telegram Bot API и Mini App
     telegram_bot_token: str = ""
