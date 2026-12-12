@@ -237,12 +237,6 @@ body {
   box-sizing: border-box;
 }
 
-.mp-shell-locale .mantine-SegmentedControl-label {
-  min-height: var(--mp-shell-ctrl-inner);
-  display: inline-flex;
-  align-items: center;
-}
-
 .mp-shell-ai {
   grid-area: ai;
   justify-self: center;
@@ -281,6 +275,9 @@ body {
 }
 
 .mp-shell-locale .mantine-SegmentedControl-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-shell-ctrl-inner);
   white-space: nowrap;
   padding-inline: 8px;
 }
