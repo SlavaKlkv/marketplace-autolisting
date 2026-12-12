@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from app.services.currency_catalog import (
 
 
 @pytest.fixture(autouse=True)
-def _clear_catalog_cache() -> None:
+def _clear_catalog_cache() -> Iterator[None]:
     get_currency_catalog.cache_clear()
     yield
     get_currency_catalog.cache_clear()
