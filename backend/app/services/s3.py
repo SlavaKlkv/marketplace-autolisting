@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from typing import Any
+from urllib.parse import quote
 import uuid
 
 import boto3
@@ -14,6 +15,21 @@ from botocore.exceptions import ClientError
 from app.config import Settings
 from app.errors import AppError, ErrorCategory, UploadErrorCode
 from app.services.mime_sniff import sniff_format
+
+
+def ascii_safe_s3_metadata(metadata: dict[str, str] | None) -> dict[str, str]:
+    """Кодирует значения user-metadata в ASCII: boto3/S3 допускают только ASCII в HTTP-заголовках."""
+    if not metadata:
+        return {}
+    encoded: dict[str, str] = {}
+    for key, value in metadata.items():
+        try:
+            value.encode("ascii")
+        except UnicodeEncodeError:
+            encoded[key] = quote(value, safe="")
+        else:
+            encoded[key] = value
+    return encoded
 
 
 @dataclass(slots=True)
@@ -191,7 +207,7 @@ class S3StorageService:
                 Key=key,
                 Body=data,
                 ContentType=content_type,
-                Metadata=metadata or {},
+                Metadata=ascii_safe_s3_metadata(metadata),
             )
         except Exception as exc:
             raise AppError(
