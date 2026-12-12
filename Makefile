@@ -1,5 +1,5 @@
 .PHONY: help \
-	env-init compose-config \
+	env-init compose-config sync-env-prod \
 	dev tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
 	test test-backend test-frontend lint clamav-smoke check \
 	migrate-dev migration-dev migrate-prod \
@@ -21,6 +21,12 @@ env-init: ## Создать .env.dev / .env.test / .env.prod из example-фай
 	@test -f .env.test || cp .env.test.example .env.test
 	@test -f .env.prod || cp .env.prod.example .env.prod
 	@echo "Готово: .env.dev .env.test .env.prod"
+
+sync-env-prod: ## Залить локальный .env.prod в GitHub Environment secret ENV_PROD_FILE (для CD → VPS)
+	@test -f .env.prod || { echo "ERROR: .env.prod не найден (сначала make env-init и заполните секреты)"; exit 1; }
+	@command -v gh >/dev/null || { echo "ERROR: нужен GitHub CLI (gh)"; exit 1; }
+	@gh secret set ENV_PROD_FILE --env production < .env.prod
+	@echo "ENV_PROD_FILE обновлён из .env.prod (Environment production). На следующем CD файл попадёт на VPS."
 
 compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / vps
 	@test -f .env.dev  || $(MAKE) env-init
