@@ -125,12 +125,13 @@ body {
 
 .mp-shell-header {
   display: grid;
-  /* Роль слева, тема+язык справа — без вертикального столбика */
-  grid-template-columns: auto minmax(0, 1fr);
+  /* Mobile: бренд → utils справа → роль по центру (без наложений) */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    'brand brand'
-    'role utils';
-  align-items: start;
+    'brand'
+    'utils'
+    'role';
+  align-items: center;
   column-gap: 8px;
   row-gap: 10px;
   width: 100%;
@@ -142,17 +143,18 @@ body {
   align-items: center;
   gap: 8px;
   justify-self: end;
-  align-self: start;
   flex-wrap: wrap;
   justify-content: flex-end;
   width: max-content;
   max-width: 100%;
+  /* Не сжимать детей — иначе пропадает «中文» */
+  min-width: 0;
 }
 
 @media (min-width: 768px) {
   .mp-shell-header {
-    /* Бренд + роль слева, utils справа */
-    grid-template-columns: auto auto minmax(0, 1fr);
+    /* Равные боковые колонки — роль в оптическом центре */
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     grid-template-areas: 'brand role utils';
     align-items: center;
     column-gap: 12px;
@@ -163,8 +165,7 @@ body {
   }
 
   .mp-shell-role {
-    justify-self: start;
-    align-self: center;
+    justify-self: center;
     max-width: none;
     border-radius: 999px;
     padding: 3px;
@@ -180,14 +181,8 @@ body {
   }
 
   .mp-shell-utils {
-    align-self: center;
     flex-wrap: nowrap;
-  }
-
-  .mp-shell-role .mantine-SegmentedControl-label,
-  .mp-shell-locale .mantine-SegmentedControl-label {
-    overflow: visible;
-    text-overflow: unset;
+    max-width: 100%;
   }
 
   .mp-shell-locale .mantine-SegmentedControl-label {
@@ -207,8 +202,8 @@ body {
 
 .mp-shell-role {
   grid-area: role;
-  justify-self: start;
-  align-self: start;
+  justify-self: center;
+  align-self: center;
   min-width: 0;
   max-width: 100%;
 }
@@ -216,9 +211,10 @@ body {
 .mp-shell-locale {
   flex-shrink: 0;
   width: max-content;
-  max-width: 100%;
+  max-width: none;
   /* Без фиксированной height — иначе label/indicator съезжают вниз/вверх */
   box-sizing: border-box;
+  overflow: visible;
 }
 
 .mp-shell-ai {
@@ -248,11 +244,13 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Роль/локаль — естественная высота SegmentedControl, без обрезки «中文» */
+/* Роль/локаль — естественная ширина, без обрезки «中文» */
 .mp-shell-role.mantine-SegmentedControl-root,
 .mp-shell-locale.mantine-SegmentedControl-root {
   width: max-content;
-  max-width: 100%;
+  max-width: none;
+  flex-shrink: 0;
+  overflow: visible;
 }
 
 .mp-shell-role .mantine-SegmentedControl-label,
@@ -260,6 +258,13 @@ body {
   white-space: nowrap;
   padding-inline: 8px;
   line-height: 1.2;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.mp-shell-role .mantine-SegmentedControl-control,
+.mp-shell-locale .mantine-SegmentedControl-control {
+  overflow: visible;
 }
 
 /* Бейджи: текст остаётся внутри, без вертикального/горизонтального вылета */
