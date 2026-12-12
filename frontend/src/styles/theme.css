@@ -125,13 +125,13 @@ body {
 
 .mp-shell-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* AI между ролью и локалью в одном ряду — не над шапкой */
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'ai ai'
-    'brand theme'
-    'role locale';
-  align-items: start;
-  column-gap: 10px;
+    'brand brand theme'
+    'role ai locale';
+  align-items: center;
+  column-gap: 8px;
   row-gap: 10px;
   width: 100%;
 }
@@ -223,6 +223,7 @@ body {
 .mp-shell-role {
   grid-area: role;
   justify-self: start;
+  align-self: center;
   min-width: 0;
   max-width: 100%;
 }
@@ -230,67 +231,66 @@ body {
 .mp-shell-locale {
   grid-area: locale;
   justify-self: end;
+  align-self: center;
   flex-shrink: 0;
   width: max-content;
   max-width: 100%;
-  height: var(--mp-shell-ctrl-h);
+  /* Без фиксированной height — иначе label/indicator съезжают вниз/вверх */
   box-sizing: border-box;
 }
 
 .mp-shell-ai {
   grid-area: ai;
   justify-self: center;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   max-width: 100%;
   min-width: 0;
 }
 
-/* AI-бейдж той же высоты, что локаль и тема — без «провала» в ряду */
+/* AI-бейдж компактный, по центру между ролью и локалью */
 .mp-shell-ai .mantine-Badge-root {
-  height: var(--mp-shell-ctrl-h);
-  min-height: var(--mp-shell-ctrl-h);
+  height: auto;
+  min-height: calc(28px * var(--mantine-scale, 1));
   padding-inline: calc(10px * var(--mantine-scale, 1));
   font-size: calc(12px * var(--mantine-scale, 1));
   font-weight: 600;
   border-radius: 999px;
   box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
 }
 
 .mp-shell-ai .mantine-Badge-label {
-  line-height: 1;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Роль может сжиматься в оставшейся ширине; локаль — по содержимому, без обрезки «中文» */
-.mp-shell-role.mantine-SegmentedControl-root {
+/* Роль/локаль — естественная высота SegmentedControl, без обрезки «中文» */
+.mp-shell-role.mantine-SegmentedControl-root,
+.mp-shell-locale.mantine-SegmentedControl-root {
   width: max-content;
   max-width: 100%;
 }
 
-.mp-shell-role .mantine-SegmentedControl-label {
-  white-space: nowrap;
-  padding-inline: 8px;
-}
-
+.mp-shell-role .mantine-SegmentedControl-label,
 .mp-shell-locale .mantine-SegmentedControl-label {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--mp-shell-ctrl-inner);
   white-space: nowrap;
   padding-inline: 8px;
+  line-height: 1.2;
 }
 
-/* Очень узкие экраны: роль и локаль в столбик, без бокового наезда */
+/* Очень узкие экраны: столбик, AI между ролью и локалью */
 @media (max-width: 359px) {
   .mp-shell-header {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      'ai'
       'brand'
       'theme'
       'role'
+      'ai'
       'locale';
     column-gap: 0;
   }
