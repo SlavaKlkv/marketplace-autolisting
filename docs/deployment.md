@@ -46,19 +46,21 @@ ssh-keygen -t ed25519 -C "github-actions-mpa-deploy" -f ~/.ssh/mpa_deploy -N ""
 | `VPS_HOST` | Да | IP-адрес или домен VPS |
 | `VPS_USER` | Да | SSH-пользователь (например, `deploy`) |
 | `VPS_SSH_KEY` | Да | Приватный SSH-ключ (`~/.ssh/mpa_deploy`) |
-| `ENV_PROD_FILE` | Да | Полное содержимое production-файла `.env.prod` (CD материализует его на runner и отдельно `rsync` на VPS) |
 | `VPS_PORT` | Нет | SSH-порт (по умолчанию `22`) |
 | `VPS_KNOWN_HOSTS` | Нет | Результат `ssh-keyscan -H <VPS_HOST>` (если не задан, вычисляется автоматически) |
 
-Обновление `ENV_PROD_FILE` из локального канона (после правок `.env.prod` и **перед** production-деплоем / релизом):
+### Локальная заливка `.env.prod` на VPS
+
+CD **не** доставляет `.env.prod`. Файл с Mac на сервер кладёт `make sync-env-prod` (прямой `rsync` по SSH).
+
+1. Один раз: `cp .env.vps.example .env.vps` и заполните `VPS_HOST` (и при необходимости user/port/ключ) — те же значения, что в Environment `production`.
+2. При каждом production-деплое: **сначала** запустите деплой (тег / CD), **сразу после старта**, пока идут проверки/сборка на GitHub:
 
 ```bash
 make sync-env-prod
 ```
 
-Эквивалент вручную: `gh secret set ENV_PROD_FILE --env production < .env.prod`.
-
-На каждом CD файл на VPS перезаписывается снимком из этого secret. Локальный `.env.prod` ↔ GitHub Environment сами не синкаются — перед деплоем обязательно `make sync-env-prod`.
+Так заливка env идёт параллельно с CI/CD и успевает до шага `deploy.sh` на VPS. CD compose-`rsync` `.env.prod` не затирает.
 
 ### Variables
 
@@ -69,7 +71,7 @@ make sync-env-prod
 
 ## 3. Деплой и откат
 
-- **Релизный деплой по тегу:** влейте `develop` в `main`, затем опубликуйте тег (например, `git tag v0.1.0 && git push origin v0.1.0`) — workflow `CD` соберёт образы с этим тегом, зальёт `.env.prod` из `ENV_PROD_FILE` и обновит сервер.
+- **Релизный деплой по тегу:** влейте `develop` в `main`, опубликуйте тег (например, `git tag v0.1.0 && git push origin v0.1.0`), сразу выполните `make sync-env-prod` — CD соберёт образы и обновит сервер; `.env.prod` уже на VPS с компа.
 - **Ручной деплой или откат через GitHub Actions:** **Actions → CD → Run workflow**; чтобы откатиться без пересборки, укажите в поле `image_tag` нужный тег (например, `sha-102287c`).
 - **Ручной откат прямо на сервере:**
 

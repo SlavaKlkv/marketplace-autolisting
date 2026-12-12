@@ -4,9 +4,10 @@
 #   1. Автоматически запускается при публикации релизного тега v*.*.* (например, v0.1.0).
 #   2. Также поддерживает ручной запуск (workflow_dispatch) для деплоя или отката на конкретный IMAGE_TAG.
 #   3. Собирает и публикует production-образы backend, frontend и clamav в GHCR с кешем Buildx.
-#   4. Синхронизирует compose/deploy/configs на VPS по SSH, отдельно заливает `.env.prod`
-#      из Environment secret `ENV_PROD_FILE`, затем выполняет deploy/scripts/deploy.sh
+#   4. Синхронизирует compose/deploy/configs на VPS по SSH и выполняет deploy/scripts/deploy.sh
 #      (pre-deploy бэкап БД, pull образов, up -d --no-build, healthcheck, авто-откат при сбое).
+#      Файл `.env.prod` на VPS не трогает: его заливает разработчик/агент с машины через
+#      `make sync-env-prod` (параллельно с CI/CD после старта деплоя).
 
 name: CD
 
@@ -127,7 +128,7 @@ jobs:
       - name: Validate required VPS secrets
         run: |
           missing=0
-          for var_name in VPS_HOST VPS_USER VPS_SSH_KEY ENV_PROD_FILE; do
+          for var_name in VPS_HOST VPS_USER VPS_SSH_KEY; do
             if [[ -z "${!var_name:-}" ]]; then
               echo "::error::Missing required secret: $var_name (configure in GitHub Environment 'production')"
               missing=1
@@ -138,7 +139,6 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          ENV_PROD_FILE: ${{ secrets.ENV_PROD_FILE }}
 
       - name: Configure SSH
         run: |
@@ -157,23 +157,6 @@ jobs:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
 
-      - name: Materialize .env.prod from Environment secret
-        run: |
-          umask 077
-          # Содержимое secret пишем как есть (без интерпретации printf-%); финальный \n обязателен для dotenv.
-          printenv ENV_PROD_FILE > .env.prod
-          if [[ ! -s .env.prod ]]; then
-            echo "::error::ENV_PROD_FILE is empty"
-            exit 1
-          fi
-          if [[ "$(tail -c1 .env.prod | wc -l)" -eq 0 ]]; then
-            printf '\n' >> .env.prod
-          fi
-          chmod 600 .env.prod
-          echo "Materialized .env.prod ($(wc -l < .env.prod | tr -d ' ') lines)"
-        env:
-          ENV_PROD_FILE: ${{ secrets.ENV_PROD_FILE }}
-
       - name: Sync deployment files to VPS
         run: |
           DEPLOY_PATH="${VPS_DEPLOY_PATH:-/opt/marketplace-autolisting}"
@@ -181,6 +164,7 @@ jobs:
 
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p '${DEPLOY_PATH}'"
 
+          # `.env.prod` не в include — на сервере его не затираем (заливается локально через make sync-env-prod).
           rsync -az --delete \
             -e "ssh $SSH_OPTS" \
             --include='docker-compose.yml' \
@@ -190,23 +174,6 @@ jobs:
             --include='deploy/***' \
             --exclude='*' \
             ./ "${VPS_USER}@${VPS_HOST}:${DEPLOY_PATH}/"
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH }}
-
-      - name: Sync .env.prod to VPS
-        run: |
-          DEPLOY_PATH="${VPS_DEPLOY_PATH:-/opt/marketplace-autolisting}"
-          SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT:-22} -o StrictHostKeyChecking=yes"
-
-          # Отдельный rsync только env-файла: полное совпадение с содержимым ENV_PROD_FILE.
-          rsync -az \
-            -e "ssh $SSH_OPTS" \
-            .env.prod \
-            "${VPS_USER}@${VPS_HOST}:${DEPLOY_PATH}/.env.prod"
-          echo "Synced .env.prod → ${DEPLOY_PATH}/.env.prod"
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
