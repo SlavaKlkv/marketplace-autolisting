@@ -21,6 +21,7 @@ import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 
 interface MiniAppPageProps {
   meta?: MetaPayload;
+  isActive?: boolean;
 }
 
 const DEFAULT_FORMATS = [
@@ -36,7 +37,7 @@ const DEFAULT_FORMATS = [
   'XLSX',
 ];
 
-export function MiniAppPage({ meta }: MiniAppPageProps) {
+export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
   const { t } = useTranslation();
   const formats = meta?.supported_formats ?? DEFAULT_FORMATS;
   const limits = meta?.limits ?? {
@@ -47,9 +48,9 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
     multipart_threshold_mib: 100,
   };
 
-  const workspace = useJobWorkspace();
+  const workspace = useJobWorkspace(isActive);
   const upload = useFileUpload();
-  const market = useMarketplacePublishing(workspace.jobId);
+  const market = useMarketplacePublishing(workspace.jobId, isActive);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
@@ -344,6 +345,7 @@ export function MiniAppPage({ meta }: MiniAppPageProps) {
             onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
             onDismissPublishSummary={() => market.setBulkSummary(null)}
             publishing={market.publishing}
+            onJobUpdated={() => void workspace.refreshJobData()}
           />
         </Stack>
       )}

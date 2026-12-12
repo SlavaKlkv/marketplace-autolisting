@@ -8,6 +8,8 @@ const fetchAdminJobs = vi.fn();
 const fetchAdminJob = vi.fn();
 const fetchAdminEvidence = vi.fn();
 const fetchAdminPrices = vi.fn();
+const fetchAdminPages = vi.fn();
+const fetchAdminBlocks = vi.fn();
 const restartFailedScope = vi.fn();
 
 vi.mock('../api/client', () => ({
@@ -25,12 +27,16 @@ vi.mock('../api/client', () => ({
   fetchAdminJob: (...args: unknown[]) => fetchAdminJob(...args),
   fetchAdminEvidence: (...args: unknown[]) => fetchAdminEvidence(...args),
   fetchAdminPrices: (...args: unknown[]) => fetchAdminPrices(...args),
+  fetchAdminPages: (...args: unknown[]) => fetchAdminPages(...args),
+  fetchAdminBlocks: (...args: unknown[]) => fetchAdminBlocks(...args),
   restartFailedScope: (...args: unknown[]) => restartFailedScope(...args),
 }));
 
 describe('useAdminWorkspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchAdminPages.mockResolvedValue([]);
+    fetchAdminBlocks.mockResolvedValue([]);
   });
 
   it('загружает список задач', async () => {

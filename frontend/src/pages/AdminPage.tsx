@@ -20,6 +20,8 @@ export function AdminPage() {
       <AdminAuthSection
         token={admin.token}
         onTokenChange={admin.setToken}
+        actor={admin.actor}
+        onActorChange={admin.setActor}
         busy={admin.loadingJobs}
         onLoadJobs={() => void admin.loadJobs()}
       />
@@ -31,6 +33,8 @@ export function AdminPage() {
           detail={isDesktop ? null : admin.detail}
           evidence={admin.evidence}
           prices={admin.prices}
+          pages={admin.pages}
+          blocks={admin.blocks}
           busy={jobBusy}
           onOpenJob={(jobId) => void admin.openJob(jobId)}
           onCloseJob={admin.closeJob}
@@ -43,6 +47,8 @@ export function AdminPage() {
               detail={admin.detail}
               evidence={admin.evidence}
               prices={admin.prices}
+              pages={admin.pages}
+              blocks={admin.blocks}
               busy={jobBusy}
               onRestart={() => void admin.restart()}
               onCollapse={admin.closeJob}

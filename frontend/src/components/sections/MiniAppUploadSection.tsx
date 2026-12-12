@@ -420,22 +420,31 @@ export function MiniAppUploadSection({
 
       <Collapse in={showOpenByCode}>
         <div className="mp-surface" style={{ padding: '16px 24px' }}>
-          <Group align="flex-end" grow>
-            <TextInput
-              label={t('jobIdLabel')}
-              placeholder={t('jobIdPlaceholder')}
-              value={jobInput}
-              onChange={(event) => onJobInputChange(event.currentTarget.value)}
-              onClick={(event) => {
-                if (event.detail >= 3) {
-                  event.currentTarget.select();
-                }
-              }}
-            />
-            <Button onClick={onLoadJob} disabled={busy || !jobInput.trim()}>
-              {t('loadJob')}
-            </Button>
-          </Group>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && jobInput.trim()) {
+                onLoadJob();
+              }
+            }}
+          >
+            <Group align="flex-end" grow>
+              <TextInput
+                label={t('jobIdLabel')}
+                placeholder={t('jobIdPlaceholder')}
+                value={jobInput}
+                onChange={(event) => onJobInputChange(event.currentTarget.value)}
+                onClick={(event) => {
+                  if (event.detail >= 3) {
+                    event.currentTarget.select();
+                  }
+                }}
+              />
+              <Button type="submit" disabled={busy || !jobInput.trim()}>
+                {t('loadJob')}
+              </Button>
+            </Group>
+          </form>
         </div>
       </Collapse>
     </Stack>

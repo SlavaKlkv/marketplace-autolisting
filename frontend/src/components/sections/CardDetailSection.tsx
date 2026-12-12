@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Anchor,
   Badge,
   Button,
+  Collapse,
   Divider,
   Group,
   Image,
@@ -12,6 +13,7 @@ import {
   Text,
   TextInput,
   Textarea,
+  Tooltip,
 } from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -19,9 +21,12 @@ import { useTranslation } from 'react-i18next';
 import {
   acceptSuitableCandidates,
   answerClarification,
-  moveCardMedia,
+  decideFieldReview,
   deleteCardMedia,
   editCard,
+  fetchCardVersions,
+  moveCardMedia,
+  regenerateCard,
   reviewCard,
   sendUserRequest,
   uploadCardMedia,
@@ -30,6 +35,7 @@ import {
   type CardLocale,
   type CardLocaleCode,
   type CardPublicationSummary,
+  type CardVersion,
   type MarketplaceReadinessReport,
   type MarketplaceStatus,
   type VersionGuard,
@@ -121,6 +127,37 @@ export function CardDetailSection({
   );
   const [targetCardId, setTargetCardId] = useState<string | null>(null);
   const [mediaToMove, setMediaToMove] = useState<string | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [versions, setVersions] = useState<CardVersion[]>([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
+
+  useEffect(() => {
+    setVersions([]);
+    if (!versionsOpen) {
+      return;
+    }
+    let cancelled = false;
+    setLoadingVersions(true);
+    void fetchCardVersions(cardDetail.card_id)
+      .then((rows) => {
+        if (!cancelled) {
+          setVersions(rows);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setVersions([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingVersions(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cardDetail.card_id, cardDetail.version, versionsOpen]);
   const reviewItemsPagination = useListPagination(
     cardDetail.review_items,
     REVIEW_ITEMS_PER_PAGE,
@@ -207,6 +244,7 @@ export function CardDetailSection({
     ? getPublicationStatusMeta(marketplacePublication.status, t)
     : null;
   const isApproved = cardDetail.approval_status === 'APPROVED';
+  const marketDisconnected = marketplaceStatus?.connected === false;
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -226,6 +264,71 @@ export function CardDetailSection({
           onSetPrimaryPhoto={handleSetPrimaryPhoto}
           onDeletePhoto={handleDeletePhoto}
         />
+
+        <Group gap="xs" wrap="wrap">
+          <Button
+            size="xs"
+            variant="light"
+            disabled={busy}
+            loading={busy}
+            onClick={() =>
+              void onCardAction(async () => {
+                await regenerateCard(cardDetail.card_id, {
+                  expected_version: guard.version,
+                  expected_fingerprint: guard.fingerprint,
+                  fields: ['title', 'description'],
+                  locale,
+                });
+              }, t('cardRegenerated'))
+            }
+          >
+            {t('regenerateCard')}
+          </Button>
+          <Button
+            size="xs"
+            variant="subtle"
+            color="gray"
+            onClick={() => setVersionsOpen((prev) => !prev)}
+          >
+            {versionsOpen ? t('cardVersionsHide') : t('cardVersionsShow')}
+          </Button>
+        </Group>
+
+        <Collapse in={versionsOpen}>
+          <Stack gap="xs" className="mp-surface-subtle" p="sm">
+            <Text fw={600} size="sm">
+              {t('cardVersionsHeading')}
+            </Text>
+            {loadingVersions ? (
+              <Text size="xs" c="dimmed">
+                …
+              </Text>
+            ) : versions.length === 0 ? (
+              <Text size="xs" c="dimmed">
+                {t('cardVersionsEmpty')}
+              </Text>
+            ) : (
+              versions.map((ver) => (
+                <Group
+                  key={`${ver.from_version ?? 'init'}-${ver.to_version}-${ver.to_fingerprint}`}
+                  justify="space-between"
+                  gap="xs"
+                  wrap="wrap"
+                >
+                  <Group gap="xs">
+                    <Badge size="xs" variant="light" color="gray">
+                      {ver.from_version !== null ? `v${ver.from_version} → ` : ''}v{ver.to_version}
+                    </Badge>
+                    <Text size="xs">{ver.change_source}</Text>
+                  </Group>
+                  <Text size="xs" c="dimmed" ff="monospace">
+                    {ver.to_fingerprint.slice(0, 8)}
+                  </Text>
+                </Group>
+              ))
+            )}
+          </Stack>
+        </Collapse>
 
         {otherCards.length > 0 && (
           <Stack gap="xs">
@@ -361,15 +464,26 @@ export function CardDetailSection({
                 </Button>
               ) : null}
               {onPublishToMarketplace ? (
-                <Button
-                  size="xs"
-                  color="blue"
-                  disabled={!isApproved || busy || publishingMarketplace}
-                  loading={publishingMarketplace}
-                  onClick={onPublishToMarketplace}
-                >
-                  {t('marketPublishCard')}
-                </Button>
+                <Tooltip label={t('marketDisconnectedHint')} disabled={!marketDisconnected}>
+                  <span title={marketDisconnected ? t('marketDisconnectedHint') : undefined}>
+                    <Button
+                      size="xs"
+                      color="blue"
+                      disabled={!isApproved || busy || publishingMarketplace || marketDisconnected}
+                      loading={publishingMarketplace}
+                      title={
+                        marketDisconnected
+                          ? t('marketDisconnectedHint')
+                          : !isApproved
+                            ? t('marketPublishRequiresApproval')
+                            : undefined
+                      }
+                      onClick={onPublishToMarketplace}
+                    >
+                      {t('marketPublishCard')}
+                    </Button>
+                  </span>
+                </Tooltip>
               ) : null}
               {onRefreshMarketplacePublication && marketplacePublication ? (
                 <Button
@@ -479,13 +593,54 @@ export function CardDetailSection({
               </Button>
             </Group>
             {reviewItemsPagination.pageItems.map((item) => (
-              <Group key={item.id} justify="space-between" className="mp-surface-subtle" p="xs">
-                <Text size="sm">
+              <Group
+                key={item.id}
+                justify="space-between"
+                className="mp-surface-subtle"
+                p="xs"
+                wrap="wrap"
+                gap="xs"
+              >
+                <Text size="sm" style={{ flex: 1, minWidth: 160 }}>
                   {item.target_field}: {item.candidate_value ?? '—'}
                 </Text>
-                <Badge variant="light" color="gray" size="xs">
-                  {item.source_type ?? item.status}
-                </Badge>
+                <Group gap="xs" wrap="nowrap">
+                  <Badge variant="light" color="gray" size="xs">
+                    {item.source_type ?? item.status}
+                  </Badge>
+                  <Button
+                    size="compact-xs"
+                    variant="light"
+                    color="teal"
+                    disabled={busy || item.status === 'ACCEPTED'}
+                    onClick={() =>
+                      void onCardAction(async () => {
+                        await decideFieldReview(cardDetail.card_id, item.id, {
+                          ...guard,
+                          decision: 'ACCEPT',
+                        });
+                      })
+                    }
+                  >
+                    {t('fieldReviewAccept')}
+                  </Button>
+                  <Button
+                    size="compact-xs"
+                    variant="light"
+                    color="red"
+                    disabled={busy || item.status === 'REJECTED'}
+                    onClick={() =>
+                      void onCardAction(async () => {
+                        await decideFieldReview(cardDetail.card_id, item.id, {
+                          ...guard,
+                          decision: 'REJECT',
+                        });
+                      })
+                    }
+                  >
+                    {t('fieldReviewReject')}
+                  </Button>
+                </Group>
               </Group>
             ))}
             <ListPagination

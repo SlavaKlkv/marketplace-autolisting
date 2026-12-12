@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-export interface ListPaginationState<T> {
+interface ListPaginationState<T> {
   page: number;
   setPage: (page: number) => void;
   totalPages: number;

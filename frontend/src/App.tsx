@@ -104,11 +104,33 @@ const mantineTheme = createTheme({
   defaultRadius: 'md',
 });
 
+type AppRoute = 'miniapp' | 'admin';
+
+function resolveRouteFromPath(pathname: string): AppRoute {
+  return pathname.startsWith('/admin') ? 'admin' : 'miniapp';
+}
+
 function ShellContent() {
   const { t, i18n } = useTranslation();
-  const [route, setRoute] = useState<'miniapp' | 'admin'>(() =>
-    window.location.pathname.startsWith('/admin') ? 'admin' : 'miniapp',
+  const [route, setRoute] = useState<AppRoute>(() =>
+    resolveRouteFromPath(window.location.pathname),
   );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoute(resolveRouteFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleRouteChange = (nextRoute: AppRoute) => {
+    setRoute(nextRoute);
+    const targetPath = nextRoute === 'admin' ? '/admin' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+  };
 
   useEffect(() => {
     const tg = getTelegramContext();
@@ -147,7 +169,7 @@ function ShellContent() {
             aria-label={t('navLabel')}
             size="xs"
             value={route}
-            onChange={(value) => setRoute(value as 'miniapp' | 'admin')}
+            onChange={(value) => handleRouteChange(value as AppRoute)}
             data={[
               { label: t('navMiniApp'), value: 'miniapp' },
               { label: t('navAdmin'), value: 'admin' },
@@ -172,7 +194,7 @@ function ShellContent() {
         </div>
 
         <div hidden={route !== 'miniapp'}>
-          <MiniAppPage meta={meta} />
+          <MiniAppPage meta={meta} isActive={route === 'miniapp'} />
         </div>
         <div hidden={route !== 'admin'}>
           <AdminPage />

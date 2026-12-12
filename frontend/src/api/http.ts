@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-export interface JsonRequestOptions {
+interface JsonRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   adminToken?: string;

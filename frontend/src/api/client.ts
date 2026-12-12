@@ -13,7 +13,16 @@ export {
   fetchJobProgress,
   fetchQualityReport,
   skipFileRetries,
+  updateJobInstructions,
 } from './jobs';
+
+export type {
+  ExportCreateRequest,
+  ExportArtifact,
+  ExportCreateResponse,
+  ExportDownloadResponse,
+} from './exports';
+export { createExport, fetchExports, getExportDownloadUrl } from './exports';
 
 export type { UploadSessionPayload } from './uploads';
 export { createUploadSession, completeUpload, uploadFileForSession } from './uploads';
@@ -29,6 +38,8 @@ export type {
   CardDetail,
   EditResult,
   VersionGuard,
+  CardVersion,
+  FxRefreshResponse,
 } from './cards';
 export {
   fetchCards,
@@ -45,6 +56,8 @@ export {
   acceptSuitableCandidates,
   answerClarification,
   sendUserRequest,
+  fetchCardVersions,
+  refreshJobFxSnapshot,
 } from './cards';
 
 export type {
@@ -54,6 +67,8 @@ export type {
   AdminJobDetail,
   AdminEvidence,
   AdminPrice,
+  AdminPageRow,
+  AdminBlock,
   AdminAuth,
 } from './admin';
 export {
@@ -61,6 +76,8 @@ export {
   fetchAdminJob,
   fetchAdminEvidence,
   fetchAdminPrices,
+  fetchAdminPages,
+  fetchAdminBlocks,
   restartFailedScope,
 } from './admin';
 

@@ -19,7 +19,7 @@ function resolveDefaultMediaId(media: CardMedia[]): string | null {
   return (primary ?? media[0]).id;
 }
 
-export interface CardPhotoGalleryProps {
+interface CardPhotoGalleryProps {
   cardId: string;
   media: CardMedia[];
   busy: boolean;

@@ -90,6 +90,21 @@ export interface VersionGuard {
   fingerprint: string;
 }
 
+export interface CardVersion {
+  from_version: number | null;
+  to_version: number;
+  change_source: string;
+  from_fingerprint: string | null;
+  to_fingerprint: string;
+}
+
+export interface FxRefreshResponse {
+  snapshot_fingerprint: string;
+  rates: Record<string, string>;
+  new_versions: number;
+  unchanged: number;
+}
+
 export const fetchCards = (jobId: string) =>
   request<CardSummary[]>(`/api/v1/cards?job_id=${encodeURIComponent(jobId)}`);
 
@@ -189,3 +204,9 @@ export const answerClarification = (
 
 export const sendUserRequest = (cardId: string, body: { text: string }) =>
   request<Clarification>(`/api/v1/cards/${cardId}/requests`, { method: 'POST', body });
+
+export const fetchCardVersions = (cardId: string) =>
+  request<CardVersion[]>(`/api/v1/cards/${cardId}/versions`);
+
+export const refreshJobFxSnapshot = (jobId: string) =>
+  request<FxRefreshResponse>(`/api/v1/cards/jobs/${jobId}/fx-snapshot`, { method: 'POST' });

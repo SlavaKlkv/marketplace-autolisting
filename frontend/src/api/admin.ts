@@ -57,21 +57,66 @@ export interface AdminPrice {
   raw_text: string | null;
 }
 
+export interface AdminPageRow {
+  id: string;
+  source_document_id: string;
+  page_number: number;
+  source_locator: string;
+  page_role: string | null;
+  processing_status: string;
+}
+
+export interface AdminBlock {
+  id: string;
+  source_document_id: string;
+  page_id: string | null;
+  block_family: string;
+  block_type: string;
+  source_locator: string;
+  extraction_route: string | null;
+  raw_content: string | null;
+}
+
 export interface AdminAuth {
   token?: string;
+  actor?: string;
 }
 
 export const fetchAdminJobs = (auth: AdminAuth) =>
-  request<AdminJobRow[]>('/api/v1/admin/jobs', { adminToken: auth.token });
+  request<AdminJobRow[]>('/api/v1/admin/jobs', {
+    adminToken: auth.token,
+    adminActor: auth.actor,
+  });
 
 export const fetchAdminJob = (jobId: string, auth: AdminAuth) =>
-  request<AdminJobDetail>(`/api/v1/admin/jobs/${jobId}`, { adminToken: auth.token });
+  request<AdminJobDetail>(`/api/v1/admin/jobs/${jobId}`, {
+    adminToken: auth.token,
+    adminActor: auth.actor,
+  });
 
 export const fetchAdminEvidence = (jobId: string, auth: AdminAuth) =>
-  request<AdminEvidence[]>(`/api/v1/admin/jobs/${jobId}/evidence`, { adminToken: auth.token });
+  request<AdminEvidence[]>(`/api/v1/admin/jobs/${jobId}/evidence`, {
+    adminToken: auth.token,
+    adminActor: auth.actor,
+  });
 
 export const fetchAdminPrices = (jobId: string, auth: AdminAuth) =>
-  request<AdminPrice[]>(`/api/v1/admin/jobs/${jobId}/prices`, { adminToken: auth.token });
+  request<AdminPrice[]>(`/api/v1/admin/jobs/${jobId}/prices`, {
+    adminToken: auth.token,
+    adminActor: auth.actor,
+  });
+
+export const fetchAdminPages = (jobId: string, auth: AdminAuth) =>
+  request<AdminPageRow[]>(`/api/v1/admin/jobs/${jobId}/pages`, {
+    adminToken: auth.token,
+    adminActor: auth.actor,
+  });
+
+export const fetchAdminBlocks = (jobId: string, auth: AdminAuth) =>
+  request<AdminBlock[]>(`/api/v1/admin/jobs/${jobId}/blocks`, {
+    adminToken: auth.token,
+    adminActor: auth.actor,
+  });
 
 export const restartFailedScope = (
   jobId: string,
@@ -80,5 +125,5 @@ export const restartFailedScope = (
 ) =>
   request<{ restarted: { id: string; stage_name: string; attempt: number }[] }>(
     `/api/v1/admin/jobs/${jobId}/restart`,
-    { method: 'POST', body, adminToken: auth.token },
+    { method: 'POST', body, adminToken: auth.token, adminActor: auth.actor },
   );

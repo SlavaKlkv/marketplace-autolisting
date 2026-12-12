@@ -4,7 +4,14 @@ import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
 
-import type { AdminEvidence, AdminJobDetail, AdminJobRow, AdminPrice } from '../../api/client';
+import type {
+  AdminBlock,
+  AdminEvidence,
+  AdminJobDetail,
+  AdminJobRow,
+  AdminPageRow,
+  AdminPrice,
+} from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
 
@@ -16,6 +23,8 @@ interface AdminJobsListSectionProps {
   detail: AdminJobDetail | null;
   evidence: AdminEvidence[];
   prices: AdminPrice[];
+  pages?: AdminPageRow[];
+  blocks?: AdminBlock[];
   busy: boolean;
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
@@ -28,6 +37,8 @@ export function AdminJobsListSection({
   detail,
   evidence,
   prices,
+  pages = [],
+  blocks = [],
   busy,
   onOpenJob,
   onCloseJob,
@@ -78,28 +89,32 @@ export function AdminJobsListSection({
           </Group>
         </Group>
 
-        <Group align="flex-end" gap="xs" wrap="nowrap">
-          <TextInput
-            style={{ flex: 1, minWidth: 0 }}
-            label={t('adminJobIdLabel')}
-            placeholder={t('jobIdPlaceholder')}
-            value={jobIdInput}
-            onChange={(event) => setJobIdInput(event.currentTarget.value)}
-            onClick={(event) => {
-              if (event.detail >= 3) {
-                event.currentTarget.select();
-              }
-            }}
-          />
-          <Button
-            variant="default"
-            loading={busy}
-            disabled={!trimmedCode}
-            onClick={() => trimmedCode && onOpenJob(trimmedCode)}
-          >
-            {t('adminOpenJob')}
-          </Button>
-        </Group>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy && trimmedCode) {
+              onOpenJob(trimmedCode);
+            }
+          }}
+        >
+          <Group align="flex-end" gap="xs" wrap="nowrap">
+            <TextInput
+              style={{ flex: 1, minWidth: 0 }}
+              label={t('adminJobIdLabel')}
+              placeholder={t('jobIdPlaceholder')}
+              value={jobIdInput}
+              onChange={(event) => setJobIdInput(event.currentTarget.value)}
+              onClick={(event) => {
+                if (event.detail >= 3) {
+                  event.currentTarget.select();
+                }
+              }}
+            />
+            <Button type="submit" variant="default" loading={busy} disabled={!trimmedCode}>
+              {t('adminOpenJob')}
+            </Button>
+          </Group>
+        </form>
 
         {jobs.length === 0 ? (
           <div className="mp-surface-subtle" style={{ padding: '16px' }}>
@@ -185,6 +200,8 @@ export function AdminJobsListSection({
                           detail={detail}
                           evidence={evidence}
                           prices={prices}
+                          pages={pages}
+                          blocks={blocks}
                           busy={busy}
                           onRestart={onRestart}
                           embedded

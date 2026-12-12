@@ -1,9 +1,11 @@
-import { Button, Flex, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { Button, Flex, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 interface AdminAuthSectionProps {
   token: string;
   onTokenChange: (value: string) => void;
+  actor?: string;
+  onActorChange?: (value: string) => void;
   busy: boolean;
   onLoadJobs: () => void;
 }
@@ -11,6 +13,8 @@ interface AdminAuthSectionProps {
 export function AdminAuthSection({
   token,
   onTokenChange,
+  actor = '',
+  onActorChange,
   busy,
   onLoadJobs,
 }: AdminAuthSectionProps) {
@@ -28,22 +32,40 @@ export function AdminAuthSection({
           </Text>
         </div>
 
-        <Flex
-          direction={{ base: 'column', sm: 'row' }}
-          align={{ base: 'stretch', sm: 'flex-end' }}
-          gap="sm"
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy) {
+              onLoadJobs();
+            }
+          }}
         >
-          <PasswordInput
-            style={{ flex: 1, minWidth: 0 }}
-            label={t('adminTokenLabel')}
-            placeholder={t('adminTokenPlaceholder')}
-            value={token}
-            onChange={(event) => onTokenChange(event.currentTarget.value)}
-          />
-          <Button loading={busy} onClick={onLoadJobs}>
-            {t('adminLoadJobs')}
-          </Button>
-        </Flex>
+          <Flex
+            direction={{ base: 'column', sm: 'row' }}
+            align={{ base: 'stretch', sm: 'flex-end' }}
+            gap="sm"
+          >
+            <PasswordInput
+              style={{ flex: 1, minWidth: 0 }}
+              label={t('adminTokenLabel')}
+              placeholder={t('adminTokenPlaceholder')}
+              value={token}
+              onChange={(event) => onTokenChange(event.currentTarget.value)}
+            />
+            {onActorChange ? (
+              <TextInput
+                style={{ flex: 1, minWidth: 0 }}
+                label={t('adminActorLabel')}
+                placeholder={t('adminActorPlaceholder')}
+                value={actor}
+                onChange={(event) => onActorChange(event.currentTarget.value)}
+              />
+            ) : null}
+            <Button type="submit" loading={busy}>
+              {t('adminLoadJobs')}
+            </Button>
+          </Flex>
+        </form>
       </Stack>
     </div>
   );

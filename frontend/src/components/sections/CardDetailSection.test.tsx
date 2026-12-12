@@ -196,7 +196,7 @@ describe('CardDetailSection', () => {
     );
     await waitFor(() => expect(onAfterReview).toHaveBeenCalledWith('APPROVED'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Отклонить' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Отклонить' })[0]);
     await waitFor(() =>
       expect(reviewCard).toHaveBeenCalledWith('card-1', {
         version: 3,

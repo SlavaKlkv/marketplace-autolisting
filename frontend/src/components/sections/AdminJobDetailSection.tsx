@@ -1,7 +1,14 @@
 import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import type { AdminEvidence, AdminJobDetail, AdminPrice, AdminStageRun } from '../../api/client';
+import type {
+  AdminBlock,
+  AdminEvidence,
+  AdminJobDetail,
+  AdminPageRow,
+  AdminPrice,
+  AdminStageRun,
+} from '../../api/client';
 import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { ListPagination } from '../ListPagination';
 import { useListPagination } from '../../hooks/useListPagination';
@@ -10,6 +17,8 @@ const STAGES_PER_PAGE = 10;
 const ISSUES_PER_PAGE = 10;
 const EVIDENCE_PER_PAGE = 10;
 const PRICES_PER_PAGE = 10;
+const PAGES_PER_PAGE = 10;
+const BLOCKS_PER_PAGE = 10;
 
 function hasRestartableFailedStages(stages: AdminStageRun[]): boolean {
   const latestByKey = new Map<string, AdminStageRun>();
@@ -32,6 +41,8 @@ interface AdminJobDetailSectionProps {
   detail: AdminJobDetail | null;
   evidence: AdminEvidence[];
   prices: AdminPrice[];
+  pages?: AdminPageRow[];
+  blocks?: AdminBlock[];
   busy: boolean;
   onRestart: () => void;
   embedded?: boolean;
@@ -42,6 +53,8 @@ export function AdminJobDetailSection({
   detail,
   evidence,
   prices,
+  pages = [],
+  blocks = [],
   busy,
   onRestart,
   embedded = false,
@@ -56,6 +69,8 @@ export function AdminJobDetailSection({
   const issuesPagination = useListPagination(issues, ISSUES_PER_PAGE, jobId);
   const evidencePagination = useListPagination(evidence, EVIDENCE_PER_PAGE, jobId);
   const pricesPagination = useListPagination(prices, PRICES_PER_PAGE, jobId);
+  const pagesPagination = useListPagination(pages, PAGES_PER_PAGE, jobId);
+  const blocksPagination = useListPagination(blocks, BLOCKS_PER_PAGE, jobId);
 
   if (!detail) {
     return null;
@@ -293,6 +308,107 @@ export function AdminJobDetailSection({
                 onChange={pricesPagination.setPage}
                 onPageSizeChange={pricesPagination.setPageSize}
                 ariaLabel={t('adminPricesHeading')}
+              />
+            </>
+          )}
+        </Stack>
+      </div>
+
+      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+        <Stack gap="xs">
+          <Group justify="space-between" align="center">
+            <Text fw={600} size="sm">
+              {t('adminPagesHeading')}
+            </Text>
+            <Badge variant="light" color="gray" size="xs">
+              {pages.length}
+            </Badge>
+          </Group>
+          {pages.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              {t('adminPagesEmpty')}
+            </Text>
+          ) : (
+            <>
+              {pagesPagination.pageItems.map((pageRow) => (
+                <Group key={pageRow.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500}>
+                      #{pageRow.page_number}
+                    </Text>
+                    <Badge
+                      color={getStatusColor(pageRow.processing_status)}
+                      variant="light"
+                      size="xs"
+                    >
+                      {pageRow.processing_status}
+                    </Badge>
+                    {pageRow.page_role ? (
+                      <Badge color="gray" variant="outline" size="xs">
+                        {pageRow.page_role}
+                      </Badge>
+                    ) : null}
+                  </Group>
+                  <Text size="xs" c="dimmed" ff="monospace">
+                    {pageRow.source_locator}
+                  </Text>
+                </Group>
+              ))}
+              <ListPagination
+                page={pagesPagination.page}
+                totalPages={pagesPagination.totalPages}
+                pageSize={pagesPagination.pageSize}
+                totalItems={pagesPagination.totalItems}
+                onChange={pagesPagination.setPage}
+                onPageSizeChange={pagesPagination.setPageSize}
+                ariaLabel={t('adminPagesHeading')}
+              />
+            </>
+          )}
+        </Stack>
+      </div>
+
+      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+        <Stack gap="xs">
+          <Group justify="space-between" align="center">
+            <Text fw={600} size="sm">
+              {t('adminBlocksHeading')}
+            </Text>
+            <Badge variant="light" color="gray" size="xs">
+              {blocks.length}
+            </Badge>
+          </Group>
+          {blocks.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              {t('adminBlocksEmpty')}
+            </Text>
+          ) : (
+            <>
+              {blocksPagination.pageItems.map((block) => (
+                <Group key={block.id} justify="space-between" align="center" wrap="wrap" gap="xs">
+                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={500}>
+                      {block.block_family}/{block.block_type}
+                    </Text>
+                    {block.extraction_route ? (
+                      <Badge color="gray" variant="outline" size="xs">
+                        {block.extraction_route}
+                      </Badge>
+                    ) : null}
+                  </Group>
+                  <Text size="xs" c="dimmed" lineClamp={1} style={{ maxWidth: 260 }}>
+                    {block.raw_content ?? block.source_locator}
+                  </Text>
+                </Group>
+              ))}
+              <ListPagination
+                page={blocksPagination.page}
+                totalPages={blocksPagination.totalPages}
+                pageSize={blocksPagination.pageSize}
+                totalItems={blocksPagination.totalItems}
+                onChange={blocksPagination.setPage}
+                onPageSizeChange={blocksPagination.setPageSize}
+                ariaLabel={t('adminBlocksHeading')}
               />
             </>
           )}
