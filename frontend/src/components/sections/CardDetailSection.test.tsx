@@ -395,7 +395,23 @@ describe('CardDetailSection', () => {
       />,
     );
 
+    expect(screen.queryByText('+ Добавить фото')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Добавить фото' })).toBeInTheDocument();
+    // После загрузки выбирается последнее добавленное фото; метка главного остаётся на #1.
+    expect(screen.getByRole('button', { name: 'Фотографии товара #2' })).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Фотографии товара #1, главное фото' }),
+    ).toHaveAttribute('data-primary', 'true');
+
     fireEvent.click(screen.getByRole('button', { name: 'Фотографии товара #2' }));
+    expect(screen.getByRole('button', { name: 'Фотографии товара #2' })).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+
     fireEvent.click(screen.getByRole('button', { name: 'Сделать главным' }));
     await waitFor(() =>
       expect(editCard).toHaveBeenCalledWith('card-1', {
@@ -407,6 +423,80 @@ describe('CardDetailSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
     await waitFor(() => expect(deleteCardMedia).toHaveBeenCalledWith('card-1', 'm2'));
+  });
+
+  it('открывает lightbox, листает фото и сохраняет выбор после закрытия', () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    const unorderedMediaCard: CardDetail = {
+      ...cardDetail,
+      media: [
+        {
+          id: 'm2',
+          storage_key: 'media/2.png',
+          mime_type: 'image/png',
+          width: 200,
+          height: 200,
+          is_exact_duplicate: false,
+          is_primary: false,
+          is_excluded: false,
+          content_url: '/api/v1/cards/card-1/media/m2/content',
+        },
+        {
+          id: 'm1',
+          storage_key: 'media/1.jpg',
+          mime_type: 'image/jpeg',
+          width: 100,
+          height: 100,
+          is_exact_duplicate: false,
+          is_primary: true,
+          is_excluded: false,
+          content_url: '/api/v1/cards/card-1/media/m1/content',
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={unorderedMediaCard}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    // Главное фото всегда первым в галерее, даже если API отдал его вторым.
+    const thumbs = screen.getAllByRole('button', { name: /Фотографии товара #/ });
+    expect(thumbs[0]).toHaveAccessibleName('Фотографии товара #1, главное фото');
+    expect(thumbs[0]).toHaveAttribute('data-active', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть увеличенный просмотр' }));
+    const dialog = screen.getByRole('dialog', { name: 'Увеличенный просмотр фотографий' });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(within(dialog).getByRole('button', { name: 'Фотографии товара #2' })).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть просмотр' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Фотографии товара #2' })).toHaveAttribute(
+      'data-active',
+      'true',
+    );
   });
   it('пагинирует review_items и clarifications по 5 элементов', () => {
     const richCard: CardDetail = {

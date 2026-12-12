@@ -457,6 +457,31 @@ export const cardKeys = {
     en: 'Choose product photos',
     'zh-CN': '选择商品照片',
   },
+  mediaOpenLightbox: {
+    ru: 'Открыть увеличенный просмотр',
+    en: 'Open enlarged photo view',
+    'zh-CN': '打开大图预览',
+  },
+  mediaLightboxAria: {
+    ru: 'Увеличенный просмотр фотографий',
+    en: 'Enlarged photo gallery',
+    'zh-CN': '大图相册',
+  },
+  mediaLightboxClose: {
+    ru: 'Закрыть просмотр',
+    en: 'Close gallery',
+    'zh-CN': '关闭预览',
+  },
+  mediaLightboxPrev: {
+    ru: 'Предыдущее фото',
+    en: 'Previous photo',
+    'zh-CN': '上一张',
+  },
+  mediaLightboxNext: {
+    ru: 'Следующее фото',
+    en: 'Next photo',
+    'zh-CN': '下一张',
+  },
   readinessHeading: {
     ru: 'Готовность к публикации',
     en: 'Ready to publish',

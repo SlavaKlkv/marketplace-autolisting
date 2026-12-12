@@ -1,22 +1,41 @@
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
   type KeyboardEvent,
+  type TouchEvent,
 } from 'react';
-import { Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
+import { createPortal } from 'react-dom';
+import { ActionIcon, Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardMedia } from '../../api/client';
+
+/** Главное фото всегда первым; относительный порядок остальных сохраняется. */
+function orderMedia(media: CardMedia[]): CardMedia[] {
+  const primary: CardMedia[] = [];
+  const rest: CardMedia[] = [];
+  for (const item of media) {
+    if (item.is_primary) {
+      primary.push(item);
+    } else {
+      rest.push(item);
+    }
+  }
+  return [...primary, ...rest];
+}
 
 function resolveDefaultMediaId(media: CardMedia[]): string | null {
   if (media.length === 0) {
     return null;
   }
-  const primary = media.find((item) => item.is_primary && !item.is_excluded);
-  return (primary ?? media[0]).id;
+  const ordered = orderMedia(media);
+  const primary = ordered.find((item) => item.is_primary && !item.is_excluded);
+  return (primary ?? ordered[0]).id;
 }
 
 interface CardPhotoGalleryProps {
@@ -29,7 +48,7 @@ interface CardPhotoGalleryProps {
   onDeleteMedia: (mediaId: string) => void;
 }
 
-/** Интерактивная фото-зона карточки: выбор одного или нескольких фото по тапу и управление галереей. */
+/** Интерактивная фото-зона карточки: предпросмотр, миниатюры и lightbox. */
 export function CardPhotoGallery({
   cardId,
   media,
@@ -41,19 +60,24 @@ export function CardPhotoGallery({
 }: CardPhotoGalleryProps) {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
   const prevMediaCountRef = useRef(media.length);
   const prevCardIdRef = useRef(cardId);
   const [dragging, setDragging] = useState(false);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(() =>
     resolveDefaultMediaId(media),
   );
+
+  const orderedMedia = useMemo(() => orderMedia(media), [media]);
 
   useEffect(() => {
     if (prevCardIdRef.current !== cardId) {
       prevCardIdRef.current = cardId;
       prevMediaCountRef.current = media.length;
       setFailedIds({});
+      setLightboxOpen(false);
       setSelectedMediaId(resolveDefaultMediaId(media));
       return;
     }
@@ -65,12 +89,62 @@ export function CardPhotoGallery({
     prevMediaCountRef.current = media.length;
   }, [cardId, media, selectedMediaId]);
 
-  const activeMedia = media.find((item) => item.id === selectedMediaId) ?? media[0] ?? null;
+  const activeMedia =
+    orderedMedia.find((item) => item.id === selectedMediaId) ?? orderedMedia[0] ?? null;
+  const resolvedIndex = activeMedia
+    ? orderedMedia.findIndex((item) => item.id === activeMedia.id)
+    : -1;
+
+  const selectByOffset = useCallback(
+    (delta: number) => {
+      if (orderedMedia.length === 0 || resolvedIndex < 0) {
+        return;
+      }
+      const nextIndex = (resolvedIndex + delta + orderedMedia.length) % orderedMedia.length;
+      setSelectedMediaId(orderedMedia[nextIndex].id);
+    },
+    [orderedMedia, resolvedIndex],
+  );
+
+  useEffect(() => {
+    if (!lightboxOpen) {
+      return;
+    }
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setLightboxOpen(false);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        selectByOffset(-1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        selectByOffset(1);
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxOpen, selectByOffset]);
 
   const openPicker = () => {
     if (!busy) {
       fileInputRef.current?.click();
     }
+  };
+
+  const openLightbox = () => {
+    if (activeMedia) {
+      setLightboxOpen(true);
+    }
+  };
+
+  const closeLightbox = () => {
+    setLightboxOpen(false);
   };
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -105,11 +179,39 @@ export function CardPhotoGallery({
     setDragging(false);
   };
 
-  const handleZoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleEmptyZoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openPicker();
     }
+  };
+
+  const handlePreviewKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openLightbox();
+    }
+  };
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    touchStartXRef.current = event.changedTouches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (startX == null || orderedMedia.length < 2) {
+      return;
+    }
+    const endX = event.changedTouches[0]?.clientX;
+    if (endX == null) {
+      return;
+    }
+    const delta = endX - startX;
+    if (Math.abs(delta) < 40) {
+      return;
+    }
+    selectByOffset(delta < 0 ? 1 : -1);
   };
 
   const markFailed = (id: string) => {
@@ -117,6 +219,123 @@ export function CardPhotoGallery({
   };
 
   const canShowPreviewImage = Boolean(activeMedia?.content_url && !failedIds[activeMedia.id]);
+
+  const renderThumbButton = (item: CardMedia, idx: number, keyPrefix = '') => {
+    const isActive = activeMedia?.id === item.id;
+    const showThumbImg = Boolean(item.content_url && !failedIds[item.id]);
+    return (
+      <button
+        key={`${keyPrefix}${item.id}`}
+        type="button"
+        className="mp-photo-thumb"
+        data-active={isActive ? 'true' : 'false'}
+        data-primary={item.is_primary ? 'true' : 'false'}
+        aria-label={
+          item.is_primary
+            ? `${t('mediaHeading')} #${idx + 1}, ${t('mediaPrimary')}`
+            : `${t('mediaHeading')} #${idx + 1}`
+        }
+        aria-current={isActive ? 'true' : undefined}
+        onClick={() => setSelectedMediaId(item.id)}
+      >
+        {showThumbImg && item.content_url ? (
+          <img
+            src={item.content_url}
+            alt={`${item.storage_key} #${idx + 1}`}
+            onError={() => markFailed(item.id)}
+          />
+        ) : (
+          <span>#{idx + 1}</span>
+        )}
+        {item.is_primary ? (
+          <span className="mp-photo-thumb-primary" aria-hidden="true">
+            ★
+          </span>
+        ) : null}
+      </button>
+    );
+  };
+
+  const lightbox =
+    lightboxOpen && activeMedia
+      ? createPortal(
+          <div
+            className="mp-photo-lightbox-root"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('mediaLightboxAria')}
+          >
+            <div className="mp-photo-lightbox">
+              <ActionIcon
+                className="mp-photo-lightbox-close"
+                variant="subtle"
+                color="gray"
+                size="lg"
+                aria-label={t('mediaLightboxClose')}
+                onClick={closeLightbox}
+              >
+                ✕
+              </ActionIcon>
+
+              {orderedMedia.length > 1 ? (
+                <ActionIcon
+                  className="mp-photo-lightbox-nav mp-photo-lightbox-nav-prev"
+                  variant="subtle"
+                  color="gray"
+                  size="xl"
+                  aria-label={t('mediaLightboxPrev')}
+                  onClick={() => selectByOffset(-1)}
+                >
+                  ‹
+                </ActionIcon>
+              ) : null}
+
+              <div
+                className="mp-photo-lightbox-stage"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
+                {canShowPreviewImage && activeMedia.content_url ? (
+                  <img
+                    className="mp-photo-lightbox-image"
+                    src={activeMedia.content_url}
+                    alt={activeMedia.storage_key}
+                    onError={() => markFailed(activeMedia.id)}
+                    draggable={false}
+                  />
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    {activeMedia.storage_key}
+                  </Text>
+                )}
+                {activeMedia.is_primary ? (
+                  <Badge size="sm" variant="filled" className="mp-photo-primary-badge">
+                    {t('mediaPrimary')}
+                  </Badge>
+                ) : null}
+              </div>
+
+              {orderedMedia.length > 1 ? (
+                <ActionIcon
+                  className="mp-photo-lightbox-nav mp-photo-lightbox-nav-next"
+                  variant="subtle"
+                  color="gray"
+                  size="xl"
+                  aria-label={t('mediaLightboxNext')}
+                  onClick={() => selectByOffset(1)}
+                >
+                  ›
+                </ActionIcon>
+              ) : null}
+
+              <div className="mp-photo-lightbox-thumbs" role="list">
+                {orderedMedia.map((item, idx) => renderThumbButton(item, idx, 'lightbox-'))}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   return (
     <Stack gap="xs" className="mp-card-photo-col">
@@ -131,129 +350,127 @@ export function CardPhotoGallery({
         style={{ display: 'none' }}
       />
 
-      <div
-        className="mp-photo-zone"
-        role="button"
-        tabIndex={busy ? -1 : 0}
-        aria-disabled={busy ? 'true' : undefined}
-        aria-label={t('mediaGalleryAria')}
-        data-dragging={dragging ? 'true' : 'false'}
-        data-has-media={activeMedia ? 'true' : 'false'}
-        onClick={openPicker}
-        onKeyDown={handleZoneKeyDown}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        {uploadProgress ? (
-          <Stack gap="xs" align="center">
-            <Loader size="sm" />
-            <Text size="xs" c="dimmed">
-              {t('mediaUploading', uploadProgress)}
-            </Text>
-          </Stack>
-        ) : activeMedia ? (
-          <>
-            {canShowPreviewImage && activeMedia.content_url ? (
-              <img
-                className="mp-photo-preview"
-                src={activeMedia.content_url}
-                alt={activeMedia.storage_key}
-                onError={() => markFailed(activeMedia.id)}
-              />
-            ) : (
-              <Stack gap={4} align="center" py="sm">
-                <Text size="sm" fw={500} style={{ wordBreak: 'break-all' }}>
-                  {activeMedia.storage_key}
-                </Text>
-                {activeMedia.width && activeMedia.height ? (
-                  <Text size="xs" c="dimmed">
-                    {activeMedia.width} × {activeMedia.height}
-                    {activeMedia.mime_type ? ` · ${activeMedia.mime_type}` : ''}
+      {activeMedia ? (
+        <div
+          className="mp-photo-zone"
+          role="button"
+          tabIndex={0}
+          aria-label={t('mediaOpenLightbox')}
+          data-dragging={dragging ? 'true' : 'false'}
+          data-has-media="true"
+          onClick={openLightbox}
+          onKeyDown={handlePreviewKeyDown}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {uploadProgress ? (
+            <Stack gap="xs" align="center">
+              <Loader size="sm" />
+              <Text size="xs" c="dimmed">
+                {t('mediaUploading', uploadProgress)}
+              </Text>
+            </Stack>
+          ) : (
+            <>
+              {canShowPreviewImage && activeMedia.content_url ? (
+                <img
+                  className="mp-photo-preview"
+                  src={activeMedia.content_url}
+                  alt={activeMedia.storage_key}
+                  onError={() => markFailed(activeMedia.id)}
+                />
+              ) : (
+                <Stack gap={4} align="center" py="sm">
+                  <Text size="sm" fw={500} style={{ wordBreak: 'break-all' }}>
+                    {activeMedia.storage_key}
                   </Text>
-                ) : activeMedia.mime_type ? (
-                  <Text size="xs" c="dimmed">
-                    {activeMedia.mime_type}
-                  </Text>
+                  {activeMedia.width && activeMedia.height ? (
+                    <Text size="xs" c="dimmed">
+                      {activeMedia.width} × {activeMedia.height}
+                      {activeMedia.mime_type ? ` · ${activeMedia.mime_type}` : ''}
+                    </Text>
+                  ) : activeMedia.mime_type ? (
+                    <Text size="xs" c="dimmed">
+                      {activeMedia.mime_type}
+                    </Text>
+                  ) : null}
+                </Stack>
+              )}
+
+              <div className="mp-photo-zone-badges">
+                {activeMedia.is_primary ? (
+                  <Badge size="xs" variant="filled" className="mp-photo-primary-badge">
+                    {t('mediaPrimary')}
+                  </Badge>
                 ) : null}
-              </Stack>
-            )}
+                {activeMedia.is_excluded ? (
+                  <Badge size="xs" color="gray" variant="light">
+                    {t('mediaExcluded')}
+                  </Badge>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div
+          className="mp-photo-zone"
+          role="button"
+          tabIndex={busy ? -1 : 0}
+          aria-disabled={busy ? 'true' : undefined}
+          aria-label={t('mediaGalleryAria')}
+          data-dragging={dragging ? 'true' : 'false'}
+          data-has-media="false"
+          onClick={openPicker}
+          onKeyDown={handleEmptyZoneKeyDown}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {uploadProgress ? (
+            <Stack gap="xs" align="center">
+              <Loader size="sm" />
+              <Text size="xs" c="dimmed">
+                {t('mediaUploading', uploadProgress)}
+              </Text>
+            </Stack>
+          ) : (
+            <>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect
+                  x="3"
+                  y="5"
+                  width="18"
+                  height="14"
+                  rx="2"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                />
+                <circle cx="8.5" cy="10" r="1.5" fill="currentColor" />
+                <path
+                  d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L7 18"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <Text size="sm" fw={500}>
+                {t('mediaTapToAdd')}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {t('mediaTapHint')}
+              </Text>
+            </>
+          )}
+        </div>
+      )}
 
-            <Group gap="xs" justify="center" wrap="wrap">
-              {activeMedia.is_primary ? (
-                <Badge size="xs" variant="light">
-                  {t('mediaPrimary')}
-                </Badge>
-              ) : null}
-              {activeMedia.is_excluded ? (
-                <Badge size="xs" color="gray" variant="light">
-                  {t('mediaExcluded')}
-                </Badge>
-              ) : null}
-              <span className="mp-photo-overlay">+ {t('mediaAddMore')}</span>
-            </Group>
-          </>
-        ) : (
-          <>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect
-                x="3"
-                y="5"
-                width="18"
-                height="14"
-                rx="2"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              />
-              <circle cx="8.5" cy="10" r="1.5" fill="currentColor" />
-              <path
-                d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L7 18"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <Text size="sm" fw={500}>
-              {t('mediaTapToAdd')}
-            </Text>
-            <Text size="xs" c="dimmed">
-              {t('mediaTapHint')}
-            </Text>
-          </>
-        )}
-      </div>
-
-      {media.length > 0 ? (
+      {orderedMedia.length > 0 ? (
         <>
-          <div className="mp-photo-thumbs">
-            {media.map((item, idx) => {
-              const isActive = activeMedia?.id === item.id;
-              const showThumbImg = Boolean(item.content_url && !failedIds[item.id]);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="mp-photo-thumb"
-                  data-active={isActive ? 'true' : 'false'}
-                  aria-label={`${t('mediaHeading')} #${idx + 1}`}
-                  onClick={() => setSelectedMediaId(item.id)}
-                >
-                  {showThumbImg && item.content_url ? (
-                    <img
-                      src={item.content_url}
-                      alt={`${item.storage_key} #${idx + 1}`}
-                      onError={() => markFailed(item.id)}
-                    />
-                  ) : (
-                    <span>
-                      #{idx + 1}
-                      {item.is_primary ? ' ★' : ''}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          <div className="mp-photo-thumbs" role="list" aria-label={t('mediaHeading')}>
+            {orderedMedia.map((item, idx) => renderThumbButton(item, idx))}
             <button
               type="button"
               className="mp-photo-thumb-add"
@@ -290,6 +507,8 @@ export function CardPhotoGallery({
           ) : null}
         </>
       ) : null}
+
+      {lightbox}
     </Stack>
   );
 }
