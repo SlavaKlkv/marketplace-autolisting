@@ -173,11 +173,13 @@ body {
   min-width: 0;
 }
 
-.mp-shell-header > .mp-theme-pill {
+/* Не `>`: при display:contents у .mp-shell-utils плашка — DOM-внук шапки */
+.mp-shell-header .mp-theme-pill {
   grid-area: theme;
   justify-self: end;
   align-self: center;
   flex-shrink: 0;
+  width: max-content;
 }
 
 .mp-shell-role {
@@ -193,19 +195,22 @@ body {
 .mp-theme-pill {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
+  gap: calc(2px * var(--mantine-scale, 1));
+  /* Как у SegmentedControl root — учитываем --mantine-scale */
+  padding: calc(4px * var(--mantine-scale, 1));
   border-radius: 999px;
   background-color: var(--panel-2);
   border: 1px solid var(--line);
+  box-sizing: border-box;
 }
 
 .mp-theme-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  /* Высота как у label SegmentedControl size=xs (с учётом --mantine-scale) */
+  width: calc(24.5px * var(--mantine-scale, 1));
+  height: calc(24.5px * var(--mantine-scale, 1));
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -215,6 +220,11 @@ body {
   transition:
     background-color 120ms ease,
     color 120ms ease;
+}
+
+.mp-theme-btn svg {
+  width: calc(16px * var(--mantine-scale, 1));
+  height: calc(16px * var(--mantine-scale, 1));
 }
 
 .mp-theme-btn:hover {
