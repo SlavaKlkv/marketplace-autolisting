@@ -40,6 +40,7 @@ def bulk_review(body: BulkReviewRequest, session: Session = Depends(get_sync_ses
                 version=item.version,
                 fingerprint=item.fingerprint,
                 reviewer=body.reviewer,
+                locale=body.locale,
             )
             results.append(BulkReviewResult(card_id=item.card_id, ok=True, version=card.version))
         except AppError as exc:
@@ -59,6 +60,7 @@ def review_card(card_id: UUID, body: ReviewRequest, session: Session = Depends(g
         fingerprint=body.fingerprint,
         reviewer=body.reviewer,
         comment=body.comment,
+        locale=body.locale,
     )
     session.commit()
     return mappers.summary(card)

@@ -97,7 +97,12 @@ export const fetchCard = (cardId: string) => request<CardDetail>(`/api/v1/cards/
 
 export const reviewCard = (
   cardId: string,
-  body: VersionGuard & { decision: 'APPROVED' | 'REJECTED'; reviewer?: string; comment?: string },
+  body: VersionGuard & {
+    decision: 'APPROVED' | 'REJECTED';
+    reviewer?: string;
+    comment?: string;
+    locale?: CardLocaleCode;
+  },
 ) => request<CardSummary>(`/api/v1/cards/${cardId}/review`, { method: 'POST', body });
 
 export const bulkReviewCards = (body: {

@@ -191,6 +191,7 @@ describe('CardDetailSection', () => {
         version: 3,
         fingerprint: 'fp-3',
         decision: 'APPROVED',
+        locale: 'ru',
       }),
     );
     await waitFor(() => expect(onAfterReview).toHaveBeenCalledWith('APPROVED'));
@@ -201,6 +202,7 @@ describe('CardDetailSection', () => {
         version: 3,
         fingerprint: 'fp-3',
         decision: 'REJECTED',
+        locale: 'ru',
       }),
     );
 

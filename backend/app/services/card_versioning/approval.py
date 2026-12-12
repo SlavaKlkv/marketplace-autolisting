@@ -36,6 +36,7 @@ def decide_card(
     fingerprint: str,
     reviewer: str | None = None,
     comment: str | None = None,
+    locale: str | None = None,
 ) -> ProductCard:
     """Подтверждение/отклонение конкретной версии; устаревшая версия или fingerprint блокируются."""
     if decision == ApprovalStatus.PENDING:
@@ -43,6 +44,10 @@ def decide_card(
     current = get_latest_card(session, card_id)
     assert_review_matches(current, version, fingerprint, decision)
     current.approval_status = decision.value
+    if decision == ApprovalStatus.APPROVED and locale:
+        updated_payload = dict(current.payload) if isinstance(current.payload, dict) else {}
+        updated_payload["approved_locale"] = locale
+        current.payload = updated_payload
     review = session.execute(
         select(ProductCardReview).where(
             ProductCardReview.product_card_id == current.id, ProductCardReview.fingerprint == fingerprint

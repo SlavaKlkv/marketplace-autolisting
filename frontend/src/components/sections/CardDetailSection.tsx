@@ -138,6 +138,7 @@ export function CardDetailSection({
         await reviewCard(cardDetail.card_id, {
           ...guard,
           decision,
+          locale,
         });
       });
       // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.

@@ -363,3 +363,35 @@ def test_build_locales_populates_localized_category_path() -> None:
     assert gen_locales["ru"]["fields"]["category_path"] == "Электроника / Наушники"
     assert gen_locales["en"]["fields"]["category_path"] == "[en] Электроника / Наушники"
     assert gen_locales["zh-CN"]["fields"]["category_path"] == "[zh-CN] Электроника / Наушники"
+
+
+def test_listing_draft_uses_approved_locale_and_localized_category(session: Session, make_card: Any) -> None:
+    """Публикация использует язык, на котором карточка была одобрена (включая ручные правки и категорию)."""
+    from app.config import Settings
+    from app.schemas.enums import ApprovalStatus
+    from app.services.card_versioning import decide_card, edit_card
+    from app.services.marketplace_publishing.draft_builder import build_listing_draft_from_card
+
+    card = make_card({"title": "Beats Wireless Headphones", "price": "25000", "currency": "RUB"})
+    edited = edit_card(
+        session,
+        card.card_id,
+        expected_version=card.version,
+        expected_fingerprint=card.fingerprint,
+        locale_edits={
+            "ru": {"title": "Наушники Beats (RU правка)", "description": "Описание RU"},
+            "zh-CN": {"title": "Beats 无线耳机 (ZH правка)", "description": "中文描述"},
+        },
+    ).card
+    approved = decide_card(
+        session,
+        edited.card_id,
+        decision=ApprovalStatus.APPROVED,
+        version=edited.version,
+        fingerprint=edited.fingerprint,
+        locale="zh-CN",
+    )
+    draft = build_listing_draft_from_card(session, approved, Settings(environment="test"))
+    assert draft.title == "Beats 无线耳机 (ZH правка)"
+    assert draft.description == "中文描述"
+    assert draft.categories == ["电子产品 / 数码设备"]
