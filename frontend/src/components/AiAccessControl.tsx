@@ -36,13 +36,15 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
   };
 
   return (
-    <>
+    <span className="mp-shell-ai">
       <Badge
         component="button"
         type="button"
         variant="light"
         color={authorized ? 'teal' : 'yellow'}
         size="sm"
+        tt="none"
+        className="mp-shell-ai-badge"
         style={{ cursor: 'pointer', border: 'none' }}
         onClick={() => {
           setDraft(getStoredAiToken());
@@ -98,6 +100,6 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
           </Group>
         </Stack>
       </Modal>
-    </>
+    </span>
   );
 }

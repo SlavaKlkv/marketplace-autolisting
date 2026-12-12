@@ -19,7 +19,7 @@ interface TelegramWebApp {
   contentSafeAreaInset?: TelegramSafeAreaInset;
   ready?: () => void;
   expand?: () => void;
-  requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
   onEvent?: (eventType: string, eventHandler: () => void) => void;
 }
 
@@ -74,7 +74,11 @@ function applySafeAreaCssVars(webApp: TelegramWebApp): void {
   }
 }
 
-/** Читает минимальный контекст Telegram WebApp и разворачивает Mini App на полный экран. */
+/**
+ * Читает минимальный контекст Telegram WebApp и разворачивает Mini App.
+ * Без requestFullscreen: в fullscreen кнопка X сначала сворачивает режим,
+ * а на iOS контент часто уезжает под status bar до прихода insets.
+ */
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
   const webApp = tgWindow.Telegram?.WebApp;
@@ -89,11 +93,11 @@ export function getTelegramContext(): TelegramWebAppContext {
   webApp.ready?.();
   webApp.expand?.();
 
-  if (!webApp.isFullscreen && typeof webApp.requestFullscreen === 'function') {
+  if (webApp.isFullscreen && typeof webApp.exitFullscreen === 'function') {
     try {
-      webApp.requestFullscreen();
+      webApp.exitFullscreen();
     } catch {
-      // Игнорируем отказ на клиентах, где полноэкранный режим не поддерживается.
+      // Игнорируем отказ на клиентах без поддержки выхода из fullscreen.
     }
   }
 
