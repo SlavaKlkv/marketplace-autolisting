@@ -146,7 +146,7 @@ make dev
 | `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
 | `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
 | `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
-| `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачный VLM пропускается (приоритет моделей задаётся `VLM_MODEL_PRIORITY`) |
+| `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачные LLM/VLM пропускаются; цепочки моделей (`VLM_MODEL_PRIORITY`, `TEXT_MODEL_PRIORITY`), уровни сложности (`standard` / `heavy`) и общие fallback-флаги (`OPENROUTER_DISCOVER_FREE`, `OPENROUTER_AUTO_FREE_FALLBACK`) описаны в [`docs/llm-routing.md`](docs/llm-routing.md) |
 | `WOOCOMMERCE_*` | В DEV поднимается автоматически через `woocommerce-setup`; без кредов публикация → `CONNECTION_REQUIRED`, export остаётся доступен |
 | `QIXIN_CORPUS_ROOT` | Интеграционный корпус QIXIN пропускается |
 | `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |
