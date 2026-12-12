@@ -6,7 +6,6 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from app.agents.contracts import EnrichmentInput
 from app.enrichment.safe_enrichment import SafeEnrichmentService, is_price_field
 from app.enrichment.url_policy import UrlPolicy
 from app.providers.page_fetcher import PageFetchError, PolicyPageFetcher
@@ -135,10 +134,6 @@ def test_web_price_values_rejected_and_missing_values_skipped() -> None:
     assert result.candidates[0]["source_domain"] == "ok.example"
     assert result.candidates[0]["source_url"] == url
     assert result.rejected == [{"url": url, "target_field": "note", "reason": "PRICE_VALUE_FORBIDDEN"}]
-
-
-def test_enrichment_input_contract_defaults() -> None:
-    assert EnrichmentInput(processing_job_id=JOB, product_id=PRODUCT).mode == EnrichmentMode.OFF
 
 
 def test_null_search_provider() -> None:

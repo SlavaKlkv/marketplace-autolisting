@@ -14,20 +14,6 @@ class ModelProvider(Protocol):
         ...
 
 
-class VisionModelProvider(ModelProvider, Protocol):
-    """Специализация `ModelProvider` для мультимодальных запросов со страницами и кропами."""
-
-    def analyze_images(
-        self,
-        *,
-        prompt: str,
-        image_bytes_list: list[bytes],
-        schema_name: str,
-    ) -> dict[str, Any]:
-        """Анализирует изображения страниц или товарных кропов по единому контракту."""
-        ...
-
-
 class ExternalSearchProvider(Protocol):
     """Контракт внешнего поиска для безопасного обогащения характеристик (раздел 5.6 ТЗ)."""
 

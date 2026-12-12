@@ -166,16 +166,6 @@ def upsert_content_profile(session: Session, contract: ContentProfileContract) -
     return existing
 
 
-def load_content_profiles_from_directory(session: Session, directory: Path) -> list[ContentProfile]:
-    """Загружает все YAML/JSON профили контента из каталога `configs/content_profiles`."""
-    loaded: list[ContentProfile] = []
-    for path in sorted(directory.glob("*")):
-        if path.suffix.lower() not in {".yaml", ".yml", ".json"}:
-            continue
-        loaded.append(upsert_content_profile(session, load_content_profile_file(path)))
-    return loaded
-
-
 def resolve_content_profile(directory: Path, code: str = "default") -> ContentProfileContract:
     """Находит профиль по коду в каталоге; при отсутствии возвращает встроенный."""
     if directory.is_dir():

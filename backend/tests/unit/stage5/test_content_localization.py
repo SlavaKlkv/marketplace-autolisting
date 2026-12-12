@@ -21,7 +21,6 @@ from app.services.content_profile import (
     default_content_profile,
     fingerprint_config,
     load_content_profile_file,
-    load_content_profiles_from_directory,
     resolve_content_profile,
     upsert_content_profile,
 )
@@ -69,15 +68,15 @@ def test_profile_fingerprint_is_stable_and_json_supported(tmp_path: Path) -> Non
     assert fingerprint_config(ContentProfileConfig(tone="other")) != first.fingerprint
 
 
-def test_upsert_and_directory_loading(session: Session, tmp_path: Path) -> None:
-    (tmp_path / "readme.txt").write_text("ignore", encoding="utf-8")
-    (tmp_path / "a.yaml").write_text(yaml.safe_dump({"code": "a", "version": "1", "config": {}}), encoding="utf-8")
-    loaded = load_content_profiles_from_directory(session, tmp_path)
-    assert [item.code for item in loaded] == ["a"]
-    contract = load_content_profile_file(tmp_path / "a.yaml")
+def test_upsert_content_profile(session: Session, tmp_path: Path) -> None:
+    path = tmp_path / "a.yaml"
+    path.write_text(yaml.safe_dump({"code": "a", "version": "1", "config": {}}), encoding="utf-8")
+    contract = load_content_profile_file(path)
+    created = upsert_content_profile(session, contract)
+    assert created.code == "a"
     contract.config.tone = "changed"
     updated = upsert_content_profile(session, contract)
-    assert updated.id == loaded[0].id and updated.config["tone"] == "changed"
+    assert updated.id == created.id and updated.config["tone"] == "changed"
     assert session.query(ContentProfile).count() == 1
 
 

@@ -14,7 +14,6 @@ from app.parsers.routing import choose_extraction_route
 from app.parsers.txt import TxtParser
 from app.parsers.zip_guard import open_safe_zip
 from app.schemas.enums import ExtractionRoute
-from app.services.catalog_profile import load_profile_file
 
 
 @pytest.fixture
@@ -74,14 +73,6 @@ def test_routing_and_fingerprint() -> None:
     fp2 = page_content_fingerprint(text="abc")
     assert fp1 == fp2
     assert fp1 != page_content_fingerprint(text="abd")
-
-
-def test_default_catalog_profile_file() -> None:
-    """Дефолтный YAML CatalogProfile валидируется контрактом."""
-    path = Path(__file__).resolve().parents[1] / "fixtures" / "catalog_profiles" / "default.yaml"
-    contract = load_profile_file(path)
-    assert contract.code == "default"
-    assert contract.config["prefers_deterministic"] is True
 
 
 def test_factory_registers_mvp_mimes() -> None:

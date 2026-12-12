@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.models import DocumentBlock, ProcessingIssue, ProcessingStageRun, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
-from app.parsers.registry import ParsedBlock, ParserRegistry
+from app.parsers.registry import ParserRegistry
 from app.schemas.enums import StageRunStatus
 
 
@@ -152,17 +151,3 @@ def parse_source_document(
         issues_created=issues_created,
         cache_hit=False,
     )
-
-
-def parsed_blocks_to_dicts(blocks: list[ParsedBlock]) -> list[dict[str, Any]]:
-    """Вспомогательное представление блоков для тестов/отладки."""
-    return [
-        {
-            "block_family": block.block_family,
-            "block_type": block.block_type,
-            "source_locator": block.source_locator,
-            "raw_content": block.raw_content,
-            "metadata": dict(block.metadata),
-        }
-        for block in blocks
-    ]

@@ -12,7 +12,6 @@ from app.schemas.domain import (
     ProductContract,
     ProductVariantContract,
 )
-from app.schemas.enums import EnrichmentMode
 
 
 class AgentModel(BaseModel):
@@ -102,42 +101,9 @@ class AgentRunReport(AgentModel):
     trace: list[dict[str, Any]] = Field(default_factory=list)
 
 
-class EnrichmentInput(AgentModel):
-    """Вход безопасного обогащения товара."""
-
-    processing_job_id: UUID
-    product_id: UUID
-    query_terms: list[str] = Field(default_factory=list)
-    known_facts: dict[str, Any] = Field(default_factory=dict)
-    target_fields: list[str] = Field(default_factory=list)
-    mode: EnrichmentMode = EnrichmentMode.OFF
-
-
 class EnrichmentResult(AgentModel):
     """Кандидаты evidence из внешних источников и отклонённые значения."""
 
     candidates: list[dict[str, Any]] = Field(default_factory=list)
     rejected: list[dict[str, Any]] = Field(default_factory=list)
     skipped_reason: str | None = None
-
-
-class MediaPreparationInput(AgentModel):
-    """Вход подготовки медиа: элементы с `id`, `content_sha256`, `width`, `height`."""
-
-    processing_job_id: UUID
-    items: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class MediaPreparationResult(AgentModel):
-    """Результат подготовки медиа: уникальные элементы, дубликаты и план производных."""
-
-    unique: list[dict[str, Any]] = Field(default_factory=list)
-    duplicates: dict[str, str] = Field(default_factory=dict)
-    derivatives: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class ProductMatchResult(AgentModel):
-    """Кандидаты дедупликации товаров (статус всегда OPEN до решения человека)."""
-
-    processing_job_id: UUID
-    proposals: list[dict[str, Any]] = Field(default_factory=list)
