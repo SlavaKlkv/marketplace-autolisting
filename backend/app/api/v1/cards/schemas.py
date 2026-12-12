@@ -243,3 +243,11 @@ class FxRefreshResponse(BaseModel):
     rates: dict[str, str]
     new_versions: int
     unchanged: int
+
+
+class FxRatesResponse(BaseModel):
+    """Актуальные курсы валют относительно базовой валюты."""
+
+    base: str
+    source: str
+    rates: dict[str, str]

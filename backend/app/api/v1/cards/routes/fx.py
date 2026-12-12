@@ -9,15 +9,43 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.cards.router import router
-from app.api.v1.cards.schemas import FxRefreshResponse
+from app.api.v1.cards.schemas import FxRatesResponse, FxRefreshResponse
 from app.api.v1.job_access import get_processing_job_or_404
 from app.api.v1.stage5_deps import get_exchange_rate_provider
 from app.deps import get_sync_session
 from app.models import ProductCard
 from app.providers.contracts import ExchangeRateProvider
-from app.providers.fx import SnapshotExchangeRates
+from app.providers.fx import ExchangeRateError, SnapshotExchangeRates, normalize_iso_currency
 from app.services import card_versioning as versioning
 from app.services.localization import required_fx_pairs
+
+_DEFAULT_TARGETS = "RUB,USD,EUR,CNY,GBP,KZT"
+
+
+@router.get("/fx-rates", response_model=FxRatesResponse)
+def get_fx_rates(
+    base: str = "USD",
+    targets: str = _DEFAULT_TARGETS,
+    provider: ExchangeRateProvider = Depends(get_exchange_rate_provider),
+) -> FxRatesResponse:
+    """Возвращает актуальные курсы из базовой валюты в запрошенные валюты."""
+    base_code = normalize_iso_currency(base)
+    rates: dict[str, str] = {base_code: "1"}
+    for raw_target in targets.split(","):
+        cleaned = raw_target.strip()
+        if not cleaned:
+            continue
+        target_code = normalize_iso_currency(cleaned)
+        if target_code == base_code:
+            rates[target_code] = "1"
+            continue
+        try:
+            rate = provider.get_rate(base_currency=base_code, target_currency=target_code)
+            rates[target_code] = format(rate, "f")
+        except ExchangeRateError:
+            continue
+    source = str(getattr(provider, "last_source", "static"))
+    return FxRatesResponse(base=base_code, source=source, rates=rates)
 
 
 @router.post("/jobs/{job_id}/fx-snapshot", response_model=FxRefreshResponse)

@@ -25,7 +25,9 @@ import {
   deleteCardMedia,
   editCard,
   fetchCardVersions,
+  fetchFxRates,
   moveCardMedia,
+  refreshJobFxSnapshot,
   regenerateCard,
   reviewCard,
   sendUserRequest,
@@ -36,6 +38,7 @@ import {
   type CardLocaleCode,
   type CardPublicationSummary,
   type CardVersion,
+  type FxRatesResponse,
   type MarketplaceReadinessReport,
   type MarketplaceStatus,
   type VersionGuard,
@@ -130,6 +133,45 @@ export function CardDetailSection({
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<CardVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
+  const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
+  const [fxLoading, setFxLoading] = useState(false);
+
+  const cardPriceCurrency =
+    typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
+      ? String((cardDetail.payload?.price as { currency?: string }).currency).toUpperCase()
+      : 'RUB';
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchFxRates(cardPriceCurrency)
+      .then((data) => {
+        if (!cancelled) {
+          setFxData(data);
+        }
+      })
+      .catch(() => {
+        // Не блокируем карточку при недоступности курсов (например, в офлайне/тестах)
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cardDetail.card_id, cardPriceCurrency]);
+
+  const handleRefreshFx = async (baseCurrency: string) => {
+    setFxLoading(true);
+    try {
+      const targetBase = (baseCurrency || cardPriceCurrency || 'RUB').toUpperCase();
+      if (cardDetail.processing_job_id) {
+        await refreshJobFxSnapshot(cardDetail.processing_job_id).catch(() => undefined);
+      }
+      const fresh = await fetchFxRates(targetBase);
+      setFxData(fresh);
+    } catch {
+      // Игнорируем ошибку сети, оставляя текущие курсы
+    } finally {
+      setFxLoading(false);
+    }
+  };
 
   useEffect(() => {
     setVersions([]);
@@ -260,6 +302,12 @@ export function CardDetailSection({
           onPreviousCard={onPreviousCard}
           onNextCard={onNextCard}
           onSaveEdit={handleSaveEdit}
+          fxRates={fxData?.rates ?? null}
+          fxBase={fxData?.base ?? null}
+          fxLoading={fxLoading}
+          onRefreshFx={(base) => {
+            void handleRefreshFx(base);
+          }}
           onUploadPhotos={handleUploadPhotos}
           onSetPrimaryPhoto={handleSetPrimaryPhoto}
           onDeletePhoto={handleDeletePhoto}

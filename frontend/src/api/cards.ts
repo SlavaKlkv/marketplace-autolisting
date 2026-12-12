@@ -208,5 +208,19 @@ export const sendUserRequest = (cardId: string, body: { text: string }) =>
 export const fetchCardVersions = (cardId: string) =>
   request<CardVersion[]>(`/api/v1/cards/${cardId}/versions`);
 
+export interface FxRatesResponse {
+  base: string;
+  source: string;
+  rates: Record<string, string>;
+}
+
 export const refreshJobFxSnapshot = (jobId: string) =>
   request<FxRefreshResponse>(`/api/v1/cards/jobs/${jobId}/fx-snapshot`, { method: 'POST' });
+
+export const fetchFxRates = (base: string, targets?: string[]) => {
+  const query = new URLSearchParams({ base });
+  if (targets && targets.length > 0) {
+    query.set('targets', targets.join(','));
+  }
+  return request<FxRatesResponse>(`/api/v1/cards/fx-rates?${query.toString()}`);
+};

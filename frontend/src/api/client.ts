@@ -39,6 +39,7 @@ export type {
   EditResult,
   VersionGuard,
   CardVersion,
+  FxRatesResponse,
   FxRefreshResponse,
 } from './cards';
 export {
@@ -57,6 +58,7 @@ export {
   answerClarification,
   sendUserRequest,
   fetchCardVersions,
+  fetchFxRates,
   refreshJobFxSnapshot,
 } from './cards';
 

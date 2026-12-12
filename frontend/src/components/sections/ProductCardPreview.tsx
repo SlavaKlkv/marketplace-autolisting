@@ -46,6 +46,46 @@ interface ProductCardPreviewProps {
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
   onDeletePhoto: (mediaId: string) => void;
+  fxRates?: Record<string, string> | null;
+  fxBase?: string | null;
+  fxLoading?: boolean;
+  onRefreshFx?: (baseCurrency: string) => void;
+}
+
+const ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK']);
+
+function convertAmountByFx(
+  amountRaw: string,
+  fromCurrency: string,
+  toCurrency: string,
+  fxBase: string | null | undefined,
+  fxRates: Record<string, string> | null | undefined,
+): string | null {
+  if (!amountRaw.trim() || !fromCurrency || !toCurrency || fromCurrency === toCurrency) {
+    return null;
+  }
+  const normalized = Number(amountRaw.trim().replace(/\s+/g, '').replace(',', '.'));
+  if (!Number.isFinite(normalized) || normalized < 0 || !fxRates) {
+    return null;
+  }
+  const from = fromCurrency.toUpperCase();
+  const to = toCurrency.toUpperCase();
+  const base = fxBase?.toUpperCase();
+  let rate: number | null = null;
+  if (base === from && fxRates[to]) {
+    rate = Number(fxRates[to]);
+  } else if (fxRates[from] && fxRates[to]) {
+    const fromRate = Number(fxRates[from]);
+    const toRate = Number(fxRates[to]);
+    if (Number.isFinite(fromRate) && fromRate > 0 && Number.isFinite(toRate) && toRate > 0) {
+      rate = toRate / fromRate;
+    }
+  }
+  if (rate === null || !Number.isFinite(rate) || rate <= 0) {
+    return null;
+  }
+  const digits = ZERO_DECIMAL_CURRENCIES.has(to) ? 0 : 2;
+  return (normalized * rate).toFixed(digits);
 }
 
 interface CategorySuggestionItem {
@@ -117,6 +157,10 @@ export function ProductCardPreview({
   onUploadPhotos,
   onSetPrimaryPhoto,
   onDeletePhoto,
+  fxRates,
+  fxBase,
+  fxLoading = false,
+  onRefreshFx,
 }: ProductCardPreviewProps) {
   const { t } = useTranslation();
   const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
@@ -299,10 +343,35 @@ export function ProductCardPreview({
               value={draft.priceCurrency}
               disabled={busy}
               onChange={(event) => {
-                const value = event.currentTarget.value;
-                setDraft((current) => ({ ...current, priceCurrency: value }));
+                const nextCurrency = event.currentTarget.value;
+                setPriceError(null);
+                setDraft((current) => {
+                  const converted = convertAmountByFx(
+                    current.priceAmount,
+                    current.priceCurrency,
+                    nextCurrency,
+                    fxBase,
+                    fxRates,
+                  );
+                  return {
+                    ...current,
+                    priceCurrency: nextCurrency,
+                    priceAmount: converted ?? current.priceAmount,
+                  };
+                });
               }}
             />
+            {onRefreshFx ? (
+              <Button
+                variant="light"
+                size="sm"
+                loading={fxLoading}
+                disabled={busy}
+                onClick={() => onRefreshFx(draft.priceCurrency)}
+              >
+                {t('fxRefreshButton')}
+              </Button>
+            ) : null}
           </Group>
 
           <Textarea
