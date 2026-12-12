@@ -18,9 +18,10 @@ describe('getTelegramContext', () => {
     });
   });
 
-  it('читает WebApp, разворачивает в полноэкранный режим и применяет safe area', () => {
+  it('читает WebApp, разворачивает и применяет safe area без requestFullscreen', () => {
     const ready = vi.fn();
     const expand = vi.fn();
+    const exitFullscreen = vi.fn();
     const requestFullscreen = vi.fn();
     const onEvent = vi.fn();
     Object.defineProperty(window, 'Telegram', {
@@ -34,6 +35,7 @@ describe('getTelegramContext', () => {
           contentSafeAreaInset: { top: 46, bottom: 0 },
           ready,
           expand,
+          exitFullscreen,
           requestFullscreen,
           onEvent,
         },
@@ -47,7 +49,8 @@ describe('getTelegramContext', () => {
     });
     expect(ready).toHaveBeenCalledOnce();
     expect(expand).toHaveBeenCalledOnce();
-    expect(requestFullscreen).toHaveBeenCalledOnce();
+    expect(requestFullscreen).not.toHaveBeenCalled();
+    expect(exitFullscreen).not.toHaveBeenCalled();
     expect(onEvent).toHaveBeenCalledTimes(3);
     expect(document.documentElement.getAttribute('data-tg-webapp')).toBe('true');
     expect(document.documentElement.style.getPropertyValue('--tg-safe-area-inset-top')).toBe(
@@ -58,20 +61,19 @@ describe('getTelegramContext', () => {
     ).toBe('46px');
   });
 
-  it('не падает, если requestFullscreen() недоступен или выбрасывает ошибку', () => {
+  it('выходит из fullscreen, если Mini App уже в полноэкранном режиме', () => {
     const ready = vi.fn();
     const expand = vi.fn();
-    const requestFullscreen = vi.fn(() => {
-      throw new Error('unsupported');
-    });
+    const exitFullscreen = vi.fn();
     Object.defineProperty(window, 'Telegram', {
       configurable: true,
       value: {
         WebApp: {
           initData: 'query=2',
+          isFullscreen: true,
           ready,
           expand,
-          requestFullscreen,
+          exitFullscreen,
         },
       },
     });
@@ -83,6 +85,35 @@ describe('getTelegramContext', () => {
     });
     expect(ready).toHaveBeenCalledOnce();
     expect(expand).toHaveBeenCalledOnce();
-    expect(requestFullscreen).toHaveBeenCalledOnce();
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+  });
+
+  it('не падает, если exitFullscreen() недоступен или выбрасывает ошибку', () => {
+    const ready = vi.fn();
+    const expand = vi.fn();
+    const exitFullscreen = vi.fn(() => {
+      throw new Error('unsupported');
+    });
+    Object.defineProperty(window, 'Telegram', {
+      configurable: true,
+      value: {
+        WebApp: {
+          initData: 'query=3',
+          isFullscreen: true,
+          ready,
+          expand,
+          exitFullscreen,
+        },
+      },
+    });
+
+    expect(getTelegramContext()).toEqual({
+      isTelegramEnvironment: true,
+      initData: 'query=3',
+      languageCode: null,
+    });
+    expect(ready).toHaveBeenCalledOnce();
+    expect(expand).toHaveBeenCalledOnce();
+    expect(exitFullscreen).toHaveBeenCalledOnce();
   });
 });
