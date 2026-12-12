@@ -8,6 +8,9 @@ from typing import Any
 
 import httpx
 
+from app.services.circuit_breaker import CircuitBreaker
+from app.services.http_client import get_sync_http_client
+
 logger = logging.getLogger(__name__)
 
 
@@ -46,14 +49,20 @@ class OpenRouterChatProvider:
         url: str = "https://openrouter.ai/api/v1/chat/completions",
         timeout_seconds: float = 60.0,
         client: httpx.Client | None = None,
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         self._api_key = api_key
         self._model = model
         self._url = url
-        self._client = client or httpx.Client(timeout=timeout_seconds)
+        self._timeout_seconds = timeout_seconds
+        self._uses_shared_client = client is None
+        self._client = client or get_sync_http_client()
+        self._circuit_breaker = circuit_breaker or CircuitBreaker()
 
     def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Запрашивает у модели JSON по схеме `schema_name` и возвращает распарсенный объект."""
+        if not self._circuit_breaker.allow():
+            raise RuntimeError("OpenRouter временно недоступен (circuit breaker открыт)")
         body = {
             "model": self._model,
             "temperature": 0.2,
@@ -66,16 +75,23 @@ class OpenRouterChatProvider:
             ],
             "response_format": {"type": "json_object"},
         }
-        response = self._client.post(
-            self._url,
-            headers={
+        post_kwargs: dict[str, Any] = {
+            "headers": {
                 "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
             },
-            json=body,
-        )
-        response.raise_for_status()
-        data = response.json()
+            "json": body,
+        }
+        if self._uses_shared_client:
+            post_kwargs["timeout"] = self._timeout_seconds
+        try:
+            response = self._client.post(self._url, **post_kwargs)
+            response.raise_for_status()
+            data = response.json()
+        except httpx.HTTPError, ValueError:
+            self._circuit_breaker.record_failure()
+            raise
+        self._circuit_breaker.record_success()
         try:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:

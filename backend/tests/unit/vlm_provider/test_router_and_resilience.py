@@ -144,11 +144,10 @@ def test_resilient_vision_router_priority_fallback_cooldown_and_auto_free() -> N
         assert router.last_provider_used == "openrouter"
         assert router.last_model_used == "openrouter/free"
         assert call_sequence == [
-            "gemini:gemini-4-hydrogen",
-            "gemini:gemini-3.8-flash",
             "openrouter:nvidia/nemotron-3.5-super-vl:free",
-            "gemini:gemini-3.5-flash-lite",
-            "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            "openrouter:google/gemma-4-31b-it:free",
+            "gemini:gemini-3.8-flash",
+            "gemini:gemini-4-hydrogen",
             "openrouter:vendor/free-vision:free",
             "openrouter:openrouter/free",
         ]

@@ -6,7 +6,7 @@ import signal
 
 from aiogram import Bot, Dispatcher, Router
 from aiogram.filters import CommandStart
-from aiogram.types import Message, WebAppInfo
+from aiogram.types import MenuButtonWebApp, Message, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.config import Settings, get_settings
@@ -58,6 +58,24 @@ async def run_idle_until_stopped(stop_event: asyncio.Event | None = None) -> Non
     await event.wait()
 
 
+async def configure_bot_menu_button(bot: Bot, settings: Settings) -> None:
+    """Устанавливает кнопку меню Web App в чате бота, если задан HTTPS-адрес Mini App."""
+    webapp_url = settings.telegram_webapp_url.strip()
+    if not webapp_url.startswith("https://"):
+        logger.info("Кнопка меню Web App пропущена: TELEGRAM_WEBAPP_URL не использует HTTPS.")
+        return
+
+    try:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(
+                text="Открыть",
+                web_app=WebAppInfo(url=webapp_url),
+            )
+        )
+    except Exception:
+        logger.warning("Не удалось установить кнопку меню Web App через setChatMenuButton.", exc_info=True)
+
+
 async def run_bot(settings: Settings | None = None, stop_event: asyncio.Event | None = None) -> None:
     """Запускает Telegram-бота в polling-режиме или переходит в режим ожидания без падения контейнера."""
     active_settings = settings or get_settings()
@@ -69,6 +87,7 @@ async def run_bot(settings: Settings | None = None, stop_event: asyncio.Event | 
     bot = Bot(token=active_settings.telegram_bot_token)
     dispatcher = build_dispatcher(active_settings)
     try:
+        await configure_bot_menu_button(bot, active_settings)
         await dispatcher.start_polling(bot)
     finally:
         await bot.session.close()

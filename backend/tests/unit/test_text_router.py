@@ -157,6 +157,7 @@ def test_build_text_provider_respects_vlm_model_priority_with_gemini_only() -> N
         _env_file=None,  # type: ignore[call-arg]
         gemini_api_key="gem-key",
         openrouter_api_key="",
+        text_model_priority="",
         vlm_model_priority="gemini:gemini-4-hydrogen,openrouter:foo,gemini:gemini-3.8-flash",
     )
     provider = build_text_provider(settings)

@@ -25,6 +25,8 @@ from app.errors import AppError, ErrorCategory
 from app.models import PriceConversion
 from app.providers.contracts import ExchangeRateProvider
 from app.schemas.domain import PriceConversionContract
+from app.services.circuit_breaker import CircuitBreaker
+from app.services.http_client import get_sync_http_client
 
 # Валюты с нестандартным числом знаков после запятой (ISO 4217 minor units)
 _MINOR_UNITS: dict[str, int] = {
@@ -112,24 +114,45 @@ class StaticExchangeRateProvider:
 class HttpExchangeRateProvider:
     """HTTP-провайдер: `GET {base_url}?base=XXX` → JSON `{"rates": {"EUR": "0.9"}}` (разбор без float)."""
 
-    def __init__(self, base_url: str, client: httpx.Client | None = None, timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        client: httpx.Client | None = None,
+        timeout: float = 5.0,
+        circuit_breaker: CircuitBreaker | None = None,
+    ) -> None:
         self._base_url = base_url
-        self._client = client or httpx.Client(timeout=timeout)
+        self._timeout = timeout
+        self._uses_shared_client = client is None
+        self._client = client or get_sync_http_client()
+        self._circuit_breaker = circuit_breaker or CircuitBreaker()
 
     def get_rate(self, *, base_currency: str, target_currency: str) -> Decimal:
         base, target = normalize_iso_currency(base_currency), normalize_iso_currency(target_currency)
         if base == target:
             return Decimal(1)
+        if not self._circuit_breaker.allow():
+            raise ExchangeRateError(
+                "Провайдер курсов временно недоступен (circuit breaker открыт)",
+                code="FX_CIRCUIT_OPEN",
+            )
         try:
-            response = self._client.get(self._base_url, params={"base": base})
+            get_kwargs: dict[str, Any] = {"params": {"base": base}}
+            if self._uses_shared_client:
+                get_kwargs["timeout"] = self._timeout
+            response = self._client.get(self._base_url, **get_kwargs)
             response.raise_for_status()
             data = response.json(parse_float=Decimal)
         except (httpx.HTTPError, ValueError) as exc:
+            self._circuit_breaker.record_failure()
             raise ExchangeRateError("Провайдер курсов недоступен") from exc
         rates = data.get("rates") if isinstance(data, dict) else None
         if not isinstance(rates, dict) or target not in rates:
+            self._circuit_breaker.record_failure()
             raise ExchangeRateError(f"Провайдер не вернул курс {base}→{target}")
-        return parse_rate(rates[target])
+        rate = parse_rate(rates[target])
+        self._circuit_breaker.record_success()
+        return rate
 
 
 class StaticOrHttpExchangeRateProvider:

@@ -43,7 +43,7 @@ def test_pipeline_uses_vlm_for_scanned_pdf_and_records_budget(
         openrouter_text_model="",
         pipeline_max_cards=10,
     )
-    assert settings.vlm_primary_model == "gemini-4-hydrogen"
+    assert settings.vlm_primary_model == "nvidia/nemotron-3.5-super-vl:free"
     result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4")
     session.commit()
 
