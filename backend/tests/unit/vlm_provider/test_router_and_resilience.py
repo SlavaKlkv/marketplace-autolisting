@@ -9,7 +9,6 @@ from typing import Any
 import httpx
 from pytest import MonkeyPatch
 
-from app.config import Settings
 from app.providers.vlm import (
     AIMDThrottle,
     GeminiVisionProvider,
@@ -128,11 +127,16 @@ def test_resilient_vision_router_priority_fallback_cooldown_and_auto_free() -> N
             },
         )
 
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    model_priority = (
+        "openrouter:nvidia/nemotron-3.5-super-vl:free,"
+        "openrouter:google/gemma-4-31b-it:free,"
+        "gemini:gemini-3.8-flash,"
+        "gemini:gemini-4-hydrogen"
+    )
     with ResilientVisionRouter(
         gemini_api_key="g-key",
         openrouter_api_key="or-key",
-        model_priority=settings.vlm_model_priority,
+        model_priority=model_priority,
         gemini_provider=GeminiVisionProvider(api_key="g-key", client=mock_httpx_client(gemini_handler)),
         openrouter_provider=OpenRouterVisionProvider(
             api_key="or-key", primary_model="m", client=mock_httpx_client(openrouter_handler)

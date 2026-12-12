@@ -162,7 +162,7 @@ def test_edit_locale_and_bulk_review(client: TestClient, make_card: Callable[...
 
 def test_regenerate_endpoint(client: TestClient, make_card: Callable[..., ProductCard]) -> None:
     card = make_card()
-    ok = client.post(f"/api/v1/cards/{card.card_id}/regenerate", json={"fields": ["title"], "locale": "en"})
+    ok = client.post(f"/api/v1/cards/{card.card_id}/regenerate", json={"fields": ["title"], "locale": "ru"})
     assert ok.status_code == 200 and ok.json()["created_new_version"] is False
     bad = client.post(f"/api/v1/cards/{card.card_id}/regenerate", json={"fields": ["gtin"]})
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "UNKNOWN_FIELD"
