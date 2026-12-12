@@ -14,12 +14,10 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
   const [opened, setOpened] = useState(false);
   const [draft, setDraft] = useState(() => getStoredAiToken());
 
-  if (!meta) {
-    return null;
-  }
-
-  const required = Boolean(meta.ai_access_required);
-  const authorized = meta.ai_access_authorized !== false;
+  // Бейдж всегда в шапке: без meta (загрузка / API недоступен) не прячем его.
+  const metaReady = Boolean(meta);
+  const required = Boolean(meta?.ai_access_required);
+  const authorized = meta ? meta.ai_access_authorized !== false : true;
   const hasStored = Boolean(getStoredAiToken());
 
   const handleSave = () => {
@@ -35,13 +33,20 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
     setOpened(false);
   };
 
+  const label = !metaReady ? 'AI: …' : authorized ? 'AI: вкл' : 'Без AI';
+  const title = !metaReady
+    ? 'Статус AI загружается…'
+    : authorized
+      ? 'Облачные AI-модели активны'
+      : 'Базовый режим без облачных AI-моделей';
+
   return (
     <span className="mp-shell-ai">
       <Badge
         component="button"
         type="button"
         variant="light"
-        color={authorized ? 'teal' : 'yellow'}
+        color={!metaReady ? 'gray' : authorized ? 'teal' : 'yellow'}
         size="sm"
         tt="none"
         className="mp-shell-ai-badge"
@@ -50,9 +55,9 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
           setDraft(getStoredAiToken());
           setOpened(true);
         }}
-        title={authorized ? 'Облачные AI-модели активны' : 'Базовый режим без облачных AI-моделей'}
+        title={title}
       >
-        {authorized ? 'AI: вкл' : 'Без AI'}
+        {label}
       </Badge>
 
       <Modal
@@ -64,9 +69,11 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
       >
         <Stack gap="sm">
           <Text size="sm" c="dimmed">
-            {authorized
-              ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
-              : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
+            {!metaReady
+              ? 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.'
+              : authorized
+                ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
+                : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
           </Text>
           {required && hasStored && !authorized ? (
             <Text size="xs" c="red">
