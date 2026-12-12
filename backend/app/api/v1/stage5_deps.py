@@ -33,8 +33,8 @@ def get_card_agent(
     profile: ContentProfileContract = Depends(get_content_profile),
     settings: Settings = Depends(get_settings),
 ) -> CardContentAgent:
-    """Card Content Agent: OpenRouter при наличии ключа, иначе детерминированный генератор."""
-    return build_card_agent(settings, profile)
+    """Card Content Agent для ручной регенерации/правок (heavy-слой: сразу сильные платные модели)."""
+    return build_card_agent(settings, profile, tier="heavy")
 
 
 def get_exchange_rate_provider(settings: Settings = Depends(get_settings)) -> StaticOrHttpExchangeRateProvider:

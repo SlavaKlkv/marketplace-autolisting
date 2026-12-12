@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -32,7 +32,11 @@ from app.services.localization import ProviderTextTranslator, build_locales
 logger = get_logger(__name__)
 
 
-def build_text_provider(settings: Settings) -> ModelProvider | None:
+def build_text_provider(
+    settings: Settings,
+    *,
+    tier: Literal["standard", "heavy"] = "standard",
+) -> ModelProvider | None:
     """Создаёт текстовый роутер по `TEXT_MODEL_PRIORITY` (с откатом на `VLM_MODEL_PRIORITY`)."""
     if not settings.openrouter_text_model.strip() and not settings.gemini_api_key.strip():
         return None
@@ -46,6 +50,7 @@ def build_text_provider(settings: Settings) -> ModelProvider | None:
         discover_free=settings.openrouter_discover_free,
         auto_free_fallback=settings.openrouter_auto_free_fallback,
         models_cache_seconds=settings.openrouter_models_cache_seconds,
+        default_tier=tier,
         timeout_seconds=settings.llm_request_timeout_seconds,
         cooldown_seconds=settings.llm_cooldown_seconds,
         timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,
@@ -77,9 +82,10 @@ def build_card_agent(
     *,
     deterministic: bool = False,
     provider_override: ModelProvider | None = None,
+    tier: Literal["standard", "heavy"] = "standard",
 ) -> CardContentAgent:
     """Создаёт CardContentAgent с веб-обогащением категорий и OpenRouter/детерминированным фолбэком."""
-    provider = None if deterministic else provider_override or build_text_provider(settings)
+    provider = None if deterministic else provider_override or build_text_provider(settings, tier=tier)
     enrichment_service = None if deterministic else build_category_enrichment_service(settings)
     if provider is not None:
         return CardContentAgent(

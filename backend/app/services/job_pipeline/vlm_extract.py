@@ -295,7 +295,12 @@ def extract_rows_via_vlm(
                 )
                 break
 
-            batch_outcomes = execute_vlm_batch(vlm, reserved_batch, filename=document.original_filename)
+            batch_outcomes = execute_vlm_batch(
+                vlm,
+                reserved_batch,
+                filename=document.original_filename,
+                tier="heavy" if completed_pages else "standard",
+            )
             circuit_tripped = False
             for target_page_no, locator, products, page_error in batch_outcomes:
                 processed_count += 1

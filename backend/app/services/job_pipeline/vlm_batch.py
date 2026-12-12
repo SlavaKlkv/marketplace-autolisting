@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 from app.config import Settings
 
@@ -26,8 +26,10 @@ def execute_vlm_batch(
     batch: list[VlmTarget],
     *,
     filename: str,
+    tier: Literal["standard", "heavy"] = "standard",
 ) -> list[VlmOutcome]:
     """Выполняет HTTP-вызовы VLM для батча (параллельно при размере > 1)."""
+    extra_kwargs: dict[str, Any] = {"tier": tier} if tier == "heavy" else {}
     if len(batch) == 1:
         page_no, img_bytes, mime, locator = batch[0]
         try:
@@ -36,6 +38,7 @@ def execute_vlm_batch(
                 mime_type=mime,
                 filename=filename,
                 page_number=page_no,
+                **extra_kwargs,
             )
             return [(page_no, locator, products, None)]
         except Exception as exc:  # noqa: BLE001
@@ -53,6 +56,7 @@ def execute_vlm_batch(
                     mime_type=mime,
                     filename=filename,
                     page_number=page_no,
+                    **extra_kwargs,
                 ),
             )
             for page_no, img_bytes, mime, locator in batch

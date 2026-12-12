@@ -232,3 +232,35 @@ def test_text_router_supports_discover_free_and_auto_free_fallback() -> None:
     ]
     router.close()
     client.close()
+
+
+def test_text_router_heavy_tier_skips_free_models_and_reactive_escalation() -> None:
+    """Режим heavy пропускает :free модели; в standard невалидный JSON от :free сразу эскалирует в платные."""
+    router_heavy = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
+        default_tier="heavy",
+    )
+    assert [(c.provider, c.model) for c in router_heavy.build_candidates()] == [("openrouter", "paid-a")]
+
+    calls: list[str] = []
+
+    class _FakeOR:
+        def __init__(self, *, model: str, **_kwargs: Any) -> None:
+            self._model = model
+
+        def generate_structured(self, **_kwargs: Any) -> dict[str, Any]:
+            calls.append(self._model)
+            if self._model == "free-a:free":
+                raise ValueError("broken json")
+            return {"ok": True}
+
+    router_std = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
+        openrouter_cls=_FakeOR,
+        request_limit_redis_url=None,
+    )
+    assert router_std.generate_structured(prompt="p", schema_name="S", payload={}) == {"ok": True}
+    # free-b:free пропущена: после сломанного JSON от free-a:free сразу эскалировали в paid-a.
+    assert calls == ["free-a:free", "paid-a"]

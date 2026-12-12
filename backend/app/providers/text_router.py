@@ -9,7 +9,7 @@ import logging
 import threading
 import time
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import httpx
 from redis import Redis
@@ -150,6 +150,7 @@ class ResilientTextRouter:
         discover_free: bool = False,
         auto_free_fallback: bool = False,
         models_cache_seconds: int = 900,
+        default_tier: Literal["standard", "heavy"] = "standard",
         timeout_seconds: float = 60.0,
         cooldown_seconds: float = 30.0,
         timeout_cooldown_seconds: float = 90.0,
@@ -164,6 +165,7 @@ class ResilientTextRouter:
         self._openrouter_url = openrouter_url
         self._discover_free = discover_free
         self._auto_free_fallback = auto_free_fallback
+        self._default_tier: Literal["standard", "heavy"] = default_tier
         self._timeout_seconds = timeout_seconds
         self._external_client = client
         self._request_limit_redis_url = request_limit_redis_url
@@ -215,9 +217,15 @@ class ResilientTextRouter:
             bool(self._openrouter_key) and (self._discover_free or self._auto_free_fallback)
         )
 
-    def build_candidates(self) -> list[ModelCandidate]:
-        """Возвращает упорядоченный список кандидатов маршрутизации (с учётом free discovery и fallback)."""
+    def build_candidates(self, *, tier: Literal["standard", "heavy"] | None = None) -> list[ModelCandidate]:
+        """Возвращает упорядоченный список кандидатов маршрутизации (с учётом tier, free discovery и fallback)."""
+        effective_tier = tier or self._default_tier
         candidates = list(self._candidates)
+        if effective_tier == "heavy":
+            paid = [item for item in candidates if not item.is_free]
+            if paid:
+                return paid
+
         seen = {item.key for item in candidates}
         if self._discovery is not None:
             for model_id in self._discovery.list_free_vision_models():
@@ -300,10 +308,15 @@ class ResilientTextRouter:
         schema_name: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
+        candidates = self.build_candidates()
+        has_paid = any(not c.is_free for c in candidates)
+        escalate_to_paid = self._default_tier == "heavy"
         last_exc: Exception | None = None
         tried_any = False
 
-        for candidate in self._candidates:
+        for candidate in candidates:
+            if escalate_to_paid and candidate.is_free:
+                continue
             if not self.cooldowns.try_acquire_probe(candidate.key):
                 continue
             tried_any = True
@@ -322,7 +335,15 @@ class ResilientTextRouter:
                 last_exc = exc
                 self._record_failure(candidate, exc)
                 settled = True
-                logger.warning("LLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
+                if isinstance(exc, ValueError) and candidate.is_free and has_paid:
+                    escalate_to_paid = True
+                    logger.warning(
+                        "LLM %s вернула некорректный JSON (%s), эскалирую в платный слой (heavy)",
+                        candidate.key,
+                        exc,
+                    )
+                else:
+                    logger.warning("LLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
             finally:
                 if not settled:
                     self.cooldowns.release_probe(candidate.key)

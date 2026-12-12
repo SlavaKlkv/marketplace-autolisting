@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import logging
 import threading
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import httpx
 
@@ -32,6 +32,11 @@ class ModelCandidate:
     @property
     def key(self) -> str:
         return f"{self.provider}:{self.model}"
+
+    @property
+    def is_free(self) -> bool:
+        """Признак бесплатной модели OpenRouter (`:free` или `openrouter/free`)."""
+        return self.model.endswith(":free") or self.model == "openrouter/free"
 
 
 def parse_vlm_model_priority(raw: str) -> list[ModelCandidate]:
@@ -157,7 +162,7 @@ class ResilientVisionRouter:
     ) -> None:
         self.close()
 
-    def build_candidates(self) -> list[ModelCandidate]:
+    def build_candidates(self, *, tier: Literal["standard", "heavy"] = "standard") -> list[ModelCandidate]:
         """Собирает итоговый приоритетный список доступных моделей для текущего запроса."""
         candidates: list[ModelCandidate] = []
         seen: set[str] = set()
@@ -174,6 +179,11 @@ class ResilientVisionRouter:
 
         for item in self._priority_candidates:
             _append(item.provider, item.model)
+
+        if tier == "heavy":
+            paid = [item for item in candidates if not item.is_free]
+            if paid:
+                return paid
 
         if self._discovery is not None:
             for model_id in self._discovery.list_free_vision_models():
@@ -227,16 +237,21 @@ class ResilientVisionRouter:
         mime_type: str = "image/jpeg",
         filename: str | None = None,
         page_number: int | None = None,
+        tier: Literal["standard", "heavy"] = "standard",
     ) -> list[dict[str, Any]]:
-        """Пробует модели по приоритету; после cooldown выполняет single-flight пробу старших моделей."""
-        candidates = self.build_candidates()
+        """Пробует модели по приоритету; при пустом/невалидном ответе free-модели эскалирует в heavy."""
+        candidates = self.build_candidates(tier=tier)
         if not candidates:
             raise ValueError("Нет доступных VLM-провайдеров для обработки изображения")
 
+        has_paid = any(not c.is_free for c in candidates)
+        escalate_to_paid = tier == "heavy"
         last_exc: Exception | None = None
         tried_any = False
 
         for candidate in candidates:
+            if escalate_to_paid and candidate.is_free:
+                continue
             if not self.cooldowns.try_acquire_probe(candidate.key):
                 continue
             tried_any = True
@@ -252,6 +267,13 @@ class ResilientVisionRouter:
                 self.cooldowns.mark_success(candidate.key)
                 self.throttle.record_success()
                 settled = True
+                if not products and candidate.is_free and has_paid and not escalate_to_paid:
+                    logger.info(
+                        "VLM %s вернула пустой список товаров; эскалирую страницу в платный слой (heavy)",
+                        candidate.key,
+                    )
+                    escalate_to_paid = True
+                    continue
                 with self._state_lock:
                     self.last_provider_used = candidate.provider
                     self.last_model_used = candidate.model
@@ -260,7 +282,15 @@ class ResilientVisionRouter:
                 last_exc = exc
                 self._record_failure(candidate, exc)
                 settled = True
-                logger.warning("VLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
+                if isinstance(exc, ValueError) and candidate.is_free and has_paid:
+                    escalate_to_paid = True
+                    logger.warning(
+                        "VLM %s вернула некорректный ответ (%s), эскалирую в платный слой (heavy)",
+                        candidate.key,
+                        exc,
+                    )
+                else:
+                    logger.warning("VLM %s завершилась ошибкой (%s), переключаюсь дальше", candidate.key, exc)
             finally:
                 if not settled:
                     self.cooldowns.release_probe(candidate.key)
@@ -285,5 +315,6 @@ class ResilientVisionRouter:
                 last_exc = exc
                 self._record_failure(fallback, exc)
 
-        assert last_exc is not None
+        if last_exc is None:
+            return []
         raise last_exc
