@@ -3,6 +3,7 @@ import { Badge, Button, Collapse, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import {
+  ALL_REGENERATABLE_CARD_FIELDS,
   fetchCardVersions,
   regenerateCard,
   type CardLocaleCode,
@@ -77,7 +78,7 @@ export function CardVersionsPanel({
               await regenerateCard(cardId, {
                 expected_version: guard.version,
                 expected_fingerprint: guard.fingerprint,
-                fields: ['title', 'description'],
+                fields: [...ALL_REGENERATABLE_CARD_FIELDS],
                 locale,
               });
             }, t('cardRegenerated'))

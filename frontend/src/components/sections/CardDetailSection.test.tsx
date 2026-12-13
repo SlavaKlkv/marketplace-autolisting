@@ -16,6 +16,7 @@ vi.mock('../../api/client', async () => {
     acceptSuitableCandidates: vi.fn().mockResolvedValue({}),
     answerClarification: vi.fn().mockResolvedValue({}),
     moveCardMedia: vi.fn().mockResolvedValue({}),
+    regenerateCard: vi.fn().mockResolvedValue({}),
     sendUserRequest: vi.fn().mockResolvedValue({}),
   };
 });
@@ -53,6 +54,7 @@ import {
   answerClarification,
   deleteCardMedia,
   editCard,
+  regenerateCard,
   reviewCard,
   sendUserRequest,
   uploadCardMedia,
@@ -713,6 +715,60 @@ describe('CardDetailSection', () => {
       expect(answerClarification).toHaveBeenCalledWith('merge-q', {
         answer_text: 'merge',
         question_version: 1,
+      }),
+    );
+  });
+
+  it('перегенерирует всю карточку и отдельные текстовые поля', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать текст' }));
+    await waitFor(() =>
+      expect(regenerateCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: ['title', 'short_description', 'description', 'bullets'],
+        locale: 'ru',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать название' }));
+    await waitFor(() =>
+      expect(regenerateCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: ['title'],
+        locale: 'ru',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
+    await waitFor(() =>
+      expect(regenerateCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: ['description'],
+        locale: 'ru',
       }),
     );
   });

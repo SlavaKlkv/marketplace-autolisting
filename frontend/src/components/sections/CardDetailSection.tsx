@@ -8,6 +8,7 @@ import {
   editCard,
   fetchFxRates,
   refreshJobFxSnapshot,
+  regenerateCard,
   reviewCard,
   uploadCardMedia,
   type CardDetail,
@@ -18,6 +19,7 @@ import {
   type FxRatesResponse,
   type MarketplaceReadinessReport,
   type MarketplaceStatus,
+  type RegeneratableCardField,
   type VersionGuard,
 } from '../../api/client';
 import { CardClarificationsPanel } from './CardClarificationsPanel';
@@ -207,6 +209,17 @@ export function CardDetailSection({
     }, t('mediaDeleted'));
   };
 
+  const handleRegenerateField = (field: RegeneratableCardField) => {
+    void onCardAction(async () => {
+      await regenerateCard(cardDetail.card_id, {
+        expected_version: guard.version,
+        expected_fingerprint: guard.fingerprint,
+        fields: [field],
+        locale,
+      });
+    }, t('cardFieldRegenerated'));
+  };
+
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
   const passedChecks = cardDetail.readiness.checks.filter((check) => check.ok);
   const showMarketSection = Boolean(
@@ -231,6 +244,7 @@ export function CardDetailSection({
           onPreviousCard={onPreviousCard}
           onNextCard={onNextCard}
           onSaveEdit={handleSaveEdit}
+          onRegenerateField={handleRegenerateField}
           fxRates={fxData?.rates ?? null}
           fxBase={fxData?.base ?? null}
           fxLoading={fxLoading}
