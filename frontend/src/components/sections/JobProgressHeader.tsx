@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Badge, Box, Button, Group, Progress, Stack, Text, Title } from '@mantine/core';
+import {
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Group,
+  Loader,
+  Progress,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { type JobProgress } from '../../api/client';
@@ -100,7 +111,7 @@ export function JobProgressHeader({
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const activeStage = getActivePipelineStage(progress);
-  const showProgressBar = isMatching || displayedPercent < 100;
+  const showProgressBar = !isMatching && displayedPercent < 100;
   const pipelineStages: Array<{ step: 1 | 2 | 3; label: string }> = [
     { step: 1, label: t('fileProgress') },
     { step: 2, label: t('matchingProducts') },
@@ -245,24 +256,28 @@ export function JobProgressHeader({
             <Text size="sm" c="dimmed">
               {statusMeta?.description}
             </Text>
-            {showProgressBar ? (
+            {isMatching ? (
+              <Group gap="xs" align="center" wrap="nowrap">
+                <Loader size="xs" />
+                <Text size="sm" fw={600}>
+                  {t('matchingInProgress')}
+                </Text>
+              </Group>
+            ) : showProgressBar ? (
               <Text size="sm" fw={600}>
-                {isMatching
-                  ? t('matchingInProgress')
-                  : `${
-                      creatingCards
-                        ? t('cardProgress')
-                        : progress.workflow_status === 'RETRYING_FILES'
-                          ? t('retryFilesProgress')
-                          : t('fileProgress')
-                    }: ${displayedPercent}%`}
+                {`${
+                  creatingCards
+                    ? t('cardProgress')
+                    : progress.workflow_status === 'RETRYING_FILES'
+                      ? t('retryFilesProgress')
+                      : t('fileProgress')
+                }: ${displayedPercent}%`}
               </Text>
             ) : null}
           </Group>
           {showProgressBar ? (
             <Progress
-              value={isMatching ? 100 : displayedPercent}
-              striped={isMatching}
+              value={displayedPercent}
               animated={
                 !progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'
               }
