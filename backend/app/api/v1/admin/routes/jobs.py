@@ -48,12 +48,14 @@ def job_detail(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
         ).scalars()
     )
     counts, ai_usage_calls = queries.load_job_detail_counts(session, job_id, issues_count=len(issues))
+    ai_models = queries.load_job_ai_models(session, job_id)
     runs = load_stage_runs(session, job_id)
     return JobDetail(
         job=job_row(job),
         task_description=job.task_description,
         counts=counts,
         ai_usage_calls=ai_usage_calls,
+        ai_models=ai_models,
         stages=[stage_out(run) for run in runs],
         issues=[issue_out(issue) for issue in issues],
     )

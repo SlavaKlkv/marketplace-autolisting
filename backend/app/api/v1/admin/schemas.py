@@ -108,6 +108,20 @@ class PriceOut(BaseModel):
     linked_variant_id: UUID | None
 
 
+class AIModelUsageOut(BaseModel):
+    """Сводка расхода по конкретной AI-модели в рамках задачи."""
+
+    provider: str
+    model_id: str
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    is_paid: bool
+    cost_amount: Decimal | None
+    cost_estimated: bool
+    currency_code: str
+
+
 class JobDetail(BaseModel):
     """Диагностика задачи: статусы, счётчики, этапы и проблемы."""
 
@@ -115,6 +129,7 @@ class JobDetail(BaseModel):
     task_description: str | None
     counts: dict[str, int]
     ai_usage_calls: int
+    ai_models: list[AIModelUsageOut] = []
     stages: list[StageRunOut]
     issues: list[IssueOut]
 

@@ -37,6 +37,27 @@ function hasRestartableFailedStages(stages: AdminStageRun[]): boolean {
   return false;
 }
 
+function formatModelCost(
+  costAmount: string | null,
+  currencyCode: string,
+  estimated: boolean,
+): string | null {
+  if (!costAmount) {
+    return null;
+  }
+  const numeric = Number(costAmount);
+  const formatted = Number.isFinite(numeric)
+    ? numeric >= 0.01
+      ? numeric.toFixed(4)
+      : numeric.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')
+    : costAmount;
+  const prefix = estimated ? '~' : '';
+  if (currencyCode.toUpperCase() === 'USD') {
+    return `${prefix}$${formatted}`;
+  }
+  return `${prefix}${formatted} ${currencyCode}`;
+}
+
 interface AdminJobDetailSectionProps {
   detail: AdminJobDetail | null;
   evidence: AdminEvidence[];
@@ -62,6 +83,7 @@ export function AdminJobDetailSection({
 }: AdminJobDetailSectionProps) {
   const { t } = useTranslation();
   const jobId = detail?.job.id ?? null;
+  const aiModels = detail?.ai_models ?? [];
   const stages = detail?.stages ?? [];
   const issues = detail?.issues ?? [];
 
@@ -123,6 +145,66 @@ export function AdminJobDetailSection({
           {t('adminAiCallsLabel', { count: detail.ai_usage_calls })}
         </Badge>
       </Group>
+
+      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+        <Stack gap="xs">
+          <Group justify="space-between" align="center">
+            <Text fw={600} size="sm">
+              {t('adminAiModelsHeading')}
+            </Text>
+            <Badge variant="light" color="gray" size="xs">
+              {aiModels.length}
+            </Badge>
+          </Group>
+          {aiModels.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              {t('adminAiModelsEmpty')}
+            </Text>
+          ) : (
+            <Stack gap="xs">
+              {aiModels.map((model) => {
+                const formattedCost = model.is_paid
+                  ? formatModelCost(model.cost_amount, model.currency_code, model.cost_estimated)
+                  : null;
+                return (
+                  <Group
+                    key={`${model.provider}:${model.model_id}`}
+                    justify="space-between"
+                    align="center"
+                    wrap="wrap"
+                    gap="xs"
+                  >
+                    <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                      <Text size="sm" fw={500} ff="monospace" style={{ wordBreak: 'break-all' }}>
+                        {model.model_id}
+                      </Text>
+                      <Badge color="gray" variant="outline" size="xs">
+                        {model.provider}
+                      </Badge>
+                      <Badge color="gray" variant="light" size="xs">
+                        {t('adminAiModelCalls', { count: model.calls })}
+                      </Badge>
+                    </Group>
+                    <Group gap="xs" wrap="wrap" align="center">
+                      <Text size="xs" c="dimmed" ff="monospace">
+                        {t('adminAiModelTokens', {
+                          input: model.input_tokens,
+                          output: model.output_tokens,
+                        })}
+                      </Text>
+                      {formattedCost ? (
+                        <Badge color="teal" variant="light" size="xs">
+                          {formattedCost}
+                        </Badge>
+                      ) : null}
+                    </Group>
+                  </Group>
+                );
+              })}
+            </Stack>
+          )}
+        </Stack>
+      </div>
 
       <div className="mp-surface-subtle" style={{ padding: '14px' }}>
         <Stack gap="xs">
