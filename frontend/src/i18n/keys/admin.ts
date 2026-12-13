@@ -118,7 +118,7 @@ export const adminKeys = {
     'zh-CN': '未确认',
   },
   adminActorLabel: {
-    ru: 'Актор (опционально)',
+    ru: 'Оператор (опционально)',
     en: 'Actor (optional)',
     'zh-CN': '操作人（可选）',
   },

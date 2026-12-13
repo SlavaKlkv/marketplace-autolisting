@@ -21,7 +21,7 @@ describe('Admin sections', () => {
     );
 
     expect(screen.queryByLabelText('Токен доступа')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Актор (опционально)'), {
+    fireEvent.change(screen.getByLabelText('Оператор (опционально)'), {
       target: { value: 'ops' },
     });
     expect(onActorChange).toHaveBeenCalledWith('ops');
