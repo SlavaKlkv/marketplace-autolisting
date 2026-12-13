@@ -20,7 +20,6 @@ import {
 
 export function useAdminWorkspace() {
   const { t } = useTranslation();
-  const [token, setToken] = useState('');
   const [actor, setActor] = useState('');
   const [jobs, setJobs] = useState<AdminJobRow[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -35,7 +34,7 @@ export function useAdminWorkspace() {
   const [restarting, setRestarting] = useState(false);
   const busy = loadingJobs || loadingJob || restarting;
 
-  const auth = { token: token || undefined, actor: actor.trim() || undefined };
+  const auth = { actor: actor.trim() || undefined };
 
   const loadJobs = async () => {
     setLoadingJobs(true);
@@ -101,8 +100,6 @@ export function useAdminWorkspace() {
   };
 
   return {
-    token,
-    setToken,
     actor,
     setActor,
     jobs,

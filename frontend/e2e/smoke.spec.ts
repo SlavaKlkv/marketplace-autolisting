@@ -32,7 +32,8 @@ test('навигация Загрузка ↔ Админка', async ({ page }) 
   await page.goto('/');
   await page.getByText('Оператор', { exact: true }).click();
   await expect(page.getByText('Панель оператора')).toBeVisible();
-  await expect(page.getByLabel('Токен доступа')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Показать загрузки' })).toBeVisible();
+  await expect(page.getByLabel('Токен доступа')).toHaveCount(0);
 
   await page.getByText('Продавец', { exact: true }).click();
   await expect(

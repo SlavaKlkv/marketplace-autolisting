@@ -7,22 +7,24 @@ import { AdminJobDetailSection } from './AdminJobDetailSection';
 import { AdminJobsListSection } from './AdminJobsListSection';
 
 describe('Admin sections', () => {
-  it('AdminAuthSection передаёт токен и загружает jobs', () => {
-    const onTokenChange = vi.fn();
+  it('AdminAuthSection передаёт актора и загружает jobs', () => {
+    const onActorChange = vi.fn();
     const onLoadJobs = vi.fn();
 
     renderWithProviders(
       <AdminAuthSection
-        token=""
-        onTokenChange={onTokenChange}
+        actor=""
+        onActorChange={onActorChange}
         busy={false}
         onLoadJobs={onLoadJobs}
       />,
     );
 
-    expect(screen.getByPlaceholderText('Токен (можно оставить пустым)')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'tok' } });
-    expect(onTokenChange).toHaveBeenCalledWith('tok');
+    expect(screen.queryByLabelText('Токен доступа')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Актор (опционально)'), {
+      target: { value: 'ops' },
+    });
+    expect(onActorChange).toHaveBeenCalledWith('ops');
     fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
     expect(onLoadJobs).toHaveBeenCalledOnce();
   });
