@@ -306,6 +306,13 @@ describe('CardDetailSection', () => {
     expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeDisabled();
     expect(screen.getByText('Сохраните правки перед одобрением карточки')).toBeInTheDocument();
 
+    // Блок сохранения располагается после всех редактируемых полей (включая характеристики)
+    const skuInput = screen.getByLabelText('Артикул');
+    const saveButton = screen.getByRole('button', { name: 'Сохранить изменения' });
+    expect(
+      skuInput.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     // Сброс возвращает исходное значение и разблокирует одобрение
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
     expect(titleInput).toHaveValue('Локаль');
