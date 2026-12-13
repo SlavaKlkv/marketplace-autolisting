@@ -18,7 +18,7 @@ from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.domain.media import ImageMetadataError, extract_image_metadata
 from app.errors import AppError, ErrorCategory, UploadErrorCode
-from app.models import Product, ProductCard, ProductMedia
+from app.models import DocumentPage, Product, ProductCard, ProductMedia, SourceDocument
 from app.schemas.enums import ProductEntityRole, ScanStatus
 from app.services import card_versioning as versioning
 from app.services.clamav import ClamAVScanner, rejection_message_for_scan
@@ -292,6 +292,55 @@ def get_card_media_content(
         content=data,
         media_type=media_row.mime_type or "application/octet-stream",
         headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.get("/{card_id}/sources/{document_id}/preview")
+def get_card_source_preview(
+    card_id: UUID,
+    document_id: UUID,
+    page: int | None = Query(default=None, ge=1),
+    session: Session = Depends(get_sync_session),
+    settings: Settings = Depends(get_settings),
+    storage: S3StorageService = Depends(get_media_storage),
+) -> Response:
+    """Возвращает предпросмотр исходного файла или отрендеренной страницы из S3."""
+    card = versioning.get_latest_card(session, card_id)
+    doc = session.get(SourceDocument, document_id)
+    if doc is None or doc.processing_job_id != card.processing_job_id:
+        raise _media_not_found()
+
+    storage_key = doc.storage_key
+    media_type = doc.detected_mime_type or doc.declared_mime_type or "application/octet-stream"
+    if page is not None:
+        page_row = session.execute(
+            select(DocumentPage).where(
+                DocumentPage.source_document_id == doc.id,
+                DocumentPage.page_number == page,
+            )
+        ).scalar_one_or_none()
+        if page_row is not None and page_row.rendered_storage_key:
+            storage_key = page_row.rendered_storage_key
+            media_type = "image/png"
+
+    data: bytes | None = None
+    for bucket in (settings.s3_storage_bucket, settings.s3_quarantine_bucket):
+        try:
+            data = storage.get_object_bytes(bucket=bucket, key=storage_key)
+            break
+        except ClientError as exc:
+            if not _is_not_found_error(exc):
+                raise
+    if data is None:
+        raise _media_not_found()
+
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "Content-Disposition": "inline",
+        },
     )
 
 
