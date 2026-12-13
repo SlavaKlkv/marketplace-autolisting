@@ -67,6 +67,8 @@ interface CardDetailSectionProps {
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
   onPreviousCard?: () => void;
   onNextCard?: () => void;
+  cardPosition?: number;
+  cardsTotal?: number;
   marketplaceStatus?: MarketplaceStatus | null;
   marketplacePublication?: CardPublicationSummary | null;
   marketplaceReadiness?: MarketplaceReadinessReport | null;
@@ -94,6 +96,8 @@ export function CardDetailSection({
   onAfterReview,
   onPreviousCard,
   onNextCard,
+  cardPosition,
+  cardsTotal,
   marketplaceStatus = null,
   marketplacePublication = null,
   marketplaceReadiness = null,
@@ -247,6 +251,8 @@ export function CardDetailSection({
           onReview={runReview}
           onPreviousCard={onPreviousCard}
           onNextCard={onNextCard}
+          cardPosition={cardPosition}
+          cardsTotal={cardsTotal}
           onSaveEdit={handleSaveEdit}
           onRegenerateField={handleRegenerateField}
           regeneratingField={regeneratingField}

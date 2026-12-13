@@ -298,6 +298,8 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
                 ? () => navigateCard(1)
                 : undefined
             }
+            cardPosition={activeCardIndex >= 0 ? activeCardIndex + 1 : undefined}
+            cardsTotal={workspace.cards.length > 0 ? workspace.cards.length : undefined}
             marketplaceStatus={market.marketplaceStatus}
             marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
             marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}

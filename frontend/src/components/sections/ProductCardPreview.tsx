@@ -49,6 +49,8 @@ interface ProductCardPreviewProps {
   onReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onPreviousCard?: () => void;
   onNextCard?: () => void;
+  cardPosition?: number;
+  cardsTotal?: number;
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingField?: RegeneratableCardField | null;
@@ -161,6 +163,8 @@ export function ProductCardPreview({
   onReview,
   onPreviousCard,
   onNextCard,
+  cardPosition,
+  cardsTotal,
   onSaveEdit,
   onRegenerateField,
   regeneratingField = null,
@@ -487,49 +491,56 @@ export function ProductCardPreview({
             </Stack>
           ) : null}
 
-          <div className="mp-card-review-bar">
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              aria-label={t('previousCard')}
-              disabled={busy || isDirty || !onPreviousCard}
-              onClick={onPreviousCard}
-            >
-              <span className="mp-card-review-chevron" aria-hidden="true">
-                ‹
-              </span>
-            </ActionIcon>
-            <Button
-              className="mp-card-review-approve"
-              size="sm"
-              loading={busy}
-              disabled={busy || isDirty}
-              variant={isDirty ? 'default' : 'filled'}
-              onClick={() => onReview('APPROVED')}
-            >
-              {t('approveCard')}
-            </Button>
-            <Button
-              size="sm"
-              color="red"
-              variant="light"
-              loading={busy}
-              disabled={busy}
-              onClick={() => onReview('REJECTED')}
-            >
-              {t('rejectCard')}
-            </Button>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              aria-label={t('nextCard')}
-              disabled={busy || isDirty || !onNextCard}
-              onClick={onNextCard}
-            >
-              <span className="mp-card-review-chevron" aria-hidden="true">
-                ›
-              </span>
-            </ActionIcon>
+          <div className="mp-card-review-section">
+            <div className="mp-card-review-bar">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label={t('previousCard')}
+                disabled={busy || isDirty || !onPreviousCard}
+                onClick={onPreviousCard}
+              >
+                <span className="mp-card-review-chevron" aria-hidden="true">
+                  ‹
+                </span>
+              </ActionIcon>
+              <Button
+                className="mp-card-review-approve"
+                size="sm"
+                loading={busy}
+                disabled={busy || isDirty}
+                variant={isDirty ? 'default' : 'filled'}
+                onClick={() => onReview('APPROVED')}
+              >
+                {t('approveCard')}
+              </Button>
+              <Button
+                size="sm"
+                color="red"
+                variant="light"
+                loading={busy}
+                disabled={busy}
+                onClick={() => onReview('REJECTED')}
+              >
+                {t('rejectCard')}
+              </Button>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label={t('nextCard')}
+                disabled={busy || isDirty || !onNextCard}
+                onClick={onNextCard}
+              >
+                <span className="mp-card-review-chevron" aria-hidden="true">
+                  ›
+                </span>
+              </ActionIcon>
+            </div>
+            {cardPosition != null && cardsTotal != null && cardsTotal > 0 ? (
+              <Text className="mp-card-review-counter" size="xs" c="dimmed" ta="center">
+                {cardPosition}/{cardsTotal}
+              </Text>
+            ) : null}
           </div>
         </Stack>
       </div>
