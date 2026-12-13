@@ -125,10 +125,10 @@ body {
 }
 
 /*
-  Адаптивная шапка на CSS Grid — без наездов и с чёткой иерархией:
-  - < 430px (узкий мобильный): строка 1 — бренд на всю ширину; строка 2 — все служебные (AI, тема, языки) справа; строка 3 — разделы;
-  - 430px–539px: строка 1 — бренд слева + языки справа; строка 2 — AI + тема справа под языками; строка 3 — разделы слева;
-  - 540px–959px: строка 1 — бренд слева + языки справа; строка 2 — разделы слева под брендом, AI + тема справа под языками;
+  Адаптивная шапка на CSS Grid — без наездов, с плотным заполнением пространства:
+  - < 380px (очень узкий экран): строка 1 — бренд; строка 2 — служебные по всей ширине; строка 3 — разделы на всю ширину;
+  - 380px–449px: строка 1 — бренд слева + языки справа; строка 2 — AI + тема справа под языками; строка 3 — разделы;
+  - 450px–959px: строка 1 — бренд слева + языки справа; строка 2 — разделы слева под брендом, AI + тема справа под языками;
   - >= 960px (десктоп): 1 строка — бренд слева, разделы строго по центру, AI + тема + языки справа.
 */
 .mp-shell-header {
@@ -139,7 +139,7 @@ body {
     'utils'
     'role';
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
   row-gap: 10px;
   width: 100%;
   padding-bottom: 12px;
@@ -160,7 +160,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
@@ -206,13 +206,39 @@ body {
   max-width: 100%;
 }
 
-@media (min-width: 430px) and (max-width: 959px) {
+@media (min-width: 380px) and (max-width: 479px) {
+  .mp-shell-brand {
+    gap: 8px;
+  }
+
+  .mp-shell-brand svg,
+  .mp-shell-brand img {
+    height: 22px;
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root {
+    font-size: 1.05rem;
+  }
+
+  .mp-shell-brand-text .mantine-Text-root {
+    font-size: 0.7rem;
+    line-height: 1.2;
+  }
+
+  .mp-shell-locale .mantine-SegmentedControl-label {
+    padding-inline: 6px;
+  }
+}
+
+@media (min-width: 380px) and (max-width: 959px) {
   .mp-shell-utils {
     display: contents;
   }
 }
 
-@media (min-width: 430px) {
+@media (min-width: 380px) {
   .mp-shell-header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -226,7 +252,7 @@ body {
   }
 }
 
-@media (min-width: 540px) {
+@media (min-width: 450px) {
   .mp-shell-header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -259,6 +285,7 @@ body {
 
   .mp-shell-utils {
     justify-self: end;
+    justify-content: flex-end;
     flex-wrap: nowrap;
   }
 
