@@ -387,6 +387,18 @@ def test_provider_prompt_specifies_target_language_and_brand_preservation() -> N
     assert "Поле title" not in description_only_prompt
 
 
+def test_source_context_is_excluded_from_attributes_but_kept_in_facts() -> None:
+    """Скрытое поле source_context помогает генерации текста, но не попадает в характеристики карточки."""
+    facts = {
+        **FACTS,
+        "source_context": "Собственная пресс-форма, встроенная интеллектуальная подсветка с защитой от запотевания",
+    }
+    result = CardContentAgent(load_profile()).run(_input(facts))
+    payload = result.card.payload
+    assert "source_context" in payload["facts"]
+    assert "source_context" not in payload["fields"]["attributes"]
+
+
 def test_resolve_category_prefers_web_enrichment_over_llm_and_sets_origin() -> None:
     """Если детерминированное правило не сработало, сначала ищем категорию в сети и помечаем EXTERNAL_WEB."""
     from app.agents.card_content import CATEGORY_FIELD_ALIASES, ORIGIN_EXTERNAL_WEB, resolve_category
