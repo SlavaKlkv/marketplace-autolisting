@@ -1,5 +1,15 @@
-import { Badge, Button, Group, Modal, PasswordInput, Stack, Text, Tooltip } from '@mantine/core';
-import { useState } from 'react';
+import {
+  Badge,
+  Button,
+  CloseButton,
+  Group,
+  Modal,
+  PasswordInput,
+  Popover,
+  Stack,
+  Text,
+} from '@mantine/core';
+import { useEffect, useRef, useState } from 'react';
 
 import { getStoredAiToken, setStoredAiToken } from '../api/http';
 import type { MetaPayload } from '../api/meta';
@@ -14,6 +24,33 @@ interface AiAccessControlProps {
 export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiAccessControlProps) {
   const [opened, setOpened] = useState(false);
   const [draft, setDraft] = useState(() => getStoredAiToken());
+  const [hintHovered, setHintHovered] = useState(false);
+  const [hintPinned, setHintPinned] = useState(false);
+  const hintTimerRef = useRef<number | null>(null);
+
+  const clearHintTimer = () => {
+    if (hintTimerRef.current !== null) {
+      window.clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearHintTimer, []);
+
+  const openHintOnTap = () => {
+    clearHintTimer();
+    setHintPinned(true);
+    hintTimerRef.current = window.setTimeout(() => {
+      setHintPinned(false);
+      hintTimerRef.current = null;
+    }, 3500);
+  };
+
+  const closeHint = () => {
+    clearHintTimer();
+    setHintPinned(false);
+    setHintHovered(false);
+  };
 
   // Бейдж всегда в шапке: без meta (загрузка / API недоступен) не прячем его.
   const metaReady = Boolean(meta);
@@ -56,27 +93,42 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
   return (
     <span className="mp-shell-ai">
       {aiActive ? (
-        <Tooltip
-          label={title}
+        <Popover
+          opened={hintHovered || hintPinned}
+          onChange={(nextOpened) => {
+            if (!nextOpened) {
+              closeHint();
+            }
+          }}
           withArrow
           position="bottom"
           offset={6}
-          events={{ hover: true, focus: true, touch: true }}
-          classNames={{ tooltip: 'mp-ai-tooltip', arrow: 'mp-ai-tooltip-arrow' }}
+          classNames={{ dropdown: 'mp-ai-tooltip', arrow: 'mp-ai-tooltip-arrow' }}
         >
-          <Badge
-            variant="light"
-            color={badgeColor}
-            size="sm"
-            tt="none"
-            className="mp-shell-ai-badge"
-            style={{ cursor: 'default', border: 'none' }}
-            aria-label={title}
-            tabIndex={0}
-          >
-            {label}
-          </Badge>
-        </Tooltip>
+          <Popover.Target>
+            <Badge
+              variant="light"
+              color={badgeColor}
+              size="sm"
+              tt="none"
+              className="mp-shell-ai-badge"
+              style={{ cursor: 'default', border: 'none' }}
+              aria-label={title}
+              tabIndex={0}
+              onMouseEnter={() => setHintHovered(true)}
+              onMouseLeave={() => setHintHovered(false)}
+              onClick={openHintOnTap}
+            >
+              {label}
+            </Badge>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <Group gap={6} wrap="nowrap" align="center">
+              <span>{title}</span>
+              <CloseButton size="xs" aria-label="Закрыть подсказку" onClick={closeHint} />
+            </Group>
+          </Popover.Dropdown>
+        </Popover>
       ) : (
         <Badge
           component="button"
