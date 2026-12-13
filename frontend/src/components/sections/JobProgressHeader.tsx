@@ -111,6 +111,23 @@ export function JobProgressHeader({
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const activeStage = getActivePipelineStage(progress);
+  const headingText =
+    progress?.workflow_status === 'RETRYING_FILES'
+      ? t('retryFilesHeading')
+      : creatingCards
+        ? t('cardProgress')
+        : progress?.workflow_status === 'MATCHING'
+          ? t('matchingProducts')
+          : isCancelled || isWaitingCards
+            ? t('processingHeading')
+            : t('reviewHeading');
+  const normalizedHeading = headingText.trim().toLowerCase();
+  const showStatusBadge = Boolean(
+    statusMeta && statusMeta.label.trim().toLowerCase() !== normalizedHeading,
+  );
+  const showStatusDescription = Boolean(
+    statusMeta?.description && statusMeta.description.trim().toLowerCase() !== normalizedHeading,
+  );
   const showProgressBar = !isMatching && displayedPercent < 100;
   const pipelineStages: Array<{ step: 1 | 2 | 3; label: string }> = [
     { step: 1, label: t('fileProgress') },
@@ -197,20 +214,12 @@ export function JobProgressHeader({
         </Group>
       ) : null}
 
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+      <Group justify="space-between" align="center" wrap="wrap" gap="sm" style={{ minHeight: 32 }}>
         <Group gap="sm" align="center" wrap="wrap">
           <Title order={2} size="h3">
-            {progress?.workflow_status === 'RETRYING_FILES'
-              ? t('retryFilesHeading')
-              : creatingCards
-                ? t('cardProgress')
-                : progress?.workflow_status === 'MATCHING'
-                  ? t('matchingProducts')
-                  : isCancelled || isWaitingCards
-                    ? t('processingHeading')
-                    : t('reviewHeading')}
+            {headingText}
           </Title>
-          {statusMeta ? (
+          {showStatusBadge && statusMeta ? (
             <Badge color={statusMeta.color} variant="light" size="md">
               {statusMeta.label}
             </Badge>
@@ -252,19 +261,27 @@ export function JobProgressHeader({
 
       {progress && !progress.is_terminal ? (
         <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text size="sm" c="dimmed">
-              {statusMeta?.description}
-            </Text>
+          <Group
+            justify="space-between"
+            align="center"
+            wrap="wrap"
+            gap="xs"
+            style={{ minHeight: 22 }}
+          >
+            {showStatusDescription ? (
+              <Text size="sm" c="dimmed">
+                {statusMeta?.description}
+              </Text>
+            ) : null}
             {isMatching ? (
-              <Group gap="xs" align="center" wrap="nowrap">
+              <Group gap="xs" align="center" wrap="nowrap" ml="auto">
                 <Loader size="xs" />
                 <Text size="sm" fw={600}>
                   {t('matchingInProgress')}
                 </Text>
               </Group>
             ) : showProgressBar ? (
-              <Text size="sm" fw={600}>
+              <Text size="sm" fw={600} ml="auto">
                 {`${
                   creatingCards
                     ? t('cardProgress')
