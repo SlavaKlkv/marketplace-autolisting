@@ -290,9 +290,15 @@
 }
 
 .mp-card-review-chevron {
+  width: 8px;
+  height: 12px;
   display: block;
-  font-size: 22px;
-  line-height: 1;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mp-card-review-bar > .mantine-Button-root {
