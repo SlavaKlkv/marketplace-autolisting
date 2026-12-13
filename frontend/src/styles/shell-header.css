@@ -107,7 +107,7 @@
   }
 }
 
-@media (min-width: 380px) and (max-width: 799px) {
+@media (min-width: 380px) and (max-width: 759px) {
   .mp-shell-utils {
     display: contents;
   }
@@ -129,11 +129,11 @@
   }
 }
 
-@media (min-width: 800px) {
+@media (min-width: 760px) {
   .mp-shell-header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'brand role utils';
-    column-gap: 12px;
+    column-gap: 10px;
     padding-bottom: 18px;
     margin-bottom: 4px;
   }
