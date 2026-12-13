@@ -181,8 +181,13 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
     (card) => card.card_id === workspace.activeCardId,
   );
   const navigateCard = (direction: -1 | 1) => {
-    const nextCard = workspace.cards[activeCardIndex + direction];
-    if (nextCard && !busy) {
+    const total = workspace.cards.length;
+    if (busy || activeCardIndex < 0 || total <= 1) {
+      return;
+    }
+    const nextIndex = (activeCardIndex + direction + total) % total;
+    const nextCard = workspace.cards[nextIndex];
+    if (nextCard) {
       workspace.setActiveCardId(nextCard.card_id);
     }
   };
@@ -292,11 +297,13 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
             onRequestTextChange={setRequestText}
             onCardAction={actions.runCardAction}
             onAfterReview={handleAfterReview}
-            onPreviousCard={activeCardIndex > 0 ? () => navigateCard(-1) : undefined}
-            onNextCard={
-              activeCardIndex >= 0 && activeCardIndex < workspace.cards.length - 1
-                ? () => navigateCard(1)
+            onPreviousCard={
+              activeCardIndex >= 0 && workspace.cards.length > 1
+                ? () => navigateCard(-1)
                 : undefined
+            }
+            onNextCard={
+              activeCardIndex >= 0 && workspace.cards.length > 1 ? () => navigateCard(1) : undefined
             }
             cardPosition={activeCardIndex >= 0 ? activeCardIndex + 1 : undefined}
             cardsTotal={workspace.cards.length > 0 ? workspace.cards.length : undefined}
