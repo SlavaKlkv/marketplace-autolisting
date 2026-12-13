@@ -156,8 +156,12 @@ describe('CardDetailSection', () => {
         onCardAction={vi.fn()}
         onPreviousCard={onPreviousCard}
         onNextCard={onNextCard}
+        cardPosition={2}
+        cardsTotal={6}
       />,
     );
+
+    expect(screen.getByText('2/6')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Предыдущая карточка' }));
     fireEvent.click(screen.getByRole('button', { name: 'Следующая карточка' }));
