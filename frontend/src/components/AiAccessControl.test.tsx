@@ -51,7 +51,11 @@ describe('AiAccessControl', () => {
     const badge = screen.getByText('AI: вкл');
     expect(badge).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'AI: вкл' })).not.toBeInTheDocument();
-    expect(badge.closest('[title]')).toHaveAttribute('title', 'Облачные AI-модели активны');
+    expect(badge.closest('[aria-label]')).toHaveAttribute(
+      'aria-label',
+      'Облачные AI-модели активны',
+    );
+    expect(badge.closest('[title]')).toBeNull();
     fireEvent.click(badge);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

@@ -56,7 +56,14 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
   return (
     <span className="mp-shell-ai">
       {aiActive ? (
-        <Tooltip label={title} withArrow position="bottom">
+        <Tooltip
+          label={title}
+          withArrow
+          position="bottom"
+          offset={6}
+          events={{ hover: true, focus: true, touch: true }}
+          classNames={{ tooltip: 'mp-ai-tooltip', arrow: 'mp-ai-tooltip-arrow' }}
+        >
           <Badge
             variant="light"
             color={badgeColor}
@@ -64,7 +71,8 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
             tt="none"
             className="mp-shell-ai-badge"
             style={{ cursor: 'default', border: 'none' }}
-            title={title}
+            aria-label={title}
+            tabIndex={0}
           >
             {label}
           </Badge>
