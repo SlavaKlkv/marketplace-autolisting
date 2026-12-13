@@ -36,6 +36,16 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
   } | null>(null);
 
   useEffect(() => {
+    if (!toolNotice) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setToolNotice(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [toolNotice]);
+
+  useEffect(() => {
     setQualityReport(null);
     setExportsList([]);
     setToolNotice(null);
@@ -153,6 +163,10 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
           variant="light"
           withCloseButton
           onClose={() => setToolNotice(null)}
+          styles={{
+            wrapper: { alignItems: 'center' },
+            closeButton: { alignSelf: 'center' },
+          }}
         >
           {toolNotice.message}
         </Alert>

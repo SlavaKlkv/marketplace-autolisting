@@ -468,6 +468,10 @@ export function ProductCardPreview({
               variant="light"
               withCloseButton
               onClose={onDismissFxNotice}
+              styles={{
+                wrapper: { alignItems: 'center' },
+                closeButton: { alignSelf: 'center' },
+              }}
             >
               {fxNotice.message}
             </Alert>

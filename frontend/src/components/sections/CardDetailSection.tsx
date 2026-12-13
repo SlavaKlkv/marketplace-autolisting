@@ -135,6 +135,16 @@ export function CardDetailSection({
     return () => window.clearTimeout(timer);
   }, [regeneratedField]);
 
+  useEffect(() => {
+    if (!fxNotice) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setFxNotice(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [fxNotice]);
+
   const cardPriceCurrency =
     typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
       ? String((cardDetail.payload?.price as { currency?: string }).currency).toUpperCase()
