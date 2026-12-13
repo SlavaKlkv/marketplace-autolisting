@@ -34,14 +34,14 @@ export const navigationKeys = {
     'zh-CN': '处理文件、生成并完善商品卡，经您确认后发布到平台。',
   },
   adminHeading: {
-    ru: 'Панель оператора',
-    en: 'Operator panel',
-    'zh-CN': '运营面板',
+    ru: 'Мониторинг обработок',
+    en: 'Processing monitor',
+    'zh-CN': '处理监控',
   },
   adminDescription: {
-    ru: 'Статус обработок, проблемы и повтор шагов с ошибкой.',
-    en: 'Processing status, issues, and retries for failed steps.',
-    'zh-CN': '查看处理状态、问题，并重试失败步骤。',
+    ru: 'Статусы загрузок, шаги пайплайна, использование ИИ, качество извлечения и перезапуск упавших этапов.',
+    en: 'Upload statuses, pipeline steps, AI usage, extraction quality, and retries for failed stages.',
+    'zh-CN': '上传状态、流水线步骤、AI 使用情况、提取质量以及失败阶段重试。',
   },
   uploadFilesLabel: {
     ru: 'Каталог или прайс-лист',

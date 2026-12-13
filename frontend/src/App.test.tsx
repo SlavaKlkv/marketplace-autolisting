@@ -64,20 +64,20 @@ describe('App shell', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
     fireEvent.click(screen.getByText('Дашборд'));
-    expect(screen.getByText('Панель оператора')).toBeInTheDocument();
+    expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('EN'));
-    expect(screen.getByText('Operator panel')).toBeInTheDocument();
+    expect(screen.getByText('Processing monitor')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('中文'));
-    expect(screen.getByText('运营面板')).toBeInTheDocument();
+    expect(screen.getByText('处理监控')).toBeInTheDocument();
   });
 
   it('открывает admin-маршрут по pathname /admin', async () => {
     window.history.pushState({}, '', '/admin');
     const { render } = await import('@testing-library/react');
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeVisible());
   });
 
   it('сохраняет состояние вкладок при переключении между Мастером и Дашбордом', async () => {
@@ -90,7 +90,7 @@ describe('App shell', () => {
 
     fireEvent.click(screen.getByText('Мастер'));
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
-    expect(screen.getByText('Панель оператора')).not.toBeVisible();
+    expect(screen.getByText('Мониторинг обработок')).not.toBeVisible();
 
     fireEvent.click(screen.getByText('Дашборд'));
     expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1');
@@ -101,13 +101,13 @@ describe('App shell', () => {
     const { render } = await import('@testing-library/react');
     render(<App />);
 
-    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeVisible());
 
     const brandLink = screen.getByRole('link', { name: /MP AutoListing/i });
     fireEvent.click(brandLink);
 
     expect(window.location.pathname).toBe('/');
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
-    expect(screen.getByText('Панель оператора')).not.toBeVisible();
+    expect(screen.getByText('Мониторинг обработок')).not.toBeVisible();
   });
 });
