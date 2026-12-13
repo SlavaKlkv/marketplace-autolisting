@@ -213,6 +213,9 @@ services:
             - "**/dist/"
             - "**/*.tsbuildinfo"
         - action: sync
+          path: ./frontend/public
+          target: /app/public
+        - action: sync
           path: ./frontend/index.html
           target: /app/index.html
         - action: sync+restart
