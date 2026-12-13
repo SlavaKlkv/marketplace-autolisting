@@ -102,12 +102,11 @@ body {
 
 .mp-shell-container {
   max-width: 100%;
+  padding-top: 0;
 }
 
 :root[data-tg-webapp='true'] .mp-shell-container {
-  padding-top: calc(
-    var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px
-  );
+  padding-top: 0;
   padding-bottom: calc(
     var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px) + 16px
   );
@@ -129,7 +128,7 @@ body {
   .mp-shell-container {
     max-width: 1400px;
     min-height: 100dvh;
-    padding-top: 28px;
+    padding-top: 0;
     padding-bottom: 48px;
   }
 }

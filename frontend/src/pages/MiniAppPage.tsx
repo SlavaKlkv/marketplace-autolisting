@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
@@ -22,6 +22,7 @@ import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 interface MiniAppPageProps {
   meta?: MetaPayload;
   isActive?: boolean;
+  homeTrigger?: number;
 }
 
 const DEFAULT_FORMATS = [
@@ -37,7 +38,7 @@ const DEFAULT_FORMATS = [
   'XLSX',
 ];
 
-export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
+export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppPageProps) {
   const { t } = useTranslation();
   const formats = meta?.supported_formats ?? DEFAULT_FORMATS;
   const limits = meta?.limits ?? {
@@ -54,6 +55,17 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
+  const lastHomeTriggerRef = useRef(homeTrigger);
+
+  useEffect(() => {
+    if (homeTrigger === lastHomeTriggerRef.current) {
+      return;
+    }
+    lastHomeTriggerRef.current = homeTrigger;
+    setUploadError(null);
+    market.setPublishError(null);
+    workspace.resetWorkspace();
+  }, [homeTrigger, market, workspace]);
 
   const {
     cardDetail,

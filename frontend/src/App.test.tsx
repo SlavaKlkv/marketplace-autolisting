@@ -95,4 +95,19 @@ describe('App shell', () => {
     fireEvent.click(screen.getByText('Оператор'));
     expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1');
   });
+
+  it('возвращает на главную начальную страницу при нажатии на бренд', async () => {
+    window.history.pushState({}, '', '/admin');
+    const { render } = await import('@testing-library/react');
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeVisible());
+
+    const brandLink = screen.getByRole('link', { name: /MP AutoListing/i });
+    fireEvent.click(brandLink);
+
+    expect(window.location.pathname).toBe('/');
+    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
+    expect(screen.getByText('Панель оператора')).not.toBeVisible();
+  });
 });
