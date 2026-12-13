@@ -79,9 +79,9 @@ export const navigationKeys = {
     'zh-CN': '生成要求',
   },
   taskInstructionsPlaceholder: {
-    ru: 'Например: выделить бренд, пропускать архивные модели, названия писать короче',
-    en: 'e.g. highlight brand name, skip discontinued SKUs, keep titles concise',
-    'zh-CN': '例如：突出品牌名、跳过停产款、标题简洁',
+    ru: 'Например: короткие заголовки, деловой стиль, в буллитах — размеры и комплектация',
+    en: 'e.g. concise titles, business tone, dimensions and contents in bullet points',
+    'zh-CN': '例如：标题简洁、商务风格、要点中列出尺寸和配置',
   },
   uploadSubmit: {
     ru: 'Создать карточки',
