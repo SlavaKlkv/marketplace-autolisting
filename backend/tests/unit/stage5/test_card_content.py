@@ -359,7 +359,18 @@ def test_provider_prompt_specifies_target_language_and_brand_preservation() -> N
     prompt_text, req_payload = captured[0]
     assert "русском языке (ru)" in prompt_text
     assert "брендов" in prompt_text
+    assert "Поле description" in prompt_text
+    assert "не дублируй в нём артикул" in prompt_text
     assert req_payload["locale"] == "ru"
+
+    generator.generate(
+        facts={"title": "Leakage Circuit Breaker"},
+        fields=["title"],
+        profile=load_profile(),
+        locale="ru",
+    )
+    title_only_prompt, _ = captured[1]
+    assert "Поле description" not in title_only_prompt
 
 
 def test_resolve_category_prefers_web_enrichment_over_llm_and_sets_origin() -> None:
