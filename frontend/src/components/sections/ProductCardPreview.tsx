@@ -50,7 +50,8 @@ interface ProductCardPreviewProps {
   onDirtyChange?: (dirty: boolean) => void;
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
-  regeneratingField?: RegeneratableCardField | null;
+  regeneratingFields?: readonly RegeneratableCardField[];
+  regeneratingAll?: boolean;
   regeneratedField?: RegeneratableCardField | null;
   /** Слот сразу после поля описания (регенерация текста / история версий). */
   afterDescription?: ReactNode;
@@ -165,7 +166,8 @@ export function ProductCardPreview({
   onDirtyChange,
   onSaveEdit,
   onRegenerateField,
-  regeneratingField = null,
+  regeneratingFields = [],
+  regeneratingAll = false,
   regeneratedField = null,
   afterDescription,
   onUploadPhotos,
@@ -354,8 +356,8 @@ export function ProductCardPreview({
                       size="sm"
                       variant="subtle"
                       aria-label={t('regenerateTitleAria')}
-                      disabled={busy || isDirty}
-                      loading={regeneratingField === 'title'}
+                      disabled={busy || isDirty || regeneratingFields.includes('title')}
+                      loading={regeneratingFields.includes('title')}
                       onClick={() => onRegenerateField('title')}
                     >
                       <span aria-hidden="true">↻</span>
@@ -368,7 +370,7 @@ export function ProductCardPreview({
               id={`card-title-${cardDetail.card_id}`}
               placeholder={t('titlePlaceholder')}
               value={draft.title}
-              disabled={busy}
+              disabled={busy || regeneratingFields.includes('title')}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, title: value }));
@@ -460,8 +462,8 @@ export function ProductCardPreview({
                       size="sm"
                       variant="subtle"
                       aria-label={t('regenerateDescriptionAria')}
-                      disabled={busy || isDirty}
-                      loading={regeneratingField === 'description'}
+                      disabled={busy || isDirty || regeneratingFields.includes('description')}
+                      loading={regeneratingFields.includes('description')}
                       onClick={() => onRegenerateField('description')}
                     >
                       <span aria-hidden="true">↻</span>
@@ -477,7 +479,7 @@ export function ProductCardPreview({
               minRows={3}
               maxRows={10}
               value={draft.description}
-              disabled={busy}
+              disabled={busy || regeneratingFields.includes('description')}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, description: value }));
@@ -490,7 +492,7 @@ export function ProductCardPreview({
           {isDirty ? (
             <Stack gap={6} mt={4}>
               <Group gap="xs" wrap="wrap">
-                <Button loading={busy} onClick={handleSave}>
+                <Button loading={busy && !regeneratingAll} disabled={busy} onClick={handleSave}>
                   {t('saveChanges')}
                 </Button>
                 <Button variant="default" disabled={busy} onClick={handleReset}>

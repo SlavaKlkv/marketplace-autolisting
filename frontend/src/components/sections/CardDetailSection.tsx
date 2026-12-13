@@ -112,7 +112,8 @@ export function CardDetailSection({
   );
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
-  const [regeneratingField, setRegeneratingField] = useState<RegeneratableCardField | null>(null);
+  const [regeneratingFields, setRegeneratingFields] = useState<RegeneratableCardField[]>([]);
+  const [regeneratingAll, setRegeneratingAll] = useState(false);
   const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
   const [isPreviewDirty, setIsPreviewDirty] = useState(false);
 
@@ -231,8 +232,8 @@ export function CardDetailSection({
   };
 
   const handleRegenerateField = (field: RegeneratableCardField) => {
-    setRegeneratedField(null);
-    setRegeneratingField(field);
+    setRegeneratedField((current) => (current === field ? null : current));
+    setRegeneratingFields((current) => (current.includes(field) ? current : [...current, field]));
     void Promise.resolve(
       onCardAction(async () => {
         await regenerateCard(cardDetail.card_id, {
@@ -248,8 +249,11 @@ export function CardDetailSection({
           setRegeneratedField(field);
         }
       })
-      .finally(() => setRegeneratingField(null));
+      .finally(() => setRegeneratingFields((current) => current.filter((item) => item !== field)));
   };
+
+  const isFieldRegenerating = regeneratingFields.length > 0;
+  const globalBusy = (busy && !isFieldRegenerating) || regeneratingAll;
 
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
   const passedChecks = cardDetail.readiness.checks.filter((check) => check.ok);
@@ -269,14 +273,15 @@ export function CardDetailSection({
           locale={locale}
           onLocaleChange={onLocaleChange}
           activeLocale={activeLocale}
-          busy={busy}
+          busy={globalBusy}
           uploadProgress={uploadProgress}
           onPreviousCard={onPreviousCard}
           onNextCard={onNextCard}
           onDirtyChange={setIsPreviewDirty}
           onSaveEdit={handleSaveEdit}
           onRegenerateField={handleRegenerateField}
-          regeneratingField={regeneratingField}
+          regeneratingFields={regeneratingFields}
+          regeneratingAll={regeneratingAll}
           regeneratedField={regeneratedField}
           afterDescription={
             <CardVersionsPanel
@@ -284,7 +289,9 @@ export function CardDetailSection({
               cardVersion={cardDetail.version}
               guard={guard}
               locale={locale}
-              busy={busy}
+              busy={globalBusy}
+              regeneratingAll={regeneratingAll}
+              onRegeneratingAllChange={setRegeneratingAll}
               onCardAction={onCardAction}
             />
           }
@@ -303,7 +310,7 @@ export function CardDetailSection({
           cardId={cardDetail.card_id}
           media={cardDetail.media}
           otherCards={otherCards}
-          busy={busy}
+          busy={globalBusy}
           onCardAction={onCardAction}
           onMergeCards={onMergeCards}
         />
@@ -344,7 +351,7 @@ export function CardDetailSection({
         {showMarketSection ? (
           <CardMarketplacePanel
             isApproved={isApproved}
-            busy={busy}
+            busy={globalBusy}
             marketplaceStatus={marketplaceStatus}
             marketplacePublication={marketplacePublication}
             marketplaceReadiness={marketplaceReadiness}
@@ -359,7 +366,7 @@ export function CardDetailSection({
           cardId={cardDetail.card_id}
           reviewItems={cardDetail.review_items}
           guard={guard}
-          busy={busy}
+          busy={globalBusy}
           onCardAction={onCardAction}
         />
 
@@ -371,7 +378,7 @@ export function CardDetailSection({
           onClarificationAnswerClear={onClarificationAnswerClear}
           requestText={requestText}
           onRequestTextChange={onRequestTextChange}
-          busy={busy}
+          busy={globalBusy}
           onCardAction={onCardAction}
         />
       </Stack>
@@ -382,7 +389,7 @@ export function CardDetailSection({
             variant="subtle"
             color="gray"
             aria-label={t('previousCard')}
-            disabled={busy || isPreviewDirty || !onPreviousCard}
+            disabled={globalBusy || isPreviewDirty || !onPreviousCard}
             onClick={onPreviousCard}
           >
             <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
@@ -392,8 +399,8 @@ export function CardDetailSection({
           <Button
             className="mp-card-review-approve"
             size="sm"
-            loading={busy}
-            disabled={busy || isPreviewDirty}
+            loading={globalBusy && !regeneratingAll}
+            disabled={globalBusy || isPreviewDirty}
             variant={isPreviewDirty ? 'default' : 'filled'}
             onClick={() => runReview('APPROVED')}
           >
@@ -403,8 +410,8 @@ export function CardDetailSection({
             size="sm"
             color="red"
             variant="light"
-            loading={busy}
-            disabled={busy}
+            loading={globalBusy && !regeneratingAll}
+            disabled={globalBusy}
             onClick={() => runReview('REJECTED')}
           >
             {t('rejectCard')}
@@ -413,7 +420,7 @@ export function CardDetailSection({
             variant="subtle"
             color="gray"
             aria-label={t('nextCard')}
-            disabled={busy || isPreviewDirty || !onNextCard}
+            disabled={globalBusy || isPreviewDirty || !onNextCard}
             onClick={onNextCard}
           >
             <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
