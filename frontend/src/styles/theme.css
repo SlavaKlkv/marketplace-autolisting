@@ -125,56 +125,70 @@ body {
 }
 
 /*
-  Шапка на flex — без «ступеней» с пустым центром:
-  - слева leading (бренд + роль на одном уровне);
-  - справа utils; при нехватке места бейджи уходят вниз слева направо: AI → тема → язык
-    (row-reverse + order: сначала укладываются правые, AI переносится первым).
+  Адаптивная шапка на CSS Grid — строгая визуальная иерархия:
+  - разделы (role) никогда не оказываются выше общих настроек (locale, settings);
+  - на мобильных (< 560px): строка 1 — бренд + языки; строка 2 — AI + тема; строка 3 — разделы;
+  - на планшетах (560px–959px): строка 1 — бренд + языки; строка 2 — разделы слева, AI + тема справа;
+  - на десктопе (>= 960px): всё в одну строку (бренд + разделы ... AI + тема + языки).
 */
 .mp-shell-header {
-  display: flex;
-  flex-wrap: wrap;
-  /* Верхняя линия: utils не «висят» посередине высокой колонки leading */
-  align-items: flex-start;
-  justify-content: flex-start;
-  column-gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'brand locale'
+    'settings settings'
+    'role role';
+  align-items: center;
+  column-gap: 10px;
   row-gap: 10px;
   width: 100%;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 
-.mp-shell-leading {
+.mp-shell-brand {
+  grid-area: brand;
+  min-width: 0;
+}
+
+.mp-shell-brand-text {
+  min-width: 0;
+}
+
+.mp-shell-locale {
+  grid-area: locale;
+  justify-self: end;
+  flex-shrink: 0;
+  width: max-content;
+  max-width: none;
+  /* Без фиксированной height — иначе label/indicator съезжают вниз/вверх */
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.mp-shell-settings {
+  grid-area: settings;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
+  justify-content: flex-start;
+  gap: 8px;
   min-width: 0;
-  /* Не раздувать leading на всю строку — иначе utils уезжает вниз раньше времени */
-  flex: 0 1 auto;
-  max-width: 100%;
 }
 
-.mp-shell-utils {
-  display: flex;
-  flex-flow: row-reverse wrap;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 8px;
-  /* Занимает остаток строки справа: бейджи переносятся внутри, блок не уезжает вниз целиком */
-  margin-left: auto;
-  flex: 1 1 8rem;
-  min-width: min(100%, 5.5rem);
+.mp-shell-role {
+  grid-area: role;
+  justify-self: stretch;
+  min-width: 0;
   max-width: 100%;
-  box-sizing: border-box;
 }
 
 .mp-shell-header .mp-theme-pill {
-  /* order вместе с locale/ai: визуально AI | тема | язык, перенос с AI */
-  order: 1;
   flex-shrink: 0;
   width: max-content;
 }
 
 .mp-shell-ai {
-  order: 2;
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -182,11 +196,64 @@ body {
   max-width: 100%;
 }
 
-@media (min-width: 768px) {
+@media (max-width: 439px) {
   .mp-shell-header {
+    column-gap: 8px;
+  }
+
+  .mp-shell-brand {
+    gap: 8px;
+  }
+
+  .mp-shell-brand svg,
+  .mp-shell-brand img {
+    height: 20px;
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root {
+    font-size: 1rem;
+  }
+
+  .mp-shell-brand-text .mantine-Text-root {
+    font-size: 0.6875rem;
+    line-height: 1.2;
+  }
+
+  .mp-shell-locale .mantine-SegmentedControl-label {
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 560px) {
+  .mp-shell-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand brand locale'
+      'role settings settings';
+    column-gap: 12px;
+    row-gap: 12px;
+    padding-bottom: 14px;
+  }
+
+  .mp-shell-settings {
+    justify-content: flex-end;
+  }
+
+  .mp-shell-role {
+    justify-self: start;
+  }
+}
+
+@media (min-width: 960px) {
+  .mp-shell-header {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'brand role . settings locale';
+    column-gap: 14px;
     padding-bottom: 18px;
     margin-bottom: 4px;
-    border-bottom: 1px solid var(--line);
   }
 
   .mp-shell-role {
@@ -206,26 +273,6 @@ body {
   .mp-shell-locale .mantine-SegmentedControl-label {
     padding-inline: 8px;
   }
-}
-
-.mp-shell-brand {
-  min-width: 0;
-}
-
-.mp-shell-role {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.mp-shell-locale {
-  order: 0;
-  flex-shrink: 0;
-  width: max-content;
-  max-width: none;
-  /* Без фиксированной height — иначе label/indicator съезжают вниз/вверх */
-  box-sizing: border-box;
-  overflow: visible;
 }
 
 /* AI-бейдж компактный в группе utils справа */

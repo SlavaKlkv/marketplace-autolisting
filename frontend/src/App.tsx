@@ -157,52 +157,51 @@ function ShellContent() {
     <Container className="mp-shell-container" size="lg" py="md">
       <Stack gap="md">
         <div className="mp-shell-header">
-          <div className="mp-shell-leading">
-            <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
-              <BrandLogo height={26} />
-              <div>
-                <Title order={1} size="h3" lh={1.2}>
-                  {t('appTitle')}
-                </Title>
-                <Text size="xs" c="dimmed">
-                  {t('appSubtitle')}
-                </Text>
-              </div>
-            </Group>
+          <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
+            <BrandLogo height={26} />
+            <div className="mp-shell-brand-text">
+              <Title order={1} size="h3" lh={1.2}>
+                {t('appTitle')}
+              </Title>
+              <Text size="xs" c="dimmed">
+                {t('appSubtitle')}
+              </Text>
+            </div>
+          </Group>
 
-            <SegmentedControl
-              className="mp-shell-role"
-              aria-label={t('navLabel')}
-              size="xs"
-              value={route}
-              onChange={(value) => handleRouteChange(value as AppRoute)}
-              data={[
-                { label: t('navMiniApp'), value: 'miniapp' },
-                { label: t('navAdmin'), value: 'admin' },
-              ]}
-            />
-          </div>
+          <SegmentedControl
+            className="mp-shell-role"
+            aria-label={t('navLabel')}
+            size="xs"
+            value={route}
+            onChange={(value) => handleRouteChange(value as AppRoute)}
+            data={[
+              { label: t('navMiniApp'), value: 'miniapp' },
+              { label: t('navAdmin'), value: 'admin' },
+            ]}
+          />
 
-          <div className="mp-shell-utils">
+          <div className="mp-shell-settings">
             <AiAccessControl
               meta={meta}
               isLoading={isMetaLoading}
               onTokenChanged={() => void refetchMeta()}
             />
             <ThemeToggle />
-            <SegmentedControl
-              className="mp-shell-locale"
-              aria-label={t('localeLabel')}
-              size="xs"
-              value={i18n.language}
-              onChange={handleLocaleChange}
-              data={[
-                { label: 'RU', value: 'ru' },
-                { label: 'EN', value: 'en' },
-                { label: '中文', value: 'zh-CN' },
-              ]}
-            />
           </div>
+
+          <SegmentedControl
+            className="mp-shell-locale"
+            aria-label={t('localeLabel')}
+            size="xs"
+            value={i18n.language}
+            onChange={handleLocaleChange}
+            data={[
+              { label: 'RU', value: 'ru' },
+              { label: 'EN', value: 'en' },
+              { label: '中文', value: 'zh-CN' },
+            ]}
+          />
         </div>
 
         <div hidden={route !== 'miniapp'}>
