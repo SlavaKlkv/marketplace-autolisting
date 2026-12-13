@@ -107,7 +107,7 @@
   }
 }
 
-@media (min-width: 380px) and (max-width: 899px) {
+@media (min-width: 380px) and (max-width: 799px) {
   .mp-shell-utils {
     display: contents;
   }
@@ -129,11 +129,11 @@
   }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 800px) {
   .mp-shell-header {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'brand role utils';
-    column-gap: 14px;
+    column-gap: 12px;
     padding-bottom: 18px;
     margin-bottom: 4px;
   }
@@ -162,6 +162,13 @@
 
   .mp-shell-locale .mantine-SegmentedControl-label {
     padding-inline: 9px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mp-shell-header {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    column-gap: 14px;
   }
 }
 

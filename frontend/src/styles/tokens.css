@@ -28,13 +28,13 @@
   );
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   :root {
-    --mantine-scale: 1.25;
+    --mantine-scale: 1.2;
   }
 }
 
-@media (min-width: 960px) {
+@media (min-width: 900px) {
   :root {
     --mantine-scale: 1.4;
   }
