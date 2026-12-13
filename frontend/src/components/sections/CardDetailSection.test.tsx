@@ -1030,4 +1030,27 @@ describe('CardDetailSection', () => {
       expect(screen.getByText('Не удалось обновить курсы валют')).toBeInTheDocument();
     });
   });
+
+  it('показывает индикатор обработки при первом переводе на выбранную локаль', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="zh-CN"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        translatingLocales={['zh-CN']}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Переводим карточку…');
+    expect(screen.getByText('中文')).toBeInTheDocument();
+  });
 });

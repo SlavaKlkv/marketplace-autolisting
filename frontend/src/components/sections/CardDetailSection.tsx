@@ -54,6 +54,7 @@ interface CardDetailSectionProps {
   locale: CardLocaleCode;
   onLocaleChange: (locale: CardLocaleCode) => void;
   activeLocale: CardLocale | undefined;
+  translatingLocales?: readonly CardLocaleCode[];
   busy: boolean;
   clarificationAnswers: Record<string, string>;
   onClarificationAnswerChange: (questionId: string, value: string) => void;
@@ -86,6 +87,7 @@ export function CardDetailSection({
   locale,
   onLocaleChange,
   activeLocale,
+  translatingLocales = [],
   busy,
   clarificationAnswers,
   onClarificationAnswerChange,
@@ -291,6 +293,7 @@ export function CardDetailSection({
           locale={locale}
           onLocaleChange={onLocaleChange}
           activeLocale={activeLocale}
+          translatingLocales={translatingLocales}
           busy={globalBusy}
           uploadProgress={uploadProgress}
           onPreviousCard={onPreviousCard}

@@ -72,6 +72,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     locale,
     setLocale,
     activeLocale,
+    translatingLocales,
     guard,
     requestText,
     setRequestText,
@@ -310,6 +311,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
             locale={locale}
             onLocaleChange={setLocale}
             activeLocale={activeLocale}
+            translatingLocales={translatingLocales}
             busy={busy}
             clarificationAnswers={clarificationAnswers}
             onClarificationAnswerChange={setClarificationAnswer}
