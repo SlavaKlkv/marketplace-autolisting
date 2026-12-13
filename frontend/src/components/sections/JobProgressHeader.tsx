@@ -208,7 +208,7 @@ export function JobProgressHeader({
 
         <Group gap="xs">
           {progress?.workflow_status === 'RETRYING_FILES' && onSkipFileRetries ? (
-            <Button variant="light" size="xs" disabled={busy} onClick={onSkipFileRetries}>
+            <Button variant="default" size="xs" disabled={busy} onClick={onSkipFileRetries}>
               {t('skipFileRetries')}
             </Button>
           ) : null}
@@ -329,7 +329,7 @@ export function JobProgressHeader({
             <Group gap="xs">
               <Button
                 size="xs"
-                variant="light"
+                variant="default"
                 disabled={busy}
                 onClick={() => onAIDecision?.('retry_ai')}
               >

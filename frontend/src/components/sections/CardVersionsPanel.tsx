@@ -69,7 +69,7 @@ export function CardVersionsPanel({
       <Group gap="xs" wrap="wrap">
         <Button
           size="xs"
-          variant="light"
+          variant="default"
           disabled={busy}
           loading={busy}
           onClick={() =>

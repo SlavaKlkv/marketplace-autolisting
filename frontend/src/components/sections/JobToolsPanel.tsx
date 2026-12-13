@@ -190,7 +190,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
           </Text>
           <Button
             size="xs"
-            variant="light"
+            variant="default"
             loading={exporting}
             disabled={busy}
             onClick={handleCreateExport}
@@ -252,7 +252,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
           </Button>
           <Button
             size="xs"
-            variant="light"
+            variant="default"
             disabled={busy}
             loading={refreshingFx}
             onClick={handleRefreshFx}
