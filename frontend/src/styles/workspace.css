@@ -96,13 +96,14 @@
 .mp-step-chip {
   display: inline-flex;
   align-items: center;
-  /* Как у shell-контролов — учитываем --mantine-scale (1.4 на ≥1200px) */
-  gap: calc(8px * var(--mantine-scale, 1));
-  padding: calc(6px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
+  /* Вторичная навигация внутри роли — компактнее переключателя ролей */
+  min-height: var(--mp-shell-util-h);
+  gap: calc(6px * var(--mantine-scale, 1));
+  padding: calc(4px * var(--mantine-scale, 1)) calc(10px * var(--mantine-scale, 1));
   border-radius: 999px;
-  font-size: calc(13px * var(--mantine-scale, 1));
+  font-size: calc(11.5px * var(--mantine-scale, 1));
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.2;
   border: 1px solid var(--line);
   background-color: var(--panel);
   color: var(--muted);
@@ -124,10 +125,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(20px * var(--mantine-scale, 1));
-  height: calc(20px * var(--mantine-scale, 1));
+  width: calc(17px * var(--mantine-scale, 1));
+  height: calc(17px * var(--mantine-scale, 1));
   border-radius: 999px;
-  font-size: calc(11px * var(--mantine-scale, 1));
+  font-size: calc(10px * var(--mantine-scale, 1));
   font-weight: 700;
   background-color: var(--panel-2);
   color: var(--muted);

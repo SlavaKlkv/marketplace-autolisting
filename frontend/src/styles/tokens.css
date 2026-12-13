@@ -19,15 +19,15 @@
   --danger-soft: rgba(239, 68, 68, 0.14);
   --radius-md: 12px;
   --radius-lg: 16px;
-  /* Размеры контролов шапки: роли — главный акцент, утилиты (AI / тема / локаль) — компактнее */
+  /* Размеры контролов шапки: роли — главный акцент, утилиты и этапы — чуть компактнее */
   --mp-shell-ctrl-border: 1px;
   --mp-shell-ctrl-pad: calc(3px * var(--mantine-scale, 1));
-  --mp-shell-ctrl-inner: calc(24px * var(--mantine-scale, 1));
+  --mp-shell-ctrl-inner: calc(22px * var(--mantine-scale, 1));
   --mp-shell-ctrl-h: calc(
     var(--mp-shell-ctrl-pad) * 2 + var(--mp-shell-ctrl-inner) + var(--mp-shell-ctrl-border) * 2
   );
-  --mp-shell-util-pad: calc(2px * var(--mantine-scale, 1));
-  --mp-shell-util-inner: calc(18px * var(--mantine-scale, 1));
+  --mp-shell-util-pad: calc(2.5px * var(--mantine-scale, 1));
+  --mp-shell-util-inner: calc(20px * var(--mantine-scale, 1));
   --mp-shell-util-h: calc(
     var(--mp-shell-util-pad) * 2 + var(--mp-shell-util-inner) + var(--mp-shell-ctrl-border) * 2
   );
