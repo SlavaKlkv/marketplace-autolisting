@@ -227,6 +227,7 @@ body {
     line-height: 1.2;
   }
 
+  .mp-shell-role .mantine-SegmentedControl-label,
   .mp-shell-locale .mantine-SegmentedControl-label {
     padding-inline: 6px;
   }
@@ -240,27 +241,17 @@ body {
 
 @media (min-width: 380px) {
   .mp-shell-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'brand locale'
-      'settings settings'
-      'role role';
-  }
-
-  .mp-shell-settings {
-    justify-self: end;
-  }
-}
-
-@media (min-width: 450px) {
-  .mp-shell-header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'brand brand locale'
       'role settings settings';
-    column-gap: 12px;
-    row-gap: 12px;
+    column-gap: 10px;
+    row-gap: 10px;
     padding-bottom: 14px;
+  }
+
+  .mp-shell-settings {
+    justify-self: end;
   }
 }
 
