@@ -34,7 +34,7 @@ describe('AdminPage', () => {
 
   it('рендерит диагностическую панель без поля токена', () => {
     renderWithProviders(<AdminPage />);
-    expect(screen.getByText('Панель оператора')).toBeInTheDocument();
+    expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument();
     expect(screen.queryByLabelText('Токен доступа')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Показать загрузки' })).toBeInTheDocument();
   });

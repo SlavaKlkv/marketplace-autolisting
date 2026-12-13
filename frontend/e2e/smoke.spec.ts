@@ -31,7 +31,7 @@ test('переключение локали интерфейса', async ({ page
 test('навигация Загрузка ↔ Админка', async ({ page }) => {
   await page.goto('/');
   await page.getByText('Дашборд', { exact: true }).click();
-  await expect(page.getByText('Панель оператора')).toBeVisible();
+  await expect(page.getByText('Мониторинг обработок')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Показать загрузки' })).toBeVisible();
   await expect(page.getByLabel('Токен доступа')).toHaveCount(0);
 
@@ -43,5 +43,5 @@ test('навигация Загрузка ↔ Админка', async ({ page }) 
 
 test('прямой вход на /admin', async ({ page }) => {
   await page.goto('/admin');
-  await expect(page.getByText('Панель оператора')).toBeVisible();
+  await expect(page.getByText('Мониторинг обработок')).toBeVisible();
 });
