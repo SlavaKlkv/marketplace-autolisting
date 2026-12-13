@@ -32,6 +32,7 @@ export function JobProgressHeader({
   const creatingCards = ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(
     progress?.workflow_status ?? '',
   );
+  const isMatching = progress?.workflow_status === 'MATCHING';
   const targetPercent =
     creatingCards && cardsExpected > 0
       ? Math.min(100, Math.round((100 * (progress?.cards_total ?? 0)) / cardsExpected))
@@ -133,16 +134,20 @@ export function JobProgressHeader({
               {statusMeta?.description}
             </Text>
             <Text size="sm" fw={600}>
-              {creatingCards
-                ? t('cardProgress')
-                : progress.workflow_status === 'RETRYING_FILES'
-                  ? t('retryFilesProgress')
-                  : t('fileProgress')}
-              : {displayedPercent}%
+              {isMatching
+                ? t('matchingInProgress')
+                : `${
+                    creatingCards
+                      ? t('cardProgress')
+                      : progress.workflow_status === 'RETRYING_FILES'
+                        ? t('retryFilesProgress')
+                        : t('fileProgress')
+                  }: ${displayedPercent}%`}
             </Text>
           </Group>
           <Progress
-            value={displayedPercent}
+            value={isMatching ? 100 : displayedPercent}
+            striped={isMatching}
             animated={!progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'}
             size="md"
           />
@@ -173,7 +178,7 @@ export function JobProgressHeader({
           {isWaitingCards && progress.workflow_status !== 'AWAITING_AI_DECISION' ? (
             <Group justify="space-between" align="center" wrap="wrap">
               <Text size="xs" c="dimmed">
-                {t('reviewWaitingCards')}
+                {isMatching ? t('matchingWaitingCards') : t('reviewWaitingCards')}
               </Text>
               {progress.workflow_status === 'RETRYING_FILES' ? (
                 <Text size="xs" c="dimmed">

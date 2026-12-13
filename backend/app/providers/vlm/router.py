@@ -10,6 +10,7 @@ from typing import Any, Literal, Self
 
 import httpx
 
+from app.providers.usage import AIUsageInfo
 from app.providers.vlm.clients import GeminiVisionProvider, OpenRouterVisionProvider
 from app.providers.vlm.resilience import (
     AIMDThrottle,
@@ -130,6 +131,7 @@ class ResilientVisionRouter:
         self.throttle = AIMDThrottle(max_concurrency=max_concurrency)
         self.last_provider_used: str | None = None
         self.last_model_used: str | None = None
+        self.last_usage: AIUsageInfo | None = None
         self._state_lock = threading.Lock()
 
     @property
@@ -206,21 +208,27 @@ class ResilientVisionRouter:
     ) -> list[dict[str, Any]]:
         if candidate.provider == "gemini":
             assert self._gemini is not None
-            return self._gemini.extract_products_from_image(
+            products = self._gemini.extract_products_from_image(
                 image_bytes,
                 mime_type=mime_type,
                 filename=filename,
                 page_number=page_number,
                 model_override=candidate.model,
             )
+            with self._state_lock:
+                self.last_usage = getattr(self._gemini, "last_usage", None)
+            return products
         assert self._openrouter is not None
-        return self._openrouter.extract_products_from_image(
+        products = self._openrouter.extract_products_from_image(
             image_bytes,
             mime_type=mime_type,
             filename=filename,
             page_number=page_number,
             model_override=candidate.model,
         )
+        with self._state_lock:
+            self.last_usage = getattr(self._openrouter, "last_usage", None)
+        return products
 
     def _record_failure(self, candidate: ModelCandidate, exc: Exception) -> None:
         is_timeout = isinstance(exc, httpx.TimeoutException)

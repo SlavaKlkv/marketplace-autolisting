@@ -1,0 +1,90 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import * as client from '../../api/client';
+import { renderWithProviders } from '../../test-utils';
+import { JobToolsPanel } from './JobToolsPanel';
+
+vi.mock('../../api/client', () => ({
+  createExport: vi.fn(),
+  fetchExports: vi.fn(),
+  fetchQualityReport: vi.fn(),
+  getExportDownloadUrl: vi.fn(),
+  refreshJobFxSnapshot: vi.fn(),
+  updateJobInstructions: vi.fn(),
+}));
+
+const makeArtifact = (id: string, format: string, createdAt: string) => ({
+  id,
+  processing_job_id: 'job-1',
+  template_code: 'default_woocommerce',
+  template_version: '1.0',
+  template_fingerprint: 'fp',
+  format,
+  storage_key: `exports/job-1/${id}.${format.toLowerCase()}`,
+  content_sha256: `sha-${id}`,
+  locale: 'ru',
+  currency_code: 'RUB',
+  metadata: {},
+  created_at: createdAt,
+  reused: false,
+});
+
+describe('JobToolsPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('показывает «Экспортировать» без файлов и «Обновить экспорт» после создания, подгружая новые файлы', async () => {
+    const firstJson = makeArtifact('a-1', 'JSON', '2026-12-13T10:00:00Z');
+    const secondJson = makeArtifact('a-2', 'JSON', '2026-12-13T11:00:00Z');
+
+    vi.mocked(client.fetchExports)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([firstJson])
+      .mockResolvedValueOnce([secondJson, firstJson]);
+
+    vi.mocked(client.createExport)
+      .mockResolvedValueOnce({ job_id: 'job-1', artifacts: [firstJson], reused: false })
+      .mockResolvedValueOnce({ job_id: 'job-1', artifacts: [secondJson], reused: false });
+
+    renderWithProviders(<JobToolsPanel jobId="job-1" isTerminal={false} busy={false} />);
+
+    const initialBtn = await screen.findByRole('button', { name: 'Экспортировать' });
+    fireEvent.click(initialBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Обновить экспорт' })).toBeInTheDocument();
+      expect(screen.getByText('Экспорт создан')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить экспорт' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Новые файлы экспорта созданы')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Скачать' })).toHaveLength(2);
+    });
+    expect(client.fetchExports).toHaveBeenCalledTimes(3);
+  });
+
+  it('сообщает об актуальности экспорта, если сервер переиспользовал артефакты', async () => {
+    const existing = makeArtifact('a-1', 'JSON', '2026-12-13T10:00:00Z');
+    vi.mocked(client.fetchExports).mockResolvedValue([existing]);
+    vi.mocked(client.createExport).mockResolvedValueOnce({
+      job_id: 'job-1',
+      artifacts: [existing],
+      reused: true,
+    });
+
+    renderWithProviders(<JobToolsPanel jobId="job-1" isTerminal={false} busy={false} />);
+
+    const refreshBtn = await screen.findByRole('button', { name: 'Обновить экспорт' });
+    fireEvent.click(refreshBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Экспорт уже актуален — изменений в карточках нет'),
+      ).toBeInTheDocument();
+    });
+  });
+});

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.errors import AppError, ErrorCategory
 from app.models import AIUsageRecord, ProcessingJob
+from app.providers.usage import AIUsageInfo
 
 
 class AIBudgetService:
@@ -78,4 +79,51 @@ class AIBudgetService:
                 http_status=503,
                 retryable=True,
             ) from exc
+        return record
+
+    def record_usage(self, record: AIUsageRecord, usage: AIUsageInfo | None) -> AIUsageRecord:
+        """Записывает фактические токены и стоимость в существующий AIUsageRecord."""
+        if usage is None:
+            return record
+        record.provider = usage.provider
+        record.model_id = usage.model_id
+        if usage.input_tokens is not None:
+            record.input_tokens = usage.input_tokens
+        if usage.output_tokens is not None:
+            record.output_tokens = usage.output_tokens
+        if usage.actual_cost is not None and usage.actual_cost > 0:
+            record.actual_amount = usage.actual_cost
+            record.currency_code = usage.currency_code
+            record.cost_status = "actual"
+        elif usage.is_free:
+            record.actual_amount = None
+            record.cost_status = "free"
+        self._session.flush()
+        return record
+
+    def log_usage(
+        self,
+        *,
+        processing_job_id: UUID,
+        operation: str,
+        usage: AIUsageInfo | None,
+    ) -> AIUsageRecord | None:
+        """Создаёт запись фактического расхода токенов (и стоимости, если она > 0)."""
+        if usage is None:
+            return None
+        has_paid_cost = usage.actual_cost is not None and usage.actual_cost > 0
+        record = AIUsageRecord(
+            processing_job_id=processing_job_id,
+            provider=usage.provider,
+            model_id=usage.model_id,
+            operation=operation,
+            reserved_amount=Decimal(0),
+            actual_amount=usage.actual_cost if has_paid_cost else None,
+            currency_code=usage.currency_code,
+            cost_status="actual" if has_paid_cost else ("free" if usage.is_free else "unknown"),
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+        )
+        self._session.add(record)
+        self._session.flush()
         return record

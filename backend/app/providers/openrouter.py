@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from app.providers.usage import AIUsageInfo, extract_openrouter_usage
 from app.services.circuit_breaker import CircuitBreaker
 from app.services.http_client import get_sync_http_client
 
@@ -58,6 +59,14 @@ class OpenRouterChatProvider:
         self._uses_shared_client = client is None
         self._client = client or get_sync_http_client()
         self._circuit_breaker = circuit_breaker or CircuitBreaker()
+        self.last_usage: AIUsageInfo | None = None
+        self._usage_log: list[AIUsageInfo] = []
+
+    def drain_usage(self) -> list[AIUsageInfo]:
+        """Возвращает и очищает накопленный расход токенов/стоимости."""
+        items = list(self._usage_log)
+        self._usage_log.clear()
+        return items
 
     def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Запрашивает у модели JSON по схеме `schema_name` и возвращает распарсенный объект."""
@@ -92,6 +101,9 @@ class OpenRouterChatProvider:
             self._circuit_breaker.record_failure()
             raise
         self._circuit_breaker.record_success()
+        self.last_usage = extract_openrouter_usage(data, provider=self.provider_name, model_id=self._model)
+        if self.last_usage is not None:
+            self._usage_log.append(self.last_usage)
         try:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:

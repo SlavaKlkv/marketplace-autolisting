@@ -256,10 +256,11 @@ def extract_rows_via_vlm(
                 break
 
             reserved_batch: list[VlmTarget] = []
+            reservations: dict[str, Any] = {}
             budget_exhausted = False
             for target_page_no, img_bytes, mime, locator in batch:
                 try:
-                    budget.reserve(
+                    reservations[locator] = budget.reserve(
                         processing_job_id=job_id,
                         provider=vlm.provider_name,
                         model_id=settings.vlm_primary_model,
@@ -308,6 +309,9 @@ def extract_rows_via_vlm(
             for target_page_no, locator, products, page_error in batch_outcomes:
                 processed_count += 1
                 if page_error is None and products is not None:
+                    reservation = reservations.get(locator)
+                    if reservation is not None:
+                        budget.record_usage(reservation, getattr(vlm, "last_usage", None))
                     extracted_rows.extend(products)
                     consecutive_failures = 0
                     if target_page_no is not None:

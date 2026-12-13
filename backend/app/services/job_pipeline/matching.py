@@ -22,6 +22,8 @@ from app.models import (
     ProductMedia,
     ProductVariant,
 )
+from app.providers.usage import drain_provider_usage
+from app.services.ai_budget import AIBudgetService
 from app.services.clarification import create_clarification
 
 logger = get_logger(__name__)
@@ -433,6 +435,9 @@ def match_and_merge_job_products(
         if provider is not None and best_score < _AUTO_MERGE_THRESHOLD:
             llm_pool = soft_candidates if soft_candidates else existing_products[:5]
             llm_result = _llm_match_candidate(provider, new_product=new_prod, candidates=llm_pool)
+            budget = AIBudgetService(session)
+            for usage in drain_provider_usage(provider):
+                budget.log_usage(processing_job_id=job_id, operation="product_matching", usage=usage)
             if llm_result is not None and llm_result[1] > best_score:
                 best_match, best_score, best_rationale = llm_result
 
