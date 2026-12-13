@@ -195,7 +195,8 @@ describe('JobReviewSection', () => {
       'data-stage-state',
       'active',
     );
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.getByText('Выполняется…')).toBeInTheDocument();
 
     rerender(
       <JobReviewSection
