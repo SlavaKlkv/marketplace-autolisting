@@ -125,65 +125,71 @@ body {
 }
 
 /*
-  Адаптивная шапка — три ступени без наложений:
-  1) <768: столбик brand → utils → role
-  2) 768–1199: ряд brand | utils, роль отдельной строкой по центру
-  3) ≥1200: один ряд brand | role | utils (хватает места даже при scale 1.4)
+  Шапка на flex — без «ступеней» с пустым центром:
+  - слева leading (бренд + роль на одном уровне);
+  - справа utils; при нехватке места бейджи уходят вниз слева направо: AI → тема → язык
+    (row-reverse + order: сначала укладываются правые, AI переносится первым).
 */
 .mp-shell-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'brand'
-    'utils'
-    'role';
-  align-items: center;
-  column-gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  /* Верхняя линия: utils не «висят» посередине высокой колонки leading */
+  align-items: flex-start;
+  justify-content: flex-start;
+  column-gap: 12px;
   row-gap: 10px;
   width: 100%;
-  /* Не даём дочерним вылезать поверх соседей при сжатии */
-  overflow: visible;
+}
+
+.mp-shell-leading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-width: 0;
+  /* Не раздувать leading на всю строку — иначе utils уезжает вниз раньше времени */
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .mp-shell-utils {
-  grid-area: utils;
   display: flex;
+  flex-flow: row-reverse wrap;
+  justify-content: flex-start;
   align-items: center;
   gap: 8px;
-  justify-self: stretch;
-  flex-wrap: wrap;
-  /* На узком экране группа по центру — без «прилипания» к правому краю */
-  justify-content: center;
-  width: 100%;
+  /* Занимает остаток строки справа: бейджи переносятся внутри, блок не уезжает вниз целиком */
+  margin-left: auto;
+  flex: 1 1 8rem;
+  min-width: min(100%, 5.5rem);
   max-width: 100%;
-  min-width: 0;
   box-sizing: border-box;
 }
 
-/* Планшет / средний desktop: бренд и утилиты в одном ряду, роль ниже */
+.mp-shell-header .mp-theme-pill {
+  /* order вместе с locale/ai: визуально AI | тема | язык, перенос с AI */
+  order: 1;
+  flex-shrink: 0;
+  width: max-content;
+}
+
+.mp-shell-ai {
+  order: 2;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: max-content;
+  max-width: 100%;
+}
+
 @media (min-width: 768px) {
   .mp-shell-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'brand utils'
-      'role role';
-    column-gap: 12px;
-    row-gap: 12px;
     padding-bottom: 18px;
     margin-bottom: 4px;
     border-bottom: 1px solid var(--line);
   }
 
-  .mp-shell-utils {
-    justify-self: end;
-    justify-content: flex-end;
-    width: auto;
-    max-width: min(100%, 28rem);
-  }
-
   .mp-shell-role {
-    justify-self: center;
-    max-width: none;
     border-radius: 999px;
     padding: 3px;
   }
@@ -202,56 +208,24 @@ body {
   }
 }
 
-/* Широкий desktop: один ряд, роль в оптическом центре */
-@media (min-width: 1200px) {
-  .mp-shell-header {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-areas: 'brand role utils';
-    row-gap: 0;
-    align-items: center;
-  }
-
-  .mp-shell-utils {
-    justify-self: end;
-    flex-wrap: nowrap;
-    width: max-content;
-    max-width: 100%;
-  }
-}
-
 .mp-shell-brand {
-  grid-area: brand;
   min-width: 0;
 }
 
-.mp-shell-header .mp-theme-pill {
-  flex-shrink: 0;
-  width: max-content;
-}
-
 .mp-shell-role {
-  grid-area: role;
-  justify-self: center;
-  align-self: center;
+  flex: 0 0 auto;
   min-width: 0;
   max-width: 100%;
 }
 
 .mp-shell-locale {
+  order: 0;
   flex-shrink: 0;
   width: max-content;
   max-width: none;
   /* Без фиксированной height — иначе label/indicator съезжают вниз/вверх */
   box-sizing: border-box;
   overflow: visible;
-}
-
-.mp-shell-ai {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  width: max-content;
-  max-width: 100%;
 }
 
 /* AI-бейдж компактный в группе utils справа */
