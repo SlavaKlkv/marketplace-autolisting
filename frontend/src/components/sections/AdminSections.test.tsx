@@ -85,16 +85,21 @@ describe('Admin sections', () => {
     expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
     // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
     expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
-    // Нижняя половина карточки (бейджи / ошибка) не кликабельна
-    fireEvent.click(screen.getByText('Stage timed out'));
-    expect(onOpenJob).toHaveBeenCalledTimes(1);
-    // Двойной и тройной клик по ID в карточке не открывает детали (позволяет выделять текст)
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
-    expect(onOpenJob).toHaveBeenCalledTimes(1);
-    // Верхняя половина карточки (одиночный клик по ID загрузки) открывает детали
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
-    expect(onOpenJob).toHaveBeenCalledWith('job-9');
+    // Вся область карточки кликабельна, включая бейдж статуса и текст ошибки
+    fireEvent.click(screen.getByText('Готово к проверке'), { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledTimes(2);
+    expect(onOpenJob).toHaveBeenLastCalledWith('job-9');
+    fireEvent.click(screen.getByText('Stage timed out'), { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledTimes(3);
+    // Двойной и тройной клик по карточке не открывает детали (позволяет выделять текст)
+    const jobCardButton = screen.getByRole('button', { name: /job-9/ });
+    fireEvent.click(jobCardButton, { detail: 2 });
+    fireEvent.click(jobCardButton, { detail: 3 });
+    expect(onOpenJob).toHaveBeenCalledTimes(3);
+    // Одиночный клик по ID загрузки также открывает детали
+    fireEvent.click(jobCardButton, { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledTimes(4);
+    expect(onOpenJob).toHaveBeenLastCalledWith('job-9');
     expect(jobIdInput).toHaveValue('');
 
     rerender(
@@ -123,10 +128,11 @@ describe('Admin sections', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
     expect(onCloseJob).toHaveBeenCalledOnce();
     // Двойной и тройной клик при раскрытой карточке также не сворачивают её
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
+    const expandedCardButton = screen.getByRole('button', { name: /job-9/ });
+    fireEvent.click(expandedCardButton, { detail: 2 });
+    fireEvent.click(expandedCardButton, { detail: 3 });
     expect(onCloseJob).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
+    fireEvent.click(expandedCardButton, { detail: 1 });
     expect(onCloseJob).toHaveBeenCalledTimes(2);
   });
 

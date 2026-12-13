@@ -171,29 +171,28 @@ export function AdminJobsListSection({
                       style={{
                         width: '100%',
                         display: 'block',
-                        padding: '12px 14px 6px',
+                        padding: '12px 14px',
                         textAlign: 'left',
                         cursor: 'pointer',
                         userSelect: 'text',
                       }}
                     >
-                      <Text size="sm" fw={600} ff="monospace" style={{ wordBreak: 'break-all' }}>
-                        {job.id}
-                      </Text>
-                    </div>
-
-                    <div style={{ padding: '2px 14px 12px' }}>
-                      <Stack gap={4}>
-                        <Group gap={6} wrap="wrap">
-                          <Badge color={wfMeta.color} variant="light" size="xs">
-                            {wfMeta.label}
-                          </Badge>
-                        </Group>
-                        {job.error_summary ? (
-                          <Text size="xs" c="red" lineClamp={2}>
-                            {job.error_summary}
-                          </Text>
-                        ) : null}
+                      <Stack gap={8}>
+                        <Text size="sm" fw={600} ff="monospace" style={{ wordBreak: 'break-all' }}>
+                          {job.id}
+                        </Text>
+                        <Stack gap={4}>
+                          <Group gap={6} wrap="wrap">
+                            <Badge color={wfMeta.color} variant="light" size="xs">
+                              {wfMeta.label}
+                            </Badge>
+                          </Group>
+                          {job.error_summary ? (
+                            <Text size="xs" c="red" lineClamp={2}>
+                              {job.error_summary}
+                            </Text>
+                          ) : null}
+                        </Stack>
                       </Stack>
                     </div>
 
