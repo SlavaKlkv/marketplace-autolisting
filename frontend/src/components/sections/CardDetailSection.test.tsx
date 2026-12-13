@@ -772,4 +772,43 @@ describe('CardDetailSection', () => {
       }),
     );
   });
+
+  it('показывает спиннер загрузки только на нажатой кнопке перегенерации', async () => {
+    let resolveAction = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => resolve(true);
+      });
+    });
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    const fullRegenBtn = screen.getByRole('button', { name: 'Перегенерировать текст' });
+    const titleRegenBtn = screen.getByRole('button', { name: 'Перегенерировать название' });
+    const descRegenBtn = screen.getByRole('button', { name: 'Перегенерировать описание' });
+
+    fireEvent.click(titleRegenBtn);
+    expect(titleRegenBtn).toHaveAttribute('data-loading', 'true');
+    expect(descRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(fullRegenBtn).not.toHaveAttribute('data-loading', 'true');
+
+    resolveAction();
+    await waitFor(() => expect(titleRegenBtn).not.toHaveAttribute('data-loading', 'true'));
+  });
 });
