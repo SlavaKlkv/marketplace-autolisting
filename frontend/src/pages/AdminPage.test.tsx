@@ -74,7 +74,7 @@ describe('AdminPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
 
     await waitFor(() => expect(screen.getByText('job-7')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'job-7' }));
+    fireEvent.click(screen.getByRole('button', { name: /job-7/ }));
     await waitFor(() => expect(screen.getByText('Детали загрузки')).toBeInTheDocument());
     expect(fetchAdminJob).toHaveBeenCalledWith('job-7', {});
 
