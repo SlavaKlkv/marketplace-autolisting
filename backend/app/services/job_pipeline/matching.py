@@ -37,9 +37,13 @@ _MEDIA_ROLE_PRIORITY: dict[str, int] = {
     "angle": 3,
     "product": 3,
     "detail": 2,
+    "kit_part": 2,
+    "dimension_scheme": 1,
+    "scheme": 1,
     "packaging": 1,
     "label": 0,
     "barcode": 0,
+    "noise": -1,
 }
 _TOKEN_RE = re.compile(r"[a-zа-яё0-9]{2,}", re.IGNORECASE)
 

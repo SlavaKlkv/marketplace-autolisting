@@ -21,16 +21,29 @@ _VLM_PRODUCT_FIELDS: tuple[str, ...] = (
     "category",
 )
 
+_VALID_IMAGE_ROLES: frozenset[str] = frozenset(
+    {"main", "angle", "detail", "kit_part", "dimension_scheme", "packaging", "noise"}
+)
+
 _EXTRACTION_PROMPT = (
-    "Extract all products visible on this catalog page or product image. "
+    "Extract all products and product photo regions visible on this catalog page or image. "
     "Return ONLY a JSON object of shape: "
     '{"products": [{"title": "", "model_code": "", "source_product_code": "", '
     '"brand": "", "price": "", "currency": "", "description": "", '
-    '"dimensions": "", "material": "", "color": "", "category": ""}]}. '
+    '"dimensions": "", "material": "", "color": "", "category": ""}], '
+    '"image_regions": [{"box_2d": [0, 0, 1000, 1000], "product_codes": [], '
+    '"variant_hint": "", "role": "main", "confidence": 0.9, "visual_summary": ""}]}. '
     "Rules: "
-    '1) Include only real products actually shown on the page (if none, return {"products": []}). '
+    '1) Include only real products actually shown on the page (if none, return {"products": [], "image_regions": []}). '
     '2) Leave any missing or unreadable field as empty string "" — NEVER invent prices, SKUs, or codes. '
-    "3) Use concise descriptive titles in the source or English language."
+    "3) Use concise descriptive titles in the source or English language. "
+    "4) For each distinct product photo on the page, add an entry to image_regions with normalized box_2d "
+    "[ymin, xmin, ymax, xmax] in 0..1000 tightly framing the photo without page margins or text tables. "
+    "5) Set role to one of: main (full product/kit view), angle (other view), detail (close-up), "
+    "kit_part (separate component like mirror/basin/cabinet), dimension_scheme (technical drawing), "
+    "packaging, or noise (logo/decoration/not a product). "
+    "6) In product_codes list all matching model_code or source_product_code values (or series prefix if shared); "
+    "put size/color/configuration cues in variant_hint; set confidence in 0..1."
 )
 
 
@@ -84,15 +97,80 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
     return item
 
 
-def _parse_vlm_products_json(content: str, *, model: str) -> list[dict[str, Any]]:
-    """Разбирает JSON-ответ VLM и нормализует список товаров."""
+def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
+    """Нормализует описание региона изображения (`box_2d`, коды, роль, уверенность)."""
+    if not isinstance(raw, dict):
+        return None
+    raw_box = raw.get("box_2d")
+    if not isinstance(raw_box, list) or len(raw_box) != 4:
+        return None
+    try:
+        coords = [int(round(float(v))) for v in raw_box]
+    except TypeError, ValueError:
+        return None
+    ymin, xmin, ymax, xmax = (max(0, min(1000, c)) for c in coords)
+    if ymax <= ymin or xmax <= xmin:
+        return None
+    if (ymax - ymin) < 20 or (xmax - xmin) < 20:
+        return None
+
+    raw_role = str(raw.get("role") or "main").strip().lower()
+    role = raw_role if raw_role in _VALID_IMAGE_ROLES else "main"
+
+    raw_codes = raw.get("product_codes")
+    codes: list[str] = []
+    if isinstance(raw_codes, list):
+        for entry in raw_codes:
+            text = " ".join(str(entry).split()).strip()
+            if text and text.lower() not in {"null", "none", "n/a", "na", "-"} and text not in codes:
+                codes.append(text)
+    elif isinstance(raw_codes, str) and raw_codes.strip():
+        codes.append(raw_codes.strip())
+
+    raw_conf = raw.get("confidence", 0.5)
+    try:
+        confidence = max(0.0, min(1.0, float(raw_conf)))
+    except TypeError, ValueError:
+        confidence = 0.5
+
+    region: dict[str, Any] = {
+        "box_2d": [ymin, xmin, ymax, xmax],
+        "product_codes": codes,
+        "role": role,
+        "confidence": round(confidence, 4),
+    }
+    variant_hint = " ".join(str(raw.get("variant_hint") or "").split()).strip()
+    if variant_hint and variant_hint.lower() not in {"null", "none", "n/a", "na", "-"}:
+        region["variant_hint"] = variant_hint
+    visual_summary = " ".join(str(raw.get("visual_summary") or "").split()).strip()
+    if visual_summary and visual_summary.lower() not in {"null", "none", "n/a", "na", "-"}:
+        region["visual_summary"] = visual_summary
+    return region
+
+
+def parse_vlm_page_json(content: str, *, model: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Разбирает JSON-ответ VLM и возвращает `(products, image_regions)`."""
     parsed = _extract_json_object(content)
     raw_products = parsed.get("products")
     if not isinstance(raw_products, list):
         raise ValueError(f"Ответ VLM ({model}) не содержит список products")
-    cleaned: list[dict[str, Any]] = []
+    cleaned_products: list[dict[str, Any]] = []
     for entry in raw_products:
         normalized = _clean_vlm_product(entry)
         if normalized is not None:
-            cleaned.append(normalized)
-    return cleaned
+            cleaned_products.append(normalized)
+
+    raw_regions = parsed.get("image_regions")
+    cleaned_regions: list[dict[str, Any]] = []
+    if isinstance(raw_regions, list):
+        for entry in raw_regions:
+            normalized_region = _clean_vlm_image_region(entry)
+            if normalized_region is not None:
+                cleaned_regions.append(normalized_region)
+    return cleaned_products, cleaned_regions
+
+
+def _parse_vlm_products_json(content: str, *, model: str) -> list[dict[str, Any]]:
+    """Разбирает JSON-ответ VLM и нормализует список товаров."""
+    products, _ = parse_vlm_page_json(content, model=model)
+    return products

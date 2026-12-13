@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import base64
 import logging
+import threading
 from types import TracebackType
 from typing import Any, Self
 
 import httpx
 
 from app.providers.usage import AIUsageInfo, extract_gemini_usage, extract_openrouter_usage
-from app.providers.vlm.parsing import _build_extraction_prompt, _parse_vlm_products_json
+from app.providers.vlm.parsing import _build_extraction_prompt, parse_vlm_page_json
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,12 @@ class OpenRouterVisionProvider:
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
+        self._thread_local = threading.local()
+
+    @property
+    def last_image_regions(self) -> list[dict[str, Any]]:
+        """Регионы изображений последнего VLM-вызова в текущем потоке."""
+        return list(getattr(self._thread_local, "image_regions", []) or [])
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -100,7 +107,8 @@ class OpenRouterVisionProvider:
             raise ValueError("Некорректный ответ OpenRouter VLM") from exc
         if not isinstance(content, str):
             raise ValueError("Контент ответа OpenRouter VLM должен быть строкой")
-        cleaned = _parse_vlm_products_json(content, model=model)
+        cleaned, regions = parse_vlm_page_json(content, model=model)
+        self._thread_local.image_regions = regions
         self.last_model_used = model
         return cleaned
 
@@ -161,6 +169,12 @@ class GeminiVisionProvider:
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
+        self._thread_local = threading.local()
+
+    @property
+    def last_image_regions(self) -> list[dict[str, Any]]:
+        """Регионы изображений последнего VLM-вызова в текущем потоке."""
+        return list(getattr(self._thread_local, "image_regions", []) or [])
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -228,6 +242,7 @@ class GeminiVisionProvider:
         ).strip()
         if not text:
             raise ValueError(f"Пустой ответ Gemini VLM ({model})")
-        cleaned = _parse_vlm_products_json(text, model=model)
+        cleaned, regions = parse_vlm_page_json(text, model=model)
+        self._thread_local.image_regions = regions
         self.last_model_used = model
         return cleaned
