@@ -143,6 +143,8 @@ class CardContentAgent:
         facts = clean_facts(payload.confirmed_facts)
         prev_fields: dict[str, Any] = dict((previous or {}).get("fields") or {})
         origins: dict[str, str] = dict((previous or {}).get("field_origins") or {})
+        raw_baselines = (previous or {}).get("field_origin_baselines")
+        baselines: dict[str, Any] = dict(raw_baselines) if isinstance(raw_baselines, dict) else {}
         if fields is not None:
             targets = [name for name in fields if name in GENERATED_TEXT_FIELDS]
         elif previous is not None:
@@ -164,6 +166,7 @@ class CardContentAgent:
             name: prev_fields[name] for name in GENERATED_TEXT_FIELDS if name in prev_fields
         }
         for name in targets:
+            baselines.pop(name, None)
             if name in generated:
                 merged_fields[name] = generated[name]
                 origins[name] = text_origins[name]
@@ -172,7 +175,10 @@ class CardContentAgent:
                 origins.pop(name, None)
         merged_fields["attributes"] = attributes_from_facts(facts)
         for key in merged_fields["attributes"]:
-            origins[f"attributes.{key}"] = payload.fact_origins.get(key, DEFAULT_FACT_ORIGIN)
+            attr_origin = payload.fact_origins.get(key, DEFAULT_FACT_ORIGIN)
+            origins[f"attributes.{key}"] = attr_origin
+            if attr_origin != ORIGIN_USER:
+                baselines.pop(f"attributes.{key}", None)
 
         category_locked = origins.get("category") == ORIGIN_USER
         if category_locked and previous is not None:
@@ -188,15 +194,20 @@ class CardContentAgent:
             )
             category = assignment.model_dump()
             origins["category"] = assignment.origin
+            baselines.pop("category", None)
         price = self._price(facts)
         if price is not None:
-            origins["price"] = payload.fact_origins.get("price", DEFAULT_FACT_ORIGIN)
+            price_origin = payload.fact_origins.get("price", DEFAULT_FACT_ORIGIN)
+            origins["price"] = price_origin
+            if price_origin != ORIGIN_USER:
+                baselines.pop("price", None)
 
         card_payload: dict[str, Any] = {
             "schema_version": 1,
             "facts": facts,
             "fields": merged_fields,
             "field_origins": origins,
+            **({"field_origin_baselines": baselines} if baselines else {}),
             "category": category,
             "price": price,
             "media": dict((previous or {}).get("media") or {"primary": None, "excluded": []}),

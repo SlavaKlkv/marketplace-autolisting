@@ -32,6 +32,7 @@ import {
   buildInitialDraft,
   formatAttributeLabel,
   isValidPriceAmount,
+  resolveEffectiveFieldOrigin,
   type CardDraft,
   type CardEditPatch,
 } from './productCardDraft';
@@ -244,6 +245,14 @@ export function ProductCardPreview({
 
   const extraAttributeKeys = Object.keys(draft.extraAttributes);
 
+  const effectiveOrigin = (fieldKey: string, currentOrigin: string | undefined) =>
+    resolveEffectiveFieldOrigin(cardDetail, draft, initialDraft, fieldKey, currentOrigin);
+
+  const categoryOrigin = effectiveOrigin(
+    'category',
+    cardDetail.category_code !== 'UNCATEGORIZED' ? cardDetail.field_origins?.category : undefined,
+  );
+
   const handleReset = () => {
     setDraft(initialDraft);
     setPriceError(null);
@@ -293,10 +302,7 @@ export function ProductCardPreview({
               {draft.category.trim() || t('categoryNotSet')}
             </Text>
             {(() => {
-              const meta =
-                draft.category.trim() && cardDetail.category_code !== 'UNCATEGORIZED'
-                  ? fieldOriginMeta(cardDetail.field_origins?.category, t)
-                  : null;
+              const meta = draft.category.trim() ? fieldOriginMeta(categoryOrigin, t) : null;
               return meta ? (
                 <Badge color={meta.color} variant="light" size="xs">
                   {meta.label}
@@ -349,7 +355,11 @@ export function ProductCardPreview({
                 size="sm"
                 fw={500}
               >
-                {renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
+                {renderFieldLabel(
+                  t('factLabelTitle'),
+                  effectiveOrigin('title', cardDetail.field_origins?.title),
+                  t,
+                )}
               </Text>
               <Group gap={6} align="center" wrap="nowrap">
                 {regeneratedField === 'title' ? (
@@ -390,7 +400,11 @@ export function ProductCardPreview({
           <Group gap="xs" align="flex-end" wrap="wrap">
             <TextInput
               style={{ flex: '1 1 140px', minWidth: 0 }}
-              label={renderFieldLabel(t('priceAmountLabel'), cardDetail.field_origins?.price, t)}
+              label={renderFieldLabel(
+                t('priceAmountLabel'),
+                effectiveOrigin('price', cardDetail.field_origins?.price),
+                t,
+              )}
               placeholder={t('priceAmountPlaceholder')}
               inputMode="decimal"
               value={draft.priceAmount}
@@ -453,7 +467,7 @@ export function ProductCardPreview({
               >
                 {renderFieldLabel(
                   t('descriptionHeading'),
-                  cardDetail.field_origins?.description,
+                  effectiveOrigin('description', cardDetail.field_origins?.description),
                   t,
                 )}
               </Text>
@@ -524,13 +538,7 @@ export function ProductCardPreview({
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
           <Stack gap={4}>
             <TextInput
-              label={renderFieldLabel(
-                t('factLabelCategory'),
-                cardDetail.category_code !== 'UNCATEGORIZED'
-                  ? cardDetail.field_origins?.category
-                  : undefined,
-                t,
-              )}
+              label={renderFieldLabel(t('factLabelCategory'), categoryOrigin, t)}
               placeholder={t('categoryPlaceholder')}
               value={draft.category}
               disabled={busy}
@@ -579,7 +587,10 @@ export function ProductCardPreview({
           <TextInput
             label={renderFieldLabel(
               t('factLabelBrand'),
-              cardDetail.field_origins?.['attributes.brand'] ?? cardDetail.field_origins?.brand,
+              effectiveOrigin(
+                'attributes.brand',
+                cardDetail.field_origins?.['attributes.brand'] ?? cardDetail.field_origins?.brand,
+              ),
               t,
             )}
             placeholder={t('fieldPlaceholderEmpty')}
@@ -593,8 +604,11 @@ export function ProductCardPreview({
           <TextInput
             label={renderFieldLabel(
               t('factLabelSku'),
-              cardDetail.field_origins?.['attributes.sku'] ??
-                cardDetail.field_origins?.['attributes.source_product_code'],
+              effectiveOrigin(
+                'attributes.sku',
+                cardDetail.field_origins?.['attributes.sku'] ??
+                  cardDetail.field_origins?.['attributes.source_product_code'],
+              ),
               t,
             )}
             placeholder={t('fieldPlaceholderEmpty')}
@@ -610,7 +624,10 @@ export function ProductCardPreview({
               key={key}
               label={renderFieldLabel(
                 formatAttributeLabel(key, t),
-                cardDetail.field_origins?.[`attributes.${key}`],
+                effectiveOrigin(
+                  `attributes.${key}`,
+                  cardDetail.field_origins?.[`attributes.${key}`],
+                ),
                 t,
               )}
               placeholder={t('fieldPlaceholderEmpty')}
