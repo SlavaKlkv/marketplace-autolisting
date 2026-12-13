@@ -358,6 +358,8 @@ def test_provider_prompt_specifies_target_language_and_brand_preservation() -> N
     )
     prompt_text, req_payload = captured[0]
     assert "русском языке (ru)" in prompt_text
+    assert "для маркетплейсов" in prompt_text
+    assert "без рекламных штампов" in prompt_text
     assert "брендов" in prompt_text
     assert "Поле title" in prompt_text
     assert "НЕ включай в title бренд" in prompt_text
