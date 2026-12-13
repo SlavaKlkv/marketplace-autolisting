@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Badge, Button, Group, Progress, Stack, Text, Title } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+
+import { type JobProgress } from '../../api/client';
+import { getWorkflowStatusMeta } from '../../utils/statusLabels';
+
+interface JobProgressHeaderProps {
+  progress: JobProgress | null;
+  cardsCount: number;
+  isCancelled: boolean;
+  isWaitingCards: boolean;
+  busy: boolean;
+  onCancelProcessing?: () => void;
+  onSkipFileRetries?: () => void;
+  onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
+}
+
+/** Шапка секции проверки: статус задачи, плавный прогресс-бар и блок AI-решения. */
+export function JobProgressHeader({
+  progress,
+  cardsCount,
+  isCancelled,
+  isWaitingCards,
+  busy,
+  onCancelProcessing,
+  onSkipFileRetries,
+  onAIDecision,
+}: JobProgressHeaderProps) {
+  const { t } = useTranslation();
+  const cardsExpected = progress?.cards_expected ?? 0;
+  const creatingCards = ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(
+    progress?.workflow_status ?? '',
+  );
+  const targetPercent =
+    creatingCards && cardsExpected > 0
+      ? Math.min(100, Math.round((100 * (progress?.cards_total ?? 0)) / cardsExpected))
+      : Math.max(0, Math.min(100, progress?.percent ?? 0));
+  const hasProgress = progress !== null;
+  const isTerminal = progress?.is_terminal ?? false;
+
+  const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
+  const displayedPercentRef = useRef(displayedPercent);
+  displayedPercentRef.current = displayedPercent;
+  const previousJobIdRef = useRef(progress?.job_id ?? null);
+
+  useEffect(() => {
+    const jobId = progress?.job_id ?? null;
+    if (previousJobIdRef.current !== jobId) {
+      previousJobIdRef.current = jobId;
+      setDisplayedPercent(targetPercent);
+      return;
+    }
+    const currentPercent = displayedPercentRef.current;
+    if (currentPercent >= targetPercent || !hasProgress || isTerminal) {
+      setDisplayedPercent(targetPercent);
+      return;
+    }
+    const delay = Math.max(25, Math.min(80, Math.floor(600 / (targetPercent - currentPercent))));
+    const timer = window.setInterval(() => {
+      setDisplayedPercent((current) => {
+        if (current >= targetPercent) {
+          window.clearInterval(timer);
+          return targetPercent;
+        }
+        return current + 1;
+      });
+    }, delay);
+    return () => window.clearInterval(timer);
+  }, [progress?.job_id, isTerminal, hasProgress, targetPercent]);
+
+  const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
+
+  return (
+    <>
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <Group gap="sm" align="center" wrap="wrap">
+          <Title order={2} size="h3">
+            {progress?.workflow_status === 'RETRYING_FILES'
+              ? t('retryFilesHeading')
+              : creatingCards
+                ? t('cardProgress')
+                : progress?.workflow_status === 'MATCHING'
+                  ? t('matchingProducts')
+                  : isCancelled || isWaitingCards
+                    ? t('processingHeading')
+                    : t('reviewHeading')}
+          </Title>
+          {statusMeta ? (
+            <Badge color={statusMeta.color} variant="light" size="md">
+              {statusMeta.label}
+            </Badge>
+          ) : null}
+        </Group>
+
+        <Group gap="xs">
+          {progress?.workflow_status === 'RETRYING_FILES' && onSkipFileRetries ? (
+            <Button variant="light" size="xs" disabled={busy} onClick={onSkipFileRetries}>
+              {t('skipFileRetries')}
+            </Button>
+          ) : null}
+          {onCancelProcessing &&
+          progress &&
+          !progress.is_terminal &&
+          [
+            'AWAITING_UPLOAD',
+            'SCANNING',
+            'PROCESSING',
+            'AWAITING_CLARIFICATION',
+            'AWAITING_AI_DECISION',
+          ].includes(progress.workflow_status) ? (
+            <Button
+              variant="light"
+              color="red"
+              size="xs"
+              onClick={onCancelProcessing}
+              disabled={busy}
+            >
+              {t('cancelProcessing')}
+            </Button>
+          ) : null}
+        </Group>
+      </Group>
+
+      {progress?.processing_outcome === 'COMPLETED_WITH_ERRORS' && cardsCount > 0 ? (
+        <Alert color="yellow">{t('incompleteSources')}</Alert>
+      ) : null}
+
+      {progress && !progress.is_terminal ? (
+        <Stack gap="xs">
+          <Group justify="space-between" align="center">
+            <Text size="sm" c="dimmed">
+              {statusMeta?.description}
+            </Text>
+            <Text size="sm" fw={600}>
+              {creatingCards
+                ? t('cardProgress')
+                : progress.workflow_status === 'RETRYING_FILES'
+                  ? t('retryFilesProgress')
+                  : t('fileProgress')}
+              : {displayedPercent}%
+            </Text>
+          </Group>
+          <Progress
+            value={displayedPercent}
+            animated={!progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'}
+            size="md"
+          />
+          {creatingCards && (progress.cards_expected ?? 0) > 0 ? (
+            <Text size="xs" c="dimmed">
+              {t('cardCreationProgress', {
+                done: progress.cards_total,
+                total: progress.cards_expected ?? 0,
+              })}
+            </Text>
+          ) : null}
+          {progress.current_stage ? (
+            <Text size="xs" c="dimmed">
+              {t('currentProcessingStage', {
+                stage: t(
+                  (
+                    {
+                      source_parse: 'stageSourceParse',
+                      catalog_extract: 'stageCatalogExtract',
+                      product_structuring: 'stageProductStructuring',
+                      card_content: 'stageCardContent',
+                    } as Record<string, string>
+                  )[progress.current_stage] ?? 'processingHeading',
+                ),
+              })}
+            </Text>
+          ) : null}
+          {isWaitingCards && progress.workflow_status !== 'AWAITING_AI_DECISION' ? (
+            <Group justify="space-between" align="center" wrap="wrap">
+              <Text size="xs" c="dimmed">
+                {t('reviewWaitingCards')}
+              </Text>
+              {progress.workflow_status === 'RETRYING_FILES' ? (
+                <Text size="xs" c="dimmed">
+                  {t('retryFilesHint', {
+                    round: progress.file_round ?? 2,
+                    max: progress.max_file_rounds ?? 3,
+                    done: progress.retry_files_done ?? 0,
+                    total: progress.retry_files_total ?? 0,
+                  })}
+                </Text>
+              ) : (progress.files_total ?? 0) > 0 ? (
+                <Text size="xs" c="dimmed">
+                  {t('processingStageHint', {
+                    done: progress.files_done ?? 0,
+                    total: progress.files_total ?? 0,
+                  })}
+                </Text>
+              ) : null}
+            </Group>
+          ) : null}
+        </Stack>
+      ) : null}
+
+      {progress?.workflow_status === 'AWAITING_AI_DECISION' ? (
+        <Alert color="yellow" variant="light" title={t('aiDecisionTitle')}>
+          <Stack gap="sm">
+            <Text size="sm">
+              {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
+            </Text>
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="light"
+                disabled={busy}
+                onClick={() => onAIDecision?.('retry_ai')}
+              >
+                {t('aiDecisionRetry')}
+              </Button>
+              <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
+                {t('aiDecisionDeterministic')}
+              </Button>
+            </Group>
+          </Stack>
+        </Alert>
+      ) : null}
+    </>
+  );
+}

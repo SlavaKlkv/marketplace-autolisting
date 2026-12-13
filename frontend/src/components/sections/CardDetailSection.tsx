@@ -1,52 +1,31 @@
 import { useEffect, useState } from 'react';
-import {
-  Badge,
-  Button,
-  Collapse,
-  Divider,
-  Group,
-  Image,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Textarea,
-} from '@mantine/core';
+import { Badge, Divider, Group, Stack, Text } from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import {
-  acceptSuitableCandidates,
-  answerClarification,
-  decideFieldReview,
   deleteCardMedia,
   editCard,
-  fetchCardVersions,
   fetchFxRates,
-  moveCardMedia,
   refreshJobFxSnapshot,
-  regenerateCard,
   reviewCard,
-  sendUserRequest,
   uploadCardMedia,
   type CardDetail,
-  type CardSummary,
   type CardLocale,
   type CardLocaleCode,
   type CardPublicationSummary,
-  type CardVersion,
+  type CardSummary,
   type FxRatesResponse,
   type MarketplaceReadinessReport,
   type MarketplaceStatus,
   type VersionGuard,
 } from '../../api/client';
-import { ListPagination } from '../ListPagination';
-import { useListPagination } from '../../hooks/useListPagination';
+import { CardClarificationsPanel } from './CardClarificationsPanel';
 import { CardMarketplacePanel } from './CardMarketplacePanel';
+import { CardMediaOrganizePanel } from './CardMediaOrganizePanel';
+import { CardReviewItemsPanel } from './CardReviewItemsPanel';
+import { CardVersionsPanel } from './CardVersionsPanel';
 import { ProductCardPreview, type CardEditPatch } from './ProductCardPreview';
-
-const REVIEW_ITEMS_PER_PAGE = 5;
-const CLARIFICATIONS_PER_PAGE = 5;
 
 /** Заменяет сырые технические имена полей («title», «price» и т.п.) в текстах проверок. */
 function humanizeCheckMessage(message: string, t: TFunction): string {
@@ -125,11 +104,6 @@ export function CardDetailSection({
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
     null,
   );
-  const [targetCardId, setTargetCardId] = useState<string | null>(null);
-  const [mediaToMove, setMediaToMove] = useState<string | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
-  const [versions, setVersions] = useState<CardVersion[]>([]);
-  const [loadingVersions, setLoadingVersions] = useState(false);
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
 
@@ -169,44 +143,6 @@ export function CardDetailSection({
       setFxLoading(false);
     }
   };
-
-  useEffect(() => {
-    setVersions([]);
-    if (!versionsOpen) {
-      return;
-    }
-    let cancelled = false;
-    setLoadingVersions(true);
-    void fetchCardVersions(cardDetail.card_id)
-      .then((rows) => {
-        if (!cancelled) {
-          setVersions(rows);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setVersions([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingVersions(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cardDetail.card_id, cardDetail.version, versionsOpen]);
-  const reviewItemsPagination = useListPagination(
-    cardDetail.review_items,
-    REVIEW_ITEMS_PER_PAGE,
-    cardDetail.card_id,
-  );
-  const clarificationsPagination = useListPagination(
-    cardDetail.clarifications,
-    CLARIFICATIONS_PER_PAGE,
-    cardDetail.card_id,
-  );
 
   const runReview = (decision: 'APPROVED' | 'REJECTED') => {
     void (async () => {
@@ -306,122 +242,23 @@ export function CardDetailSection({
           onDeletePhoto={handleDeletePhoto}
         />
 
-        <Group gap="xs" wrap="wrap">
-          <Button
-            size="xs"
-            variant="light"
-            disabled={busy}
-            loading={busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await regenerateCard(cardDetail.card_id, {
-                  expected_version: guard.version,
-                  expected_fingerprint: guard.fingerprint,
-                  fields: ['title', 'description'],
-                  locale,
-                });
-              }, t('cardRegenerated'))
-            }
-          >
-            {t('regenerateCard')}
-          </Button>
-          <Button
-            size="xs"
-            variant="subtle"
-            color="gray"
-            onClick={() => setVersionsOpen((prev) => !prev)}
-          >
-            {versionsOpen ? t('cardVersionsHide') : t('cardVersionsShow')}
-          </Button>
-        </Group>
+        <CardVersionsPanel
+          cardId={cardDetail.card_id}
+          cardVersion={cardDetail.version}
+          guard={guard}
+          locale={locale}
+          busy={busy}
+          onCardAction={onCardAction}
+        />
 
-        <Collapse in={versionsOpen}>
-          <Stack gap="xs" className="mp-surface-subtle" p="sm">
-            <Text fw={600} size="sm">
-              {t('cardVersionsHeading')}
-            </Text>
-            {loadingVersions ? (
-              <Text size="xs" c="dimmed">
-                …
-              </Text>
-            ) : versions.length === 0 ? (
-              <Text size="xs" c="dimmed">
-                {t('cardVersionsEmpty')}
-              </Text>
-            ) : (
-              versions.map((ver) => (
-                <Group
-                  key={`${ver.from_version ?? 'init'}-${ver.to_version}-${ver.to_fingerprint}`}
-                  justify="space-between"
-                  gap="xs"
-                  wrap="wrap"
-                >
-                  <Group gap="xs">
-                    <Badge size="xs" variant="light" color="gray">
-                      {ver.from_version !== null ? `v${ver.from_version} → ` : ''}v{ver.to_version}
-                    </Badge>
-                    <Text size="xs">{ver.change_source}</Text>
-                  </Group>
-                  <Text size="xs" c="dimmed" ff="monospace">
-                    {ver.to_fingerprint.slice(0, 8)}
-                  </Text>
-                </Group>
-              ))
-            )}
-          </Stack>
-        </Collapse>
-
-        {otherCards.length > 0 && (
-          <Stack gap="xs">
-            <Text fw={600} size="sm">
-              {t('mediaOrganizeHeading')}
-            </Text>
-            <Select
-              label={t('mediaTargetCard')}
-              value={targetCardId}
-              onChange={setTargetCardId}
-              data={otherCards.map((card) => ({
-                value: card.card_id,
-                label: card.title || card.card_id,
-              }))}
-            />
-            {cardDetail.media.length > 0 && (
-              <Select
-                label={t('mediaToMove')}
-                value={mediaToMove}
-                onChange={setMediaToMove}
-                data={cardDetail.media.map((media, index) => ({
-                  value: media.id,
-                  label: `${t('mediaHeading')} #${index + 1}`,
-                }))}
-              />
-            )}
-            <Group gap="xs">
-              <Button
-                size="xs"
-                variant="default"
-                disabled={busy || !targetCardId || !mediaToMove}
-                onClick={() =>
-                  void onCardAction(() =>
-                    moveCardMedia(cardDetail.card_id, mediaToMove!, targetCardId!),
-                  )
-                }
-              >
-                {t('mediaMove')}
-              </Button>
-              {onMergeCards && (
-                <Button
-                  size="xs"
-                  variant="default"
-                  disabled={busy || !targetCardId}
-                  onClick={() => void onMergeCards(targetCardId!)}
-                >
-                  {t('cardsMerge')}
-                </Button>
-              )}
-            </Group>
-          </Stack>
-        )}
+        <CardMediaOrganizePanel
+          cardId={cardDetail.card_id}
+          media={cardDetail.media}
+          otherCards={otherCards}
+          busy={busy}
+          onCardAction={onCardAction}
+          onMergeCards={onMergeCards}
+        />
 
         <Divider />
 
@@ -470,216 +307,25 @@ export function CardDetailSection({
           />
         ) : null}
 
-        {/* Предложения по улучшению — показываем только когда есть кандидаты */}
-        {cardDetail.review_items.length > 0 ? (
-          <Stack gap="xs">
-            <Group justify="space-between" align="center">
-              <Text fw={600} size="sm">
-                {t('enrichmentHeading')}
-              </Text>
-              <Button
-                variant="default"
-                size="xs"
-                disabled={busy}
-                onClick={() =>
-                  void onCardAction(async () => {
-                    await acceptSuitableCandidates(cardDetail.card_id, guard);
-                  })
-                }
-              >
-                {t('acceptSuitable')}
-              </Button>
-            </Group>
-            {reviewItemsPagination.pageItems.map((item) => (
-              <Group
-                key={item.id}
-                justify="space-between"
-                className="mp-surface-subtle"
-                p="xs"
-                wrap="wrap"
-                gap="xs"
-              >
-                <Text size="sm" style={{ flex: 1, minWidth: 160 }}>
-                  {item.target_field}: {item.candidate_value ?? '—'}
-                </Text>
-                <Group gap="xs" wrap="nowrap">
-                  <Badge variant="light" color="gray" size="xs">
-                    {item.source_type ?? item.status}
-                  </Badge>
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    color="teal"
-                    disabled={busy || item.status === 'ACCEPTED'}
-                    onClick={() =>
-                      void onCardAction(async () => {
-                        await decideFieldReview(cardDetail.card_id, item.id, {
-                          ...guard,
-                          decision: 'ACCEPT',
-                        });
-                      })
-                    }
-                  >
-                    {t('fieldReviewAccept')}
-                  </Button>
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    color="red"
-                    disabled={busy || item.status === 'REJECTED'}
-                    onClick={() =>
-                      void onCardAction(async () => {
-                        await decideFieldReview(cardDetail.card_id, item.id, {
-                          ...guard,
-                          decision: 'REJECT',
-                        });
-                      })
-                    }
-                  >
-                    {t('fieldReviewReject')}
-                  </Button>
-                </Group>
-              </Group>
-            ))}
-            <ListPagination
-              page={reviewItemsPagination.page}
-              totalPages={reviewItemsPagination.totalPages}
-              pageSize={reviewItemsPagination.pageSize}
-              totalItems={reviewItemsPagination.totalItems}
-              onChange={reviewItemsPagination.setPage}
-              onPageSizeChange={reviewItemsPagination.setPageSize}
-              ariaLabel={t('enrichmentHeading')}
-            />
-          </Stack>
-        ) : null}
+        <CardReviewItemsPanel
+          cardId={cardDetail.card_id}
+          reviewItems={cardDetail.review_items}
+          guard={guard}
+          busy={busy}
+          onCardAction={onCardAction}
+        />
 
-        {/* Вопросы и правки */}
-        <Stack gap="xs">
-          <Text fw={600} size="sm">
-            {t('clarificationHeading')}
-          </Text>
-          {clarificationsPagination.pageItems.map((item) => {
-            const answer = clarificationAnswers[item.question_id] ?? '';
-            const options = item.answer_options.filter(
-              (option): option is { label: string; action?: string; product_id?: string } =>
-                typeof option === 'object' && option !== null && 'label' in option,
-            );
-            return (
-              <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
-                <Text size="sm">{item.question_text}</Text>
-                {item.scope_type === 'media' && (
-                  <Image
-                    src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`}
-                    alt={item.question_text}
-                    w={120}
-                    h={120}
-                    fit="contain"
-                  />
-                )}
-                {item.target_field === 'product_merge' && (
-                  <Group gap="xs">
-                    {(['left', 'right'] as const).map((side) => (
-                      <Image
-                        key={side}
-                        src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview?side=${side}`}
-                        alt={side === 'left' ? 'Первый товар' : 'Второй товар'}
-                        w={120}
-                        h={120}
-                        fit="contain"
-                        onError={(event) => {
-                          event.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ))}
-                  </Group>
-                )}
-                {options.length > 0 && (
-                  <Group gap="xs">
-                    {options.map((option) => {
-                      const value = option.action ?? option.product_id ?? '';
-                      return (
-                        <Button
-                          key={value}
-                          size="xs"
-                          variant="light"
-                          disabled={busy || !value || item.status === 'RESOLVED'}
-                          onClick={() =>
-                            void onCardAction(async () => {
-                              await answerClarification(item.question_id, {
-                                answer_text: value,
-                                question_version: item.question_version,
-                              });
-                              onClarificationAnswerClear(item.question_id);
-                            })
-                          }
-                        >
-                          {option.label}
-                        </Button>
-                      );
-                    })}
-                  </Group>
-                )}
-                {options.length === 0 && (
-                  <Group align="flex-end">
-                    <TextInput
-                      style={{ flex: 1 }}
-                      value={answer}
-                      onChange={(event) =>
-                        onClarificationAnswerChange(item.question_id, event.currentTarget.value)
-                      }
-                      placeholder={t('clarificationAnswerPlaceholder')}
-                    />
-                    <Button
-                      size="xs"
-                      disabled={!answer.trim() || busy}
-                      onClick={() =>
-                        void onCardAction(async () => {
-                          await answerClarification(item.question_id, {
-                            answer_text: answer,
-                            question_version: item.question_version,
-                          });
-                          onClarificationAnswerClear(item.question_id);
-                        })
-                      }
-                    >
-                      {t('sendAnswer')}
-                    </Button>
-                  </Group>
-                )}
-              </Stack>
-            );
-          })}
-          <ListPagination
-            page={clarificationsPagination.page}
-            totalPages={clarificationsPagination.totalPages}
-            pageSize={clarificationsPagination.pageSize}
-            totalItems={clarificationsPagination.totalItems}
-            onChange={clarificationsPagination.setPage}
-            onPageSizeChange={clarificationsPagination.setPageSize}
-            ariaLabel={t('clarificationHeading')}
-          />
-          <Textarea
-            label={t('freeRequestLabel')}
-            placeholder={t('freeRequestPlaceholder')}
-            minRows={2}
-            value={requestText}
-            onChange={(event) => onRequestTextChange(event.currentTarget.value)}
-          />
-          <Group>
-            <Button
-              disabled={!requestText.trim() || busy}
-              loading={busy}
-              onClick={() =>
-                void onCardAction(async () => {
-                  await sendUserRequest(cardDetail.card_id, { text: requestText });
-                  onRequestTextChange('');
-                }, t('requestSent'))
-              }
-            >
-              {t('sendRequest')}
-            </Button>
-          </Group>
-        </Stack>
+        <CardClarificationsPanel
+          cardId={cardDetail.card_id}
+          clarifications={cardDetail.clarifications}
+          clarificationAnswers={clarificationAnswers}
+          onClarificationAnswerChange={onClarificationAnswerChange}
+          onClarificationAnswerClear={onClarificationAnswerClear}
+          requestText={requestText}
+          onRequestTextChange={onRequestTextChange}
+          busy={busy}
+          onCardAction={onCardAction}
+        />
       </Stack>
     </div>
   );

@@ -1,0 +1,168 @@
+import { Button, Group, Image, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+
+import { answerClarification, sendUserRequest, type CardDetail } from '../../api/client';
+import { useListPagination } from '../../hooks/useListPagination';
+import { ListPagination } from '../ListPagination';
+
+const CLARIFICATIONS_PER_PAGE = 5;
+
+interface CardClarificationsPanelProps {
+  cardId: string;
+  clarifications: CardDetail['clarifications'];
+  clarificationAnswers: Record<string, string>;
+  onClarificationAnswerChange: (questionId: string, value: string) => void;
+  onClarificationAnswerClear: (questionId: string) => void;
+  requestText: string;
+  onRequestTextChange: (value: string) => void;
+  busy: boolean;
+  onCardAction: (
+    action: () => Promise<unknown>,
+    successMessage?: string,
+  ) => Promise<boolean | void> | void;
+}
+
+/** Блок уточняющих вопросов и свободного запроса на правку карточки. */
+export function CardClarificationsPanel({
+  cardId,
+  clarifications,
+  clarificationAnswers,
+  onClarificationAnswerChange,
+  onClarificationAnswerClear,
+  requestText,
+  onRequestTextChange,
+  busy,
+  onCardAction,
+}: CardClarificationsPanelProps) {
+  const { t } = useTranslation();
+  const pagination = useListPagination(clarifications, CLARIFICATIONS_PER_PAGE, cardId);
+
+  return (
+    <Stack gap="xs">
+      <Text fw={600} size="sm">
+        {t('clarificationHeading')}
+      </Text>
+      {pagination.pageItems.map((item) => {
+        const answer = clarificationAnswers[item.question_id] ?? '';
+        const options = item.answer_options.filter(
+          (option): option is { label: string; action?: string; product_id?: string } =>
+            typeof option === 'object' && option !== null && 'label' in option,
+        );
+        return (
+          <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
+            <Text size="sm">{item.question_text}</Text>
+            {item.scope_type === 'media' && (
+              <Image
+                src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`}
+                alt={item.question_text}
+                w={120}
+                h={120}
+                fit="contain"
+              />
+            )}
+            {item.target_field === 'product_merge' && (
+              <Group gap="xs">
+                {(['left', 'right'] as const).map((side) => (
+                  <Image
+                    key={side}
+                    src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview?side=${side}`}
+                    alt={side === 'left' ? 'Первый товар' : 'Второй товар'}
+                    w={120}
+                    h={120}
+                    fit="contain"
+                    onError={(event) => {
+                      event.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ))}
+              </Group>
+            )}
+            {options.length > 0 && (
+              <Group gap="xs">
+                {options.map((option) => {
+                  const value = option.action ?? option.product_id ?? '';
+                  return (
+                    <Button
+                      key={value}
+                      size="xs"
+                      variant="light"
+                      disabled={busy || !value || item.status === 'RESOLVED'}
+                      onClick={() =>
+                        void onCardAction(async () => {
+                          await answerClarification(item.question_id, {
+                            answer_text: value,
+                            question_version: item.question_version,
+                          });
+                          onClarificationAnswerClear(item.question_id);
+                        })
+                      }
+                    >
+                      {option.label}
+                    </Button>
+                  );
+                })}
+              </Group>
+            )}
+            {options.length === 0 && (
+              <Group align="flex-end">
+                <TextInput
+                  style={{ flex: 1 }}
+                  value={answer}
+                  onChange={(event) =>
+                    onClarificationAnswerChange(item.question_id, event.currentTarget.value)
+                  }
+                  placeholder={t('clarificationAnswerPlaceholder')}
+                />
+                <Button
+                  size="xs"
+                  disabled={!answer.trim() || busy}
+                  onClick={() =>
+                    void onCardAction(async () => {
+                      await answerClarification(item.question_id, {
+                        answer_text: answer,
+                        question_version: item.question_version,
+                      });
+                      onClarificationAnswerClear(item.question_id);
+                    })
+                  }
+                >
+                  {t('sendAnswer')}
+                </Button>
+              </Group>
+            )}
+          </Stack>
+        );
+      })}
+      <ListPagination
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        pageSize={pagination.pageSize}
+        totalItems={pagination.totalItems}
+        onChange={pagination.setPage}
+        onPageSizeChange={pagination.setPageSize}
+        ariaLabel={t('clarificationHeading')}
+      />
+      <Textarea
+        label={t('freeRequestLabel')}
+        placeholder={t('freeRequestPlaceholder')}
+        minRows={2}
+        value={requestText}
+        onChange={(event) => onRequestTextChange(event.currentTarget.value)}
+      />
+      <Group>
+        <Button
+          disabled={!requestText.trim() || busy}
+          loading={busy}
+          onClick={() =>
+            void onCardAction(async () => {
+              await sendUserRequest(cardId, { text: requestText });
+              onRequestTextChange('');
+            }, t('requestSent'))
+          }
+        >
+          {t('sendRequest')}
+        </Button>
+      </Group>
+    </Stack>
+  );
+}

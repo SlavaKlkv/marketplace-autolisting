@@ -1,20 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Progress,
-  Stack,
-  Text,
-  Title,
-  Tooltip,
-} from '@mantine/core';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Anchor, Badge, Button, Checkbox, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
+import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
+import { JobProgressHeader } from './JobProgressHeader';
 import { JobToolsPanel } from './JobToolsPanel';
 
 import {
@@ -24,11 +14,7 @@ import {
   type JobProgress,
   type MarketplaceStatus,
 } from '../../api/client';
-import {
-  getApprovalStatusMeta,
-  getPublicationStatusMeta,
-  getWorkflowStatusMeta,
-} from '../../utils/statusLabels';
+import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
 
 const CARDS_PER_PAGE = 10;
 
@@ -79,47 +65,8 @@ export function JobReviewSection({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const currentJobId = progress?.job_id ?? null;
-  const cardsExpected = progress?.cards_expected ?? 0;
-  const creatingCards = ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(
-    progress?.workflow_status ?? '',
-  );
-  const targetPercent =
-    creatingCards && cardsExpected > 0
-      ? Math.min(100, Math.round((100 * (progress?.cards_total ?? 0)) / cardsExpected))
-      : Math.max(0, Math.min(100, progress?.percent ?? 0));
-  const hasProgress = progress !== null;
   const isTerminal = progress?.is_terminal ?? false;
-  const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
-  const displayedPercentRef = useRef(displayedPercent);
-  displayedPercentRef.current = displayedPercent;
-  const previousJobIdRef = useRef(progress?.job_id ?? null);
 
-  useEffect(() => {
-    const jobId = progress?.job_id ?? null;
-    if (previousJobIdRef.current !== jobId) {
-      previousJobIdRef.current = jobId;
-      setDisplayedPercent(targetPercent);
-      return;
-    }
-    const currentPercent = displayedPercentRef.current;
-    if (currentPercent >= targetPercent || !hasProgress || isTerminal) {
-      setDisplayedPercent(targetPercent);
-      return;
-    }
-    const delay = Math.max(25, Math.min(80, Math.floor(600 / (targetPercent - currentPercent))));
-    const timer = window.setInterval(() => {
-      setDisplayedPercent((current) => {
-        if (current >= targetPercent) {
-          window.clearInterval(timer);
-          return targetPercent;
-        }
-        return current + 1;
-      });
-    }, delay);
-    return () => window.clearInterval(timer);
-  }, [progress?.job_id, isTerminal, hasProgress, targetPercent]);
-
-  const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
   const isCancelled = progress?.workflow_status === 'CANCELLED';
   const isFinishedEmpty = Boolean(progress?.is_terminal) && cards.length === 0 && !isCancelled;
@@ -155,154 +102,16 @@ export function JobReviewSection({
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
       <Stack gap="md">
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-          <Group gap="sm" align="center" wrap="wrap">
-            <Title order={2} size="h3">
-              {progress?.workflow_status === 'RETRYING_FILES'
-                ? t('retryFilesHeading')
-                : creatingCards
-                  ? t('cardProgress')
-                  : progress?.workflow_status === 'MATCHING'
-                    ? t('matchingProducts')
-                    : isCancelled || isWaitingCards
-                      ? t('processingHeading')
-                      : t('reviewHeading')}
-            </Title>
-            {statusMeta ? (
-              <Badge color={statusMeta.color} variant="light" size="md">
-                {statusMeta.label}
-              </Badge>
-            ) : null}
-          </Group>
-
-          <Group gap="xs">
-            {progress?.workflow_status === 'RETRYING_FILES' && onSkipFileRetries ? (
-              <Button variant="light" size="xs" disabled={busy} onClick={onSkipFileRetries}>
-                {t('skipFileRetries')}
-              </Button>
-            ) : null}
-            {onCancelProcessing &&
-            progress &&
-            !progress.is_terminal &&
-            [
-              'AWAITING_UPLOAD',
-              'SCANNING',
-              'PROCESSING',
-              'AWAITING_CLARIFICATION',
-              'AWAITING_AI_DECISION',
-            ].includes(progress.workflow_status) ? (
-              <Button
-                variant="light"
-                color="red"
-                size="xs"
-                onClick={onCancelProcessing}
-                disabled={busy}
-              >
-                {t('cancelProcessing')}
-              </Button>
-            ) : null}
-          </Group>
-        </Group>
-
-        {progress?.processing_outcome === 'COMPLETED_WITH_ERRORS' && cards.length > 0 ? (
-          <Alert color="yellow">{t('incompleteSources')}</Alert>
-        ) : null}
-
-        {progress && !progress.is_terminal ? (
-          <Stack gap="xs">
-            <Group justify="space-between" align="center">
-              <Text size="sm" c="dimmed">
-                {statusMeta?.description}
-              </Text>
-              <Text size="sm" fw={600}>
-                {creatingCards
-                  ? t('cardProgress')
-                  : progress.workflow_status === 'RETRYING_FILES'
-                    ? t('retryFilesProgress')
-                    : t('fileProgress')}
-                : {displayedPercent}%
-              </Text>
-            </Group>
-            <Progress
-              value={displayedPercent}
-              animated={
-                !progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'
-              }
-              size="md"
-            />
-            {creatingCards && (progress.cards_expected ?? 0) > 0 ? (
-              <Text size="xs" c="dimmed">
-                {t('cardCreationProgress', {
-                  done: progress.cards_total,
-                  total: progress.cards_expected ?? 0,
-                })}
-              </Text>
-            ) : null}
-            {progress.current_stage ? (
-              <Text size="xs" c="dimmed">
-                {t('currentProcessingStage', {
-                  stage: t(
-                    (
-                      {
-                        source_parse: 'stageSourceParse',
-                        catalog_extract: 'stageCatalogExtract',
-                        product_structuring: 'stageProductStructuring',
-                        card_content: 'stageCardContent',
-                      } as Record<string, string>
-                    )[progress.current_stage] ?? 'processingHeading',
-                  ),
-                })}
-              </Text>
-            ) : null}
-            {isWaitingCards && progress.workflow_status !== 'AWAITING_AI_DECISION' ? (
-              <Group justify="space-between" align="center" wrap="wrap">
-                <Text size="xs" c="dimmed">
-                  {t('reviewWaitingCards')}
-                </Text>
-                {progress.workflow_status === 'RETRYING_FILES' ? (
-                  <Text size="xs" c="dimmed">
-                    {t('retryFilesHint', {
-                      round: progress.file_round ?? 2,
-                      max: progress.max_file_rounds ?? 3,
-                      done: progress.retry_files_done ?? 0,
-                      total: progress.retry_files_total ?? 0,
-                    })}
-                  </Text>
-                ) : (progress.files_total ?? 0) > 0 ? (
-                  <Text size="xs" c="dimmed">
-                    {t('processingStageHint', {
-                      done: progress.files_done ?? 0,
-                      total: progress.files_total ?? 0,
-                    })}
-                  </Text>
-                ) : null}
-              </Group>
-            ) : null}
-          </Stack>
-        ) : null}
-
-        {progress?.workflow_status === 'AWAITING_AI_DECISION' ? (
-          <Alert color="yellow" variant="light" title={t('aiDecisionTitle')}>
-            <Stack gap="sm">
-              <Text size="sm">
-                {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
-              </Text>
-              <Group gap="xs">
-                <Button
-                  size="xs"
-                  variant="light"
-                  disabled={busy}
-                  onClick={() => onAIDecision?.('retry_ai')}
-                >
-                  {t('aiDecisionRetry')}
-                </Button>
-                <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
-                  {t('aiDecisionDeterministic')}
-                </Button>
-              </Group>
-            </Stack>
-          </Alert>
-        ) : null}
+        <JobProgressHeader
+          progress={progress}
+          cardsCount={cards.length}
+          isCancelled={isCancelled}
+          isWaitingCards={isWaitingCards}
+          busy={busy}
+          onCancelProcessing={onCancelProcessing}
+          onSkipFileRetries={onSkipFileRetries}
+          onAIDecision={onAIDecision}
+        />
 
         {cards.length > 0 ? (
           <Stack gap="sm">
@@ -389,68 +198,10 @@ export function JobReviewSection({
             ) : null}
 
             {bulkPublishSummary ? (
-              <Alert
-                color={
-                  bulkPublishSummary.failed > 0
-                    ? 'red'
-                    : bulkPublishSummary.unconfirmed > 0
-                      ? 'yellow'
-                      : 'teal'
-                }
-                variant="light"
-                title={t('marketBulkSummaryTitle')}
-                withCloseButton={Boolean(onDismissPublishSummary)}
-                onClose={onDismissPublishSummary}
-              >
-                <Stack gap="xs">
-                  <Text size="xs" fw={500}>
-                    {t('marketBulkSummaryCounts', {
-                      total: bulkPublishSummary.total,
-                      published: bulkPublishSummary.published,
-                      unconfirmed: bulkPublishSummary.unconfirmed,
-                      failed: bulkPublishSummary.failed,
-                    })}
-                  </Text>
-                  {bulkPublishSummary.results.map((item) => {
-                    const pubMeta = getPublicationStatusMeta(item.status, t);
-                    return (
-                      <Group key={item.card_id} justify="space-between" gap="xs" wrap="wrap">
-                        <Text size="xs" style={{ flex: 1, minWidth: 140 }}>
-                          {item.title ?? item.card_id}
-                          {item.error_message ? ` — ${item.error_message}` : ''}
-                        </Text>
-                        <Group gap="xs">
-                          <Badge color={pubMeta.color} variant="light" size="xs">
-                            {pubMeta.label}
-                          </Badge>
-                          {item.listing_url ? (
-                            <Anchor
-                              href={item.listing_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              size="xs"
-                            >
-                              {item.listing_id
-                                ? `#${item.listing_id} · ${t('marketOpenListing')}`
-                                : t('marketOpenListing')}
-                            </Anchor>
-                          ) : null}
-                          {item.admin_url ? (
-                            <Anchor
-                              href={item.admin_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              size="xs"
-                            >
-                              {t('marketOpenAdmin')}
-                            </Anchor>
-                          ) : null}
-                        </Group>
-                      </Group>
-                    );
-                  })}
-                </Stack>
-              </Alert>
+              <BulkPublishSummaryAlert
+                summary={bulkPublishSummary}
+                onDismiss={onDismissPublishSummary}
+              />
             ) : null}
 
             <Group px="sm" py={2}>
