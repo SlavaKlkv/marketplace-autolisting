@@ -133,6 +133,12 @@ class ResilientVisionRouter:
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
         self._state_lock = threading.Lock()
+        self._thread_local = threading.local()
+
+    @property
+    def last_image_regions(self) -> list[dict[str, Any]]:
+        """Регионы изображений последнего успешного VLM-вызова в текущем потоке."""
+        return list(getattr(self._thread_local, "image_regions", []) or [])
 
     @property
     def provider_name(self) -> str:
@@ -217,6 +223,7 @@ class ResilientVisionRouter:
             )
             with self._state_lock:
                 self.last_usage = getattr(self._gemini, "last_usage", None)
+            self._thread_local.image_regions = list(getattr(self._gemini, "last_image_regions", []) or [])
             return products
         assert self._openrouter is not None
         products = self._openrouter.extract_products_from_image(
@@ -228,6 +235,7 @@ class ResilientVisionRouter:
         )
         with self._state_lock:
             self.last_usage = getattr(self._openrouter, "last_usage", None)
+        self._thread_local.image_regions = list(getattr(self._openrouter, "last_image_regions", []) or [])
         return products
 
     def _record_failure(self, candidate: ModelCandidate, exc: Exception) -> None:

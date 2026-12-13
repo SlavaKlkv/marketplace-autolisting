@@ -208,6 +208,7 @@ def extract_rows_via_vlm(
     started_at = time.monotonic()
     consecutive_failures = 0
     vlm_incomplete = False
+    collected_regions: dict[str, list[dict[str, Any]]] = {}
 
     try:
         while True:
@@ -299,12 +300,15 @@ def extract_rows_via_vlm(
                 )
                 break
 
+            batch_regions: dict[str, list[dict[str, Any]]] = {}
             batch_outcomes = execute_vlm_batch(
                 vlm,
                 reserved_batch,
                 filename=document.original_filename,
                 tier="heavy" if completed_pages else "standard",
+                regions_out=batch_regions,
             )
+            collected_regions.update(batch_regions)
             circuit_tripped = False
             for target_page_no, locator, products, page_error in batch_outcomes:
                 processed_count += 1
@@ -381,6 +385,13 @@ def extract_rows_via_vlm(
                 commit_progress=commit_progress,
             )
     finally:
+        if collected_regions:
+            checkpoint = dict(extract_run.checkpoint or {})
+            existing_regions = dict(checkpoint.get("vlm_image_regions") or {})
+            existing_regions.update(collected_regions)
+            checkpoint["vlm_image_regions"] = existing_regions
+            extract_run.checkpoint = checkpoint
+            session.flush()
         close_fn = getattr(vlm, "close", None)
         if callable(close_fn):
             close_fn()

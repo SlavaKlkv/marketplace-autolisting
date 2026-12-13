@@ -1,4 +1,5 @@
-import { Button, Group, Image, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { useState } from 'react';
+import { Button, Checkbox, Group, Image, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { answerClarification, sendUserRequest, type CardDetail } from '../../api/client';
@@ -36,6 +37,17 @@ export function CardClarificationsPanel({
 }: CardClarificationsPanelProps) {
   const { t } = useTranslation();
   const pagination = useListPagination(clarifications, CLARIFICATIONS_PER_PAGE, cardId);
+  const [selectedMediaProducts, setSelectedMediaProducts] = useState<Record<string, string[]>>({});
+
+  const toggleMediaProduct = (questionId: string, productId: string) => {
+    setSelectedMediaProducts((prev) => {
+      const current = prev[questionId] ?? [];
+      const next = current.includes(productId)
+        ? current.filter((id) => id !== productId)
+        : [...current, productId];
+      return { ...prev, [questionId]: next };
+    });
+  };
 
   return (
     <Stack gap="xs">
@@ -78,30 +90,78 @@ export function CardClarificationsPanel({
               </Group>
             )}
             {options.length > 0 && (
-              <Group gap="xs">
-                {options.map((option) => {
-                  const value = option.action ?? option.product_id ?? '';
-                  return (
-                    <Button
-                      key={value}
-                      size="xs"
-                      variant="default"
-                      disabled={busy || !value || item.status === 'RESOLVED'}
-                      onClick={() =>
-                        void onCardAction(async () => {
-                          await answerClarification(item.question_id, {
-                            answer_text: value,
-                            question_version: item.question_version,
+              <Stack gap="xs">
+                <Group gap="xs">
+                  {options.map((option) => {
+                    const value = option.action ?? option.product_id ?? '';
+                    const isMultiMediaOption =
+                      item.scope_type === 'media' && Boolean(option.product_id);
+                    const checked =
+                      isMultiMediaOption &&
+                      (selectedMediaProducts[item.question_id] ?? []).includes(
+                        option.product_id ?? '',
+                      );
+                    return (
+                      <Group key={value} gap={4} wrap="nowrap">
+                        {isMultiMediaOption && (
+                          <Checkbox
+                            size="xs"
+                            aria-label={option.label}
+                            checked={checked}
+                            disabled={busy || item.status === 'RESOLVED'}
+                            onChange={() =>
+                              toggleMediaProduct(item.question_id, option.product_id ?? '')
+                            }
+                          />
+                        )}
+                        <Button
+                          size="xs"
+                          variant={option.action === 'skip' ? 'subtle' : 'default'}
+                          color={option.action === 'skip' ? 'gray' : undefined}
+                          disabled={busy || !value || item.status === 'RESOLVED'}
+                          onClick={() =>
+                            void onCardAction(async () => {
+                              await answerClarification(item.question_id, {
+                                answer_text: value,
+                                question_version: item.question_version,
+                              });
+                              onClarificationAnswerClear(item.question_id);
+                            })
+                          }
+                        >
+                          {option.label}
+                        </Button>
+                      </Group>
+                    );
+                  })}
+                </Group>
+                {item.scope_type === 'media' &&
+                  (selectedMediaProducts[item.question_id] ?? []).length > 1 && (
+                    <Group>
+                      <Button
+                        size="xs"
+                        disabled={busy || item.status === 'RESOLVED'}
+                        onClick={() => {
+                          const ids = selectedMediaProducts[item.question_id] ?? [];
+                          void onCardAction(async () => {
+                            await answerClarification(item.question_id, {
+                              answer_text: ids.join(','),
+                              question_version: item.question_version,
+                            });
+                            setSelectedMediaProducts((prev) => ({
+                              ...prev,
+                              [item.question_id]: [],
+                            }));
+                            onClarificationAnswerClear(item.question_id);
                           });
-                          onClarificationAnswerClear(item.question_id);
-                        })
-                      }
-                    >
-                      {option.label}
-                    </Button>
-                  );
-                })}
-              </Group>
+                        }}
+                      >
+                        Привязать к выбранным (
+                        {(selectedMediaProducts[item.question_id] ?? []).length})
+                      </Button>
+                    </Group>
+                  )}
+              </Stack>
             )}
             {options.length === 0 && (
               <Group align="flex-end">

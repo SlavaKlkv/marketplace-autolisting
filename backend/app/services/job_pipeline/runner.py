@@ -220,12 +220,16 @@ def continue_after_parse(
         blocks=block_dicts,
         target_product_ids=created_product_ids or None,
     )
+    vlm_image_regions = (
+        dict(extract_run.checkpoint.get("vlm_image_regions") or {}) if isinstance(extract_run.checkpoint, dict) else {}
+    )
     attach_embedded_images(
         session,
         settings,
         document=document,
         content=content,
         new_product_ids=created_product_ids,
+        vlm_image_regions=vlm_image_regions or None,
     )
     if not generate_cards:
         commit_if_enabled(session, commit_progress)
