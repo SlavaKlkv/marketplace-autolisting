@@ -83,11 +83,34 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     loadError,
   } = useCardDetail(workspace.activeCardId);
 
+  const cardDetailContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastScrolledCardIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (workspace.activeCardId) {
-      window.scrollTo?.({ top: 0 });
+    if (!workspace.activeCardId) {
+      lastScrolledCardIdRef.current = null;
+      return;
     }
-  }, [workspace.activeCardId]);
+    if (!cardDetail || cardDetail.card_id !== workspace.activeCardId) {
+      return;
+    }
+    if (lastScrolledCardIdRef.current === workspace.activeCardId) {
+      return;
+    }
+    lastScrolledCardIdRef.current = workspace.activeCardId;
+
+    const cardEl = cardDetailContainerRef.current;
+    if (!cardEl) {
+      window.scrollTo?.({ top: 0 });
+      return;
+    }
+
+    const header = document.querySelector<HTMLElement>('.mp-shell-header');
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    const cardTop = cardEl.getBoundingClientRect().top + window.scrollY;
+    const targetTop = Math.max(0, Math.round(cardTop - headerBottom - 8));
+    window.scrollTo?.({ top: targetTop });
+  }, [workspace.activeCardId, cardDetail]);
 
   const { refreshJobData } = workspace;
   const refreshJob = useCallback(async () => {
@@ -294,52 +317,56 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
               ← {t('backToCatalog')}
             </Button>
           </Group>
-          <CardDetailSection
-            cardDetail={cardDetail}
-            otherCards={workspace.cards.filter((card) => card.card_id !== cardDetail.card_id)}
-            onMergeCards={async (targetCardId) => {
-              try {
-                await mergeCards(cardDetail.card_id, targetCardId);
-                workspace.setActiveCardId(null);
-                await workspace.refreshJobData();
-                workspace.setActiveCardId(targetCardId);
-              } catch (error) {
-                setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+          <div ref={cardDetailContainerRef}>
+            <CardDetailSection
+              cardDetail={cardDetail}
+              otherCards={workspace.cards.filter((card) => card.card_id !== cardDetail.card_id)}
+              onMergeCards={async (targetCardId) => {
+                try {
+                  await mergeCards(cardDetail.card_id, targetCardId);
+                  workspace.setActiveCardId(null);
+                  await workspace.refreshJobData();
+                  workspace.setActiveCardId(targetCardId);
+                } catch (error) {
+                  setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+                }
+              }}
+              guard={guard}
+              locale={locale}
+              onLocaleChange={setLocale}
+              activeLocale={activeLocale}
+              translatingLocales={translatingLocales}
+              busy={busy}
+              clarificationAnswers={clarificationAnswers}
+              onClarificationAnswerChange={setClarificationAnswer}
+              onClarificationAnswerClear={clearClarificationAnswer}
+              requestText={requestText}
+              onRequestTextChange={setRequestText}
+              onCardAction={actions.runCardAction}
+              onAfterReview={handleAfterReview}
+              onPreviousCard={
+                activeCardIndex >= 0 && workspace.cards.length > 1
+                  ? () => navigateCard(-1)
+                  : undefined
               }
-            }}
-            guard={guard}
-            locale={locale}
-            onLocaleChange={setLocale}
-            activeLocale={activeLocale}
-            translatingLocales={translatingLocales}
-            busy={busy}
-            clarificationAnswers={clarificationAnswers}
-            onClarificationAnswerChange={setClarificationAnswer}
-            onClarificationAnswerClear={clearClarificationAnswer}
-            requestText={requestText}
-            onRequestTextChange={setRequestText}
-            onCardAction={actions.runCardAction}
-            onAfterReview={handleAfterReview}
-            onPreviousCard={
-              activeCardIndex >= 0 && workspace.cards.length > 1
-                ? () => navigateCard(-1)
-                : undefined
-            }
-            onNextCard={
-              activeCardIndex >= 0 && workspace.cards.length > 1 ? () => navigateCard(1) : undefined
-            }
-            cardPosition={activeCardIndex >= 0 ? activeCardIndex + 1 : undefined}
-            cardsTotal={workspace.cards.length > 0 ? workspace.cards.length : undefined}
-            marketplaceStatus={market.marketplaceStatus}
-            marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
-            marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
-            onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
-            onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
-            onRefreshMarketplacePublication={() =>
-              void market.refreshPublication(cardDetail.card_id)
-            }
-            publishingMarketplace={market.publishing}
-          />
+              onNextCard={
+                activeCardIndex >= 0 && workspace.cards.length > 1
+                  ? () => navigateCard(1)
+                  : undefined
+              }
+              cardPosition={activeCardIndex >= 0 ? activeCardIndex + 1 : undefined}
+              cardsTotal={workspace.cards.length > 0 ? workspace.cards.length : undefined}
+              marketplaceStatus={market.marketplaceStatus}
+              marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
+              marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
+              onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
+              onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
+              onRefreshMarketplacePublication={() =>
+                void market.refreshPublication(cardDetail.card_id)
+              }
+              publishingMarketplace={market.publishing}
+            />
+          </div>
         </Stack>
       ) : (
         <Stack gap="md">
