@@ -425,4 +425,62 @@ describe('Admin sections', () => {
     );
     expect(screen.getByText('111 RUB')).toBeInTheDocument();
   });
+
+  it('AdminJobDetailSection показывает использованные модели ИИ, токены и цену для платных моделей', () => {
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-ai-1',
+            workflow_status: 'COMPLETED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { cards: 3 },
+          ai_usage_calls: 5,
+          ai_models: [
+            {
+              provider: 'openrouter',
+              model_id: 'openai/gpt-4o-mini',
+              calls: 3,
+              input_tokens: 1200,
+              output_tokens: 450,
+              is_paid: true,
+              cost_amount: '0.012500',
+              cost_estimated: false,
+              currency_code: 'USD',
+            },
+            {
+              provider: 'openrouter',
+              model_id: 'google/gemini-2.5-flash:free',
+              calls: 2,
+              input_tokens: 5000,
+              output_tokens: 1500,
+              is_paid: false,
+              cost_amount: null,
+              cost_estimated: false,
+              currency_code: 'USD',
+            },
+          ],
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Модели ИИ')).toBeInTheDocument();
+    expect(screen.getByText('openai/gpt-4o-mini')).toBeInTheDocument();
+    expect(screen.getByText('1200 / 450 ток.')).toBeInTheDocument();
+    expect(screen.getByText('$0.0125')).toBeInTheDocument();
+    expect(screen.getByText('google/gemini-2.5-flash:free')).toBeInTheDocument();
+    expect(screen.getByText('5000 / 1500 ток.')).toBeInTheDocument();
+  });
 });

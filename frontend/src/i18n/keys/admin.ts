@@ -107,6 +107,26 @@ export const adminKeys = {
     en: 'AI calls: {{count}}',
     'zh-CN': 'AI 调用：{{count}}',
   },
+  adminAiModelsHeading: {
+    ru: 'Модели ИИ',
+    en: 'AI models',
+    'zh-CN': 'AI 模型',
+  },
+  adminAiModelsEmpty: {
+    ru: 'Вызовов ИИ не было',
+    en: 'No AI calls',
+    'zh-CN': '暂无 AI 调用',
+  },
+  adminAiModelCalls: {
+    ru: '{{count}} вызов.',
+    en: '{{count}} calls',
+    'zh-CN': '{{count}} 次调用',
+  },
+  adminAiModelTokens: {
+    ru: '{{input}} / {{output}} ток.',
+    en: '{{input}} / {{output}} tok.',
+    'zh-CN': '{{input}} / {{output}} tokens',
+  },
   adminScopeConfirmed: {
     ru: 'Подтверждена',
     en: 'Confirmed',

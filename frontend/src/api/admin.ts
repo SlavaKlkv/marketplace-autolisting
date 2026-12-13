@@ -31,11 +31,24 @@ export interface AdminIssue {
   retryable: boolean;
 }
 
+export interface AdminAIModelUsage {
+  provider: string;
+  model_id: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  is_paid: boolean;
+  cost_amount: string | null;
+  cost_estimated: boolean;
+  currency_code: string;
+}
+
 export interface AdminJobDetail {
   job: AdminJobRow;
   task_description: string | null;
   counts: Record<string, number>;
   ai_usage_calls: number;
+  ai_models?: AdminAIModelUsage[];
   stages: AdminStageRun[];
   issues: AdminIssue[];
 }
