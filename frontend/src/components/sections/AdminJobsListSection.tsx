@@ -154,6 +154,7 @@ export function AdminJobsListSection({
                         }
                         if (isExpanded) {
                           onCloseJob();
+                          event.currentTarget.blur();
                         } else {
                           onOpenJob(job.id);
                         }
@@ -163,6 +164,7 @@ export function AdminJobsListSection({
                           event.preventDefault();
                           if (isExpanded) {
                             onCloseJob();
+                            event.currentTarget.blur();
                           } else {
                             onOpenJob(job.id);
                           }

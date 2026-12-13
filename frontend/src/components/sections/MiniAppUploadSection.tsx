@@ -331,7 +331,12 @@ export function MiniAppUploadSection({
                 component="button"
                 type="button"
                 size="xs"
-                onClick={() => setShowInstructions((open) => !open)}
+                onClick={(event) => {
+                  if (showInstructions) {
+                    event.currentTarget.blur();
+                  }
+                  setShowInstructions((open) => !open);
+                }}
               >
                 {t('instructionsToggle')}
               </Anchor>
@@ -412,7 +417,12 @@ export function MiniAppUploadSection({
           type="button"
           size="xs"
           c="dimmed"
-          onClick={() => setShowOpenByCode((open) => !open)}
+          onClick={(event) => {
+            if (showOpenByCode) {
+              event.currentTarget.blur();
+            }
+            setShowOpenByCode((open) => !open);
+          }}
         >
           {showOpenByCode ? t('hideOpenOther') : t('openOtherUpload')}
         </Anchor>

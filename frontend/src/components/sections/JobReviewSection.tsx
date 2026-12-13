@@ -257,7 +257,12 @@ export function JobReviewSection({
                 aria-expanded={!cardsCollapsed}
                 aria-controls={cardsRegionId}
                 rightSection={<ChevronIcon opened={!cardsCollapsed} />}
-                onClick={() => setCardsCollapsed((prev) => !prev)}
+                onClick={(event) => {
+                  if (!cardsCollapsed) {
+                    event.currentTarget.blur();
+                  }
+                  setCardsCollapsed((prev) => !prev);
+                }}
               >
                 {cardsCollapsed ? t('expandCardsList') : t('collapseCardsList')}
               </Button>

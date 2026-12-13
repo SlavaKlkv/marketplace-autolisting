@@ -125,7 +125,12 @@ export function CardVersionsPanel({
           size="xs"
           variant="subtle"
           color="gray"
-          onClick={() => setVersionsOpen((prev) => !prev)}
+          onClick={(event) => {
+            if (versionsOpen) {
+              event.currentTarget.blur();
+            }
+            setVersionsOpen((prev) => !prev);
+          }}
         >
           {versionsOpen ? t('cardVersionsHide') : t('cardVersionsShow')}
         </Button>
