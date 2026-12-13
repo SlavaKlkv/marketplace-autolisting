@@ -36,7 +36,7 @@ test('загрузка задачи показывает прогресс, сп�
   await expect(sourcesToggle).toHaveAttribute('aria-expanded', 'false');
   await sourcesToggle.click();
   await expect(page.getByText('catalog_e2e.pdf')).toBeVisible();
-  await expect(page.getByText('ИИ (VLM)')).toBeVisible();
+  await expect(page.getByText('Распознано ИИ')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Описание', exact: true })).toHaveValue(
     'Описание e2e',
   );

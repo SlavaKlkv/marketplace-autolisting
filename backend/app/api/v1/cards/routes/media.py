@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from botocore.exceptions import ClientError
@@ -335,7 +337,20 @@ def get_card_source_preview(
     if data is None:
         raise _media_not_found()
 
-    disposition = "attachment" if download else "inline"
+    fmt = (doc.source_format or "").upper()
+    if not download and (
+        fmt in {"CSV", "TSV", "TXT", "MD"}
+        or media_type.lower() in {"text/csv", "application/csv", "text/tab-separated-values"}
+    ):
+        media_type = "text/plain; charset=utf-8"
+
+    raw_name = (doc.original_filename or "source").replace("\\", "/").strip()
+    safe_name = Path(raw_name).name or "source"
+    ascii_name = safe_name.encode("ascii", "ignore").decode("ascii").replace('"', "") or "source"
+    encoded_name = quote(safe_name, safe="")
+    disposition_kind = "attachment" if download else "inline"
+    disposition = f"{disposition_kind}; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
+
     return Response(
         content=data,
         media_type=media_type,

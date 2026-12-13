@@ -208,7 +208,10 @@ def presented_card_payload(card: ProductCard, profile: ContentProfileContract) -
 
 _PAGE_LOCATOR_RE = re.compile(r"(?:page|slide)\s*[=:#]\s*(\d+)", re.IGNORECASE)
 _SHEET_LOCATOR_RE = re.compile(r"sheet\s*[=:]\s*([^!;,\]]+)", re.IGNORECASE)
-_PREVIEWABLE_FORMATS: frozenset[str] = frozenset({"PDF", "JPEG", "JPG", "PNG", "WEBP", "TIFF", "GIF"})
+_PREVIEWABLE_FORMATS: frozenset[str] = frozenset(
+    {"PDF", "JPEG", "JPG", "PNG", "WEBP", "TIFF", "GIF", "CSV", "TSV", "TXT", "JSON", "XML", "MD"}
+)
+_PREVIEWABLE_MIME_TYPES: frozenset[str] = frozenset({"application/pdf", "application/json", "application/xml"})
 _ROUTE_PRIORITY: dict[str, int] = {
     "LLM_ESCALATED": 0,
     "LLM": 1,
@@ -231,7 +234,7 @@ def _is_previewable_document(doc: SourceDocument, pages: list[DocumentPage]) -> 
     if fmt in _PREVIEWABLE_FORMATS:
         return True
     mime = (doc.detected_mime_type or doc.declared_mime_type or "").lower()
-    return mime.startswith("image/") or mime == "application/pdf"
+    return mime.startswith("image/") or mime.startswith("text/") or mime in _PREVIEWABLE_MIME_TYPES
 
 
 def _parse_location(locator: str) -> tuple[int | None, str | None]:

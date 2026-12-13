@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from app.api.v1.cards.mappers import _basename_only, _parse_location, sources_for_card
+from app.api.v1.cards.mappers import _basename_only, _is_previewable_document, _parse_location, sources_for_card
 
 
 def test_basename_only_strips_posix_and_windows_paths() -> None:
@@ -93,3 +93,12 @@ def test_sources_for_card_returns_multiple_files_locations_and_routes() -> None:
     assert xlsx_src.extraction_routes == ["DETERMINISTIC"]
     assert len(xlsx_src.locations) == 1
     assert xlsx_src.locations[0].sheet_name == "Prices"
+
+
+def test_is_previewable_document_allows_csv_and_text_formats() -> None:
+    doc_csv = SimpleNamespace(
+        source_format="CSV",
+        detected_mime_type="text/csv",
+        declared_mime_type=None,
+    )
+    assert _is_previewable_document(doc_csv, []) is True  # type: ignore[arg-type]
