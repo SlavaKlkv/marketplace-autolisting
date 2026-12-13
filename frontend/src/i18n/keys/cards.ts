@@ -67,6 +67,11 @@ export const cardKeys = {
     en: 'Open preview in this window',
     'zh-CN': '在当前窗口预览',
   },
+  cardSourceOpenFile: {
+    ru: 'Открыть исходный файл',
+    en: 'Open original file',
+    'zh-CN': '打开原始文件',
+  },
   cardSourcePageShort: {
     ru: 'стр. {{page}}',
     en: 'p. {{page}}',

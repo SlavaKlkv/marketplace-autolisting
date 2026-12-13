@@ -300,6 +300,7 @@ def get_card_source_preview(
     card_id: UUID,
     document_id: UUID,
     page: int | None = Query(default=None, ge=1),
+    download: bool = Query(default=False),
     session: Session = Depends(get_sync_session),
     settings: Settings = Depends(get_settings),
     storage: S3StorageService = Depends(get_media_storage),
@@ -312,7 +313,7 @@ def get_card_source_preview(
 
     storage_key = doc.storage_key
     media_type = doc.detected_mime_type or doc.declared_mime_type or "application/octet-stream"
-    if page is not None:
+    if page is not None and not download:
         page_row = session.execute(
             select(DocumentPage).where(
                 DocumentPage.source_document_id == doc.id,
@@ -334,12 +335,13 @@ def get_card_source_preview(
     if data is None:
         raise _media_not_found()
 
+    disposition = "attachment" if download else "inline"
     return Response(
         content=data,
         media_type=media_type,
         headers={
             "Cache-Control": "private, max-age=3600",
-            "Content-Disposition": "inline",
+            "Content-Disposition": disposition,
         },
     )
 

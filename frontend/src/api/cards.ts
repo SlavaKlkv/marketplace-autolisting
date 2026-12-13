@@ -85,6 +85,7 @@ export interface CardSource {
   total_pages: number;
   locations: CardSourceLocation[];
   preview_url: string | null;
+  file_url?: string | null;
   can_preview: boolean;
 }
 
