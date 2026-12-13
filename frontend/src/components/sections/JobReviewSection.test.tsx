@@ -546,4 +546,52 @@ describe('JobReviewSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Опубликовать выбранные в магазин' }));
     expect(onBulkPublish).toHaveBeenCalledOnce();
   });
+
+  it('не дублирует заголовок бейджем и описанием на этапах MATCHING и GENERATING_CARDS', () => {
+    const { rerender } = renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'MATCHING',
+          percent: 50,
+          cards_total: 0,
+          is_terminal: false,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Сопоставление товаров')).toHaveLength(1);
+
+    rerender(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'GENERATING_CARDS',
+          percent: 60,
+          cards_total: 1,
+          cards_expected: 5,
+          is_terminal: false,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Создание карточек')).toHaveLength(1);
+    expect(screen.getByText('Создание карточек: 20%')).toBeInTheDocument();
+  });
 });
