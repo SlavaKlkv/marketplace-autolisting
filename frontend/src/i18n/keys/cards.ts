@@ -22,6 +22,16 @@ export const cardKeys = {
     en: 'Select all',
     'zh-CN': '全选',
   },
+  collapseCardsList: {
+    ru: 'Свернуть',
+    en: 'Collapse',
+    'zh-CN': '收起',
+  },
+  expandCardsList: {
+    ru: 'Развернуть',
+    en: 'Expand',
+    'zh-CN': '展开',
+  },
   openCard: {
     ru: 'Проверить',
     en: 'Review',
@@ -41,6 +51,11 @@ export const cardKeys = {
     ru: 'Язык карточки',
     en: 'Card language',
     'zh-CN': '商品卡语言',
+  },
+  cardLocaleTranslating: {
+    ru: 'Переводим карточку…',
+    en: 'Translating card…',
+    'zh-CN': '正在翻译商品卡…',
   },
   sideBySideHeading: {
     ru: 'Карточка товара',

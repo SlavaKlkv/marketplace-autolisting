@@ -19,16 +19,21 @@ export function useCardDetail(activeCardId: string | null) {
   const [locale, setLocale] = useState<CardLocaleCode>(() => resolveInitialLocale(i18n.language));
   const [requestText, setRequestText] = useState('');
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
+  const [translatingLocales, setTranslatingLocales] = useState<CardLocaleCode[]>([]);
   const requestedLocalesRef = useRef<Set<string>>(new Set());
+  const activeCardIdRef = useRef<string | null>(activeCardId);
+  activeCardIdRef.current = activeCardId;
 
   useEffect(() => {
     if (!activeCardId) {
       setCardDetail(null);
       setClarificationAnswers({});
+      setTranslatingLocales([]);
       requestedLocalesRef.current.clear();
       return;
     }
     setLoadError(null);
+    setTranslatingLocales([]);
     requestedLocalesRef.current.clear();
     void fetchCard(activeCardId)
       .then((detail) => {
@@ -47,12 +52,17 @@ export function useCardDetail(activeCardId: string | null) {
     if (cardDetail.locales.some((item) => item.locale === locale)) {
       return;
     }
-    const key = `${cardDetail.card_id}:${cardDetail.version}:${locale}`;
+    const targetCardId = cardDetail.card_id;
+    const targetLocale = locale;
+    const key = `${targetCardId}:${cardDetail.version}:${targetLocale}`;
     if (requestedLocalesRef.current.has(key)) {
       return;
     }
     requestedLocalesRef.current.add(key);
-    void ensureCardLocale(cardDetail.card_id, locale)
+    setTranslatingLocales((current) =>
+      current.includes(targetLocale) ? current : [...current, targetLocale],
+    );
+    void ensureCardLocale(targetCardId, targetLocale)
       .then((updated) => {
         setCardDetail((current) =>
           current && current.card_id === updated.card_id ? updated : current,
@@ -60,6 +70,11 @@ export function useCardDetail(activeCardId: string | null) {
       })
       .catch(() => {
         requestedLocalesRef.current.delete(key);
+      })
+      .finally(() => {
+        if (activeCardIdRef.current === targetCardId) {
+          setTranslatingLocales((current) => current.filter((item) => item !== targetLocale));
+        }
       });
   }, [cardDetail, locale]);
 
@@ -99,6 +114,7 @@ export function useCardDetail(activeCardId: string | null) {
     locale,
     setLocale,
     activeLocale,
+    translatingLocales,
     guard,
     requestText,
     setRequestText,

@@ -594,4 +594,42 @@ describe('JobReviewSection', () => {
     expect(screen.getAllByText('Создание карточек')).toHaveLength(1);
     expect(screen.getByText('Создание карточек: 20%')).toBeInTheDocument();
   });
+
+  it('сворачивает и разворачивает список карточек вместе с пагинацией', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={makeCards(15)}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    const collapseBtn = screen.getByRole('button', { name: 'Свернуть' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    const regionId = collapseBtn.getAttribute('aria-controls');
+    expect(regionId).toBeTruthy();
+
+    expect(screen.getByText('Товар 1')).toBeVisible();
+    expect(screen.getByRole('navigation', { name: 'Товары из каталога' })).toBeVisible();
+
+    fireEvent.click(collapseBtn);
+
+    const expandBtn = screen.getByRole('button', { name: 'Развернуть' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(regionId!)).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(expandBtn);
+
+    expect(screen.getByRole('button', { name: 'Свернуть' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText('Товар 1')).toBeVisible();
+  });
 });

@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Group,
+  Loader,
   NativeSelect,
   SegmentedControl,
   SimpleGrid,
@@ -45,6 +46,7 @@ interface ProductCardPreviewProps {
   locale: CardLocaleCode;
   onLocaleChange: (locale: CardLocaleCode) => void;
   activeLocale: CardLocale | undefined;
+  translatingLocales?: readonly CardLocaleCode[];
   busy: boolean;
   uploadProgress: { current: number; total: number } | null;
   onPreviousCard?: () => void;
@@ -170,6 +172,7 @@ export function ProductCardPreview({
   locale,
   onLocaleChange,
   activeLocale,
+  translatingLocales = [],
   busy,
   uploadProgress,
   onPreviousCard,
@@ -317,17 +320,39 @@ export function ProductCardPreview({
           </Group>
         </Stack>
 
-        <SegmentedControl
-          aria-label={t('cardLocaleLabel')}
-          size="xs"
-          value={locale}
-          onChange={(value) => onLocaleChange(value as CardLocaleCode)}
-          data={[
-            { label: 'RU', value: 'ru' },
-            { label: 'EN', value: 'en' },
-            { label: '中文', value: 'zh-CN' },
-          ]}
-        />
+        <Stack gap={4} align="flex-end">
+          <SegmentedControl
+            aria-label={t('cardLocaleLabel')}
+            size="xs"
+            value={locale}
+            onChange={(value) => onLocaleChange(value as CardLocaleCode)}
+            data={(
+              [
+                { label: 'RU', value: 'ru' },
+                { label: 'EN', value: 'en' },
+                { label: '中文', value: 'zh-CN' },
+              ] as const
+            ).map((item) => ({
+              value: item.value,
+              label: translatingLocales.includes(item.value) ? (
+                <Group gap={4} wrap="nowrap" align="center" justify="center">
+                  <Loader size={12} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </Group>
+              ) : (
+                item.label
+              ),
+            }))}
+          />
+          {translatingLocales.includes(locale) ? (
+            <Group gap={6} align="center" wrap="nowrap" role="status" aria-live="polite">
+              <Loader size={12} aria-hidden="true" />
+              <Text size="xs" c="dimmed">
+                {t('cardLocaleTranslating')}
+              </Text>
+            </Group>
+          ) : null}
+        </Stack>
       </Group>
 
       {/* Основная витринная сетка: интерактивная фото-зона слева + редактируемые поля справа */}
