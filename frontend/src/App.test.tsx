@@ -85,7 +85,7 @@ describe('App shell', () => {
     render(<App />);
 
     fireEvent.click(screen.getByText('Оператор'));
-    const actorInput = screen.getByLabelText('Актор (опционально)');
+    const actorInput = screen.getByLabelText('Оператор (опционально)');
     fireEvent.change(actorInput, { target: { value: 'ops-1' } });
 
     fireEvent.click(screen.getByText('Продавец'));
@@ -93,6 +93,6 @@ describe('App shell', () => {
     expect(screen.getByText('Панель оператора')).not.toBeVisible();
 
     fireEvent.click(screen.getByText('Оператор'));
-    expect(screen.getByLabelText('Актор (опционально)')).toHaveValue('ops-1');
+    expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1');
   });
 });
