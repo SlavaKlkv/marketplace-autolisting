@@ -85,7 +85,7 @@ export function CardClarificationsPanel({
                     <Button
                       key={value}
                       size="xs"
-                      variant="light"
+                      variant="default"
                       disabled={busy || !value || item.status === 'RESOLVED'}
                       onClick={() =>
                         void onCardAction(async () => {

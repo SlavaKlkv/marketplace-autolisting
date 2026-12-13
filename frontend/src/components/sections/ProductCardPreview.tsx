@@ -505,7 +505,7 @@ export function ProductCardPreview({
                     <Button
                       key={`${item.origin}-${item.path}`}
                       type="button"
-                      variant={draft.category.trim() === item.path ? 'filled' : 'light'}
+                      variant={draft.category.trim() === item.path ? 'filled' : 'default'}
                       size="compact-xs"
                       disabled={busy}
                       onClick={() => setDraft((current) => ({ ...current, category: item.path }))}
