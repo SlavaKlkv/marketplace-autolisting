@@ -98,7 +98,7 @@ marketplace-autolisting/
 ├── frontend/                # SPA: Mini App + админ-панель
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
-├── environments/            # Compose + env по окружениям (base/dev/test/prod/vps)
+├── environments/            # host + Compose (base/dev/test/prod) + vps
 ├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── Makefile
@@ -127,7 +127,7 @@ make dev
 | **RabbitMQ UI** | [localhost:15672](http://localhost:15672) | — |
 | **S3 API** | `:9000` | внутренний (`app_net`) |
 
-Шаблоны переменных: [`.env.example`](.env.example) (хост/справочник),
+Шаблоны переменных: [`environments/host/.env.example`](environments/host/.env.example) (хост),
 [`environments/dev/.env.example`](environments/dev/.env.example),
 [`environments/test/.env.example`](environments/test/.env.example),
 [`environments/prod/.env.example`](environments/prod/.env.example).
@@ -154,7 +154,7 @@ make dev
 | `MPA_BENCHMARK_ROOT` | Материалы пакета Benchmark недоступны агентам/скриптам по каноническому корню |
 | `CLAMAV_ENABLED=false` | Только для отладки; в PROD сканирование должно быть включено |
 
-Полный список — в [`.env.example`](.env.example).
+Полный список — в [`environments/host/.env.example`](environments/host/.env.example).
 
 ## API (обзор)
 
