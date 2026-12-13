@@ -8,6 +8,7 @@ import type {
   AdminPageRow,
   AdminPrice,
   AdminStageRun,
+  QualityReport,
 } from '../../api/client';
 import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { ListPagination } from '../ListPagination';
@@ -37,6 +38,17 @@ function hasRestartableFailedStages(stages: AdminStageRun[]): boolean {
   return false;
 }
 
+function formatRatioPercent(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') {
+    return '';
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return '';
+  }
+  return ` (${Math.round(numeric * 100)}%)`;
+}
+
 function formatModelCost(
   costAmount: string | null,
   currencyCode: string,
@@ -64,6 +76,7 @@ interface AdminJobDetailSectionProps {
   prices: AdminPrice[];
   pages?: AdminPageRow[];
   blocks?: AdminBlock[];
+  qualityReport?: QualityReport | null;
   busy: boolean;
   onRestart: () => void;
   embedded?: boolean;
@@ -76,6 +89,7 @@ export function AdminJobDetailSection({
   prices,
   pages = [],
   blocks = [],
+  qualityReport = null,
   busy,
   onRestart,
   embedded = false,
@@ -145,6 +159,89 @@ export function AdminJobDetailSection({
           {t('adminAiCallsLabel', { count: detail.ai_usage_calls })}
         </Badge>
       </Group>
+
+      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+        <Stack gap="xs">
+          <Text fw={600} size="sm">
+            {t('adminQualityCoverageHeading')}
+          </Text>
+          {!qualityReport ? (
+            <Text size="sm" c="dimmed">
+              {t('adminQualityEmpty')}
+            </Text>
+          ) : (
+            <Stack gap="xs">
+              <Group gap="xs" wrap="wrap">
+                <Badge variant="light" color="teal" size="sm">
+                  {t('adminQualityPages', {
+                    completed: qualityReport.metrics.coverage.pages_completed ?? 0,
+                    total: qualityReport.metrics.coverage.pages_total ?? 0,
+                  })}
+                  {formatRatioPercent(qualityReport.metrics.coverage.pages_coverage)}
+                </Badge>
+                <Badge variant="light" color="blue" size="sm">
+                  {t('adminQualityEvidence', {
+                    confirmed: qualityReport.metrics.coverage.evidence_confirmed ?? 0,
+                    total: qualityReport.metrics.coverage.evidence_total ?? 0,
+                  })}
+                  {formatRatioPercent(qualityReport.metrics.coverage.evidence_confirmed_ratio)}
+                </Badge>
+                <Badge variant="light" color="cyan" size="sm">
+                  {t('adminQualityPrices', {
+                    confirmed: qualityReport.metrics.coverage.prices_scope_confirmed ?? 0,
+                    total: qualityReport.metrics.coverage.prices_total ?? 0,
+                  })}
+                  {formatRatioPercent(qualityReport.metrics.coverage.prices_scope_ratio)}
+                </Badge>
+                <Badge variant="light" color="indigo" size="sm">
+                  {t('adminQualityCardsComplete', {
+                    complete: qualityReport.metrics.coverage.cards_complete ?? 0,
+                    total: qualityReport.metrics.cards.total ?? 0,
+                  })}
+                  {formatRatioPercent(qualityReport.metrics.coverage.cards_complete_ratio)}
+                </Badge>
+              </Group>
+              <Text size="xs" c="dimmed">
+                {t('adminQualityCardsBreakdown', {
+                  approved: qualityReport.metrics.cards.approved ?? 0,
+                  rejected: qualityReport.metrics.cards.rejected ?? 0,
+                  pending: qualityReport.metrics.cards.pending ?? 0,
+                })}
+              </Text>
+              <Text size="xs" fw={500} c="dimmed">
+                {t('adminQualityConflictsHeading')}
+              </Text>
+              <Group gap="xs" wrap="wrap">
+                <Badge variant="outline" color="gray" size="xs">
+                  {t('adminQualityOpenMatches', {
+                    count: qualityReport.metrics.conflicts.open_match_candidates ?? 0,
+                  })}
+                </Badge>
+                <Badge variant="outline" color="gray" size="xs">
+                  {t('adminQualityRejectedEvidence', {
+                    count: qualityReport.metrics.conflicts.rejected_evidence ?? 0,
+                  })}
+                </Badge>
+                <Badge variant="outline" color="gray" size="xs">
+                  {t('adminQualityUnconfirmedPrices', {
+                    count: qualityReport.metrics.conflicts.unconfirmed_price_scope ?? 0,
+                  })}
+                </Badge>
+                <Badge variant="outline" color="gray" size="xs">
+                  {t('adminQualityOpenReviews', {
+                    count: qualityReport.metrics.conflicts.open_field_reviews ?? 0,
+                  })}
+                </Badge>
+                <Badge variant="outline" color="gray" size="xs">
+                  {t('adminQualityOpenClarifications', {
+                    count: qualityReport.metrics.conflicts.open_clarifications ?? 0,
+                  })}
+                </Badge>
+              </Group>
+            </Stack>
+          )}
+        </Stack>
+      </div>
 
       <div className="mp-surface-subtle" style={{ padding: '14px' }}>
         <Stack gap="xs">

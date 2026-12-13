@@ -683,19 +683,29 @@ export const cardKeys = {
     'zh-CN': '使用 AI 重试',
   },
   qualityReportHeading: {
-    ru: 'Сводка качества',
-    en: 'Quality report',
-    'zh-CN': '质量报告',
+    ru: 'Сводка по обработке',
+    en: 'Processing summary',
+    'zh-CN': '处理摘要',
   },
   qualityReportLoad: {
-    ru: 'Загрузить сводку',
-    en: 'Load report',
-    'zh-CN': '加载报告',
+    ru: 'Загрузить',
+    en: 'Load',
+    'zh-CN': '加载',
+  },
+  qualityReportUpToDate: {
+    ru: 'Данные актуальны',
+    en: 'Up to date',
+    'zh-CN': '数据已是最新',
   },
   qualityReportApproved: {
     ru: 'Одобрено карточек',
     en: 'Approved cards',
     'zh-CN': '已批准商品卡',
+  },
+  qualityReportRejected: {
+    ru: 'Отклонено',
+    en: 'Rejected',
+    'zh-CN': '已拒绝',
   },
   qualityReportAiCost: {
     ru: 'Стоимость ИИ',

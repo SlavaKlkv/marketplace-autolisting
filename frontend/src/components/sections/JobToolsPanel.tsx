@@ -177,37 +177,49 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
           <Text fw={600} size="sm">
             {t('qualityReportHeading')}
           </Text>
-          <Button
-            size="xs"
-            variant="default"
-            loading={loadingQuality}
-            onClick={handleLoadQualityReport}
-          >
-            {t('qualityReportLoad')}
-          </Button>
+          {qualityReport && !loadingQuality ? (
+            <Text size="xs" c="dimmed">
+              {t('qualityReportUpToDate')}
+            </Text>
+          ) : (
+            <Button
+              size="xs"
+              variant="default"
+              loading={loadingQuality}
+              onClick={handleLoadQualityReport}
+            >
+              {t('qualityReportLoad')}
+            </Button>
+          )}
         </Group>
         {qualityReport ? (
-          <Group gap="xs" wrap="wrap">
-            <Badge variant="light" color="teal" size="sm">
-              {t('qualityReportApproved')}: {qualityReport.approved_cards_count}
-            </Badge>
-            {(() => {
-              const aiCostRaw =
-                qualityReport.ai_cost_actual ?? qualityReport.ai_cost_estimated ?? null;
-              if (aiCostRaw === null || Number(aiCostRaw) <= 0) {
-                return null;
-              }
-              return (
-                <Badge variant="light" color="gray" size="sm">
-                  {t('qualityReportAiCost')}: {aiCostRaw} {qualityReport.ai_cost_currency}
-                </Badge>
-              );
-            })()}
-            <Badge variant="outline" color="gray" size="sm">
-              {t('qualityReportTokens')}: {qualityReport.metrics.ai.input_tokens} /{' '}
-              {qualityReport.metrics.ai.output_tokens}
-            </Badge>
-          </Group>
+          <Stack gap="xs">
+            <Group gap="xs" wrap="nowrap">
+              <Badge variant="light" color="teal" size="sm">
+                {t('qualityReportApproved')}: {qualityReport.approved_cards_count}
+              </Badge>
+              <Badge variant="light" color="red" size="sm">
+                {t('qualityReportRejected')}: {qualityReport.metrics.cards?.rejected ?? 0}
+              </Badge>
+            </Group>
+            <Group gap="xs" wrap="nowrap">
+              <Badge variant="outline" color="gray" size="sm">
+                {t('qualityReportTokens')}: {qualityReport.metrics.ai.input_tokens} /{' '}
+                {qualityReport.metrics.ai.output_tokens}
+              </Badge>
+              <Badge variant="light" color="gray" size="sm">
+                {t('qualityReportAiCost')}:{' '}
+                {(() => {
+                  const aiCostRaw =
+                    qualityReport.ai_cost_actual ?? qualityReport.ai_cost_estimated ?? null;
+                  if (aiCostRaw === null) {
+                    return '—';
+                  }
+                  return `${aiCostRaw} ${qualityReport.ai_cost_currency}`;
+                })()}
+              </Badge>
+            </Group>
+          </Stack>
         ) : null}
       </Stack>
 

@@ -167,4 +167,69 @@ export const adminKeys = {
     en: 'No blocks yet',
     'zh-CN': '暂无内容块',
   },
+  adminQualityCoverageHeading: {
+    ru: 'Покрытие качества',
+    en: 'Quality coverage',
+    'zh-CN': '质量覆盖率',
+  },
+  adminQualityEmpty: {
+    ru: 'Данных по качеству пока нет',
+    en: 'No quality metrics yet',
+    'zh-CN': '暂无质量指标',
+  },
+  adminQualityPages: {
+    ru: 'Страницы: {{completed}}/{{total}}',
+    en: 'Pages: {{completed}}/{{total}}',
+    'zh-CN': '页面：{{completed}}/{{total}}',
+  },
+  adminQualityEvidence: {
+    ru: 'Подтв. факты: {{confirmed}}/{{total}}',
+    en: 'Confirmed evidence: {{confirmed}}/{{total}}',
+    'zh-CN': '已确认证据：{{confirmed}}/{{total}}',
+  },
+  adminQualityPrices: {
+    ru: 'Цены со скоупом: {{confirmed}}/{{total}}',
+    en: 'Scoped prices: {{confirmed}}/{{total}}',
+    'zh-CN': '已确认价格范围：{{confirmed}}/{{total}}',
+  },
+  adminQualityCardsComplete: {
+    ru: 'Заполнено карточек: {{complete}}/{{total}}',
+    en: 'Complete cards: {{complete}}/{{total}}',
+    'zh-CN': '完整商品卡：{{complete}}/{{total}}',
+  },
+  adminQualityCardsBreakdown: {
+    ru: 'Карточки — одобр.: {{approved}}, откл.: {{rejected}}, на проверке: {{pending}}',
+    en: 'Cards — approved: {{approved}}, rejected: {{rejected}}, pending: {{pending}}',
+    'zh-CN': '商品卡 — 已批准：{{approved}}，已拒绝：{{rejected}}，待核对：{{pending}}',
+  },
+  adminQualityConflictsHeading: {
+    ru: 'Конфликты и открытые проверки',
+    en: 'Conflicts & open reviews',
+    'zh-CN': '冲突与待处理项',
+  },
+  adminQualityOpenMatches: {
+    ru: 'Матчи: {{count}}',
+    en: 'Matches: {{count}}',
+    'zh-CN': '匹配项：{{count}}',
+  },
+  adminQualityRejectedEvidence: {
+    ru: 'Откл. факты: {{count}}',
+    en: 'Rejected evidence: {{count}}',
+    'zh-CN': '已拒证据：{{count}}',
+  },
+  adminQualityUnconfirmedPrices: {
+    ru: 'Цены без скоупа: {{count}}',
+    en: 'Unscoped prices: {{count}}',
+    'zh-CN': '未确认价格：{{count}}',
+  },
+  adminQualityOpenReviews: {
+    ru: 'Проверки полей: {{count}}',
+    en: 'Field reviews: {{count}}',
+    'zh-CN': '字段核对：{{count}}',
+  },
+  adminQualityOpenClarifications: {
+    ru: 'Уточнения: {{count}}',
+    en: 'Clarifications: {{count}}',
+    'zh-CN': '待确认问题：{{count}}',
+  },
 } satisfies LocaleDictionary;

@@ -116,4 +116,42 @@ describe('JobToolsPanel', () => {
       expect(screen.getByText('Не удалось обновить курсы валют')).toBeInTheDocument();
     });
   });
+
+  it('показывает «Сводка по обработке», кнопку «Загрузить», а после загрузки — «Данные актуальны», отклонённые и стоимость ИИ', async () => {
+    vi.mocked(client.fetchExports).mockResolvedValue([]);
+    vi.mocked(client.fetchQualityReport).mockResolvedValueOnce({
+      job_id: 'job-1',
+      persisted: true,
+      approved_cards_count: 3,
+      ai_cost_actual: null,
+      ai_cost_estimated: null,
+      ai_cost_unknown: true,
+      ai_cost_currency: 'USD',
+      metrics: {
+        coverage: {},
+        conflicts: {},
+        cards: { total: 5, approved: 3, rejected: 2, pending: 0 },
+        ai: {
+          input_tokens: 1200,
+          output_tokens: 800,
+          cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
+        },
+      },
+    });
+
+    renderWithProviders(<JobToolsPanel jobId="job-1" isTerminal={false} busy={false} />);
+
+    expect(screen.getByText('Сводка по обработке')).toBeInTheDocument();
+    const loadBtn = screen.getByRole('button', { name: 'Загрузить' });
+    fireEvent.click(loadBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Данные актуальны')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Загрузить' })).not.toBeInTheDocument();
+      expect(screen.getByText('Одобрено карточек: 3')).toBeInTheDocument();
+      expect(screen.getByText('Отклонено: 2')).toBeInTheDocument();
+      expect(screen.getByText('Токены: 1200 / 800')).toBeInTheDocument();
+      expect(screen.getByText('Стоимость ИИ: —')).toBeInTheDocument();
+    });
+  });
 });

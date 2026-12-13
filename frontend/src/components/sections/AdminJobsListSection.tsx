@@ -11,6 +11,7 @@ import type {
   AdminJobRow,
   AdminPageRow,
   AdminPrice,
+  QualityReport,
 } from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
@@ -25,6 +26,7 @@ interface AdminJobsListSectionProps {
   prices: AdminPrice[];
   pages?: AdminPageRow[];
   blocks?: AdminBlock[];
+  qualityReport?: QualityReport | null;
   busy: boolean;
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
@@ -39,6 +41,7 @@ export function AdminJobsListSection({
   prices,
   pages = [],
   blocks = [],
+  qualityReport = null,
   busy,
   onOpenJob,
   onCloseJob,
@@ -202,6 +205,7 @@ export function AdminJobsListSection({
                           prices={prices}
                           pages={pages}
                           blocks={blocks}
+                          qualityReport={qualityReport}
                           busy={busy}
                           onRestart={onRestart}
                           embedded
