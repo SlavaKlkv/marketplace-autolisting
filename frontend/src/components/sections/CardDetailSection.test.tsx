@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CardDetail } from '../../api/client';
@@ -1029,6 +1029,56 @@ describe('CardDetailSection', () => {
     await waitFor(() => {
       expect(screen.getByText('Не удалось обновить курсы валют')).toBeInTheDocument();
     });
+  });
+
+  it('автоматически скрывает уведомление об обновлении курсов через 5 секунд', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
+        snapshot_fingerprint: 'fp-fx-2',
+        rates: { USD: '0.011' },
+        new_versions: 2,
+        unchanged: 0,
+      });
+      vi.mocked(fetchFxRates)
+        .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.01' } })
+        .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.011' } });
+
+      renderWithProviders(
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={false}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={vi.fn().mockResolvedValue(true)}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Обновить курсы' }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Курсы обновлены (новых версий: 2, без изменений: 0)'),
+        ).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(
+        screen.queryByText('Курсы обновлены (новых версий: 2, без изменений: 0)'),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('показывает индикатор обработки при первом переводе на выбранную локаль', () => {
