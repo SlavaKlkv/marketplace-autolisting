@@ -30,12 +30,12 @@ test('переключение локали интерфейса', async ({ page
 
 test('навигация Загрузка ↔ Админка', async ({ page }) => {
   await page.goto('/');
-  await page.getByText('Оператор', { exact: true }).click();
+  await page.getByText('Дашборд', { exact: true }).click();
   await expect(page.getByText('Панель оператора')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Показать загрузки' })).toBeVisible();
   await expect(page.getByLabel('Токен доступа')).toHaveCount(0);
 
-  await page.getByText('Продавец', { exact: true }).click();
+  await page.getByText('Мастер', { exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'Загрузите каталог или прайс-лист' }),
   ).toBeVisible();

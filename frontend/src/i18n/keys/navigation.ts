@@ -14,14 +14,14 @@ export const navigationKeys = {
     'zh-CN': '快速生成商品卡',
   },
   navMiniApp: {
-    ru: 'Продавец',
-    en: 'Seller',
-    'zh-CN': '卖家端',
+    ru: 'Мастер',
+    en: 'Wizard',
+    'zh-CN': '向导',
   },
   navAdmin: {
-    ru: 'Оператор',
-    en: 'Operator',
-    'zh-CN': '运营端',
+    ru: 'Дашборд',
+    en: 'Dashboard',
+    'zh-CN': '仪表盘',
   },
   miniAppHeading: {
     ru: 'Загрузите каталог или прайс-лист',

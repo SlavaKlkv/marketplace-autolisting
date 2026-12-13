@@ -63,7 +63,7 @@ describe('App shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Светлая тема' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
-    fireEvent.click(screen.getByText('Оператор'));
+    fireEvent.click(screen.getByText('Дашборд'));
     expect(screen.getByText('Панель оператора')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('EN'));
@@ -80,19 +80,19 @@ describe('App shell', () => {
     await waitFor(() => expect(screen.getByText('Панель оператора')).toBeVisible());
   });
 
-  it('сохраняет состояние вкладок при переключении между Продавцом и Оператором', async () => {
+  it('сохраняет состояние вкладок при переключении между Мастером и Дашбордом', async () => {
     const { render } = await import('@testing-library/react');
     render(<App />);
 
-    fireEvent.click(screen.getByText('Оператор'));
+    fireEvent.click(screen.getByText('Дашборд'));
     const actorInput = screen.getByLabelText('Оператор (опционально)');
     fireEvent.change(actorInput, { target: { value: 'ops-1' } });
 
-    fireEvent.click(screen.getByText('Продавец'));
+    fireEvent.click(screen.getByText('Мастер'));
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
     expect(screen.getByText('Панель оператора')).not.toBeVisible();
 
-    fireEvent.click(screen.getByText('Оператор'));
+    fireEvent.click(screen.getByText('Дашборд'));
     expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1');
   });
 
