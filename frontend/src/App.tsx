@@ -153,29 +153,31 @@ function ShellContent() {
     <Container className="mp-shell-container" size="lg" py="md">
       <Stack gap="md">
         <div className="mp-shell-header">
-          <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
-            <BrandLogo height={26} />
-            <div>
-              <Title order={1} size="h3" lh={1.2}>
-                {t('appTitle')}
-              </Title>
-              <Text size="xs" c="dimmed">
-                {t('appSubtitle')}
-              </Text>
-            </div>
-          </Group>
+          <div className="mp-shell-leading">
+            <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
+              <BrandLogo height={26} />
+              <div>
+                <Title order={1} size="h3" lh={1.2}>
+                  {t('appTitle')}
+                </Title>
+                <Text size="xs" c="dimmed">
+                  {t('appSubtitle')}
+                </Text>
+              </div>
+            </Group>
 
-          <SegmentedControl
-            className="mp-shell-role"
-            aria-label={t('navLabel')}
-            size="xs"
-            value={route}
-            onChange={(value) => handleRouteChange(value as AppRoute)}
-            data={[
-              { label: t('navMiniApp'), value: 'miniapp' },
-              { label: t('navAdmin'), value: 'admin' },
-            ]}
-          />
+            <SegmentedControl
+              className="mp-shell-role"
+              aria-label={t('navLabel')}
+              size="xs"
+              value={route}
+              onChange={(value) => handleRouteChange(value as AppRoute)}
+              data={[
+                { label: t('navMiniApp'), value: 'miniapp' },
+                { label: t('navAdmin'), value: 'admin' },
+              ]}
+            />
+          </div>
 
           <div className="mp-shell-utils">
             <AiAccessControl meta={meta} onTokenChanged={() => void refetchMeta()} />
