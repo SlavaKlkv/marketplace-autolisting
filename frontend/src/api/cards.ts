@@ -167,12 +167,21 @@ export const mergeCards = (cardId: string, targetCardId: string) =>
     body: { target_card_id: targetCardId },
   });
 
+export type RegeneratableCardField = 'title' | 'short_description' | 'description' | 'bullets';
+
+export const ALL_REGENERATABLE_CARD_FIELDS: readonly RegeneratableCardField[] = [
+  'title',
+  'short_description',
+  'description',
+  'bullets',
+];
+
 export const regenerateCard = (
   cardId: string,
   body: {
     expected_version: number;
     expected_fingerprint: string;
-    fields: string[];
+    fields: RegeneratableCardField[];
     locale?: CardLocaleCode;
   },
 ) => request<EditResult>(`/api/v1/cards/${cardId}/regenerate`, { method: 'POST', body });

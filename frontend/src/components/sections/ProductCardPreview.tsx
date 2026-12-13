@@ -15,7 +15,12 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
-import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
+import type {
+  CardDetail,
+  CardLocale,
+  CardLocaleCode,
+  RegeneratableCardField,
+} from '../../api/client';
 import { fetchMeta } from '../../api/meta';
 import { getApprovalStatusMeta } from '../../utils/statusLabels';
 import { CardPhotoGallery } from './CardPhotoGallery';
@@ -44,6 +49,7 @@ interface ProductCardPreviewProps {
   onPreviousCard?: () => void;
   onNextCard?: () => void;
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
+  onRegenerateField?: (field: RegeneratableCardField) => void;
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
   onDeletePhoto: (mediaId: string) => void;
@@ -154,6 +160,7 @@ export function ProductCardPreview({
   onPreviousCard,
   onNextCard,
   onSaveEdit,
+  onRegenerateField,
   onUploadPhotos,
   onSetPrimaryPhoto,
   onDeletePhoto,
@@ -322,16 +329,40 @@ export function ProductCardPreview({
         />
 
         <Stack gap="sm" style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <TextInput
-            label={renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
-            placeholder={t('titlePlaceholder')}
-            value={draft.title}
-            disabled={busy}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setDraft((current) => ({ ...current, title: value }));
-            }}
-          />
+          <Stack gap={4}>
+            <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
+              <Text
+                component="label"
+                htmlFor={`card-title-${cardDetail.card_id}`}
+                size="sm"
+                fw={500}
+              >
+                {renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
+              </Text>
+              {onRegenerateField ? (
+                <Button
+                  type="button"
+                  size="compact-xs"
+                  variant="subtle"
+                  aria-label={t('regenerateTitleAria')}
+                  disabled={busy || isDirty}
+                  onClick={() => onRegenerateField('title')}
+                >
+                  ↻ {t('regenerateField')}
+                </Button>
+              ) : null}
+            </Group>
+            <TextInput
+              id={`card-title-${cardDetail.card_id}`}
+              placeholder={t('titlePlaceholder')}
+              value={draft.title}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft((current) => ({ ...current, title: value }));
+              }}
+            />
+          </Stack>
 
           <Group gap="xs" align="flex-end" wrap="wrap">
             <TextInput
@@ -389,23 +420,47 @@ export function ProductCardPreview({
             ) : null}
           </Group>
 
-          <Textarea
-            label={renderFieldLabel(
-              t('descriptionHeading'),
-              cardDetail.field_origins?.description,
-              t,
-            )}
-            placeholder={t('descriptionPlaceholder')}
-            autosize
-            minRows={3}
-            maxRows={10}
-            value={draft.description}
-            disabled={busy}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setDraft((current) => ({ ...current, description: value }));
-            }}
-          />
+          <Stack gap={4}>
+            <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
+              <Text
+                component="label"
+                htmlFor={`card-description-${cardDetail.card_id}`}
+                size="sm"
+                fw={500}
+              >
+                {renderFieldLabel(
+                  t('descriptionHeading'),
+                  cardDetail.field_origins?.description,
+                  t,
+                )}
+              </Text>
+              {onRegenerateField ? (
+                <Button
+                  type="button"
+                  size="compact-xs"
+                  variant="subtle"
+                  aria-label={t('regenerateDescriptionAria')}
+                  disabled={busy || isDirty}
+                  onClick={() => onRegenerateField('description')}
+                >
+                  ↻ {t('regenerateField')}
+                </Button>
+              ) : null}
+            </Group>
+            <Textarea
+              id={`card-description-${cardDetail.card_id}`}
+              placeholder={t('descriptionPlaceholder')}
+              autosize
+              minRows={3}
+              maxRows={10}
+              value={draft.description}
+              disabled={busy}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setDraft((current) => ({ ...current, description: value }));
+              }}
+            />
+          </Stack>
 
           {isDirty ? (
             <Stack gap={6} mt={4}>

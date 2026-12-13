@@ -542,10 +542,30 @@ export const cardKeys = {
     en: 'Regenerate text',
     'zh-CN': '重新生成文案',
   },
+  regenerateField: {
+    ru: 'Перегенерировать',
+    en: 'Regenerate',
+    'zh-CN': '重新生成',
+  },
+  regenerateTitleAria: {
+    ru: 'Перегенерировать название',
+    en: 'Regenerate title',
+    'zh-CN': '重新生成标题',
+  },
+  regenerateDescriptionAria: {
+    ru: 'Перегенерировать описание',
+    en: 'Regenerate description',
+    'zh-CN': '重新生成描述',
+  },
   cardRegenerated: {
     ru: 'Карточка перегенерирована',
     en: 'Card regenerated',
     'zh-CN': '商品卡已重新生成',
+  },
+  cardFieldRegenerated: {
+    ru: 'Поле перегенерировано',
+    en: 'Field regenerated',
+    'zh-CN': '字段已重新生成',
   },
   fieldReviewAccept: {
     ru: 'Принять',
