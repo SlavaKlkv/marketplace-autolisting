@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Badge, Divider, Group, Stack, Text } from '@mantine/core';
+import { ActionIcon, Badge, Button, Divider, Group, Stack, Text } from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -113,6 +113,7 @@ export function CardDetailSection({
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
   const [regeneratingField, setRegeneratingField] = useState<RegeneratableCardField | null>(null);
+  const [isPreviewDirty, setIsPreviewDirty] = useState(false);
 
   const cardPriceCurrency =
     typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
@@ -248,11 +249,9 @@ export function CardDetailSection({
           activeLocale={activeLocale}
           busy={busy}
           uploadProgress={uploadProgress}
-          onReview={runReview}
           onPreviousCard={onPreviousCard}
           onNextCard={onNextCard}
-          cardPosition={cardPosition}
-          cardsTotal={cardsTotal}
+          onDirtyChange={setIsPreviewDirty}
           onSaveEdit={handleSaveEdit}
           onRegenerateField={handleRegenerateField}
           regeneratingField={regeneratingField}
@@ -352,6 +351,58 @@ export function CardDetailSection({
           onCardAction={onCardAction}
         />
       </Stack>
+
+      <div className="mp-card-review-section">
+        <div className="mp-card-review-bar">
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label={t('previousCard')}
+            disabled={busy || isPreviewDirty || !onPreviousCard}
+            onClick={onPreviousCard}
+          >
+            <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
+              <path d="M6.5 1 1.5 6l5 5" />
+            </svg>
+          </ActionIcon>
+          <Button
+            className="mp-card-review-approve"
+            size="sm"
+            loading={busy}
+            disabled={busy || isPreviewDirty}
+            variant={isPreviewDirty ? 'default' : 'filled'}
+            onClick={() => runReview('APPROVED')}
+          >
+            {t('approveCard')}
+          </Button>
+          <Button
+            size="sm"
+            color="red"
+            variant="light"
+            loading={busy}
+            disabled={busy}
+            onClick={() => runReview('REJECTED')}
+          >
+            {t('rejectCard')}
+          </Button>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label={t('nextCard')}
+            disabled={busy || isPreviewDirty || !onNextCard}
+            onClick={onNextCard}
+          >
+            <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
+              <path d="M1.5 1 6.5 6l-5 5" />
+            </svg>
+          </ActionIcon>
+        </div>
+        {cardPosition != null && cardsTotal != null && cardsTotal > 0 ? (
+          <Text className="mp-card-review-counter" size="xs" c="dimmed" ta="center">
+            {cardPosition}/{cardsTotal}
+          </Text>
+        ) : null}
+      </div>
     </div>
   );
 }

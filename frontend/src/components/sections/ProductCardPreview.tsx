@@ -46,11 +46,9 @@ interface ProductCardPreviewProps {
   activeLocale: CardLocale | undefined;
   busy: boolean;
   uploadProgress: { current: number; total: number } | null;
-  onReview: (decision: 'APPROVED' | 'REJECTED') => void;
   onPreviousCard?: () => void;
   onNextCard?: () => void;
-  cardPosition?: number;
-  cardsTotal?: number;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingField?: RegeneratableCardField | null;
@@ -160,11 +158,9 @@ export function ProductCardPreview({
   activeLocale,
   busy,
   uploadProgress,
-  onReview,
   onPreviousCard,
   onNextCard,
-  cardPosition,
-  cardsTotal,
+  onDirtyChange,
   onSaveEdit,
   onRegenerateField,
   regeneratingField = null,
@@ -218,6 +214,10 @@ export function ProductCardPreview({
   }, [initialDraft]);
 
   const isDirty = !areDraftsEqual(draft, initialDraft);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const handleTouchEnd = (event: React.TouchEvent) => {
@@ -490,58 +490,6 @@ export function ProductCardPreview({
               </Text>
             </Stack>
           ) : null}
-
-          <div className="mp-card-review-section">
-            <div className="mp-card-review-bar">
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                aria-label={t('previousCard')}
-                disabled={busy || isDirty || !onPreviousCard}
-                onClick={onPreviousCard}
-              >
-                <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
-                  <path d="M6.5 1 1.5 6l5 5" />
-                </svg>
-              </ActionIcon>
-              <Button
-                className="mp-card-review-approve"
-                size="sm"
-                loading={busy}
-                disabled={busy || isDirty}
-                variant={isDirty ? 'default' : 'filled'}
-                onClick={() => onReview('APPROVED')}
-              >
-                {t('approveCard')}
-              </Button>
-              <Button
-                size="sm"
-                color="red"
-                variant="light"
-                loading={busy}
-                disabled={busy}
-                onClick={() => onReview('REJECTED')}
-              >
-                {t('rejectCard')}
-              </Button>
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                aria-label={t('nextCard')}
-                disabled={busy || isDirty || !onNextCard}
-                onClick={onNextCard}
-              >
-                <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
-                  <path d="M1.5 1 6.5 6l-5 5" />
-                </svg>
-              </ActionIcon>
-            </div>
-            {cardPosition != null && cardsTotal != null && cardsTotal > 0 ? (
-              <Text className="mp-card-review-counter" size="xs" c="dimmed" ta="center">
-                {cardPosition}/{cardsTotal}
-              </Text>
-            ) : null}
-          </div>
         </Stack>
       </div>
 
