@@ -56,12 +56,12 @@ describe('CardSourcesPanel', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     expect(screen.getByText('qixin_2025.pdf')).toBeInTheDocument();
-    const xlsxLink = screen.getByRole('link', { name: 'price_list.xlsx' });
+    const xlsxLink = screen.getByRole('link', { name: /price_list\.xlsx/ });
     expect(xlsxLink).toHaveAttribute('href', '/api/v1/cards/c1/sources/doc-2/preview');
     expect(screen.getByText('стр. 4')).toBeInTheDocument();
     expect(screen.getByText('лист «Цены»')).toBeInTheDocument();
-    expect(screen.getByText('ИИ (VLM)')).toBeInTheDocument();
-    expect(screen.getByText('Таблица / текст')).toBeInTheDocument();
+    expect(screen.getByText('Распознано ИИ')).toBeInTheDocument();
+    expect(screen.getByText('Извлечено напрямую')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'стр. 4' }));
     expect(await screen.findByText('qixin_2025.pdf · стр. 4')).toBeInTheDocument();

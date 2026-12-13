@@ -103,9 +103,9 @@ export const cardKeys = {
     'zh-CN': '无法加载源文件预览。',
   },
   extractionRouteDeterministic: {
-    ru: 'Таблица / текст',
-    en: 'Table / text',
-    'zh-CN': '表格/文本',
+    ru: 'Извлечено напрямую',
+    en: 'Direct extract',
+    'zh-CN': '直接提取',
   },
   extractionRouteDeterministicHint: {
     ru: 'Высокое доверие: извлечено напрямую из таблицы или текстового слоя',
@@ -113,8 +113,8 @@ export const cardKeys = {
     'zh-CN': '高可信度：直接从表格或文本层提取',
   },
   extractionRouteOcr: {
-    ru: 'OCR',
-    en: 'OCR',
+    ru: 'Распознано (OCR)',
+    en: 'OCR recognized',
     'zh-CN': 'OCR 识别',
   },
   extractionRouteOcrHint: {
@@ -123,9 +123,9 @@ export const cardKeys = {
     'zh-CN': '中可信度：通过 OCR 识别，建议核对数字',
   },
   extractionRouteLlm: {
-    ru: 'ИИ (VLM)',
-    en: 'AI (VLM)',
-    'zh-CN': 'AI 视觉识别',
+    ru: 'Распознано ИИ',
+    en: 'AI extracted',
+    'zh-CN': 'AI 识别',
   },
   extractionRouteLlmHint: {
     ru: 'Требует проверки: распознано ИИ с изображения, возможны неточности',

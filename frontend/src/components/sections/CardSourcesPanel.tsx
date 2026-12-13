@@ -167,18 +167,18 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
           style={{ width: '100%' }}
         >
           <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
-            <Text size="sm" fw={600}>
-              {heading}
-            </Text>
-            <Group gap="xs" align="center" wrap="nowrap" style={{ minWidth: 0 }}>
-              {!opened ? (
-                <Text size="xs" c="dimmed" truncate style={{ maxWidth: 200 }}>
-                  {sources[0].filename}
-                  {sources.length > 1 ? ` +${sources.length - 1}` : ''}
-                </Text>
-              ) : null}
+            <Group gap="xs" align="center" wrap="nowrap">
               <ChevronIcon opened={opened} />
+              <Text size="sm" fw={600}>
+                {heading}
+              </Text>
             </Group>
+            {!opened ? (
+              <Text size="xs" c="dimmed" truncate style={{ maxWidth: 200 }}>
+                {sources[0].filename}
+                {sources.length > 1 ? ` +${sources.length - 1}` : ''}
+              </Text>
+            ) : null}
           </Group>
         </UnstyledButton>
 
@@ -204,7 +204,13 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                           px={6}
                           leftSection={<PreviewEyeIcon />}
                           onClick={() => openPreview(source)}
-                          styles={{ label: { fontWeight: 500 } }}
+                          styles={{
+                            label: {
+                              fontWeight: 500,
+                              textDecoration: 'underline',
+                              textUnderlineOffset: 3,
+                            },
+                          }}
                         >
                           {source.filename}
                         </Button>
@@ -216,8 +222,11 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                         rel="noopener noreferrer"
                         size="sm"
                         fw={500}
+                        underline="always"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                       >
                         {source.filename}
+                        <span aria-hidden="true">↗</span>
                       </Anchor>
                     ) : (
                       <Text size="sm" fw={500}>
