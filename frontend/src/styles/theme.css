@@ -279,8 +279,6 @@ body {
 
   .mp-shell-role {
     justify-self: center;
-    border-radius: 999px;
-    padding: 3px;
   }
 
   .mp-shell-utils {
@@ -289,24 +287,19 @@ body {
     flex-wrap: nowrap;
   }
 
-  .mp-shell-role .mantine-SegmentedControl-indicator {
-    border-radius: 999px;
-  }
-
   .mp-shell-role .mantine-SegmentedControl-label {
     padding-inline: 14px;
-    font-weight: 600;
   }
 
   .mp-shell-locale .mantine-SegmentedControl-label {
-    padding-inline: 8px;
+    padding-inline: 9px;
   }
 }
 
 /* AI-бейдж компактный в группе utils справа */
 .mp-shell-ai .mantine-Badge-root {
-  height: auto;
-  min-height: calc(28px * var(--mantine-scale, 1));
+  height: var(--mp-shell-ctrl-h);
+  min-height: var(--mp-shell-ctrl-h);
   padding-inline: calc(10px * var(--mantine-scale, 1));
   font-size: calc(12px * var(--mantine-scale, 1));
   font-weight: 600;
@@ -322,19 +315,49 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Роль/локаль — естественная ширина, без обрезки «中文» */
+/* Роль и локаль — единая высота со всеми бейджами шапки, без обрезки «中文» */
 .mp-shell-role.mantine-SegmentedControl-root,
 .mp-shell-locale.mantine-SegmentedControl-root {
+  height: var(--mp-shell-ctrl-h);
+  padding: var(--mp-shell-ctrl-pad);
   width: max-content;
   max-width: none;
   flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
   overflow: visible;
+}
+
+/* Локаль — в одном стиле-пилюле с темой и AI */
+.mp-shell-locale.mantine-SegmentedControl-root,
+.mp-shell-locale .mantine-SegmentedControl-indicator {
+  border-radius: 999px;
+}
+
+/* Роли — визуально отделены формой и контрастом рамки как основная навигация */
+.mp-shell-role.mantine-SegmentedControl-root {
+  border-radius: 10px;
+  border-color: var(--line-strong);
+}
+
+.mp-shell-role .mantine-SegmentedControl-indicator {
+  border-radius: 7px;
+}
+
+.mp-shell-role .mantine-SegmentedControl-label {
+  font-weight: 600;
 }
 
 .mp-shell-role .mantine-SegmentedControl-label,
 .mp-shell-locale .mantine-SegmentedControl-label {
-  white-space: nowrap;
+  height: var(--mp-shell-ctrl-inner);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 0;
   padding-inline: 8px;
+  font-size: calc(12px * var(--mantine-scale, 1));
+  white-space: nowrap;
   line-height: 1.2;
   overflow: visible;
   text-overflow: unset;
@@ -343,6 +366,11 @@ body {
 .mp-shell-role .mantine-SegmentedControl-control,
 .mp-shell-locale .mantine-SegmentedControl-control {
   overflow: visible;
+}
+
+.mp-shell-role .mantine-SegmentedControl-control::before,
+.mp-shell-locale .mantine-SegmentedControl-control::before {
+  display: none;
 }
 
 /* Бейджи: текст остаётся внутри, без вертикального/горизонтального вылета */
