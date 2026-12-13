@@ -28,7 +28,8 @@
   );
 }
 
-@media (min-width: 900px) {
+/* Scale только когда однорядная шапка уже доступна — иначе контролы раздуваются и наезжают */
+@media (min-width: 1200px) {
   :root {
     --mantine-scale: 1.4;
   }
@@ -123,9 +124,14 @@ body {
   }
 }
 
+/*
+  Адаптивная шапка — три ступени без наложений:
+  1) <768: столбик brand → utils → role
+  2) 768–1199: ряд brand | utils, роль отдельной строкой по центру
+  3) ≥1200: один ряд brand | role | utils (хватает места даже при scale 1.4)
+*/
 .mp-shell-header {
   display: grid;
-  /* Mobile: бренд → utils справа → роль по центру (без наложений) */
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     'brand'
@@ -135,33 +141,44 @@ body {
   column-gap: 8px;
   row-gap: 10px;
   width: 100%;
+  /* Не даём дочерним вылезать поверх соседей при сжатии */
+  overflow: visible;
 }
 
 .mp-shell-utils {
   grid-area: utils;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
-  justify-self: end;
+  justify-self: stretch;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  width: max-content;
+  /* На узком экране группа по центру — без «прилипания» к правому краю */
+  justify-content: center;
+  width: 100%;
   max-width: 100%;
-  /* Не сжимать детей — иначе пропадает «中文» */
   min-width: 0;
+  box-sizing: border-box;
 }
 
+/* Планшет / средний desktop: бренд и утилиты в одном ряду, роль ниже */
 @media (min-width: 768px) {
   .mp-shell-header {
-    /* Равные боковые колонки — роль в оптическом центре */
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-areas: 'brand role utils';
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand utils'
+      'role role';
     column-gap: 12px;
-    row-gap: 0;
+    row-gap: 12px;
     padding-bottom: 18px;
     margin-bottom: 4px;
     border-bottom: 1px solid var(--line);
+  }
+
+  .mp-shell-utils {
+    justify-self: end;
+    justify-content: flex-end;
+    width: auto;
+    max-width: min(100%, 28rem);
   }
 
   .mp-shell-role {
@@ -180,13 +197,25 @@ body {
     font-weight: 600;
   }
 
-  .mp-shell-utils {
-    flex-wrap: nowrap;
-    max-width: 100%;
-  }
-
   .mp-shell-locale .mantine-SegmentedControl-label {
     padding-inline: 8px;
+  }
+}
+
+/* Широкий desktop: один ряд, роль в оптическом центре */
+@media (min-width: 1200px) {
+  .mp-shell-header {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: 'brand role utils';
+    row-gap: 0;
+    align-items: center;
+  }
+
+  .mp-shell-utils {
+    justify-self: end;
+    flex-wrap: nowrap;
+    width: max-content;
+    max-width: 100%;
   }
 }
 
@@ -429,7 +458,7 @@ body {
 .mp-step-chip {
   display: inline-flex;
   align-items: center;
-  /* Как у shell-контролов — учитываем --mantine-scale (1.4 на ≥900px) */
+  /* Как у shell-контролов — учитываем --mantine-scale (1.4 на ≥1200px) */
   gap: calc(8px * var(--mantine-scale, 1));
   padding: calc(6px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
   border-radius: 999px;
