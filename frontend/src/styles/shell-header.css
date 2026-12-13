@@ -6,6 +6,9 @@
   - >= 960px (десктоп): 1 строка — бренд слева, разделы строго по центру, AI + тема + языки справа.
 */
 .mp-shell-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
@@ -16,13 +19,38 @@
   column-gap: 8px;
   row-gap: 10px;
   width: 100%;
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--mantine-spacing-md, 16px));
   padding-bottom: 12px;
+  background-color: var(--bg);
   border-bottom: 1px solid var(--line);
+}
+
+:root[data-tg-webapp='true'] .mp-shell-header {
+  padding-top: calc(
+    var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 12px
+  );
 }
 
 .mp-shell-brand {
   grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm, 12px);
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: opacity 120ms ease;
+}
+
+.mp-shell-brand:hover {
+  opacity: 0.85;
+}
+
+.mp-shell-brand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
 .mp-shell-brand-text {
@@ -177,6 +205,7 @@
   .mp-shell-header {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     column-gap: 14px;
+    padding-top: 28px;
   }
 }
 
