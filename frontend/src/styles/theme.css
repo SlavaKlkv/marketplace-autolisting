@@ -28,12 +28,7 @@
   );
 }
 
-/* Scale только когда однорядная шапка уже доступна — иначе контролы раздуваются и наезжают */
-@media (min-width: 1200px) {
-  :root {
-    --mantine-scale: 1.4;
-  }
-}
+/* Стабильный масштаб на всех вьюпортах без скачков при ресайзе */
 
 :root[data-theme='light'] {
   color-scheme: light;
@@ -233,7 +228,7 @@ body {
   }
 }
 
-@media (min-width: 380px) and (max-width: 959px) {
+@media (min-width: 380px) and (max-width: 799px) {
   .mp-shell-utils {
     display: contents;
   }
@@ -255,7 +250,7 @@ body {
   }
 }
 
-@media (min-width: 960px) {
+@media (min-width: 800px) {
   .mp-shell-header {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     grid-template-areas: 'brand role utils';
