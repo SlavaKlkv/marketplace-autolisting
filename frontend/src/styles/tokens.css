@@ -183,9 +183,9 @@ body {
   background-color: var(--panel-2);
   color: var(--text);
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
+  border-radius: calc(8px * var(--mantine-scale, 1));
+  padding: calc(5px * var(--mantine-scale, 1)) calc(10px * var(--mantine-scale, 1));
+  font-size: var(--mantine-font-size-xs);
   line-height: 1.35;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
