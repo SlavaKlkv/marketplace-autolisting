@@ -104,6 +104,26 @@ describe('MiniAppPage', () => {
       ],
       review_items: [],
       media: [],
+      sources: [
+        {
+          document_id: 'doc-1',
+          filename: 'catalog.pdf',
+          source_format: 'PDF',
+          mime_type: 'application/pdf',
+          extraction_routes: ['LLM'],
+          total_pages: 5,
+          locations: [
+            {
+              locator: 'page=2',
+              page_number: 2,
+              sheet_name: null,
+              preview_url: '/api/v1/cards/card-1/sources/doc-1/preview?page=2',
+            },
+          ],
+          preview_url: '/api/v1/cards/card-1/sources/doc-1/preview',
+          can_preview: true,
+        },
+      ],
       clarifications: [],
       readiness: { ready: true, checks: [] },
       approval_current: true,
@@ -140,7 +160,7 @@ describe('MiniAppPage', () => {
     fireEvent.click(screen.getByText('Товар'));
     await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
     expect(screen.queryByText('Проверка карточек')).not.toBeInTheDocument();
-    expect(screen.getByText('Из каталога')).toBeInTheDocument();
+    expect(screen.getByText('Источник')).toBeInTheDocument();
     expect(screen.getByText('Без категории')).toBeInTheDocument();
     expect(screen.queryByText('WooCommerce')).not.toBeInTheDocument();
 
@@ -281,6 +301,26 @@ describe('MiniAppPage', () => {
       ],
       review_items: [],
       media: [],
+      sources: [
+        {
+          document_id: 'doc-1',
+          filename: 'catalog.pdf',
+          source_format: 'PDF',
+          mime_type: 'application/pdf',
+          extraction_routes: ['LLM'],
+          total_pages: 5,
+          locations: [
+            {
+              locator: 'page=2',
+              page_number: 2,
+              sheet_name: null,
+              preview_url: '/api/v1/cards/card-1/sources/doc-1/preview?page=2',
+            },
+          ],
+          preview_url: '/api/v1/cards/card-1/sources/doc-1/preview',
+          can_preview: true,
+        },
+      ],
       clarifications: [],
       readiness: { ready: true, checks: [] },
       approval_current: true,

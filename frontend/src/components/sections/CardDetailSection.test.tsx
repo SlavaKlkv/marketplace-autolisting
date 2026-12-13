@@ -211,7 +211,6 @@ describe('CardDetailSection', () => {
       />,
     );
 
-    expect(screen.getByText('原文')).toBeInTheDocument();
     expect(screen.getByLabelText('Название')).toHaveValue('Локаль');
     expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
     expect(screen.getByText('На проверке')).toBeInTheDocument();

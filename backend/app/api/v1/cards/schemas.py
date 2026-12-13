@@ -89,6 +89,29 @@ class ClarificationOut(BaseModel):
     status: str
 
 
+class CardSourceLocationOut(BaseModel):
+    """Место в исходном документе (страница, лист, локатор)."""
+
+    locator: str
+    page_number: int | None = None
+    sheet_name: str | None = None
+    preview_url: str | None = None
+
+
+class CardSourceOut(BaseModel):
+    """Исходный файл, из которого сформирована карточка."""
+
+    document_id: UUID
+    filename: str
+    source_format: str | None = None
+    mime_type: str | None = None
+    extraction_routes: list[str] = Field(default_factory=list)
+    total_pages: int = 0
+    locations: list[CardSourceLocationOut] = Field(default_factory=list)
+    preview_url: str | None = None
+    can_preview: bool = False
+
+
 class CardDetail(CardSummary):
     """Полная карточка для Side-by-side Review."""
 
@@ -97,6 +120,7 @@ class CardDetail(CardSummary):
     locales: list[LocaleOut]
     review_items: list[FieldReviewItemOut]
     media: list[MediaOut]
+    sources: list[CardSourceOut] = Field(default_factory=list)
     clarifications: list[ClarificationOut]
     readiness: ReadinessReport
     approval_current: bool

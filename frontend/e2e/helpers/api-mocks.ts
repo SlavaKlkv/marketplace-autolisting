@@ -71,7 +71,11 @@ export async function mockCoreApi(page: Page) {
       return;
     }
 
-    if (pathname === '/api/v1/cards' && method === 'GET' && url.searchParams.get('job_id') === JOB_ID) {
+    if (
+      pathname === '/api/v1/cards' &&
+      method === 'GET' &&
+      url.searchParams.get('job_id') === JOB_ID
+    ) {
       await json(route, [
         {
           card_id: CARD_ID,
@@ -116,6 +120,26 @@ export async function mockCoreApi(page: Page) {
         ],
         review_items: [],
         media: [],
+        sources: [
+          {
+            document_id: '00000000-0000-0000-0000-000000000099',
+            filename: 'catalog_e2e.pdf',
+            source_format: 'PDF',
+            mime_type: 'application/pdf',
+            extraction_routes: ['LLM'],
+            total_pages: 3,
+            locations: [
+              {
+                locator: 'page=2',
+                page_number: 2,
+                sheet_name: null,
+                preview_url: `/api/v1/cards/${fixtures.cardId}/sources/00000000-0000-0000-0000-000000000099/preview?page=2`,
+              },
+            ],
+            preview_url: `/api/v1/cards/${fixtures.cardId}/sources/00000000-0000-0000-0000-000000000099/preview`,
+            can_preview: true,
+          },
+        ],
         clarifications: [],
         readiness: {
           ready: true,

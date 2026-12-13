@@ -52,6 +52,66 @@ export const cardKeys = {
     en: 'From catalog',
     'zh-CN': '目录原文',
   },
+  cardSourcesTitle: {
+    ru: 'Источник',
+    en: 'Source',
+    'zh-CN': '来源',
+  },
+  cardSourcesTitlePlural: {
+    ru: 'Источники ({{count}})',
+    en: 'Sources ({{count}})',
+    'zh-CN': '来源 ({{count}})',
+  },
+  cardSourcePreviewHint: {
+    ru: 'Открыть предпросмотр в этом окне',
+    en: 'Open preview in this window',
+    'zh-CN': '在当前窗口预览',
+  },
+  cardSourcePageShort: {
+    ru: 'стр. {{page}}',
+    en: 'p. {{page}}',
+    'zh-CN': '第 {{page}} 页',
+  },
+  cardSourceSheetShort: {
+    ru: 'лист «{{sheet}}»',
+    en: 'sheet "{{sheet}}"',
+    'zh-CN': '工作表「{{sheet}}」',
+  },
+  cardSourcePreviewError: {
+    ru: 'Не удалось загрузить предпросмотр исходного файла.',
+    en: 'Failed to load source file preview.',
+    'zh-CN': '无法加载源文件预览。',
+  },
+  extractionRouteDeterministic: {
+    ru: 'Таблица / текст',
+    en: 'Table / text',
+    'zh-CN': '表格/文本',
+  },
+  extractionRouteDeterministicHint: {
+    ru: 'Высокое доверие: извлечено напрямую из таблицы или текстового слоя',
+    en: 'High trust: extracted directly from table or text layer',
+    'zh-CN': '高可信度：直接从表格或文本层提取',
+  },
+  extractionRouteOcr: {
+    ru: 'OCR',
+    en: 'OCR',
+    'zh-CN': 'OCR 识别',
+  },
+  extractionRouteOcrHint: {
+    ru: 'Среднее доверие: распознано через OCR, стоит сверить цифры',
+    en: 'Medium trust: recognized via OCR, check numbers',
+    'zh-CN': '中可信度：通过 OCR 识别，建议核对数字',
+  },
+  extractionRouteLlm: {
+    ru: 'ИИ (VLM)',
+    en: 'AI (VLM)',
+    'zh-CN': 'AI 视觉识别',
+  },
+  extractionRouteLlmHint: {
+    ru: 'Требует проверки: распознано ИИ с изображения, возможны неточности',
+    en: 'Needs verification: extracted by AI from image, may contain inaccuracies',
+    'zh-CN': '需核对：由 AI 从图像识别，可能存在误差',
+  },
   localizedColumn: {
     ru: 'Для маркетплейса',
     en: 'For marketplace',
