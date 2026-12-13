@@ -4,7 +4,7 @@
 
 ## Как устроена DEV-инфраструктура
 
-При запуске `make dev` вместе со стеком поднимаются три сервиса (только в [`environments/dev/docker-compose.yml`](../environments/dev/docker-compose.yml)):
+При запуске `make dev` вместе со стеком поднимаются три сервиса (только в [`environments/docker/dev/docker-compose.yml`](../environments/docker/dev/docker-compose.yml)):
 
 | Сервис | Назначение | Порт / том |
 | --- | --- | --- |
@@ -37,12 +37,12 @@
 Frontend в DEV тоже слушает LAN (`0.0.0.0:5173`): с телефона откройте `http://<LAN-IP-компьютера>:5173` в той же Wi‑Fi сети (не guest/изолированный VLAN). API идёт через Vite-прокси на том же origin, отдельный CORS для LAN не нужен.
 
 Если нужно, чтобы ссылки на опубликованные товары (`listing_url`), возвращаемые бэкендом, тоже вели на LAN-IP:
-1. Задайте `WOOCOMMERCE_PUBLIC_URL=http://<LAN-IP-компьютера>:8081` в `environments/dev/.env`.
+1. Задайте `WOOCOMMERCE_PUBLIC_URL=http://<LAN-IP-компьютера>:8081` в `environments/docker/dev/.env`.
 2. Перезапустите стек (`make dev-restart`).
 
 ## Ограничения
 
-- В PROD магазин поднимается через `environments/prod/docker-compose.yml` с отдельными томами MariaDB и WordPress. Caddy публикует его по `https://<APP_DOMAIN>/store/`; backend обращается к нему по внутреннему адресу `http://woocommerce` и читает автоматически созданный Application Password из тома `woocommerce_secrets`.
-- Перед первым запуском PROD задайте `WOOCOMMERCE_DB_PASSWORD` и `WOOCOMMERCE_ADMIN_PASSWORD` в `environments/prod/.env`. Данные магазина сохраняются в томах при обычном перезапуске.
+- В PROD магазин поднимается через `environments/docker/prod/docker-compose.yml` с отдельными томами MariaDB и WordPress. Caddy публикует его по `https://<APP_DOMAIN>/store/`; backend обращается к нему по внутреннему адресу `http://woocommerce` и читает автоматически созданный Application Password из тома `woocommerce_secrets`.
+- Перед первым запуском PROD задайте `WOOCOMMERCE_DB_PASSWORD` и `WOOCOMMERCE_ADMIN_PASSWORD` в `environments/docker/prod/.env`. Данные магазина сохраняются в томах при обычном перезапуске.
 - Используется одна базовая валюта магазина (`WOOCOMMERCE_CURRENCY`, по умолчанию `RUB`).
 - Категории на стороне WooCommerce автоматически не создаются — товар публикуется как `simple` со статусом `publish`, SKU, ценой, остатком, описанием, атрибутами и изображениями.

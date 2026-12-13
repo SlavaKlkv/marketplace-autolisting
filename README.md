@@ -98,7 +98,7 @@ marketplace-autolisting/
 ├── frontend/                # SPA: Mini App + админ-панель
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
-├── environments/            # host + Compose (base/dev/test/prod) + vps
+├── environments/            # host/ + docker/{base,dev,test,prod}/ + vps/
 ├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── Makefile
@@ -128,14 +128,14 @@ make dev
 | **S3 API** | `:9000` | внутренний (`app_net`) |
 
 Шаблоны переменных: [`environments/host/.env.example`](environments/host/.env.example) (хост),
-[`environments/dev/.env.example`](environments/dev/.env.example),
-[`environments/test/.env.example`](environments/test/.env.example),
-[`environments/prod/.env.example`](environments/prod/.env.example).
+[`environments/docker/dev/.env.example`](environments/docker/dev/.env.example),
+[`environments/docker/test/.env.example`](environments/docker/test/.env.example),
+[`environments/docker/prod/.env.example`](environments/docker/prod/.env.example).
 
 | Что изменилось | Действие в DEV |
 | --- | --- |
 | Код `backend/app` или `frontend/src` | Ничего — Compose Watch / HMR |
-| `environments/dev/.env` | `make dev-restart` |
+| `environments/docker/dev/.env` | `make dev-restart` |
 | `pyproject.toml`, lock-файлы, Dockerfile | `make dev-rebuild` |
 
 Миграции: `make migrate-dev`. Откат: `cd backend && uv run alembic downgrade base`.

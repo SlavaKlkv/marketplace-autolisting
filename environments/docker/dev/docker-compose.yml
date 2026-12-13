@@ -64,7 +64,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env
@@ -75,7 +75,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env
@@ -93,7 +93,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env
@@ -112,7 +112,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env
@@ -131,7 +131,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env
@@ -150,7 +150,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env
@@ -161,7 +161,7 @@ services:
       target: dev
     image: marketplace-autolisting-backend:dev
     env_file:
-      - path: ${ENV_FILE:-environments/dev/.env}
+      - path: ${ENV_FILE:-environments/docker/dev/.env}
         required: false
     environment:
       <<: *backend-dev-env

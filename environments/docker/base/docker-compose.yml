@@ -1,6 +1,6 @@
 # Production-конфигурация (по умолчанию).
-# DEV:  make dev  (environments/base + environments/dev; --env-file environments/dev/.env)
-# TEST: make test (environments/base + environments/test; --env-file environments/test/.env)
+# DEV:  make dev  (environments/docker/base + environments/docker/dev; --env-file environments/docker/dev/.env)
+# TEST: make test (environments/docker/base + environments/docker/test; --env-file environments/docker/test/.env)
 # Профили tunnel / quick-tunnel — запасные (локальная отладка без них; Mini App — после деплоя на VPS).
 
 x-logging: &default-logging
@@ -16,7 +16,7 @@ x-backend-common: &backend-common
     target: prod
   image: ${IMAGE_REGISTRY:-}marketplace-autolisting-backend:${IMAGE_TAG:-prod}
   env_file:
-    - path: ${ENV_FILE:-environments/prod/.env}
+    - path: ${ENV_FILE:-environments/docker/prod/.env}
       required: false
   environment: &backend-env
     ENVIRONMENT: ${ENVIRONMENT:-prod}
