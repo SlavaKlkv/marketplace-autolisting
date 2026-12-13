@@ -5,13 +5,15 @@
 	migrate-dev migration-dev migrate-prod \
 	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
 
-# --- Конфигурации Compose по окружениям ---
-COMPOSE_DEV  = docker compose -p mpa-dev  -f docker-compose.yml -f docker-compose.dev.yml  --env-file .env.dev --profile clamav
-COMPOSE_TEST = docker compose -p mpa-test -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test
-COMPOSE_PROD = docker compose -p mpa-prod -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod
+# --- Конфигурации Compose по окружениям (каталог environments/) ---
+COMPOSE_PROJECT_DIR = --project-directory .
+COMPOSE_BASE = environments/base/docker-compose.yml
+COMPOSE_DEV  = docker compose $(COMPOSE_PROJECT_DIR) -p mpa-dev  -f $(COMPOSE_BASE) -f environments/dev/docker-compose.yml  --env-file environments/dev/.env --profile clamav
+COMPOSE_TEST = docker compose $(COMPOSE_PROJECT_DIR) -p mpa-test -f $(COMPOSE_BASE) -f environments/test/docker-compose.yml --env-file environments/test/.env
+COMPOSE_PROD = docker compose $(COMPOSE_PROJECT_DIR) -p mpa-prod -f $(COMPOSE_BASE) -f environments/prod/docker-compose.yml --env-file environments/prod/.env
 
-# Параметры SSH на VPS для `sync-env-prod` (локальный `.env.vps`, gitignored; либо export в shell).
--include .env.vps
+# Параметры SSH на VPS для `sync-env-prod` (environments/vps/.env, gitignored; либо export в shell).
+-include environments/vps/.env
 VPS_USER ?= deploy
 VPS_PORT ?= 22
 VPS_SSH_KEY ?= $(HOME)/.ssh/mpa_deploy
@@ -23,25 +25,26 @@ MSG ?= auto
 help: ## Показать список доступных команд
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-env-init: ## Создать .env.dev / .env.test / .env.prod из example-файлов (существующие не затирает)
-	@test -f .env.dev  || cp .env.dev.example .env.dev
-	@test -f .env.test || cp .env.test.example .env.test
-	@test -f .env.prod || cp .env.prod.example .env.prod
-	@echo "Готово: .env.dev .env.test .env.prod"
+env-init: ## Создать environments/{dev,test,prod}/.env из example (существующие не затирает)
+	@test -f environments/dev/.env  || cp environments/dev/.env.example environments/dev/.env
+	@test -f environments/test/.env || cp environments/test/.env.example environments/test/.env
+	@test -f environments/prod/.env || cp environments/prod/.env.example environments/prod/.env
+	@echo "Готово: environments/{dev,test,prod}/.env"
 
-sync-env-prod: ## Залить локальный .env.prod на VPS по SSH (параллельно с CI/CD после старта деплоя)
-	@test -f .env.prod || { echo "ERROR: .env.prod не найден (сначала make env-init и заполните секреты)"; exit 1; }
-	@test -n "$(VPS_HOST)" || { echo "ERROR: задайте VPS_HOST в .env.vps или окружении (см. .env.vps.example)"; exit 1; }
+sync-env-prod: ## Залить environments/prod/.env на VPS по SSH (параллельно с CI/CD после старта деплоя)
+	@test -f environments/prod/.env || { echo "ERROR: environments/prod/.env не найден (сначала make env-init и заполните секреты)"; exit 1; }
+	@test -n "$(VPS_HOST)" || { echo "ERROR: задайте VPS_HOST в environments/vps/.env или окружении (см. environments/vps/.env.example)"; exit 1; }
 	@test -f "$(VPS_SSH_KEY)" || { echo "ERROR: SSH-ключ не найден: $(VPS_SSH_KEY)"; exit 1; }
 	@command -v rsync >/dev/null || { echo "ERROR: нужен rsync"; exit 1; }
 	@SSH_OPTS="-i $(VPS_SSH_KEY) -p $(VPS_PORT) -o StrictHostKeyChecking=accept-new"; \
+	  ssh $$SSH_OPTS "$(VPS_USER)@$(VPS_HOST)" "mkdir -p '$(VPS_DEPLOY_PATH)/environments/prod'"; \
 	  rsync -az -e "ssh $$SSH_OPTS" \
-	    .env.prod \
-	    "$(VPS_USER)@$(VPS_HOST):$(VPS_DEPLOY_PATH)/.env.prod"
-	@echo "Залито: .env.prod → $(VPS_USER)@$(VPS_HOST):$(VPS_DEPLOY_PATH)/.env.prod"
+	    environments/prod/.env \
+	    "$(VPS_USER)@$(VPS_HOST):$(VPS_DEPLOY_PATH)/environments/prod/.env"
+	@echo "Залито: environments/prod/.env → $(VPS_USER)@$(VPS_HOST):$(VPS_DEPLOY_PATH)/environments/prod/.env"
 
 compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / vps
-	@test -f .env.dev  || $(MAKE) env-init
+	@test -f environments/dev/.env || $(MAKE) env-init
 	$(COMPOSE_DEV) config --quiet
 	$(COMPOSE_TEST) config --quiet
 	$(COMPOSE_PROD) config --quiet
@@ -51,11 +54,11 @@ compose-config: ## Проверить слияние compose-конфигов д
 # ─── DEV ─────────────────────────────────────────────────────────────────────
 
 dev: ## Локальный DEV-стек (браузер http://localhost:5173; без туннеля и Mini App)
-	@test -f .env.dev || $(MAKE) env-init
+	@test -f environments/dev/.env || $(MAKE) env-init
 	$(COMPOSE_DEV) up --build --watch
 
 tunnel-url: ## HTTPS-адрес после деплоя (PROD / VPS), не для локальной отладки
-	@set -a && . ./.env.prod 2>/dev/null; set +a; \
+	@set -a && . ./environments/prod/.env 2>/dev/null; set +a; \
 	  echo "$${PUBLIC_APP_URL:-https://mp-autolisting.slvklkv.com}"
 
 dev-down: ## Остановить DEV-стек (данные БД и S3 сохраняются)
@@ -64,7 +67,7 @@ dev-down: ## Остановить DEV-стек (данные БД и S3 сохр
 dev-logs: ## Логи DEV-сервисов
 	$(COMPOSE_DEV) logs -f --tail=100
 
-dev-restart: ## Пересоздать DEV-контейнеры без пересборки (после правки .env.dev)
+dev-restart: ## Пересоздать DEV-контейнеры без пересборки (после правки environments/dev/.env)
 	$(COMPOSE_DEV) up -d --force-recreate --no-build
 
 dev-rebuild: ## Пересобрать DEV-образы и перезапустить с Watch
@@ -79,23 +82,23 @@ dev-clean: ## Удалить DEV-контейнеры, сеть и все volume
 # ─── TEST ────────────────────────────────────────────────────────────────────
 
 test: ## Все проверки в Docker (backend + frontend)
-	@test -f .env.test || $(MAKE) env-init
+	@test -f environments/test/.env || $(MAKE) env-init
 	$(COMPOSE_TEST) run --rm --build backend
 	$(COMPOSE_TEST) run --rm --build frontend
 	$(COMPOSE_TEST) down -v --remove-orphans
 
 test-backend: ## Проверки только backend в Docker (BACKEND_CHECK_MODE=all|lint|types|test)
-	@test -f .env.test || $(MAKE) env-init
+	@test -f environments/test/.env || $(MAKE) env-init
 	$(COMPOSE_TEST) run --rm --build backend
 	$(COMPOSE_TEST) down -v --remove-orphans
 
 test-frontend: ## Проверки только frontend в Docker (FRONTEND_CHECK_MODE=all|lint|types|test|build)
-	@test -f .env.test || $(MAKE) env-init
+	@test -f environments/test/.env || $(MAKE) env-init
 	$(COMPOSE_TEST) run --rm --build frontend
 	$(COMPOSE_TEST) down -v --remove-orphans
 
 lint: ## Линтеры, форматирование и проверка типов в Docker
-	@test -f .env.test || $(MAKE) env-init
+	@test -f environments/test/.env || $(MAKE) env-init
 	BACKEND_CHECK_MODE=lint $(COMPOSE_TEST) run --rm --build backend
 	BACKEND_CHECK_MODE=types $(COMPOSE_TEST) run --rm backend
 	FRONTEND_CHECK_MODE=lint $(COMPOSE_TEST) run --rm --build frontend
@@ -123,11 +126,11 @@ migrate-prod: ## Применить миграции Alembic в PROD
 # ─── PROD ────────────────────────────────────────────────────────────────────
 
 prod: ## Запустить PROD-стек локально
-	@test -f .env.prod || $(MAKE) env-init
+	@test -f environments/prod/.env || $(MAKE) env-init
 	$(COMPOSE_PROD) up -d --build
 
 prod-build: ## Собрать production-образы backend, frontend и clamav без запуска
-	@test -f .env.prod || $(MAKE) env-init
+	@test -f environments/prod/.env || $(MAKE) env-init
 	$(COMPOSE_PROD) --profile clamav build backend frontend clamav
 
 prod-down: ## Остановить PROD-стек (volumes сохраняются)
@@ -147,7 +150,7 @@ prod-clean: ## Удалить PROD-контейнеры, сеть и volumes
 
 backup-db: ## Создать SQL-дамп PROD-БД в backups/
 	@mkdir -p backups
-	@set -a && [ -f .env.prod ] && . ./.env.prod; set +a; \
+	@set -a && [ -f environments/prod/.env ] && . ./environments/prod/.env; set +a; \
 	FILE="backups/autolisting_$$(date +%Y%m%d_%H%M%S).sql"; \
 	$(COMPOSE_PROD) exec -T postgres pg_dump -U "$${POSTGRES_USER:-postgres}" "$${POSTGRES_DB:-autolisting}" > "$$FILE"; \
 	echo "Бэкап сохранён: $$FILE"

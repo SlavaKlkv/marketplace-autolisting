@@ -19,7 +19,7 @@
 | [PaddleOCR / PP-StructureV3](https://github.com/PaddlePaddle/PaddleOCR) | OCR/layout (primary) | Apache-2.0 | Веса моделей имеют собственные условия, см. ниже |
 | [Docling](https://github.com/docling-project/docling) | OCR/layout (fallback) | MIT | Веса и сопутствующие модели — отдельные условия, см. ниже |
 | [ClamAV](https://www.clamav.net/) | Антивирусная проверка (отдельный контейнер) | GPL-2.0 | Используется как независимый сервис по сети (`clamd`), код проекта с ним не линкуется |
-| PostgreSQL, Redis, RabbitMQ, SeaweedFS | Инфраструктура (контейнеры) | PostgreSQL License; Redis — BSD-3-Clause до 7.2, далее по лицензии образа; RabbitMQ — MPL-2.0; SeaweedFS — Apache-2.0 | Версии и условия фиксируются образами в `docker-compose.yml` |
+| PostgreSQL, Redis, RabbitMQ, SeaweedFS | Инфраструктура (контейнеры) | PostgreSQL License; Redis — BSD-3-Clause до 7.2, далее по лицензии образа; RabbitMQ — MPL-2.0; SeaweedFS — Apache-2.0 | Версии и условия фиксируются образами в `environments/base/docker-compose.yml` |
 
 ## Требует отдельного решения до коммерческой эксплуатации
 

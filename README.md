@@ -98,9 +98,9 @@ marketplace-autolisting/
 ├── frontend/                # SPA: Mini App + админ-панель
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
+├── environments/            # Compose + env по окружениям (base/dev/test/prod/vps)
 ├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
-├── docker-compose*.yml
 ├── Makefile
 ├── LICENSE
 └── THIRD_PARTY_NOTICES.md
@@ -127,13 +127,15 @@ make dev
 | **RabbitMQ UI** | [localhost:15672](http://localhost:15672) | — |
 | **S3 API** | `:9000` | внутренний (`app_net`) |
 
-Шаблоны переменных: [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example),
-[`.env.test.example`](.env.test.example), [`.env.prod.example`](.env.prod.example).
+Шаблоны переменных: [`.env.example`](.env.example) (хост/справочник),
+[`environments/dev/.env.example`](environments/dev/.env.example),
+[`environments/test/.env.example`](environments/test/.env.example),
+[`environments/prod/.env.example`](environments/prod/.env.example).
 
 | Что изменилось | Действие в DEV |
 | --- | --- |
 | Код `backend/app` или `frontend/src` | Ничего — Compose Watch / HMR |
-| `.env.dev` | `make dev-restart` |
+| `environments/dev/.env` | `make dev-restart` |
 | `pyproject.toml`, lock-файлы, Dockerfile | `make dev-rebuild` |
 
 Миграции: `make migrate-dev`. Откат: `cd backend && uv run alembic downgrade base`.
