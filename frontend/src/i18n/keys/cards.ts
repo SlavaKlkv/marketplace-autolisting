@@ -22,6 +22,16 @@ export const cardKeys = {
     en: 'Select all',
     'zh-CN': '全选',
   },
+  collapseCardsList: {
+    ru: 'Свернуть',
+    en: 'Collapse',
+    'zh-CN': '收起',
+  },
+  expandCardsList: {
+    ru: 'Развернуть',
+    en: 'Expand',
+    'zh-CN': '展开',
+  },
   openCard: {
     ru: 'Проверить',
     en: 'Review',
