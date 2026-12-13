@@ -152,6 +152,96 @@ describe('JobReviewSection', () => {
     expect(screen.getByText('Создано карточек: 2 из 113')).toBeInTheDocument();
   });
 
+  it('отображает индикатор 3 этапов и подсвечивает текущий этап', () => {
+    const { rerender } = renderWithProviders(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'PROCESSING', percent: 40 }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    const step1 = screen.getByRole('listitem', { name: /1\./ });
+    const step2 = screen.getByRole('listitem', { name: /2\./ });
+    const step3 = screen.getByRole('listitem', { name: /3\./ });
+    expect(step1).toHaveAttribute('data-stage-state', 'active');
+    expect(step2).toHaveAttribute('data-stage-state', 'pending');
+    expect(step3).toHaveAttribute('data-stage-state', 'pending');
+
+    rerender(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'MATCHING', percent: 100 }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('listitem', { name: /1\./ })).toHaveAttribute(
+      'data-stage-state',
+      'completed',
+    );
+    expect(screen.getByRole('listitem', { name: /2\./ })).toHaveAttribute(
+      'data-stage-state',
+      'active',
+    );
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+    rerender(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'GENERATING_CARDS',
+          percent: 100,
+          cards_total: 1,
+          cards_expected: 5,
+        }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('listitem', { name: /3\./ })).toHaveAttribute(
+      'data-stage-state',
+      'active',
+    );
+  });
+
+  it('скрывает прогресс-бар при достижении 100%', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'READY_FOR_REVIEW', percent: 100 }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
   it('показывает человеческий статус, открывает карточку и делает bulk review', async () => {
     const onToggleSelection = vi.fn();
     const onOpenCard = vi.fn();

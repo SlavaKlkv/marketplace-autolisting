@@ -16,7 +16,8 @@ test('загрузка задачи показывает прогресс, сп�
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
-  await expect(page.getByText('100%')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toBeHidden();
+  await expect(page.getByText('100%')).toBeHidden();
   const backToUpload = page.getByRole('button', { name: '← Назад к загрузке', exact: true });
   await expect(backToUpload).toBeVisible();
   const backBox = await backToUpload.boundingBox();
