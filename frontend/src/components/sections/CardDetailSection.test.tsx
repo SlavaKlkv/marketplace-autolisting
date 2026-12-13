@@ -168,7 +168,7 @@ describe('CardDetailSection', () => {
     expect(onPreviousCard).toHaveBeenCalledTimes(1);
     expect(onNextCard).toHaveBeenCalledTimes(1);
 
-    const preview = screen.getByRole('button', { name: 'Следующая карточка' }).parentElement!;
+    const preview = screen.getByLabelText('Название');
     fireEvent.touchStart(preview, { touches: [{ clientX: 220, clientY: 100 }] });
     fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 110, clientY: 105 }] });
     expect(onNextCard).toHaveBeenCalledTimes(2);
@@ -230,7 +230,8 @@ describe('CardDetailSection', () => {
     );
     await waitFor(() => expect(onAfterReview).toHaveBeenCalledWith('APPROVED'));
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Отклонить' })[0]);
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    fireEvent.click(rejectButtons[rejectButtons.length - 1]);
     await waitFor(() =>
       expect(reviewCard).toHaveBeenCalledWith('card-1', {
         version: 3,
