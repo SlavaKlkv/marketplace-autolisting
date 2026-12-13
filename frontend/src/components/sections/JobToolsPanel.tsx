@@ -1,0 +1,246 @@
+import { Alert, Badge, Button, Divider, Group, Stack, Text, Textarea } from '@mantine/core';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import {
+  createExport,
+  fetchExports,
+  fetchQualityReport,
+  getExportDownloadUrl,
+  refreshJobFxSnapshot,
+  updateJobInstructions,
+  type ExportArtifact,
+  type QualityReport,
+} from '../../api/client';
+
+interface JobToolsPanelProps {
+  jobId: string;
+  isTerminal: boolean;
+  busy: boolean;
+  onJobUpdated?: () => void;
+}
+
+export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobToolsPanelProps) {
+  const { t } = useTranslation();
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
+  const [loadingQuality, setLoadingQuality] = useState(false);
+  const [exportsList, setExportsList] = useState<ExportArtifact[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [instructionsText, setInstructionsText] = useState('');
+  const [savingInstructions, setSavingInstructions] = useState(false);
+  const [refreshingFx, setRefreshingFx] = useState(false);
+  const [toolNotice, setToolNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setQualityReport(null);
+    setExportsList([]);
+    setToolNotice(null);
+    let cancelled = false;
+    void fetchExports(jobId)
+      .then((items) => {
+        if (!cancelled) {
+          setExportsList(items);
+        }
+      })
+      .catch(() => undefined);
+    if (isTerminal) {
+      setLoadingQuality(true);
+      void fetchQualityReport(jobId)
+        .then((report) => {
+          if (!cancelled) {
+            setQualityReport(report);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingQuality(false);
+          }
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, isTerminal]);
+
+  const handleLoadQualityReport = () => {
+    if (loadingQuality) return;
+    setLoadingQuality(true);
+    void fetchQualityReport(jobId)
+      .then((report) => setQualityReport(report))
+      .catch(() => undefined)
+      .finally(() => setLoadingQuality(false));
+  };
+
+  const handleCreateExport = () => {
+    if (exporting) return;
+    setExporting(true);
+    setToolNotice(null);
+    void createExport({ job_id: jobId })
+      .then((res) => {
+        setExportsList(res.artifacts);
+        setToolNotice(t('exportsCreated'));
+      })
+      .catch(() => undefined)
+      .finally(() => setExporting(false));
+  };
+
+  const handleDownloadExport = (artifactId: string) => {
+    if (downloadingId) return;
+    setDownloadingId(artifactId);
+    void getExportDownloadUrl(artifactId)
+      .then((res) => {
+        if (res.download_url) {
+          window.open(res.download_url, '_blank', 'noopener,noreferrer');
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setDownloadingId(null));
+  };
+
+  const handleSaveInstructions = () => {
+    if (!instructionsText.trim() || savingInstructions) return;
+    setSavingInstructions(true);
+    setToolNotice(null);
+    void updateJobInstructions(jobId, instructionsText.trim())
+      .then(() => {
+        setToolNotice(t('instructionsSaved'));
+        onJobUpdated?.();
+      })
+      .catch(() => undefined)
+      .finally(() => setSavingInstructions(false));
+  };
+
+  const handleRefreshFx = () => {
+    if (refreshingFx) return;
+    setRefreshingFx(true);
+    setToolNotice(null);
+    void refreshJobFxSnapshot(jobId)
+      .then((res) => {
+        setToolNotice(
+          t('fxRefreshed', { newVersions: res.new_versions, unchanged: res.unchanged }),
+        );
+        onJobUpdated?.();
+      })
+      .catch(() => undefined)
+      .finally(() => setRefreshingFx(false));
+  };
+
+  return (
+    <>
+      <Divider />
+      {toolNotice ? (
+        <Alert color="teal" variant="light" withCloseButton onClose={() => setToolNotice(null)}>
+          {toolNotice}
+        </Alert>
+      ) : null}
+
+      <Stack gap="xs" className="mp-surface-subtle" p="sm">
+        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+          <Text fw={600} size="sm">
+            {t('qualityReportHeading')}
+          </Text>
+          <Button
+            size="xs"
+            variant="default"
+            loading={loadingQuality}
+            onClick={handleLoadQualityReport}
+          >
+            {t('qualityReportLoad')}
+          </Button>
+        </Group>
+        {qualityReport ? (
+          <Group gap="xs" wrap="wrap">
+            <Badge variant="light" color="teal" size="sm">
+              {t('qualityReportApproved')}: {qualityReport.approved_cards_count}
+            </Badge>
+            <Badge variant="light" color="gray" size="sm">
+              {t('qualityReportAiCost')}:{' '}
+              {qualityReport.ai_cost_actual ?? qualityReport.ai_cost_estimated ?? '—'}{' '}
+              {qualityReport.ai_cost_currency}
+            </Badge>
+            <Badge variant="outline" color="gray" size="sm">
+              {t('qualityReportTokens')}: {qualityReport.metrics.ai.input_tokens} /{' '}
+              {qualityReport.metrics.ai.output_tokens}
+            </Badge>
+          </Group>
+        ) : null}
+      </Stack>
+
+      <Stack gap="xs" className="mp-surface-subtle" p="sm">
+        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+          <Text fw={600} size="sm">
+            {t('exportsHeading')}
+          </Text>
+          <Button
+            size="xs"
+            variant="light"
+            loading={exporting}
+            disabled={busy}
+            onClick={handleCreateExport}
+          >
+            {t('exportsRun')}
+          </Button>
+        </Group>
+        {exportsList.length === 0 ? (
+          <Text size="xs" c="dimmed">
+            {t('exportsEmpty')}
+          </Text>
+        ) : (
+          exportsList.map((artifact) => (
+            <Group key={artifact.id} justify="space-between" align="center" gap="xs">
+              <Group gap="xs">
+                <Badge size="xs" variant="light">
+                  {artifact.format}
+                </Badge>
+                <Text size="xs">{artifact.template_code}</Text>
+              </Group>
+              <Button
+                size="compact-xs"
+                variant="default"
+                loading={downloadingId === artifact.id}
+                onClick={() => handleDownloadExport(artifact.id)}
+              >
+                {t('exportsDownload')}
+              </Button>
+            </Group>
+          ))
+        )}
+      </Stack>
+
+      <Stack gap="xs" className="mp-surface-subtle" p="sm">
+        <Text fw={600} size="sm">
+          {t('instructionsEditHeading')}
+        </Text>
+        <Textarea
+          size="xs"
+          minRows={2}
+          placeholder={t('instructionsEditPlaceholder')}
+          value={instructionsText}
+          onChange={(event) => setInstructionsText(event.currentTarget.value)}
+        />
+        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+          <Button
+            size="xs"
+            variant="default"
+            disabled={!instructionsText.trim() || busy}
+            loading={savingInstructions}
+            onClick={handleSaveInstructions}
+          >
+            {t('instructionsSave')}
+          </Button>
+          <Button
+            size="xs"
+            variant="light"
+            disabled={busy}
+            loading={refreshingFx}
+            onClick={handleRefreshFx}
+          >
+            {t('fxRefreshButton')}
+          </Button>
+        </Group>
+      </Stack>
+    </>
+  );
+}
