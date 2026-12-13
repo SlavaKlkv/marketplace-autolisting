@@ -123,8 +123,14 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
           aria-expanded={opened}
           style={{ width: '100%' }}
         >
-          <Group justify="space-between" align="center" wrap="nowrap" gap="xs">
-            <Group gap={6} align="center" wrap="nowrap">
+          <Group
+            justify="space-between"
+            align="center"
+            wrap="nowrap"
+            gap="xs"
+            style={{ minWidth: 0 }}
+          >
+            <Group gap={6} align="center" wrap="nowrap" style={{ flexShrink: 0 }}>
               <Text size="xs" c="dimmed" style={{ lineHeight: 1, userSelect: 'none' }}>
                 {opened ? '▾' : '▸'}
               </Text>
@@ -133,7 +139,12 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
               </Text>
             </Group>
             {!opened ? (
-              <Text size="xs" c="dimmed" truncate style={{ maxWidth: '65%' }}>
+              <Text
+                size="xs"
+                c="dimmed"
+                truncate
+                style={{ minWidth: 0, flex: '0 1 auto', maxWidth: '65%' }}
+              >
                 {sources[0].filename}
                 {sources.length > 1 ? ` +${sources.length - 1}` : ''}
               </Text>
