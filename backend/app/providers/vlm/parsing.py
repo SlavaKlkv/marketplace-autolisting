@@ -40,13 +40,14 @@ _EXTRACTION_PROMPT = (
     "4) For each distinct product photo on the page, add an entry to image_regions with normalized box_2d "
     "[ymin, xmin, ymax, xmax] in 0..1000 tightly framing the photo without page margins or text tables. "
     "5) Set role to one of: main (full product/kit view), angle (other view), detail (close-up), "
-    "kit_part (separate component like mirror/basin/cabinet), dimension_scheme (technical drawing), "
+    "kit_part (separate component of a kit), dimension_scheme (technical drawing), "
     "packaging, or noise (logo/decoration/not a product). "
     "6) In product_codes list all matching model_code or source_product_code values (or series prefix if shared); "
     "put size/color/configuration cues in variant_hint; set confidence in 0..1. "
-    "7) Capture ALL important product details in description: kit inclusions, parenthetical remarks next to the price "
-    '(e.g. "含防雾智能灯" / anti-fog smart light), and page-level product highlights/slogans '
-    "(e.g. custom mold, finish, texture). Transcribe exact dimensions, materials, and finishes from the page "
+    "7) For multi-part products or kits, list dimensions of ALL included components with their labels in the "
+    "dimensions field, not just the primary item's size. "
+    "8) Capture ALL important product details in description: kit inclusions, parenthetical remarks next to the price, "
+    "and page-level product highlights/slogans. Transcribe exact dimensions, materials, and finishes from the page "
     "without substituting values from other products."
 )
 
