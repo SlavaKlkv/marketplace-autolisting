@@ -1,5 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Checkbox, Group, Stack, Text, Tooltip } from '@mantine/core';
+import { useEffect, useId, useMemo, useState } from 'react';
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Checkbox,
+  Collapse,
+  Group,
+  Stack,
+  Text,
+  Tooltip,
+} from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
@@ -17,6 +28,29 @@ import {
 import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
 
 const CARDS_PER_PAGE = 10;
+
+function ChevronIcon({ opened }: { opened: boolean }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{
+        flexShrink: 0,
+        transform: opened ? 'rotate(180deg)' : 'rotate(0deg)',
+        transition: 'transform 150ms ease',
+      }}
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
 
 interface JobReviewSectionProps {
   progress: JobProgress | null;
@@ -64,6 +98,8 @@ export function JobReviewSection({
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
+  const [cardsCollapsed, setCardsCollapsed] = useState(false);
+  const cardsRegionId = useId();
   const currentJobId = progress?.job_id ?? null;
   const isTerminal = progress?.is_terminal ?? false;
 
@@ -204,7 +240,7 @@ export function JobReviewSection({
               />
             ) : null}
 
-            <Group px="sm" py={2}>
+            <Group justify="space-between" align="center" wrap="nowrap" px="sm" py={2}>
               <Checkbox
                 size="sm"
                 label={t('selectAllCards')}
@@ -213,103 +249,119 @@ export function JobReviewSection({
                 disabled={busy}
                 onChange={(event) => onToggleAllSelection(event.currentTarget.checked)}
               />
+              <Button
+                type="button"
+                variant="subtle"
+                size="xs"
+                color="gray"
+                aria-expanded={!cardsCollapsed}
+                aria-controls={cardsRegionId}
+                rightSection={<ChevronIcon opened={!cardsCollapsed} />}
+                onClick={() => setCardsCollapsed((prev) => !prev)}
+              >
+                {cardsCollapsed ? t('expandCardsList') : t('collapseCardsList')}
+              </Button>
             </Group>
 
-            <div className="mp-cards-grid">
-              {pageCards.map((card) => {
-                const approval = getApprovalStatusMeta(card.approval_status, t);
-                const publication = publicationsByCard[card.card_id];
-                const pubMeta = publication
-                  ? getPublicationStatusMeta(publication.status, t)
-                  : null;
-                const isActive = activeCardId === card.card_id;
-                return (
-                  <Stack
-                    key={card.card_id}
-                    role="button"
-                    tabIndex={0}
-                    aria-current={isActive ? 'true' : undefined}
-                    gap="sm"
-                    p="sm"
-                    className="mp-surface-subtle mp-surface-clickable"
-                    style={isActive ? { borderColor: 'var(--accent)' } : undefined}
-                    onClick={() => onOpenCard(card.card_id)}
-                    onKeyDown={(event) => {
-                      if (
-                        event.target === event.currentTarget &&
-                        (event.key === 'Enter' || event.key === ' ')
-                      ) {
-                        event.preventDefault();
-                        onOpenCard(card.card_id);
-                      }
-                    }}
-                  >
-                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, width: '100%' }}>
-                      <div onClick={(event) => event.stopPropagation()}>
-                        <Checkbox
-                          aria-label={card.title ?? t('cardUntitled')}
-                          checked={selectedIds.includes(card.card_id)}
-                          onChange={(event) =>
-                            onToggleSelection(card.card_id, event.currentTarget.checked)
+            <Collapse in={!cardsCollapsed} id={cardsRegionId}>
+              <Stack gap="sm">
+                <div className="mp-cards-grid">
+                  {pageCards.map((card) => {
+                    const approval = getApprovalStatusMeta(card.approval_status, t);
+                    const publication = publicationsByCard[card.card_id];
+                    const pubMeta = publication
+                      ? getPublicationStatusMeta(publication.status, t)
+                      : null;
+                    const isActive = activeCardId === card.card_id;
+                    return (
+                      <Stack
+                        key={card.card_id}
+                        role="button"
+                        tabIndex={0}
+                        aria-current={isActive ? 'true' : undefined}
+                        gap="sm"
+                        p="sm"
+                        className="mp-surface-subtle mp-surface-clickable"
+                        style={isActive ? { borderColor: 'var(--accent)' } : undefined}
+                        onClick={() => onOpenCard(card.card_id)}
+                        onKeyDown={(event) => {
+                          if (
+                            event.target === event.currentTarget &&
+                            (event.key === 'Enter' || event.key === ' ')
+                          ) {
+                            event.preventDefault();
+                            onOpenCard(card.card_id);
                           }
-                        />
-                      </div>
-                      <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                        <Text size="sm" fw={500} truncate>
-                          {card.title ?? t('cardUntitled')}
-                        </Text>
-                        {card.price ? (
-                          <Text size="xs" c="dimmed">
-                            {card.price.amount} {card.price.currency}
-                          </Text>
-                        ) : null}
-                      </Stack>
-                    </Group>
-
-                    <Group gap="xs" wrap="wrap" style={{ minWidth: 0, paddingLeft: 36 }}>
-                      {pubMeta ? (
-                        <Badge color={pubMeta.color} variant="light" size="sm">
-                          {pubMeta.label}
-                        </Badge>
-                      ) : null}
-                      {publication?.listing_url ? (
-                        <Anchor
-                          href={publication.listing_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          size="xs"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {t('marketOpenListing')}
-                        </Anchor>
-                      ) : null}
-                      <Badge
-                        color={approval.color}
-                        variant="light"
-                        size="sm"
-                        style={{ flexShrink: 0 }}
+                        }}
                       >
-                        {approval.label}
-                      </Badge>
-                    </Group>
-                  </Stack>
-                );
-              })}
-            </div>
+                        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, width: '100%' }}>
+                          <div onClick={(event) => event.stopPropagation()}>
+                            <Checkbox
+                              aria-label={card.title ?? t('cardUntitled')}
+                              checked={selectedIds.includes(card.card_id)}
+                              onChange={(event) =>
+                                onToggleSelection(card.card_id, event.currentTarget.checked)
+                              }
+                            />
+                          </div>
+                          <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
+                            <Text size="sm" fw={500} truncate>
+                              {card.title ?? t('cardUntitled')}
+                            </Text>
+                            {card.price ? (
+                              <Text size="xs" c="dimmed">
+                                {card.price.amount} {card.price.currency}
+                              </Text>
+                            ) : null}
+                          </Stack>
+                        </Group>
 
-            <ListPagination
-              page={page}
-              totalPages={totalPages}
-              pageSize={pageSize}
-              totalItems={cards.length}
-              onChange={setPage}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
-              size="sm"
-              ariaLabel={t('cardsListLabel')}
-            />
+                        <Group gap="xs" wrap="wrap" style={{ minWidth: 0, paddingLeft: 36 }}>
+                          {pubMeta ? (
+                            <Badge color={pubMeta.color} variant="light" size="sm">
+                              {pubMeta.label}
+                            </Badge>
+                          ) : null}
+                          {publication?.listing_url ? (
+                            <Anchor
+                              href={publication.listing_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              size="xs"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {t('marketOpenListing')}
+                            </Anchor>
+                          ) : null}
+                          <Badge
+                            color={approval.color}
+                            variant="light"
+                            size="sm"
+                            style={{ flexShrink: 0 }}
+                          >
+                            {approval.label}
+                          </Badge>
+                        </Group>
+                      </Stack>
+                    );
+                  })}
+                </div>
+
+                <ListPagination
+                  page={page}
+                  totalPages={totalPages}
+                  pageSize={pageSize}
+                  totalItems={cards.length}
+                  onChange={setPage}
+                  onPageSizeChange={(nextSize) => {
+                    setPageSize(nextSize);
+                    setPage(1);
+                  }}
+                  size="sm"
+                  ariaLabel={t('cardsListLabel')}
+                />
+              </Stack>
+            </Collapse>
           </Stack>
         ) : isCancelled ? (
           <Alert color="gray" variant="light">
