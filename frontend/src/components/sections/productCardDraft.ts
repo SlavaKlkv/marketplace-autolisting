@@ -210,6 +210,128 @@ export function formatAttributeLabel(key: string, t: TFunction): string {
   return i18nKey ? t(i18nKey) : key;
 }
 
+interface FieldOriginBaselineEntry {
+  value: unknown;
+  origin?: string | null;
+}
+
+function readFieldOriginBaselines(
+  payload: Record<string, unknown>,
+): Record<string, FieldOriginBaselineEntry> {
+  const raw = payload.field_origin_baselines;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, FieldOriginBaselineEntry> = {};
+  for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (entry && typeof entry === 'object' && !Array.isArray(entry) && 'value' in entry) {
+      const typed = entry as Record<string, unknown>;
+      result[key] = {
+        value: typed.value,
+        origin: typeof typed.origin === 'string' ? typed.origin : null,
+      };
+    }
+  }
+  return result;
+}
+
+function normalizePriceForBaseline(
+  amountRaw: string,
+  currencyRaw: string,
+): { amount: string; currency: string } | null {
+  const trimmed = amountRaw.trim().replace(/\s+/g, '').replace(',', '.');
+  if (!trimmed) {
+    return null;
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) {
+    return { amount: trimmed, currency: currencyRaw.trim().toUpperCase() };
+  }
+  const normalizedAmount = String(num);
+  return { amount: normalizedAmount, currency: currencyRaw.trim().toUpperCase() };
+}
+
+function arePriceValuesEqual(
+  current: { amount: string; currency: string } | null,
+  baseline: unknown,
+): boolean {
+  if (current === null) {
+    return baseline === null || baseline === undefined;
+  }
+  if (!baseline || typeof baseline !== 'object' || Array.isArray(baseline)) {
+    return false;
+  }
+  const baseObj = baseline as Record<string, unknown>;
+  const baseNormalized = normalizePriceForBaseline(
+    typeof baseObj.amount === 'string' ? baseObj.amount : '',
+    typeof baseObj.currency === 'string' ? baseObj.currency : '',
+  );
+  if (!baseNormalized) {
+    return false;
+  }
+  return current.amount === baseNormalized.amount && current.currency === baseNormalized.currency;
+}
+
+/**
+ * Вычисляет актуальный origin поля с учётом baseline:
+ * при отклонении от baseline показывает USER_INPUT, при возврате — восстанавливает предыдущий origin.
+ */
+export function resolveEffectiveFieldOrigin(
+  cardDetail: CardDetail,
+  draft: CardDraft,
+  initialDraft: CardDraft,
+  fieldKey: string,
+  currentOrigin: string | undefined,
+): string | undefined {
+  const baselines = readFieldOriginBaselines(cardDetail.payload);
+  const baseline = baselines[fieldKey];
+
+  if (fieldKey === 'price') {
+    const currentPrice = normalizePriceForBaseline(draft.priceAmount, draft.priceCurrency);
+    if (baseline) {
+      return arePriceValuesEqual(currentPrice, baseline.value)
+        ? (baseline.origin ?? undefined)
+        : 'USER_INPUT';
+    }
+    const initialPrice = normalizePriceForBaseline(
+      initialDraft.priceAmount,
+      initialDraft.priceCurrency,
+    );
+    return arePriceValuesEqual(currentPrice, initialPrice) ? currentOrigin : 'USER_INPUT';
+  }
+
+  let currentText = '';
+  let initialText = '';
+  if (fieldKey === 'title') {
+    currentText = draft.title.trim();
+    initialText = initialDraft.title.trim();
+  } else if (fieldKey === 'description') {
+    currentText = draft.description.trim();
+    initialText = initialDraft.description.trim();
+  } else if (fieldKey === 'category') {
+    currentText = draft.category.trim();
+    initialText = initialDraft.category.trim();
+  } else if (fieldKey === 'attributes.brand') {
+    currentText = draft.brand.trim();
+    initialText = initialDraft.brand.trim();
+  } else if (fieldKey === 'attributes.sku') {
+    currentText = draft.sku.trim();
+    initialText = initialDraft.sku.trim();
+  } else if (fieldKey.startsWith('attributes.')) {
+    const attrKey = fieldKey.slice('attributes.'.length);
+    currentText = (draft.extraAttributes[attrKey] ?? '').trim();
+    initialText = (initialDraft.extraAttributes[attrKey] ?? '').trim();
+  } else {
+    return currentOrigin;
+  }
+
+  if (baseline) {
+    const baselineText = typeof baseline.value === 'string' ? baseline.value.trim() : '';
+    return currentText === baselineText ? (baseline.origin ?? undefined) : 'USER_INPUT';
+  }
+  return currentText === initialText ? currentOrigin : 'USER_INPUT';
+}
+
 export function buildCardEditPatch(
   cardDetail: CardDetail,
   locale: CardLocaleCode,

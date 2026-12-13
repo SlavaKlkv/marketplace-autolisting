@@ -319,7 +319,7 @@ describe('CardDetailSection', () => {
 
     // Валидное редактирование всех основных полей
     fireEvent.change(titleInput, { target: { value: 'Автомат дифференциальный' } });
-    fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '1490.50' } });
+    fireEvent.change(screen.getByLabelText(/^Цена/), { target: { value: '1490.50' } });
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'USD' })).toBeInTheDocument();
     });
@@ -933,6 +933,56 @@ describe('CardDetailSection', () => {
     expect(titleInput).not.toBeDisabled();
     expect(descInput).not.toBeDisabled();
     expect(priceInput).not.toBeDisabled();
+  });
+
+  it('меняет бейдж origin на USER_INPUT при правке и возвращает предыдущий статус при возврате к baseline', () => {
+    const detailWithOrigins: CardDetail = {
+      ...cardDetail,
+      field_origins: {
+        title: 'GENERATED',
+        description: 'USER_INPUT',
+      },
+      payload: {
+        ...cardDetail.payload,
+        field_origin_baselines: {
+          description: { value: 'Исходное описание', origin: 'DETERMINISTIC' },
+        },
+      },
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={detailWithOrigins}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={detailWithOrigins.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    // Изначально у title — Сгенерировано ИИ, у description — Вручную.
+    const titleInput = screen.getByLabelText(/Название/);
+    expect(screen.getByText('Сгенерировано ИИ')).toBeInTheDocument();
+
+    // Редактируем title → статус сразу переключается на Вручную.
+    fireEvent.change(titleInput, { target: { value: 'Новое название' } });
+    expect(screen.queryByText('Сгенерировано ИИ')).not.toBeInTheDocument();
+
+    // Возвращаем title к исходному значению (с пробелами) → статус возвращается в Сгенерировано ИИ.
+    fireEvent.change(titleInput, { target: { value: '  Локаль  ' } });
+    expect(screen.getByText('Сгенерировано ИИ')).toBeInTheDocument();
+
+    // Возвращаем ранее сохранённое description к сохранённому baseline → статус возвращается в «По правилу».
+    const descInput = screen.getByLabelText(/Описание/);
+    fireEvent.change(descInput, { target: { value: 'Исходное описание' } });
+    expect(screen.getByText('По правилу')).toBeInTheDocument();
   });
 
   it('показывает уведомление о результате обновления курсов валют в карточке', async () => {

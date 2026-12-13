@@ -111,10 +111,13 @@ def test_edit_with_stale_expected_version_is_blocked(session: Session, make_card
 
 def test_noop_edit_does_not_create_version(session: Session, make_card: Callable[..., ProductCard]) -> None:
     card = make_card()
-    result = cv.edit_card(session, card.card_id, field_edits={"title": card.payload["fields"]["title"]})
-    # Значение совпало, но происхождение меняется на USER_INPUT → это реальная правка
-    assert result.created
-    again = cv.edit_card(session, card.card_id, field_edits={"title": card.payload["fields"]["title"]})
+    # Значение совпало с baseline — происхождение не меняется, новая версия не создаётся.
+    noop = cv.edit_card(session, card.card_id, field_edits={"title": card.payload["fields"]["title"]})
+    assert not noop.created and noop.card.version == 1
+    # Реальная правка создаёт версию, а повторная отправка того же значения — нет.
+    edited = cv.edit_card(session, card.card_id, field_edits={"title": "Другой заголовок"})
+    assert edited.created and edited.card.version == 2
+    again = cv.edit_card(session, card.card_id, field_edits={"title": "Другой заголовок"})
     assert not again.created and again.card.version == 2
 
 
@@ -418,3 +421,64 @@ def test_regenerate_single_field_preserves_other_locale_fields(
     ru_locale = next(row for row in cv.list_locales(session, result.card) if row.locale == "ru")
     assert ru_locale.title == "Сгенерированный ранее заголовок"
     assert ru_locale.fields.get("bullets") == ["Старый буллит"]
+
+
+def test_edit_card_restores_previous_origin_when_reverted_to_baseline(
+    session: Session, make_card: Callable[..., ProductCard]
+) -> None:
+    """Возврат поля к исходному значению (baseline) восстанавливает предыдущий field_origin."""
+    card = make_card()
+    original_title = card.payload["fields"]["title"]
+    original_title_origin = card.payload["field_origins"]["title"]
+    original_price = card.payload["price"]
+    original_price_origin = card.payload["field_origins"]["price"]
+    original_brand = card.payload["fields"]["attributes"]["brand"]
+    original_brand_origin = card.payload["field_origins"]["attributes.brand"]
+
+    # Изменение только пробелов не переводит статус в USER_INPUT.
+    ws_only = cv.edit_card(session, card.card_id, field_edits={"title": f"  {original_title}  "})
+    assert ws_only.card.payload["field_origins"]["title"] == original_title_origin
+    assert "field_origin_baselines" not in ws_only.card.payload
+
+    # Реальная правка переводит поля в USER_INPUT и запоминает baseline.
+    edited = cv.edit_card(
+        session,
+        card.card_id,
+        field_edits={"title": "Новое название", "attributes": {"brand": "ДругойБренд"}},
+        price={"amount": "9999", "currency": "RUB"},
+    )
+    assert edited.created
+    assert edited.card.payload["field_origins"]["title"] == "USER_INPUT"
+    assert edited.card.payload["field_origins"]["price"] == "USER_INPUT"
+    assert edited.card.payload["field_origins"]["attributes.brand"] == "USER_INPUT"
+    assert edited.card.payload["field_origin_baselines"]["title"]["origin"] == original_title_origin
+
+    # Возврат к исходным значениям восстанавливает исходные статусы и очищает baseline.
+    reverted = cv.edit_card(
+        session,
+        card.card_id,
+        field_edits={"title": f" {original_title} ", "attributes": {"brand": original_brand}},
+        price={"amount": original_price["amount"], "currency": original_price["currency"]},
+    )
+    assert reverted.created
+    assert reverted.card.payload["field_origins"]["title"] == original_title_origin
+    assert reverted.card.payload["field_origins"]["price"] == original_price_origin
+    assert reverted.card.payload["field_origins"]["attributes.brand"] == original_brand_origin
+    assert "field_origin_baselines" not in reverted.card.payload
+
+
+def test_regeneration_resets_field_origin_baseline(session: Session, make_card: Callable[..., ProductCard]) -> None:
+    """Перегенерация поля сбрасывает сохранённый baseline этого поля."""
+    card = make_card()
+    edited = cv.edit_card(session, card.card_id, field_edits={"description": "Ручное описание"})
+    assert "description" in edited.card.payload["field_origin_baselines"]
+
+    class _DescGenerator:
+        def generate(self, **kwargs: Any) -> dict[str, Any]:
+            return {"description": "Свежее сгенерированное описание."}
+
+    agent = CardContentAgent(load_profile(), generator=_DescGenerator())
+    regen = cv.regenerate_fields(session, card.card_id, ["description"], agent=agent, locale="ru")
+    assert regen.created
+    assert regen.card.payload["field_origins"]["description"] != "USER_INPUT"
+    assert "description" not in (regen.card.payload.get("field_origin_baselines") or {})
