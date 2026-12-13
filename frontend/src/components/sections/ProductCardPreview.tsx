@@ -51,6 +51,7 @@ interface ProductCardPreviewProps {
   onNextCard?: () => void;
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
+  regeneratingField?: RegeneratableCardField | null;
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
   onDeletePhoto: (mediaId: string) => void;
@@ -162,6 +163,7 @@ export function ProductCardPreview({
   onNextCard,
   onSaveEdit,
   onRegenerateField,
+  regeneratingField = null,
   onUploadPhotos,
   onSetPrimaryPhoto,
   onDeletePhoto,
@@ -348,6 +350,7 @@ export function ProductCardPreview({
                     variant="subtle"
                     aria-label={t('regenerateTitleAria')}
                     disabled={busy || isDirty}
+                    loading={regeneratingField === 'title'}
                     onClick={() => onRegenerateField('title')}
                   >
                     <span aria-hidden="true">↻</span>
@@ -445,6 +448,7 @@ export function ProductCardPreview({
                     variant="subtle"
                     aria-label={t('regenerateDescriptionAria')}
                     disabled={busy || isDirty}
+                    loading={regeneratingField === 'description'}
                     onClick={() => onRegenerateField('description')}
                   >
                     <span aria-hidden="true">↻</span>

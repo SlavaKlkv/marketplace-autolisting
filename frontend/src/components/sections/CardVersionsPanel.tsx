@@ -36,6 +36,7 @@ export function CardVersionsPanel({
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<CardVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
+  const [regeneratingAll, setRegeneratingAll] = useState(false);
 
   useEffect(() => {
     setVersions([]);
@@ -72,17 +73,20 @@ export function CardVersionsPanel({
           size="xs"
           variant="default"
           disabled={busy}
-          loading={busy}
-          onClick={() =>
-            void onCardAction(async () => {
-              await regenerateCard(cardId, {
-                expected_version: guard.version,
-                expected_fingerprint: guard.fingerprint,
-                fields: [...ALL_REGENERATABLE_CARD_FIELDS],
-                locale,
-              });
-            }, t('cardRegenerated'))
-          }
+          loading={regeneratingAll}
+          onClick={() => {
+            setRegeneratingAll(true);
+            void Promise.resolve(
+              onCardAction(async () => {
+                await regenerateCard(cardId, {
+                  expected_version: guard.version,
+                  expected_fingerprint: guard.fingerprint,
+                  fields: [...ALL_REGENERATABLE_CARD_FIELDS],
+                  locale,
+                });
+              }, t('cardRegenerated')),
+            ).finally(() => setRegeneratingAll(false));
+          }}
         >
           {t('regenerateCard')}
         </Button>

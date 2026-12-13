@@ -108,6 +108,7 @@ export function CardDetailSection({
   );
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
+  const [regeneratingField, setRegeneratingField] = useState<RegeneratableCardField | null>(null);
 
   const cardPriceCurrency =
     typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
@@ -210,14 +211,17 @@ export function CardDetailSection({
   };
 
   const handleRegenerateField = (field: RegeneratableCardField) => {
-    void onCardAction(async () => {
-      await regenerateCard(cardDetail.card_id, {
-        expected_version: guard.version,
-        expected_fingerprint: guard.fingerprint,
-        fields: [field],
-        locale,
-      });
-    }, t('cardFieldRegenerated'));
+    setRegeneratingField(field);
+    void Promise.resolve(
+      onCardAction(async () => {
+        await regenerateCard(cardDetail.card_id, {
+          expected_version: guard.version,
+          expected_fingerprint: guard.fingerprint,
+          fields: [field],
+          locale,
+        });
+      }, t('cardFieldRegenerated')),
+    ).finally(() => setRegeneratingField(null));
   };
 
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
@@ -245,6 +249,7 @@ export function CardDetailSection({
           onNextCard={onNextCard}
           onSaveEdit={handleSaveEdit}
           onRegenerateField={handleRegenerateField}
+          regeneratingField={regeneratingField}
           fxRates={fxData?.rates ?? null}
           fxBase={fxData?.base ?? null}
           fxLoading={fxLoading}
