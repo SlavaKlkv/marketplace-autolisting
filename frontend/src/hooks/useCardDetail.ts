@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fetchCard, type CardDetail, type CardLocaleCode } from '../api/client';
+import { ensureCardLocale, fetchCard, type CardDetail, type CardLocaleCode } from '../api/client';
 
 const SUPPORTED_CARD_LOCALES: ReadonlySet<CardLocaleCode> = new Set(['ru', 'en', 'zh-CN']);
 
@@ -19,14 +19,17 @@ export function useCardDetail(activeCardId: string | null) {
   const [locale, setLocale] = useState<CardLocaleCode>(() => resolveInitialLocale(i18n.language));
   const [requestText, setRequestText] = useState('');
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
+  const requestedLocalesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!activeCardId) {
       setCardDetail(null);
       setClarificationAnswers({});
+      requestedLocalesRef.current.clear();
       return;
     }
     setLoadError(null);
+    requestedLocalesRef.current.clear();
     void fetchCard(activeCardId)
       .then((detail) => {
         setCardDetail(detail);
@@ -36,6 +39,29 @@ export function useCardDetail(activeCardId: string | null) {
         setLoadError(error instanceof Error ? error.message : t('uploadFailed'));
       });
   }, [activeCardId, t]);
+
+  useEffect(() => {
+    if (!cardDetail) {
+      return;
+    }
+    if (cardDetail.locales.some((item) => item.locale === locale)) {
+      return;
+    }
+    const key = `${cardDetail.card_id}:${cardDetail.version}:${locale}`;
+    if (requestedLocalesRef.current.has(key)) {
+      return;
+    }
+    requestedLocalesRef.current.add(key);
+    void ensureCardLocale(cardDetail.card_id, locale)
+      .then((updated) => {
+        setCardDetail((current) =>
+          current && current.card_id === updated.card_id ? updated : current,
+        );
+      })
+      .catch(() => {
+        requestedLocalesRef.current.delete(key);
+      });
+  }, [cardDetail, locale]);
 
   const activeLocale = useMemo(
     () => cardDetail?.locales.find((item) => item.locale === locale) ?? cardDetail?.locales[0],

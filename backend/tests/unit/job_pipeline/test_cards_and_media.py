@@ -104,6 +104,9 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
             if schema_name == "TranslationResult":
                 target = payload["target_language"]
                 return {"text": f"[{target}] {payload['text']}"}
+            if schema_name == "BatchTranslationResult":
+                target = payload["target_language"]
+                return {"items": {k: f"[{target}] {v}" for k, v in payload["items"].items()}}
             raise AssertionError(f"Unexpected schema: {schema_name}")
 
     monkeypatch.setattr("app.services.job_pipeline.cards.OpenRouterChatProvider", _FakeTextProvider)
@@ -125,9 +128,20 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
     )
     assert count == 1
     locales = {row.locale: row for row in session.execute(select(ProductCardLocale)).scalars()}
+    assert set(locales) == {"ru"}
     assert locales["ru"].title == "CHINT Выключатель дифференциального тока"
     assert locales["ru"].description == "Белый выключатель CHINT с фиолетовым переключателем"
     assert locales["ru"].original_title == "Leakage Circuit Breaker"
+
+    # Ленивый перевод остальных локалей по запросу.
+    from app.services.card_versioning import ensure_card_locale
+    from app.services.localization import ProviderTextTranslator
+
+    card_row = session.execute(select(ProductCard)).scalar_one()
+    translator = ProviderTextTranslator(_FakeTextProvider())
+    ensure_card_locale(session, card_row.card_id, "en", translator=translator)
+    ensure_card_locale(session, card_row.card_id, "zh-CN", translator=translator)
+    locales = {row.locale: row for row in session.execute(select(ProductCardLocale)).scalars()}
     assert locales["en"].title == "Leakage Circuit Breaker"
     assert locales["zh-CN"].title == "[zh-CN] Leakage Circuit Breaker"
 

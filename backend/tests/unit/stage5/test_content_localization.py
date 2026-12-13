@@ -158,11 +158,20 @@ class _Provider:
 
     def __init__(self, response: Any) -> None:
         self.response = response
+        self.calls = 0
 
     def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
-        assert schema_name == "TranslationResult"
+        self.calls += 1
+        assert schema_name in {"TranslationResult", "BatchTranslationResult"}
         if isinstance(self.response, Exception):
             raise self.response
+        if schema_name == "BatchTranslationResult":
+            target_language = payload["target_language"]
+            translated_items: dict[str, Any] = {}
+            for key, text in payload["items"].items():
+                item_payload = {"text": text, "target_language": target_language}
+                translated_items[key] = self.response(item_payload) if callable(self.response) else self.response
+            return {"items": translated_items}
         return {"text": self.response(payload) if callable(self.response) else self.response}
 
 
@@ -222,7 +231,7 @@ def test_readiness_checks() -> None:
             **base,
             "payload": {"fields": {}, "media": {"excluded": ["a", "b"]}},
             "category_code": "UNCATEGORIZED",
-            "locales": locales[:1],
+            "locales": [],
             "open_blocking_clarifications": 2,
             "approval_current": False,
         }
@@ -422,3 +431,38 @@ def test_build_locales_translates_bullets_and_attributes_preserving_brand() -> N
     en_fields = locales["en"]["fields"]
     assert en_fields["attributes"]["color"] == "Black"
     assert en_fields["attributes"]["material"] == "Mesh"
+
+
+def test_batch_translation_uses_single_call_per_locale_and_lazy_ensure(session: Session, make_card: Any) -> None:
+    """Батч-перевод делает 1 вызов на локаль, а ensure_card_locale лениво достраивает и кеширует локаль."""
+    from app.services.card_versioning import ensure_card_locale, list_locales
+
+    provider = _Provider(lambda p: f"[{p['target_language']}] {p['text']}")
+    translator = ProviderTextTranslator(provider)
+    payload = _payload(
+        {
+            "title": "Office Chair",
+            "description": "Ergonomic chair for office",
+            "color": "Black",
+            "material": "Mesh",
+        }
+    )
+    only_ru = build_locales(payload, profile=load_profile(), translator=translator, target_locales=["ru"])
+    assert len(only_ru) == 1 and only_ru[0]["locale"] == "ru"
+    assert provider.calls == 1
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair", "color": "Black"})
+    # Удалим zh-CN, имитируя карточку, созданную только на одной локали.
+    for row in list(list_locales(session, card)):
+        if row.locale == "zh-CN":
+            session.delete(row)
+    session.flush()
+
+    provider.calls = 0
+    ensure_card_locale(session, card.card_id, "zh-CN", profile=load_profile(), translator=translator)
+    assert provider.calls == 1
+    assert any(row.locale == "zh-CN" for row in list_locales(session, card))
+
+    # Повторный вызов берёт локаль из кеша БД без обращения к модели.
+    ensure_card_locale(session, card.card_id, "zh-CN", profile=load_profile(), translator=translator)
+    assert provider.calls == 1

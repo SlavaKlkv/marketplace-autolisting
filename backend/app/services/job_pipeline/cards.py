@@ -281,7 +281,12 @@ def generate_cards_for_job(
                     "excluded": list(media_cfg.get("excluded") or []),
                 }
         translator = ProviderTextTranslator(provider) if provider is not None else None
-        locales = build_locales(generated_card.card.payload, profile=profile, translator=translator)
+        locales = build_locales(
+            generated_card.card.payload,
+            profile=profile,
+            translator=translator,
+            target_locales=[target_locale] if provider is not None else None,
+        )
         return generated_card, locales
 
     created_cards: list[ProductCard] = []
