@@ -43,7 +43,11 @@ _EXTRACTION_PROMPT = (
     "kit_part (separate component like mirror/basin/cabinet), dimension_scheme (technical drawing), "
     "packaging, or noise (logo/decoration/not a product). "
     "6) In product_codes list all matching model_code or source_product_code values (or series prefix if shared); "
-    "put size/color/configuration cues in variant_hint; set confidence in 0..1."
+    "put size/color/configuration cues in variant_hint; set confidence in 0..1. "
+    "7) Capture ALL important product details in description: kit inclusions, parenthetical remarks next to the price "
+    '(e.g. "含防雾智能灯" / anti-fog smart light), and page-level product highlights/slogans '
+    "(e.g. custom mold, finish, texture). Transcribe exact dimensions, materials, and finishes from the page "
+    "without substituting values from other products."
 )
 
 
