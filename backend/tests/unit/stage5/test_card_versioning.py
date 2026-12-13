@@ -392,3 +392,29 @@ def test_regenerate_fields_forwards_job_task_instructions(
     spy_agent = CardContentAgent(load_profile(), generator=_SpyGenerator())
     cv.regenerate_fields(session, card.card_id, ["title"], agent=spy_agent)
     assert seen == ["выделить бренд"]
+
+
+def test_regenerate_single_field_preserves_other_locale_fields(
+    session: Session, make_card: Callable[..., ProductCard]
+) -> None:
+    """Адресная перегенерация одного поля не перезаписывает остальные поля в локалях."""
+    card = make_card()
+    # Имитируем ранее сгенерированный AI-заголовок в локалях (без user_edited).
+    for row in cv.list_locales(session, card):
+        if row.locale == "ru":
+            row.title = "Сгенерированный ранее заголовок"
+            row.fields = {**row.fields, "bullets": ["Старый буллит"]}
+    session.flush()
+
+    class _DescOnlyGenerator:
+        def generate(self, **kwargs: Any) -> dict[str, Any]:
+            facts = kwargs["facts"]
+            return {"description": f"{facts.get('title', 'Товар')} — обновлённое описание из подтверждённых фактов."}
+
+    agent = CardContentAgent(load_profile(), generator=_DescOnlyGenerator())
+    result = cv.regenerate_fields(session, card.card_id, ["description"], agent=agent, locale="ru")
+    assert result.created
+    assert "обновлённое описание" in result.card.payload["fields"]["description"]
+    ru_locale = next(row for row in cv.list_locales(session, result.card) if row.locale == "ru")
+    assert ru_locale.title == "Сгенерированный ранее заголовок"
+    assert ru_locale.fields.get("bullets") == ["Старый буллит"]
