@@ -41,11 +41,26 @@ export function CardVersionsPanel({
   const [versions, setVersions] = useState<CardVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [localRegeneratingAll, setLocalRegeneratingAll] = useState(false);
+  const [regeneratedAll, setRegeneratedAll] = useState(false);
   const regeneratingAll = controlledRegeneratingAll ?? localRegeneratingAll;
   const setRegeneratingAll = (next: boolean) => {
     setLocalRegeneratingAll(next);
     onRegeneratingAllChange?.(next);
   };
+
+  useEffect(() => {
+    setRegeneratedAll(false);
+  }, [cardId]);
+
+  useEffect(() => {
+    if (!regeneratedAll) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setRegeneratedAll(false);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [regeneratedAll]);
 
   useEffect(() => {
     setVersions([]);
@@ -77,13 +92,14 @@ export function CardVersionsPanel({
 
   return (
     <>
-      <Group gap="xs" wrap="wrap">
+      <Group gap="xs" wrap="wrap" align="center">
         <Button
           size="xs"
           variant="default"
           disabled={busy}
           loading={regeneratingAll}
           onClick={() => {
+            setRegeneratedAll(false);
             setRegeneratingAll(true);
             void Promise.resolve(
               onCardAction(async () => {
@@ -93,8 +109,14 @@ export function CardVersionsPanel({
                   fields: [...ALL_REGENERATABLE_CARD_FIELDS],
                   locale,
                 });
-              }, t('cardRegenerated')),
-            ).finally(() => setRegeneratingAll(false));
+              }),
+            )
+              .then((ok) => {
+                if (ok) {
+                  setRegeneratedAll(true);
+                }
+              })
+              .finally(() => setRegeneratingAll(false));
           }}
         >
           {t('regenerateCard')}
@@ -107,6 +129,12 @@ export function CardVersionsPanel({
         >
           {versionsOpen ? t('cardVersionsHide') : t('cardVersionsShow')}
         </Button>
+        {regeneratedAll ? (
+          <span className="mp-field-status" role="status" aria-live="polite">
+            <span className="mp-field-status-dot" aria-hidden="true" />
+            {t('cardRegenerated')}
+          </span>
+        ) : null}
       </Group>
 
       <Collapse in={versionsOpen}>

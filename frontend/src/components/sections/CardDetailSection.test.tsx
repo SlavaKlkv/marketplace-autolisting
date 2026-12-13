@@ -786,6 +786,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
+    expect(await screen.findByText('Карточка перегенерирована')).toBeInTheDocument();
+    expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать название' }));
     await waitFor(() =>
@@ -796,7 +798,7 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByRole('status')).toHaveTextContent('Поле перегенерировано');
+    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
@@ -808,7 +810,7 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByRole('status')).toHaveTextContent('Поле перегенерировано');
+    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
   });
 
