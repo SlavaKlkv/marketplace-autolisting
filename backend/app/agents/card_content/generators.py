@@ -99,7 +99,18 @@ def label(key: str, locale: str) -> str:
 
 
 _NON_ATTRIBUTE_FACT_KEYS: frozenset[str] = frozenset(
-    {"title", "description", "price", "currency", "sku", "source_product_code", "gtin", "category", "language"}
+    {
+        "title",
+        "description",
+        "source_context",
+        "price",
+        "currency",
+        "sku",
+        "source_product_code",
+        "gtin",
+        "category",
+        "language",
+    }
 )
 
 
@@ -213,7 +224,9 @@ class ProviderCardGenerator:
                 "На языке оригинала оставляй только устоявшиеся технические аббревиатуры/стандарты "
                 "и, там где это уместно, названия брендов и коды моделей. "
                 "Не добавляй чисел, характеристик и утверждений, которых нет в фактах; не пиши "
-                "вычисленных чисел (например, «комплект из N предметов»), если этого числа нет в фактах."
+                "вычисленных чисел (например, «комплект из N предметов»), если этого числа нет в фактах. "
+                "Если в фактах передано техническое поле source_context, используй полезные детали из него "
+                "для обогащения названия и описания, не копируя его дословно и не перенося в характеристики."
             )
         ]
         if "title" in fields:

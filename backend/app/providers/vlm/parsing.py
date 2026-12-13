@@ -19,6 +19,7 @@ _VLM_PRODUCT_FIELDS: tuple[str, ...] = (
     "material",
     "color",
     "category",
+    "source_context",
 )
 
 _VALID_IMAGE_ROLES: frozenset[str] = frozenset(
@@ -30,7 +31,7 @@ _EXTRACTION_PROMPT = (
     "Return ONLY a JSON object of shape: "
     '{"products": [{"title": "", "model_code": "", "source_product_code": "", '
     '"brand": "", "price": "", "currency": "", "description": "", '
-    '"dimensions": "", "material": "", "color": "", "category": ""}], '
+    '"dimensions": "", "material": "", "color": "", "category": "", "source_context": ""}], '
     '"image_regions": [{"box_2d": [0, 0, 1000, 1000], "product_codes": [], '
     '"variant_hint": "", "role": "main", "confidence": 0.9, "visual_summary": ""}]}. '
     "Rules: "
@@ -46,9 +47,10 @@ _EXTRACTION_PROMPT = (
     "put size/color/configuration cues in variant_hint; set confidence in 0..1. "
     "7) For multi-part products or kits, list dimensions of ALL included components with their labels in the "
     "dimensions field, not just the primary item's size. "
-    "8) Capture ALL important product details in description: kit inclusions, parenthetical remarks next to the price, "
-    "and page-level product highlights/slogans. Transcribe exact dimensions, materials, and finishes from the page "
-    "without substituting values from other products."
+    "8) After extracting the structured fields, review all remaining text, annotations, callouts, "
+    "and visual details on the page that belong to this product and summarize any useful supplementary "
+    "information in source_context so downstream text generation can use it without polluting structured attributes. "
+    "Transcribe exact values from the page without substituting values from other products."
 )
 
 
