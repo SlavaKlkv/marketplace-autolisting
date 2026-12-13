@@ -10,6 +10,7 @@ const fetchAdminEvidence = vi.fn();
 const fetchAdminPrices = vi.fn();
 const fetchAdminPages = vi.fn();
 const fetchAdminBlocks = vi.fn();
+const fetchQualityReport = vi.fn();
 const restartFailedScope = vi.fn();
 
 vi.mock('../api/client', () => ({
@@ -29,6 +30,7 @@ vi.mock('../api/client', () => ({
   fetchAdminPrices: (...args: unknown[]) => fetchAdminPrices(...args),
   fetchAdminPages: (...args: unknown[]) => fetchAdminPages(...args),
   fetchAdminBlocks: (...args: unknown[]) => fetchAdminBlocks(...args),
+  fetchQualityReport: (...args: unknown[]) => fetchQualityReport(...args),
   restartFailedScope: (...args: unknown[]) => restartFailedScope(...args),
 }));
 
@@ -37,6 +39,7 @@ describe('useAdminWorkspace', () => {
     vi.clearAllMocks();
     fetchAdminPages.mockResolvedValue([]);
     fetchAdminBlocks.mockResolvedValue([]);
+    fetchQualityReport.mockResolvedValue(null);
   });
 
   it('загружает список задач', async () => {

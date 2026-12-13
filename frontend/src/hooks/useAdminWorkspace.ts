@@ -9,6 +9,7 @@ import {
   fetchAdminJobs,
   fetchAdminPages,
   fetchAdminPrices,
+  fetchQualityReport,
   restartFailedScope,
   type AdminBlock,
   type AdminEvidence,
@@ -16,6 +17,7 @@ import {
   type AdminJobRow,
   type AdminPageRow,
   type AdminPrice,
+  type QualityReport,
 } from '../api/client';
 
 export function useAdminWorkspace() {
@@ -28,6 +30,7 @@ export function useAdminWorkspace() {
   const [prices, setPrices] = useState<AdminPrice[]>([]);
   const [pages, setPages] = useState<AdminPageRow[]>([]);
   const [blocks, setBlocks] = useState<AdminBlock[]>([]);
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [loadingJob, setLoadingJob] = useState(false);
@@ -54,19 +57,22 @@ export function useAdminWorkspace() {
     setLoadingJob(true);
     setStatus(null);
     try {
-      const [nextDetail, nextEvidence, nextPrices, nextPages, nextBlocks] = await Promise.all([
-        fetchAdminJob(jobId, auth),
-        fetchAdminEvidence(jobId, auth),
-        fetchAdminPrices(jobId, auth),
-        fetchAdminPages(jobId, auth),
-        fetchAdminBlocks(jobId, auth),
-      ]);
+      const [nextDetail, nextEvidence, nextPrices, nextPages, nextBlocks, nextQuality] =
+        await Promise.all([
+          fetchAdminJob(jobId, auth),
+          fetchAdminEvidence(jobId, auth),
+          fetchAdminPrices(jobId, auth),
+          fetchAdminPages(jobId, auth),
+          fetchAdminBlocks(jobId, auth),
+          fetchQualityReport(jobId).catch(() => null),
+        ]);
       setSelectedJobId(jobId);
       setDetail(nextDetail);
       setEvidence(nextEvidence);
       setPrices(nextPrices);
       setPages(nextPages);
       setBlocks(nextBlocks);
+      setQualityReport(nextQuality);
     } catch (error) {
       setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
     } finally {
@@ -80,6 +86,7 @@ export function useAdminWorkspace() {
     setPrices([]);
     setPages([]);
     setBlocks([]);
+    setQualityReport(null);
   };
 
   const restart = async () => {
@@ -110,6 +117,7 @@ export function useAdminWorkspace() {
     prices,
     pages,
     blocks,
+    qualityReport,
     status,
     busy,
     loadingJobs,

@@ -33,6 +33,7 @@ export function AdminPage() {
           prices={admin.prices}
           pages={admin.pages}
           blocks={admin.blocks}
+          qualityReport={admin.qualityReport}
           busy={jobBusy}
           onOpenJob={(jobId) => void admin.openJob(jobId)}
           onCloseJob={admin.closeJob}
@@ -47,6 +48,7 @@ export function AdminPage() {
               prices={admin.prices}
               pages={admin.pages}
               blocks={admin.blocks}
+              qualityReport={admin.qualityReport}
               busy={jobBusy}
               onRestart={() => void admin.restart()}
               onCollapse={admin.closeJob}
