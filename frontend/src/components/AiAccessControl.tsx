@@ -42,8 +42,9 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
     setHintPinned(true);
     hintTimerRef.current = window.setTimeout(() => {
       setHintPinned(false);
+      setHintHovered(false);
       hintTimerRef.current = null;
-    }, 3500);
+    }, 5000);
   };
 
   const closeHint = () => {
@@ -115,8 +116,16 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
               style={{ cursor: 'default', border: 'none' }}
               aria-label={title}
               tabIndex={0}
-              onMouseEnter={() => setHintHovered(true)}
-              onMouseLeave={() => setHintHovered(false)}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse') {
+                  setHintHovered(true);
+                }
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === 'mouse') {
+                  setHintHovered(false);
+                }
+              }}
               onClick={openHintOnTap}
             >
               {label}
