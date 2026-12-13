@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 import logging
 import re
@@ -77,6 +77,27 @@ class ProviderTextTranslator:
         if not isinstance(translated, str):
             raise ValueError("Некорректный ответ переводчика")
         return translated
+
+    def translate_batch(self, *, items: Mapping[str, str], target_language: str) -> dict[str, str]:
+        """Переводит словарь текстовых полей на целевой язык за один запрос к модели."""
+        if not items:
+            return {}
+        target_name = LOCALE_LANGUAGE_NAMES.get(target_language, target_language)
+        raw = self._provider.generate_structured(
+            prompt=(
+                f"Переведи все значения словаря items на {target_name} точно, "
+                "не добавляя и не меняя ключи, числа и характеристики. "
+                "Названия брендов, моделей/артикулов, кодов и устоявшиеся термины, которые должны "
+                "оставаться на английском или языке оригинала, не переводи. "
+                'Верни JSON-объект вида {"items": {"<key>": "<перевод>", ...}}.'
+            ),
+            schema_name="BatchTranslationResult",
+            payload={"items": dict(items), "target_language": target_language},
+        )
+        translated_items = raw.get("items")
+        if not isinstance(translated_items, Mapping):
+            raise ValueError("Некорректный ответ пакетного переводчика")
+        return {str(k): str(v) for k, v in translated_items.items() if isinstance(v, str)}
 
 
 def detect_language(text: str) -> str:
@@ -256,6 +277,48 @@ def _localize_attributes(
     return localized
 
 
+def _translate_batch_safely(
+    translator: TextTranslator | None,
+    items: Mapping[str, tuple[str, str]],
+    target: str,
+) -> dict[str, str]:
+    """Пакетный перевод `{key: (text, source_lang)}` с проверкой сохранения чисел по каждому полю."""
+    if translator is None or not items:
+        return {}
+    batch_fn = getattr(translator, "translate_batch", None)
+    if callable(batch_fn):
+        raw_texts = {key: text for key, (text, _) in items.items()}
+        try:
+            raw_translated = batch_fn(items=raw_texts, target_language=target)
+        except Exception as exc:
+            source_lang = next(iter(items.values()))[1]
+            logger.warning(
+                "Ошибка перевода (%s -> %s): %s: %s",
+                source_lang,
+                target,
+                type(exc).__name__,
+                exc,
+            )
+            return {}
+        if not isinstance(raw_translated, Mapping):
+            return {}
+        verified: dict[str, str] = {}
+        for key, (orig_text, _) in items.items():
+            candidate = raw_translated.get(key)
+            if not isinstance(candidate, str):
+                continue
+            cleaned = candidate.strip()
+            if cleaned and extract_numbers(cleaned) == extract_numbers(orig_text):
+                verified[key] = cleaned
+        return verified
+    result: dict[str, str] = {}
+    for key, (orig_text, source_lang) in items.items():
+        translated, ok = _translate_safely(translator, orig_text, source_lang, target)
+        if ok and translated:
+            result[key] = translated
+    return result
+
+
 def build_locales(
     payload: Mapping[str, Any],
     *,
@@ -263,6 +326,7 @@ def build_locales(
     profile: ContentProfileContract | None = None,
     translator: TextTranslator | None = None,
     snapshot: SnapshotExchangeRates | None = None,
+    target_locales: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Строит строки локалей карточки; оригинал источника сохраняется дословно в каждой локали."""
     active_profile = profile or default_content_profile()
@@ -285,8 +349,11 @@ def build_locales(
     title_language = detect_language(original_title) if original_title else language
     description_language = detect_language(original_description) if original_description else language
     generator = DeterministicCardGenerator()
+    locales_to_build = list(target_locales) if target_locales is not None else list(active_profile.config.locales)
+    bullets_origin = (payload.get("field_origins") or {}).get("bullets")
+    raw_attributes = fields.get("attributes")
     locales: list[dict[str, Any]] = []
-    for locale in active_profile.config.locales:
+    for locale in locales_to_build:
         is_original = locale == language
         extra: dict[str, Any] = {
             "origin_label": ORIGINAL_LABELS.get(locale, ORIGINAL_LABELS["ru"]),
@@ -297,25 +364,95 @@ def build_locales(
             facts=dict(facts), fields=["title", "description", "bullets"], profile=active_profile, locale=locale
         )
         template_bullets = [str(item) for item in (template.get("bullets") or []) if str(item).strip()]
+
+        # Собираем все поля, которым нужен перевод на `locale`, для одного батч-запроса.
+        batch_request: dict[str, tuple[str, str]] = {}
+
+        def _can_use_generated(
+            field_name: str,
+            orig_val: str | None,
+            *,
+            target_locale: str,
+            require_lang_match: bool,
+        ) -> str | None:
+            gen_val = fields.get(field_name)
+            if (
+                target_locale == gen_locale
+                and (regenerated_fields is None or field_name in regenerated_fields)
+                and field_name not in fallback_fields
+                and isinstance(gen_val, str)
+                and gen_val
+                and gen_val != orig_val
+                and (not require_lang_match or detect_language(gen_val) == target_locale)
+            ):
+                return gen_val
+            return None
+
+        gen_title = _can_use_generated("title", original_title, target_locale=locale, require_lang_match=is_original)
+        gen_desc = _can_use_generated(
+            "description", original_description, target_locale=locale, require_lang_match=is_original
+        )
+
+        if is_original:
+            if original_title and title_language != locale and gen_title is None:
+                batch_request["title"] = (original_title, title_language)
+            if original_description and description_language != locale and gen_desc is None:
+                batch_request["description"] = (original_description, description_language)
+        else:
+            if original_title and (translator is None or gen_title is None):
+                batch_request["title"] = (original_title, title_language)
+            if original_description and (translator is None or gen_desc is None):
+                batch_request["description"] = (original_description, description_language)
+
+        if (
+            bullets_origin == ORIGIN_GENERATED
+            and generated_bullets
+            and "bullets" not in fallback_fields
+            and locale != gen_locale
+            and translator is not None
+        ):
+            for idx, item in enumerate(generated_bullets):
+                item_lang = detect_language(item)
+                if item_lang != locale:
+                    batch_request[f"bullet:{idx}"] = (item, item_lang)
+
+        if translator is not None and isinstance(raw_attributes, Mapping):
+            for key, raw_value in raw_attributes.items():
+                if raw_value is None:
+                    continue
+                value = str(raw_value).strip()
+                if not value or key in _NON_TRANSLATABLE_ATTRIBUTE_KEYS or not _HAS_LETTER_RE.search(value):
+                    continue
+                attr_lang = detect_language(value)
+                if attr_lang != locale:
+                    batch_request[f"attr:{key}"] = (value, attr_lang)
+
+        category = payload.get("category")
+        rule_category_path: str | None = None
+        raw_category_path: str | None = None
+        if isinstance(category, Mapping):
+            code = str(category.get("code") or "").strip()
+            path = str(category.get("path") or "").strip()
+            for rule in active_profile.config.categories:
+                if rule.code == code:
+                    rule_category_path = rule.path_for_locale(locale)
+                    break
+            if rule_category_path is None and code == active_profile.config.fallback_category.code:
+                rule_category_path = active_profile.config.fallback_category.path_for_locale(locale)
+            if rule_category_path is None and path:
+                raw_category_path = path
+                cat_lang = detect_language(path)
+                if cat_lang != locale:
+                    batch_request["category_path"] = (path, cat_lang)
+
+        translated_batch = _translate_batch_safely(translator, batch_request, locale)
+
         if is_original:
             title, description = original_title, original_description
             extra["translation_status"] = "ORIGINAL"
             if original_title and title_language != locale:
-                generated_title = fields.get("title")
-                use_generated_title = (
-                    locale == gen_locale
-                    and (regenerated_fields is None or "title" in regenerated_fields)
-                    and "title" not in fallback_fields
-                    and isinstance(generated_title, str)
-                    and generated_title != original_title
-                    and detect_language(generated_title) == locale
-                )
-                title_tr, title_ok = (
-                    (generated_title, True)
-                    if use_generated_title
-                    else _translate_safely(translator, original_title, title_language, locale)
-                )
-                if title_ok and title_tr and detect_language(title_tr) == locale:
+                title_tr = gen_title if gen_title is not None else translated_batch.get("title")
+                if title_tr and detect_language(title_tr) == locale:
                     title = title_tr
                     extra["translation_status"] = "TRANSLATED"
                 else:
@@ -324,81 +461,60 @@ def build_locales(
                         "Название карточки не переведено (%s -> %s): %s", title_language, locale, original_title
                     )
             if original_description and description_language != locale:
-                generated_desc = fields.get("description")
-                use_generated_desc = (
-                    locale == gen_locale
-                    and (regenerated_fields is None or "description" in regenerated_fields)
-                    and "description" not in fallback_fields
-                    and isinstance(generated_desc, str)
-                    and generated_desc != original_description
-                    and detect_language(generated_desc) == locale
-                )
-                desc_tr, desc_ok = (
-                    (generated_desc, True)
-                    if use_generated_desc
-                    else _translate_safely(translator, original_description, description_language, locale)
-                )
-                if desc_ok and desc_tr and detect_language(desc_tr) == locale:
+                desc_tr = gen_desc if gen_desc is not None else translated_batch.get("description")
+                if desc_tr and detect_language(desc_tr) == locale:
                     description = desc_tr
                     extra["translation_status"] = "TRANSLATED"
         else:
-            title_tr, title_ok = _resolve_locale_text(
-                field_name="title",
-                locale=locale,
-                gen_locale=gen_locale,
-                regenerated_fields=regenerated_fields,
-                fallback_fields=fallback_fields,
-                generated_value=fields.get("title"),
-                original_value=original_title,
-                translator=translator,
-                source_language=title_language,
+            title_tr = (
+                gen_title if (translator is not None and gen_title is not None) else translated_batch.get("title")
             )
-            desc_tr, desc_ok = _resolve_locale_text(
-                field_name="description",
-                locale=locale,
-                gen_locale=gen_locale,
-                regenerated_fields=regenerated_fields,
-                fallback_fields=fallback_fields,
-                generated_value=fields.get("description"),
-                original_value=original_description,
-                translator=translator,
-                source_language=description_language,
+            desc_tr = (
+                gen_desc if (translator is not None and gen_desc is not None) else translated_batch.get("description")
             )
-
+            title_ok = bool(title_tr)
+            desc_ok = bool(desc_tr)
             title = title_tr if title_ok else template.get("title") or original_title
             description = desc_tr if desc_ok else template.get("description") or original_description
             extra["translation_status"] = "TRANSLATED" if (title_ok or desc_ok) else "TEMPLATE"
-        localized_attrs = _localize_attributes(
-            attributes=fields.get("attributes"),
-            locale=locale,
-            translator=translator,
-        )
+
+        localized_attrs: dict[str, str] = {}
+        if translator is not None and isinstance(raw_attributes, Mapping):
+            for key, raw_value in raw_attributes.items():
+                if raw_value is None:
+                    continue
+                value = str(raw_value).strip()
+                if not value:
+                    continue
+                localized_attrs[key] = translated_batch.get(f"attr:{key}", value)
         if localized_attrs:
             extra["attributes"] = localized_attrs
-        effective_bullets = template_bullets
-        if localized_attrs:
+
+        if bullets_origin == ORIGIN_GENERATED and generated_bullets and "bullets" not in fallback_fields:
+            if locale == gen_locale:
+                extra["bullets"] = list(generated_bullets)
+            elif translator is not None:
+                extra["bullets"] = [
+                    translated_batch.get(f"bullet:{idx}", item) for idx, item in enumerate(generated_bullets)
+                ]
+            else:
+                extra["bullets"] = list(generated_bullets) if is_original else list(template_bullets)
+        elif translator is None:
+            extra["bullets"] = list(generated_bullets) if is_original else list(template_bullets)
+        elif localized_attrs:
             localized_facts = {**dict(facts), **localized_attrs}
             localized_template = generator.generate(
                 facts=localized_facts, fields=["bullets"], profile=active_profile, locale=locale
             )
-            effective_bullets = [str(item) for item in (localized_template.get("bullets") or []) if str(item).strip()]
-        extra["bullets"] = _localize_bullets(
-            locale=locale,
-            gen_locale=gen_locale,
-            is_original=is_original,
-            fallback_fields=fallback_fields,
-            bullets_origin=(payload.get("field_origins") or {}).get("bullets"),
-            generated_bullets=generated_bullets,
-            template_bullets=effective_bullets,
-            translator=translator,
-        )
+            extra["bullets"] = [str(item) for item in (localized_template.get("bullets") or []) if str(item).strip()]
+        else:
+            extra["bullets"] = list(template_bullets)
+
         extra["price_display"] = price_display(payload.get("price"), locale, snapshot)
-        category_path = _resolve_locale_category_path(
-            category=payload.get("category"),
-            locale=locale,
-            gen_locale=gen_locale,
-            profile=active_profile,
-            translator=translator,
+        category_path = (
+            rule_category_path
+            if rule_category_path is not None
+            else translated_batch.get("category_path", raw_category_path)
         )
         if category_path:
             extra["category_path"] = category_path

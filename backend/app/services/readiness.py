@@ -55,24 +55,20 @@ def compute_readiness(
                 message=f"Обязательное поле «{name}» {'заполнено' if ok else 'не заполнено'}",
             )
         )
-    missing_locales = [
-        loc
-        for loc in profile.config.locales
-        if not any(item["locale"] == loc and item.get("title") for item in locales)
-    ]
+    has_titled_locale = any(item.get("title") for item in locales)
     untranslated_titles = [
         str(item["locale"]) for item in locales if "title" in (item.get("fields") or {}).get("translation_issues", [])
     ]
     checks.append(
         ReadinessCheck(
             code="locales",
-            ok=not missing_locales and not untranslated_titles,
+            ok=has_titled_locale and not untranslated_titles,
             message="Все локали заполнены"
-            if not missing_locales and not untranslated_titles
+            if has_titled_locale and not untranslated_titles
             else "; ".join(
                 part
                 for part in (
-                    f"Нет заголовка для локалей: {', '.join(missing_locales)}" if missing_locales else "",
+                    "Нет заполненных локалей карточки" if not has_titled_locale else "",
                     f"Не переведено название для локалей: {', '.join(untranslated_titles)}"
                     if untranslated_titles
                     else "",

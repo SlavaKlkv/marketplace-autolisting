@@ -13,10 +13,11 @@ from app.agents.contracts import CardContentInput
 from app.domain.card_fingerprint import card_fingerprint
 from app.models import ProcessingJob, ProductCard
 from app.providers.fx import SnapshotExchangeRates
+from app.services.card_versioning.errors import business_error
 from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
 from app.services.card_versioning.types import VersionResult
-from app.services.card_versioning.versions import spawn_version
-from app.services.content_profile import ContentProfileContract
+from app.services.card_versioning.versions import add_locales, spawn_version
+from app.services.content_profile import ContentProfileContract, default_content_profile
 from app.services.localization import ProviderTextTranslator, TextTranslator, build_locales
 
 
@@ -225,3 +226,34 @@ def apply_user_request(
         task_instructions=merged,
         change_source="USER_REQUEST",
     )
+
+
+def ensure_card_locale(
+    session: Session,
+    card_id: UUID,
+    locale: str,
+    *,
+    profile: ContentProfileContract | None = None,
+    agent: CardContentAgent | None = None,
+    translator: TextTranslator | None = None,
+) -> ProductCard:
+    """Лениво достраивает и кеширует в БД недостающую локаль актуальной версии карточки."""
+    active_profile = profile or default_content_profile()
+    if locale not in active_profile.config.locales:
+        raise business_error("UNKNOWN_LOCALE", f"Неподдерживаемая локаль: {locale}", 422)
+    card = get_latest_card(session, card_id)
+    existing = current_locales(session, card)
+    if any(item["locale"] == locale for item in existing):
+        return card
+    active_translator = translator or (_translator_for_agent(agent) if agent is not None else None)
+    snapshot = SnapshotExchangeRates.load_latest(session, card.processing_job_id)
+    built = build_locales(
+        card.payload,
+        profile=active_profile,
+        translator=active_translator,
+        snapshot=snapshot,
+        target_locales=[locale],
+    )
+    add_locales(session, card, built)
+    session.flush()
+    return card

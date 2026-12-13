@@ -28,7 +28,12 @@ from app.services.card_versioning.queries import (
     locale_to_dict,
     to_contract,
 )
-from app.services.card_versioning.regeneration import apply_user_request, regenerate_fields, update_facts
+from app.services.card_versioning.regeneration import (
+    apply_user_request,
+    ensure_card_locale,
+    regenerate_fields,
+    update_facts,
+)
 from app.services.card_versioning.types import VersionResult
 from app.services.card_versioning.versions import create_card
 from app.services.card_versioning.workflow import refresh_job_review_status
@@ -45,6 +50,7 @@ __all__ = [
     "decide_card",
     "decide_field_review",
     "edit_card",
+    "ensure_card_locale",
     "get_card_version",
     "get_latest_card",
     "is_suitable_candidate",

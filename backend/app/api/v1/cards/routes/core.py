@@ -97,6 +97,20 @@ def card_locales(card_id: UUID, session: Session = Depends(get_sync_session)) ->
     return [mappers.locale_out(versioning.locale_to_dict(row)) for row in versioning.list_locales(session, card)]
 
 
+@router.post("/{card_id}/locales/{locale}", response_model=CardDetail)
+def ensure_card_locale(
+    card_id: UUID,
+    locale: str,
+    session: Session = Depends(get_sync_session),
+    profile: ContentProfileContract = Depends(get_content_profile),
+    agent: CardContentAgent = Depends(get_card_agent),
+) -> CardDetail:
+    """Лениво создаёт и кеширует запрошенную локаль карточки, если её ещё нет."""
+    card = versioning.ensure_card_locale(session, card_id, locale, profile=profile, agent=agent)
+    session.commit()
+    return mappers.detail(session, card, profile)
+
+
 @router.get("/{card_id}/media", response_model=list[MediaOut])
 def card_media(card_id: UUID, session: Session = Depends(get_sync_session)) -> list[MediaOut]:
     """Медиа товара карточки с признаками основного и исключённого."""

@@ -217,6 +217,11 @@ export const sendUserRequest = (cardId: string, body: { text: string }) =>
 export const fetchCardVersions = (cardId: string) =>
   request<CardVersion[]>(`/api/v1/cards/${cardId}/versions`);
 
+export const ensureCardLocale = (cardId: string, locale: CardLocaleCode) =>
+  request<CardDetail>(`/api/v1/cards/${cardId}/locales/${encodeURIComponent(locale)}`, {
+    method: 'POST',
+  });
+
 export interface FxRatesResponse {
   base: string;
   source: string;
