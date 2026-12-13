@@ -51,6 +51,7 @@ interface ProductCardPreviewProps {
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingField?: RegeneratableCardField | null;
+  regeneratedField?: RegeneratableCardField | null;
   /** Слот сразу после поля описания (регенерация текста / история версий). */
   afterDescription?: ReactNode;
   onUploadPhotos: (files: File[]) => void;
@@ -165,6 +166,7 @@ export function ProductCardPreview({
   onSaveEdit,
   onRegenerateField,
   regeneratingField = null,
+  regeneratedField = null,
   afterDescription,
   onUploadPhotos,
   onSetPrimaryPhoto,
@@ -338,21 +340,29 @@ export function ProductCardPreview({
               >
                 {renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
               </Text>
-              {onRegenerateField ? (
-                <Tooltip label={t('regenerateTitleAria')} withArrow>
-                  <ActionIcon
-                    type="button"
-                    size="sm"
-                    variant="subtle"
-                    aria-label={t('regenerateTitleAria')}
-                    disabled={busy || isDirty}
-                    loading={regeneratingField === 'title'}
-                    onClick={() => onRegenerateField('title')}
-                  >
-                    <span aria-hidden="true">↻</span>
-                  </ActionIcon>
-                </Tooltip>
-              ) : null}
+              <Group gap={6} align="center" wrap="nowrap">
+                {regeneratedField === 'title' ? (
+                  <span className="mp-field-status" role="status" aria-live="polite">
+                    <span className="mp-field-status-dot" aria-hidden="true" />
+                    {t('cardFieldRegenerated')}
+                  </span>
+                ) : null}
+                {onRegenerateField ? (
+                  <Tooltip label={t('regenerateTitleAria')} withArrow>
+                    <ActionIcon
+                      type="button"
+                      size="sm"
+                      variant="subtle"
+                      aria-label={t('regenerateTitleAria')}
+                      disabled={busy || isDirty}
+                      loading={regeneratingField === 'title'}
+                      onClick={() => onRegenerateField('title')}
+                    >
+                      <span aria-hidden="true">↻</span>
+                    </ActionIcon>
+                  </Tooltip>
+                ) : null}
+              </Group>
             </Group>
             <TextInput
               id={`card-title-${cardDetail.card_id}`}
@@ -436,21 +446,29 @@ export function ProductCardPreview({
                   t,
                 )}
               </Text>
-              {onRegenerateField ? (
-                <Tooltip label={t('regenerateDescriptionAria')} withArrow>
-                  <ActionIcon
-                    type="button"
-                    size="sm"
-                    variant="subtle"
-                    aria-label={t('regenerateDescriptionAria')}
-                    disabled={busy || isDirty}
-                    loading={regeneratingField === 'description'}
-                    onClick={() => onRegenerateField('description')}
-                  >
-                    <span aria-hidden="true">↻</span>
-                  </ActionIcon>
-                </Tooltip>
-              ) : null}
+              <Group gap={6} align="center" wrap="nowrap">
+                {regeneratedField === 'description' ? (
+                  <span className="mp-field-status" role="status" aria-live="polite">
+                    <span className="mp-field-status-dot" aria-hidden="true" />
+                    {t('cardFieldRegenerated')}
+                  </span>
+                ) : null}
+                {onRegenerateField ? (
+                  <Tooltip label={t('regenerateDescriptionAria')} withArrow>
+                    <ActionIcon
+                      type="button"
+                      size="sm"
+                      variant="subtle"
+                      aria-label={t('regenerateDescriptionAria')}
+                      disabled={busy || isDirty}
+                      loading={regeneratingField === 'description'}
+                      onClick={() => onRegenerateField('description')}
+                    >
+                      <span aria-hidden="true">↻</span>
+                    </ActionIcon>
+                  </Tooltip>
+                ) : null}
+              </Group>
             </Group>
             <Textarea
               id={`card-description-${cardDetail.card_id}`}

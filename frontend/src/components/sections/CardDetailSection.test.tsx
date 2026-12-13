@@ -795,6 +795,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
+    expect(await screen.findByRole('status')).toHaveTextContent('Поле перегенерировано');
+    expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
     await waitFor(() =>
@@ -805,6 +807,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
+    expect(await screen.findByRole('status')).toHaveTextContent('Поле перегенерировано');
+    expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
   });
 
   it('показывает спиннер загрузки только на нажатой кнопке перегенерации', async () => {

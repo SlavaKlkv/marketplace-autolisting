@@ -239,9 +239,18 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
       ) : null}
 
       {actions.status ? (
-        <Alert color="gray" variant="light">
-          {actions.status}
-        </Alert>
+        <div className="mp-status-banner" role="status" aria-live="polite">
+          <span className="mp-status-banner-dot" aria-hidden="true" />
+          <span className="mp-status-banner-text">{actions.status}</span>
+          <button
+            type="button"
+            className="mp-status-banner-close"
+            aria-label={t('close')}
+            onClick={() => actions.setStatus(null)}
+          >
+            ×
+          </button>
+        </div>
       ) : null}
 
       {currentStep === 1 ? (
