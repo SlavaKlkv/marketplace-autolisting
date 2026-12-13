@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import copy
 from typing import Any
 from uuid import UUID
@@ -33,10 +34,42 @@ def fact_origins_from_payload(payload: dict[str, Any]) -> dict[str, str]:
     return {key.removeprefix("attributes."): value for key, value in origins.items() if key.startswith("attributes.")}
 
 
-def merge_locales(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Правки локалей пользователем не теряются при регенерации."""
-    kept = {item["locale"]: item for item in old if item["fields"].get("user_edited")}
-    return [kept.get(item["locale"], item) for item in new]
+def merge_locales(
+    old: list[dict[str, Any]],
+    new: list[dict[str, Any]],
+    *,
+    regenerated_fields: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Сохраняет правки локалей пользователем и нетронутые поля при адресной регенерации."""
+    old_by_locale = {item["locale"]: item for item in old}
+    regen_set = set(regenerated_fields) if regenerated_fields is not None else None
+    merged: list[dict[str, Any]] = []
+    for item in new:
+        prev = old_by_locale.get(item["locale"])
+        if prev is None:
+            merged.append(item)
+            continue
+        if prev["fields"].get("user_edited"):
+            merged.append(prev)
+            continue
+        if regen_set is None:
+            merged.append(item)
+            continue
+        combined = copy.deepcopy(item)
+        if "title" not in regen_set and prev.get("title") is not None:
+            combined["title"] = prev["title"]
+        if "description" not in regen_set and prev.get("description") is not None:
+            combined["description"] = prev["description"]
+        prev_fields = prev.get("fields") or {}
+        if "bullets" not in regen_set and "bullets" in prev_fields:
+            combined["fields"] = {**combined["fields"], "bullets": copy.deepcopy(prev_fields["bullets"])}
+        if "short_description" not in regen_set and "short_description" in prev_fields:
+            combined["fields"] = {
+                **combined["fields"],
+                "short_description": copy.deepcopy(prev_fields["short_description"]),
+            }
+        merged.append(combined)
+    return merged
 
 
 def _translator_for_agent(agent: CardContentAgent) -> ProviderTextTranslator | None:
@@ -60,9 +93,11 @@ def spawn_regenerated(
     """Сохраняет результат агента как новую PENDING-версию, если fingerprint изменился."""
     payload = copy.deepcopy(new_payload)
     snapshot = SnapshotExchangeRates.load_latest(session, current.processing_job_id)
+    regenerated_fields = (payload.get("generation") or {}).get("regenerated_fields")
     locales = merge_locales(
         current_locales(session, current),
         build_locales(payload, profile=profile, translator=translator, snapshot=snapshot),
+        regenerated_fields=regenerated_fields,
     )
     if card_fingerprint(payload, locales) == current.fingerprint:
         return VersionResult(current, created=False)
