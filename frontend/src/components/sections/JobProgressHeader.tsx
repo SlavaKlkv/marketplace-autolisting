@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Badge, Button, Group, Progress, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Box, Button, Group, Progress, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { type JobProgress } from '../../api/client';
@@ -16,7 +16,35 @@ interface JobProgressHeaderProps {
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
 }
 
-/** Шапка секции проверки: статус задачи, плавный прогресс-бар и блок AI-решения. */
+/** Определяет активный номер этапа пайплайна (1..3) для компактного индикатора. */
+function getActivePipelineStage(progress: JobProgress | null): 1 | 2 | 3 | null {
+  if (!progress || progress.is_terminal) {
+    return null;
+  }
+  const status = progress.workflow_status;
+  if (
+    [
+      'AWAITING_UPLOAD',
+      'SCANNING',
+      'PENDING',
+      'RUNNING',
+      'PROCESSING',
+      'AWAITING_CLARIFICATION',
+      'RETRYING_FILES',
+    ].includes(status)
+  ) {
+    return 1;
+  }
+  if (status === 'MATCHING') {
+    return 2;
+  }
+  if (['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(status)) {
+    return 3;
+  }
+  return null;
+}
+
+/** Шапка секции проверки: индикатор этапов, статус задачи, плавный прогресс-бар и блок AI-решения. */
 export function JobProgressHeader({
   progress,
   cardsCount,
@@ -71,9 +99,93 @@ export function JobProgressHeader({
   }, [progress?.job_id, isTerminal, hasProgress, targetPercent]);
 
   const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
+  const activeStage = getActivePipelineStage(progress);
+  const showProgressBar = isMatching || displayedPercent < 100;
+  const pipelineStages: Array<{ step: 1 | 2 | 3; label: string }> = [
+    { step: 1, label: t('fileProgress') },
+    { step: 2, label: t('matchingProducts') },
+    { step: 3, label: t('cardProgress') },
+  ];
 
   return (
     <>
+      {activeStage ? (
+        <Group
+          gap={0}
+          align="center"
+          wrap="nowrap"
+          role="list"
+          aria-label={t('overallProgress')}
+          style={{ width: '100%', maxWidth: 200 }}
+        >
+          {pipelineStages.map(({ step, label }, index) => {
+            const isCompleted = step < activeStage;
+            const isActive = step === activeStage;
+            const state = isActive ? 'active' : isCompleted ? 'completed' : 'pending';
+            return (
+              <Group
+                key={step}
+                gap={0}
+                align="center"
+                wrap="nowrap"
+                style={{ flex: index < pipelineStages.length - 1 ? 1 : '0 0 auto' }}
+              >
+                <Box
+                  role="listitem"
+                  aria-current={isActive ? 'step' : undefined}
+                  aria-label={`${step}. ${label}`}
+                  title={label}
+                  data-stage-step={step}
+                  data-stage-state={state}
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: '999px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    flexShrink: 0,
+                    backgroundColor: isActive
+                      ? 'var(--mantine-primary-color-filled)'
+                      : isCompleted
+                        ? 'var(--mantine-primary-color-light)'
+                        : 'transparent',
+                    color: isActive
+                      ? 'var(--mantine-color-body)'
+                      : isCompleted
+                        ? 'var(--mantine-primary-color-light-color)'
+                        : 'var(--mantine-color-dimmed)',
+                    border: isActive
+                      ? '1px solid var(--mantine-primary-color-filled)'
+                      : isCompleted
+                        ? '1px solid var(--mantine-primary-color-light-color)'
+                        : '1px solid var(--mantine-color-default-border)',
+                  }}
+                >
+                  {step}
+                </Box>
+                {index < pipelineStages.length - 1 ? (
+                  <Box
+                    aria-hidden="true"
+                    style={{
+                      flex: 1,
+                      height: 2,
+                      marginInline: 6,
+                      borderRadius: 1,
+                      backgroundColor: isCompleted
+                        ? 'var(--mantine-primary-color-filled)'
+                        : 'var(--mantine-color-default-border)',
+                    }}
+                  />
+                ) : null}
+              </Group>
+            );
+          })}
+        </Group>
+      ) : null}
+
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
         <Group gap="sm" align="center" wrap="wrap">
           <Title order={2} size="h3">
@@ -133,24 +245,30 @@ export function JobProgressHeader({
             <Text size="sm" c="dimmed">
               {statusMeta?.description}
             </Text>
-            <Text size="sm" fw={600}>
-              {isMatching
-                ? t('matchingInProgress')
-                : `${
-                    creatingCards
-                      ? t('cardProgress')
-                      : progress.workflow_status === 'RETRYING_FILES'
-                        ? t('retryFilesProgress')
-                        : t('fileProgress')
-                  }: ${displayedPercent}%`}
-            </Text>
+            {showProgressBar ? (
+              <Text size="sm" fw={600}>
+                {isMatching
+                  ? t('matchingInProgress')
+                  : `${
+                      creatingCards
+                        ? t('cardProgress')
+                        : progress.workflow_status === 'RETRYING_FILES'
+                          ? t('retryFilesProgress')
+                          : t('fileProgress')
+                    }: ${displayedPercent}%`}
+              </Text>
+            ) : null}
           </Group>
-          <Progress
-            value={isMatching ? 100 : displayedPercent}
-            striped={isMatching}
-            animated={!progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'}
-            size="md"
-          />
+          {showProgressBar ? (
+            <Progress
+              value={isMatching ? 100 : displayedPercent}
+              striped={isMatching}
+              animated={
+                !progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'
+              }
+              size="md"
+            />
+          ) : null}
           {creatingCards && (progress.cards_expected ?? 0) > 0 ? (
             <Text size="xs" c="dimmed">
               {t('cardCreationProgress', {
