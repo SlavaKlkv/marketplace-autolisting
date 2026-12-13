@@ -724,6 +724,36 @@ describe('CardDetailSection', () => {
     );
   });
 
+  it('ставит регенерацию текста и историю сразу после описания, до характеристик', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    const description = screen.getByLabelText('Описание');
+    const regen = screen.getByRole('button', { name: 'Перегенерировать текст' });
+    const history = screen.getByRole('button', { name: 'Показать историю' });
+    const specs = screen.getByText('Характеристики');
+
+    expect(
+      description.compareDocumentPosition(regen) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(regen.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(history.compareDocumentPosition(specs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('перегенерирует всю карточку и отдельные текстовые поля', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();

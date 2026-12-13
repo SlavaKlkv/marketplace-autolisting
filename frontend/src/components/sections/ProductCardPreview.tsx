@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Badge,
   Button,
@@ -52,6 +52,8 @@ interface ProductCardPreviewProps {
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingField?: RegeneratableCardField | null;
+  /** Слот сразу после поля описания (регенерация текста / история версий). */
+  afterDescription?: ReactNode;
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
   onDeletePhoto: (mediaId: string) => void;
@@ -164,6 +166,7 @@ export function ProductCardPreview({
   onSaveEdit,
   onRegenerateField,
   regeneratingField = null,
+  afterDescription,
   onUploadPhotos,
   onSetPrimaryPhoto,
   onDeletePhoto,
@@ -474,6 +477,8 @@ export function ProductCardPreview({
               }}
             />
           </Stack>
+
+          {afterDescription}
 
           {isDirty ? (
             <Stack gap={6} mt={4}>
