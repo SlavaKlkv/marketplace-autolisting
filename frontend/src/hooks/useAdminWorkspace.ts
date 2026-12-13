@@ -81,6 +81,7 @@ export function useAdminWorkspace() {
   };
 
   const closeJob = () => {
+    setSelectedJobId(null);
     setDetail(null);
     setEvidence([]);
     setPrices([]);

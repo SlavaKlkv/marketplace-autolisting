@@ -157,7 +157,12 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
       <div className="mp-surface-subtle" style={{ padding: '12px 14px' }}>
         <UnstyledButton
           type="button"
-          onClick={() => setOpened((prev) => !prev)}
+          onClick={(event) => {
+            if (opened) {
+              event.currentTarget.blur();
+            }
+            setOpened((prev) => !prev);
+          }}
           aria-expanded={opened}
           style={{ width: '100%' }}
         >

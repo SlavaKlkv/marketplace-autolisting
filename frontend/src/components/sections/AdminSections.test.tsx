@@ -132,8 +132,11 @@ describe('Admin sections', () => {
     fireEvent.click(expandedCardButton, { detail: 2 });
     fireEvent.click(expandedCardButton, { detail: 3 });
     expect(onCloseJob).toHaveBeenCalledOnce();
+    expandedCardButton.focus();
+    expect(expandedCardButton).toHaveFocus();
     fireEvent.click(expandedCardButton, { detail: 1 });
     expect(onCloseJob).toHaveBeenCalledTimes(2);
+    expect(expandedCardButton).not.toHaveFocus();
   });
 
   it('AdminJobsListSection пагинирует список загрузок по 10 элементов', () => {

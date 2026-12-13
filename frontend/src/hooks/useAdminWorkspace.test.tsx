@@ -93,6 +93,12 @@ describe('useAdminWorkspace', () => {
     // restart после успеха перечитывает job — статус success сбрасывается в openJob
     expect(fetchAdminJob).toHaveBeenCalledTimes(2);
     expect(result.current.selectedJobId).toBe('job-1');
+
+    act(() => {
+      result.current.closeJob();
+    });
+    expect(result.current.selectedJobId).toBeNull();
+    expect(result.current.detail).toBeNull();
   });
 
   it('пишет статус при ApiError', async () => {
