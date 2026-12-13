@@ -87,4 +87,33 @@ describe('JobToolsPanel', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('показывает уведомление об успехе и ошибке при обновлении курсов', async () => {
+    vi.mocked(client.fetchExports).mockResolvedValue([]);
+    vi.mocked(client.refreshJobFxSnapshot)
+      .mockResolvedValueOnce({
+        snapshot_fingerprint: 'fp-fx-1',
+        rates: { USD: '0.01' },
+        new_versions: 2,
+        unchanged: 1,
+      })
+      .mockRejectedValueOnce(new Error('network error'));
+
+    renderWithProviders(<JobToolsPanel jobId="job-1" isTerminal={false} busy={false} />);
+
+    const fxBtn = screen.getByRole('button', { name: 'Обновить курсы' });
+    fireEvent.click(fxBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Курсы обновлены (новых версий: 2, без изменений: 1)'),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(fxBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Не удалось обновить курсы валют')).toBeInTheDocument();
+    });
+  });
 });

@@ -19,6 +19,13 @@ vi.mock('../../api/client', async () => {
     moveCardMedia: vi.fn().mockResolvedValue({}),
     regenerateCard: vi.fn().mockResolvedValue({}),
     sendUserRequest: vi.fn().mockResolvedValue({}),
+    fetchFxRates: vi.fn().mockRejectedValue(new Error('offline')),
+    refreshJobFxSnapshot: vi.fn().mockResolvedValue({
+      snapshot_fingerprint: 'fp-fx-0',
+      rates: { USD: '0.01' },
+      new_versions: 1,
+      unchanged: 0,
+    }),
   };
 });
 
@@ -55,6 +62,8 @@ import {
   answerClarification,
   deleteCardMedia,
   editCard,
+  fetchFxRates,
+  refreshJobFxSnapshot,
   regenerateCard,
   reviewCard,
   sendUserRequest,
@@ -922,5 +931,51 @@ describe('CardDetailSection', () => {
     expect(titleInput).not.toBeDisabled();
     expect(descInput).not.toBeDisabled();
     expect(priceInput).not.toBeDisabled();
+  });
+
+  it('показывает уведомление о результате обновления курсов валют в карточке', async () => {
+    vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
+      snapshot_fingerprint: 'fp-fx-1',
+      rates: { USD: '0.011' },
+      new_versions: 1,
+      unchanged: 2,
+    });
+    vi.mocked(fetchFxRates)
+      .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.01' } })
+      .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.011' } })
+      .mockRejectedValueOnce(new Error('fx offline'));
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    const refreshFxBtn = screen.getByRole('button', { name: 'Обновить курсы' });
+    fireEvent.click(refreshFxBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Курсы обновлены (новых версий: 1, без изменений: 2)'),
+      ).toBeInTheDocument();
+    });
+
+    vi.mocked(refreshJobFxSnapshot).mockRejectedValueOnce(new Error('fx error'));
+    fireEvent.click(refreshFxBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Не удалось обновить курсы валют')).toBeInTheDocument();
+    });
   });
 });

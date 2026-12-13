@@ -112,6 +112,9 @@ export function CardDetailSection({
   );
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
+  const [fxNotice, setFxNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(
+    null,
+  );
   const [regeneratingFields, setRegeneratingFields] = useState<RegeneratableCardField[]>([]);
   const [regeneratingAll, setRegeneratingAll] = useState(false);
   const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
@@ -119,6 +122,7 @@ export function CardDetailSection({
 
   useEffect(() => {
     setRegeneratedField(null);
+    setFxNotice(null);
   }, [cardDetail.card_id]);
 
   useEffect(() => {
@@ -154,15 +158,29 @@ export function CardDetailSection({
 
   const handleRefreshFx = async (baseCurrency: string) => {
     setFxLoading(true);
+    setFxNotice(null);
     try {
       const targetBase = (baseCurrency || cardPriceCurrency || 'RUB').toUpperCase();
+      let snapshotResult: { new_versions: number; unchanged: number } | null = null;
       if (cardDetail.processing_job_id) {
-        await refreshJobFxSnapshot(cardDetail.processing_job_id).catch(() => undefined);
+        snapshotResult = await refreshJobFxSnapshot(cardDetail.processing_job_id);
       }
       const fresh = await fetchFxRates(targetBase);
       setFxData(fresh);
+      setFxNotice({
+        tone: 'success',
+        message: snapshotResult
+          ? t('fxRefreshed', {
+              newVersions: snapshotResult.new_versions,
+              unchanged: snapshotResult.unchanged,
+            })
+          : t('fxRatesUpdated'),
+      });
     } catch {
-      // Игнорируем ошибку сети, оставляя текущие курсы
+      setFxNotice({
+        tone: 'error',
+        message: t('fxRefreshError'),
+      });
     } finally {
       setFxLoading(false);
     }
@@ -298,6 +316,8 @@ export function CardDetailSection({
           fxRates={fxData?.rates ?? null}
           fxBase={fxData?.base ?? null}
           fxLoading={fxLoading}
+          fxNotice={fxNotice}
+          onDismissFxNotice={() => setFxNotice(null)}
           onRefreshFx={(base) => {
             void handleRefreshFx(base);
           }}
