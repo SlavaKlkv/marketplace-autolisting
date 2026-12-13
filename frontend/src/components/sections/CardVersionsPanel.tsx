@@ -17,6 +17,8 @@ interface CardVersionsPanelProps {
   guard: VersionGuard;
   locale: CardLocaleCode;
   busy: boolean;
+  regeneratingAll?: boolean;
+  onRegeneratingAllChange?: (regenerating: boolean) => void;
   onCardAction: (
     action: () => Promise<unknown>,
     successMessage?: string,
@@ -30,13 +32,20 @@ export function CardVersionsPanel({
   guard,
   locale,
   busy,
+  regeneratingAll: controlledRegeneratingAll,
+  onRegeneratingAllChange,
   onCardAction,
 }: CardVersionsPanelProps) {
   const { t } = useTranslation();
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<CardVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
-  const [regeneratingAll, setRegeneratingAll] = useState(false);
+  const [localRegeneratingAll, setLocalRegeneratingAll] = useState(false);
+  const regeneratingAll = controlledRegeneratingAll ?? localRegeneratingAll;
+  const setRegeneratingAll = (next: boolean) => {
+    setLocalRegeneratingAll(next);
+    onRegeneratingAllChange?.(next);
+  };
 
   useEffect(() => {
     setVersions([]);

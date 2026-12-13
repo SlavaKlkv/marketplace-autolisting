@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -811,7 +812,66 @@ describe('CardDetailSection', () => {
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
   });
 
-  it('показывает спиннер загрузки только на нажатой кнопке перегенерации', async () => {
+  it('при перегенерации поля крутит спиннер и дизейблит только его, не затрагивая общий и остальные поля', async () => {
+    let resolveAction = () => {};
+    let setBusyExternal: (next: boolean) => void = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      setBusyExternal(true);
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => {
+          setBusyExternal(false);
+          resolve(true);
+        };
+      });
+    });
+
+    function Wrapper() {
+      const [busy, setBusy] = useState(false);
+      setBusyExternal = setBusy;
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={busy}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={onCardAction}
+        />
+      );
+    }
+
+    renderWithProviders(<Wrapper />);
+
+    const fullRegenBtn = screen.getByRole('button', { name: 'Перегенерировать текст' });
+    const titleRegenBtn = screen.getByRole('button', { name: 'Перегенерировать название' });
+    const descRegenBtn = screen.getByRole('button', { name: 'Перегенерировать описание' });
+    const titleInput = screen.getByLabelText(/Название/);
+    const descInput = screen.getByLabelText(/Описание/);
+    const priceInput = screen.getByLabelText(/Цена/);
+
+    fireEvent.click(titleRegenBtn);
+    expect(titleRegenBtn).toHaveAttribute('data-loading', 'true');
+    expect(titleInput).toBeDisabled();
+    expect(descRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(descRegenBtn).not.toBeDisabled();
+    expect(descInput).not.toBeDisabled();
+    expect(priceInput).not.toBeDisabled();
+    expect(fullRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(fullRegenBtn).not.toBeDisabled();
+
+    resolveAction();
+    await waitFor(() => expect(titleRegenBtn).not.toHaveAttribute('data-loading', 'true'));
+    expect(titleInput).not.toBeDisabled();
+  });
+
+  it('при общей перегенерации дизейблит все поля и крутит только общий спиннер', async () => {
     let resolveAction = () => {};
     const onCardAction = vi.fn((action: () => Promise<unknown>) => {
       void action();
@@ -840,13 +900,27 @@ describe('CardDetailSection', () => {
     const fullRegenBtn = screen.getByRole('button', { name: 'Перегенерировать текст' });
     const titleRegenBtn = screen.getByRole('button', { name: 'Перегенерировать название' });
     const descRegenBtn = screen.getByRole('button', { name: 'Перегенерировать описание' });
+    const titleInput = screen.getByLabelText(/Название/);
+    const descInput = screen.getByLabelText(/Описание/);
+    const priceInput = screen.getByLabelText(/Цена/);
+    const approveBtn = screen.getByRole('button', { name: /Одобрить/ });
 
-    fireEvent.click(titleRegenBtn);
-    expect(titleRegenBtn).toHaveAttribute('data-loading', 'true');
+    fireEvent.click(fullRegenBtn);
+    expect(fullRegenBtn).toHaveAttribute('data-loading', 'true');
+    expect(titleRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(titleRegenBtn).toBeDisabled();
     expect(descRegenBtn).not.toHaveAttribute('data-loading', 'true');
-    expect(fullRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(descRegenBtn).toBeDisabled();
+    expect(titleInput).toBeDisabled();
+    expect(descInput).toBeDisabled();
+    expect(priceInput).toBeDisabled();
+    expect(approveBtn).toBeDisabled();
+    expect(approveBtn).not.toHaveAttribute('data-loading', 'true');
 
     resolveAction();
-    await waitFor(() => expect(titleRegenBtn).not.toHaveAttribute('data-loading', 'true'));
+    await waitFor(() => expect(fullRegenBtn).not.toHaveAttribute('data-loading', 'true'));
+    expect(titleInput).not.toBeDisabled();
+    expect(descInput).not.toBeDisabled();
+    expect(priceInput).not.toBeDisabled();
   });
 });
