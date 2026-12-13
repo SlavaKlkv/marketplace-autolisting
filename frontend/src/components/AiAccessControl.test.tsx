@@ -24,7 +24,7 @@ describe('AiAccessControl', () => {
     expect(screen.getByRole('button', { name: 'AI: …' })).toBeInTheDocument();
   });
 
-  it('показывает AI: вкл при авторизованном meta', () => {
+  it('показывает AI: вкл при авторизованном meta без открытия модалки', () => {
     renderWithProviders(
       <AiAccessControl
         meta={{
@@ -48,7 +48,12 @@ describe('AiAccessControl', () => {
         onTokenChanged={() => undefined}
       />,
     );
-    expect(screen.getByRole('button', { name: 'AI: вкл' })).toBeInTheDocument();
+    const badge = screen.getByText('AI: вкл');
+    expect(badge).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AI: вкл' })).not.toBeInTheDocument();
+    expect(badge.closest('[title]')).toHaveAttribute('title', 'Облачные AI-модели активны');
+    fireEvent.click(badge);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('открывает модалку по клику без meta', async () => {

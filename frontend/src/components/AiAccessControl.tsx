@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Modal, PasswordInput, Stack, Text } from '@mantine/core';
+import { Badge, Button, Group, Modal, PasswordInput, Stack, Text, Tooltip } from '@mantine/core';
 import { useState } from 'react';
 
 import { getStoredAiToken, setStoredAiToken } from '../api/http';
@@ -21,6 +21,7 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
   const unavailable = !metaReady && !loading;
   const required = Boolean(meta?.ai_access_required);
   const authorized = meta ? meta.ai_access_authorized !== false : true;
+  const aiActive = metaReady && authorized;
   const hasStored = Boolean(getStoredAiToken());
 
   const handleSave = () => {
@@ -54,73 +55,89 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
 
   return (
     <span className="mp-shell-ai">
-      <Badge
-        component="button"
-        type="button"
-        variant="light"
-        color={badgeColor}
-        size="sm"
-        tt="none"
-        className="mp-shell-ai-badge"
-        style={{ cursor: 'pointer', border: 'none' }}
-        onClick={() => {
-          setDraft(getStoredAiToken());
-          setOpened(true);
-        }}
-        title={title}
-      >
-        {label}
-      </Badge>
+      {aiActive ? (
+        <Tooltip label={title} withArrow position="bottom">
+          <Badge
+            variant="light"
+            color={badgeColor}
+            size="sm"
+            tt="none"
+            className="mp-shell-ai-badge"
+            style={{ cursor: 'default', border: 'none' }}
+            title={title}
+          >
+            {label}
+          </Badge>
+        </Tooltip>
+      ) : (
+        <Badge
+          component="button"
+          type="button"
+          variant="light"
+          color={badgeColor}
+          size="sm"
+          tt="none"
+          className="mp-shell-ai-badge"
+          style={{ cursor: 'pointer', border: 'none' }}
+          onClick={() => {
+            setDraft(getStoredAiToken());
+            setOpened(true);
+          }}
+          title={title}
+        >
+          {label}
+        </Badge>
+      )}
 
-      <Modal
-        opened={opened}
-        onClose={() => setOpened(false)}
-        title="Доступ к AI-моделям"
-        size="sm"
-        centered
-      >
-        <Stack gap="sm">
-          <Text size="sm" c="dimmed">
-            {loading
-              ? 'Получаем статус AI с сервера… Токен можно сохранить уже сейчас.'
-              : unavailable
-                ? 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.'
-                : authorized
-                  ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
+      {!aiActive ? (
+        <Modal
+          opened={opened}
+          onClose={() => setOpened(false)}
+          title="Доступ к AI-моделям"
+          size="sm"
+          centered
+        >
+          <Stack gap="sm">
+            <Text size="sm" c="dimmed">
+              {loading
+                ? 'Получаем статус AI с сервера… Токен можно сохранить уже сейчас.'
+                : unavailable
+                  ? 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.'
                   : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
-          </Text>
-          {required && hasStored && !authorized ? (
-            <Text size="xs" c="red">
-              Сохранённый токен не подошёл. Проверьте значение и сохраните снова.
             </Text>
-          ) : null}
-          <PasswordInput
-            label="Токен доступа"
-            placeholder="Введите AI_ACCESS_TOKEN"
-            value={draft}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                handleSave();
-              }
-            }}
-          />
-          <Group justify="space-between" mt="xs">
-            <Button
-              variant="subtle"
-              color="gray"
-              size="xs"
-              onClick={handleClear}
-              disabled={!hasStored}
-            >
-              Сбросить
-            </Button>
-            <Button size="xs" onClick={handleSave}>
-              Сохранить
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+            {required && hasStored && !authorized ? (
+              <Text size="xs" c="red">
+                Сохранённый токен не подошёл. Проверьте значение и сохраните снова.
+              </Text>
+            ) : null}
+            <PasswordInput
+              label="Токен доступа"
+              placeholder="Введите AI_ACCESS_TOKEN"
+              value={draft}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  handleSave();
+                }
+              }}
+            />
+            <Group justify="space-between" mt="xs">
+              <Button
+                variant="subtle"
+                color="gray"
+                size="xs"
+                onClick={handleClear}
+                disabled={!hasStored}
+              >
+                Сбросить
+              </Button>
+              <Button size="xs" onClick={handleSave}>
+                Сохранить
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+      ) : null}
     </span>
   );
 }
