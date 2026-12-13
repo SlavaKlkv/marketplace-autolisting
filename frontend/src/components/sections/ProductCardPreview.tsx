@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   Textarea,
+  Tooltip,
 } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -330,7 +331,7 @@ export function ProductCardPreview({
 
         <Stack gap="sm" style={{ flex: '1 1 260px', minWidth: 0 }}>
           <Stack gap={4}>
-            <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
+            <Group justify="space-between" align="center" gap="xs" wrap="wrap">
               <Text
                 component="label"
                 htmlFor={`card-title-${cardDetail.card_id}`}
@@ -340,16 +341,18 @@ export function ProductCardPreview({
                 {renderFieldLabel(t('factLabelTitle'), cardDetail.field_origins?.title, t)}
               </Text>
               {onRegenerateField ? (
-                <Button
-                  type="button"
-                  size="compact-xs"
-                  variant="subtle"
-                  aria-label={t('regenerateTitleAria')}
-                  disabled={busy || isDirty}
-                  onClick={() => onRegenerateField('title')}
-                >
-                  ↻ {t('regenerateField')}
-                </Button>
+                <Tooltip label={t('regenerateTitleAria')} withArrow>
+                  <ActionIcon
+                    type="button"
+                    size="sm"
+                    variant="subtle"
+                    aria-label={t('regenerateTitleAria')}
+                    disabled={busy || isDirty}
+                    onClick={() => onRegenerateField('title')}
+                  >
+                    <span aria-hidden="true">↻</span>
+                  </ActionIcon>
+                </Tooltip>
               ) : null}
             </Group>
             <TextInput
@@ -421,7 +424,7 @@ export function ProductCardPreview({
           </Group>
 
           <Stack gap={4}>
-            <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
+            <Group justify="space-between" align="center" gap="xs" wrap="wrap">
               <Text
                 component="label"
                 htmlFor={`card-description-${cardDetail.card_id}`}
@@ -435,16 +438,18 @@ export function ProductCardPreview({
                 )}
               </Text>
               {onRegenerateField ? (
-                <Button
-                  type="button"
-                  size="compact-xs"
-                  variant="subtle"
-                  aria-label={t('regenerateDescriptionAria')}
-                  disabled={busy || isDirty}
-                  onClick={() => onRegenerateField('description')}
-                >
-                  ↻ {t('regenerateField')}
-                </Button>
+                <Tooltip label={t('regenerateDescriptionAria')} withArrow>
+                  <ActionIcon
+                    type="button"
+                    size="sm"
+                    variant="subtle"
+                    aria-label={t('regenerateDescriptionAria')}
+                    disabled={busy || isDirty}
+                    onClick={() => onRegenerateField('description')}
+                  >
+                    <span aria-hidden="true">↻</span>
+                  </ActionIcon>
+                </Tooltip>
               ) : null}
             </Group>
             <Textarea
