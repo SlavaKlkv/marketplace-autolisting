@@ -3,7 +3,6 @@ import './styles/theme.css';
 
 import {
   Container,
-  Group,
   MantineProvider,
   SegmentedControl,
   Stack,
@@ -116,6 +115,7 @@ function ShellContent() {
   const [route, setRoute] = useState<AppRoute>(() =>
     resolveRouteFromPath(window.location.pathname),
   );
+  const [homeTrigger, setHomeTrigger] = useState(0);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -131,6 +131,12 @@ function ShellContent() {
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
+  };
+
+  const handleGoHome = () => {
+    handleRouteChange('miniapp');
+    setHomeTrigger((current) => current + 1);
+    window.scrollTo?.({ top: 0 });
   };
 
   useEffect(() => {
@@ -154,10 +160,17 @@ function ShellContent() {
   };
 
   return (
-    <Container className="mp-shell-container" size="lg" py="md">
+    <Container className="mp-shell-container" size="lg" pb="md">
       <Stack gap="md">
-        <div className="mp-shell-header">
-          <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
+        <header className="mp-shell-header">
+          <a
+            href="/"
+            className="mp-shell-brand"
+            onClick={(event) => {
+              event.preventDefault();
+              handleGoHome();
+            }}
+          >
             <BrandLogo height={26} />
             <div className="mp-shell-brand-text">
               <Title order={1} size="h3" lh={1.2}>
@@ -167,7 +180,7 @@ function ShellContent() {
                 {t('appSubtitle')}
               </Text>
             </div>
-          </Group>
+          </a>
 
           <SegmentedControl
             className="mp-shell-role"
@@ -204,10 +217,10 @@ function ShellContent() {
               ]}
             />
           </div>
-        </div>
+        </header>
 
         <div hidden={route !== 'miniapp'}>
-          <MiniAppPage meta={meta} isActive={route === 'miniapp'} />
+          <MiniAppPage meta={meta} isActive={route === 'miniapp'} homeTrigger={homeTrigger} />
         </div>
         <div hidden={route !== 'admin'}>
           <AdminPage />
