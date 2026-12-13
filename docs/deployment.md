@@ -33,7 +33,7 @@ ssh-keygen -t ed25519 -C "github-actions-mpa-deploy" -f ~/.ssh/mpa_deploy -N ""
 
 4. Настройте DNS: A-запись для `APP_DOMAIN` (например, `mp-autolisting.slvklkv.com`) должна указывать на IP-адрес VPS. Откройте в фаерволе порты `22`, `80` и `443`.
 
-5. Создайте на сервере `/opt/marketplace-autolisting/.env.prod` на основе [`.env.prod.example`](../.env.prod.example) и заполните все секреты (`POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WOOCOMMERCE_DB_PASSWORD`, `WOOCOMMERCE_ADMIN_PASSWORD`, `ADMIN_API_TOKEN`, `TELEGRAM_BOT_TOKEN`, `OPENROUTER_API_KEY` и т. д.).
+5. Создайте на сервере `/opt/marketplace-autolisting/.env.prod` на основе [`.env.prod.example`](../.env.prod.example) и заполните секреты (`POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `WOOCOMMERCE_DB_PASSWORD`, `WOOCOMMERCE_ADMIN_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `OPENROUTER_API_KEY` и т. д.). `ADMIN_API_TOKEN` опционален: пустой — админка открыта, заданный — нужен `X-Admin-Token`.
 
 ## 2. Настройка GitHub Environment `production`
 

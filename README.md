@@ -63,7 +63,7 @@
 | **Структурирование** | Товарные блоки, варианты, комплекты, `PriceObservation` только с подтверждённым scope |
 | **SAFE_ENRICHMENT** | Allowlist/denylist доменов, защита от SSRF; AI-атрибуты только с маркером `AI_GENERATED` |
 | **Карточки** | Локали `ru` / `en` / `zh-CN`, Field Review, массовое согласование, Live Progress (polling) |
-| **Админка** | Заголовок `X-Admin-Token`; без токена в `prod` — `ADMIN_DISABLED` (403) |
+| **Админка** | Опциональный `X-Admin-Token`; без `ADMIN_API_TOKEN` доступ открыт (включая `prod`) |
 | **Экспорт** | Воспроизводимый `MarketplaceListingMapping`, spreadsheet-safe CSV, checksum в S3 |
 | **WooCommerce** | Магазин в DEV и PROD, загрузка фото в WordPress Media, upsert по SKU, read-back; детали — [`docs/woocommerce.md`](docs/woocommerce.md) |
 
@@ -142,7 +142,7 @@ make dev
 
 | Переменная | Если пусто / не задана |
 | --- | --- |
-| `ADMIN_API_TOKEN` | В `prod` админка отключена (`403 ADMIN_DISABLED`); в DEV допускается `dev-admin` |
+| `ADMIN_API_TOKEN` | Пусто — админка открыта всем; задан — нужен заголовок `X-Admin-Token` |
 | `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
 | `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
 | `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
