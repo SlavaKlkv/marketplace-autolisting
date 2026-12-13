@@ -9,6 +9,7 @@ import types
 from uuid import uuid4
 
 from PIL import Image
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -87,7 +88,7 @@ def test_crop_image_region_valid_and_too_small() -> None:
     assert crop_image_region(img_bytes, [500, 500, 400, 400]) is None
 
 
-def test_clean_product_image_uses_rembg_and_skips_schemes(monkeypatch) -> None:
+def test_clean_product_image_uses_rembg_and_skips_schemes(monkeypatch: pytest.MonkeyPatch) -> None:
     src = _make_jpeg(200, 200)
     # Для dimension_scheme фон не удаляется
     same, applied = clean_product_image(src, role="dimension_scheme", remove_background=True)
@@ -180,7 +181,9 @@ def test_choose_primary_media_prefers_main_over_kit_part_and_scheme() -> None:
     assert choose_primary_media_id([m_scheme, m_part, m_main]) == m_main.id
 
 
-def test_attach_segmented_regions_and_multi_select_or_skip_clarification(session: Session, monkeypatch) -> None:
+def test_attach_segmented_regions_and_multi_select_or_skip_clarification(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
     job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
     session.add(job)
     session.flush()
