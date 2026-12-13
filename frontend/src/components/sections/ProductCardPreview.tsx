@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  ActionIcon,
+  Alert,
   Badge,
   Button,
   Group,
-  ActionIcon,
   NativeSelect,
   SegmentedControl,
   SimpleGrid,
@@ -61,6 +62,8 @@ interface ProductCardPreviewProps {
   fxRates?: Record<string, string> | null;
   fxBase?: string | null;
   fxLoading?: boolean;
+  fxNotice?: { tone: 'success' | 'error'; message: string } | null;
+  onDismissFxNotice?: () => void;
   onRefreshFx?: (baseCurrency: string) => void;
 }
 
@@ -183,6 +186,8 @@ export function ProductCardPreview({
   fxRates,
   fxBase,
   fxLoading = false,
+  fxNotice = null,
+  onDismissFxNotice,
   onRefreshFx,
 }: ProductCardPreviewProps) {
   const { t } = useTranslation();
@@ -442,6 +447,17 @@ export function ProductCardPreview({
               </Button>
             ) : null}
           </Group>
+
+          {fxNotice ? (
+            <Alert
+              color={fxNotice.tone === 'error' ? 'red' : 'teal'}
+              variant="light"
+              withCloseButton
+              onClose={onDismissFxNotice}
+            >
+              {fxNotice.message}
+            </Alert>
+          ) : null}
 
           <Stack gap={4}>
             <Group justify="space-between" align="center" gap="xs" wrap="wrap">

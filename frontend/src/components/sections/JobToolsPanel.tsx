@@ -30,7 +30,10 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
   const [instructionsText, setInstructionsText] = useState('');
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [refreshingFx, setRefreshingFx] = useState(false);
-  const [toolNotice, setToolNotice] = useState<string | null>(null);
+  const [toolNotice, setToolNotice] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     setQualityReport(null);
@@ -83,13 +86,16 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
         const refreshed = await fetchExports(jobId).catch(() => res.artifacts);
         setExportsList(refreshed);
         if (res.reused) {
-          setToolNotice(t('exportsUpToDate'));
+          setToolNotice({ tone: 'success', message: t('exportsUpToDate') });
         } else {
-          setToolNotice(hadExports ? t('exportsUpdated') : t('exportsCreated'));
+          setToolNotice({
+            tone: 'success',
+            message: hadExports ? t('exportsUpdated') : t('exportsCreated'),
+          });
         }
       })
       .catch(() => {
-        setToolNotice(t('exportsError'));
+        setToolNotice({ tone: 'error', message: t('exportsError') });
       })
       .finally(() => setExporting(false));
   };
@@ -113,7 +119,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
     setToolNotice(null);
     void updateJobInstructions(jobId, instructionsText.trim())
       .then(() => {
-        setToolNotice(t('instructionsSaved'));
+        setToolNotice({ tone: 'success', message: t('instructionsSaved') });
         onJobUpdated?.();
       })
       .catch(() => undefined)
@@ -126,12 +132,15 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
     setToolNotice(null);
     void refreshJobFxSnapshot(jobId)
       .then((res) => {
-        setToolNotice(
-          t('fxRefreshed', { newVersions: res.new_versions, unchanged: res.unchanged }),
-        );
+        setToolNotice({
+          tone: 'success',
+          message: t('fxRefreshed', { newVersions: res.new_versions, unchanged: res.unchanged }),
+        });
         onJobUpdated?.();
       })
-      .catch(() => undefined)
+      .catch(() => {
+        setToolNotice({ tone: 'error', message: t('fxRefreshError') });
+      })
       .finally(() => setRefreshingFx(false));
   };
 
@@ -139,8 +148,13 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
     <>
       <Divider />
       {toolNotice ? (
-        <Alert color="teal" variant="light" withCloseButton onClose={() => setToolNotice(null)}>
-          {toolNotice}
+        <Alert
+          color={toolNotice.tone === 'error' ? 'red' : 'teal'}
+          variant="light"
+          withCloseButton
+          onClose={() => setToolNotice(null)}
+        >
+          {toolNotice.message}
         </Alert>
       ) : null}
 
