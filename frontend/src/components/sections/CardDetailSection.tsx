@@ -255,6 +255,16 @@ export function CardDetailSection({
           onSaveEdit={handleSaveEdit}
           onRegenerateField={handleRegenerateField}
           regeneratingField={regeneratingField}
+          afterDescription={
+            <CardVersionsPanel
+              cardId={cardDetail.card_id}
+              cardVersion={cardDetail.version}
+              guard={guard}
+              locale={locale}
+              busy={busy}
+              onCardAction={onCardAction}
+            />
+          }
           fxRates={fxData?.rates ?? null}
           fxBase={fxData?.base ?? null}
           fxLoading={fxLoading}
@@ -264,15 +274,6 @@ export function CardDetailSection({
           onUploadPhotos={handleUploadPhotos}
           onSetPrimaryPhoto={handleSetPrimaryPhoto}
           onDeletePhoto={handleDeletePhoto}
-        />
-
-        <CardVersionsPanel
-          cardId={cardDetail.card_id}
-          cardVersion={cardDetail.version}
-          guard={guard}
-          locale={locale}
-          busy={busy}
-          onCardAction={onCardAction}
         />
 
         <CardMediaOrganizePanel
