@@ -91,7 +91,7 @@ class Settings(BaseSettings):
     content_profiles_dir: str = "/app/configs/content_profiles"
     currencies_dir: str = "/app/configs/currencies"
     currency_catalog_code: str = "default"
-    # Пустой токен: в dev/test админ-API открыт, в prod закрыт; при заданном — заголовок X-Admin-Token
+    # Пустой токен: админ-API открыт во всех окружениях; при заданном — заголовок X-Admin-Token
     admin_api_token: str = ""
     # Токен доступа к облачным LLM/VLM (заголовок X-AI-Token). В prod пустой = AI закрыт (базовый режим).
     ai_access_token: str = ""

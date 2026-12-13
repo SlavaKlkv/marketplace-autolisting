@@ -171,10 +171,10 @@ def test_restart_all_failed_and_document_scope(
     assert by_stage.status_code == 409  # уже перезапущен: последняя попытка PENDING
 
 
-def test_admin_requires_token_in_prod_and_when_configured(client: TestClient, job: ProcessingJob) -> None:
-    override_settings(client, environment="prod")
-    disabled = client.get("/api/v1/admin/jobs")
-    assert disabled.status_code == 403 and disabled.json()["error"]["code"] == "ADMIN_DISABLED"
+def test_admin_open_without_token_and_enforced_when_configured(client: TestClient, job: ProcessingJob) -> None:
+    override_settings(client, environment="prod", admin_api_token="")
+    opened = client.get("/api/v1/admin/jobs")
+    assert opened.status_code == 200 and opened.json()[0]["id"] == str(job.id)
     override_settings(client, admin_api_token="s3cret")
     assert client.get("/api/v1/admin/jobs").json()["error"]["code"] == "ADMIN_FORBIDDEN"
     assert client.get("/api/v1/admin/jobs", headers={"X-Admin-Token": "wrong"}).status_code == 403

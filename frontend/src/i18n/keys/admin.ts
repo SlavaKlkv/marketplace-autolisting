@@ -8,14 +8,9 @@ export const adminKeys = {
     'zh-CN': '访问令牌',
   },
   adminTokenPlaceholder: {
-    ru: 'Токен',
-    en: 'Token',
-    'zh-CN': '令牌',
-  },
-  adminTokenPlaceholderDev: {
-    ru: 'Токен (в DEV можно оставить пустым)',
-    en: 'Token (can be empty in DEV)',
-    'zh-CN': '令牌（开发环境可留空）',
+    ru: 'Токен (можно оставить пустым)',
+    en: 'Token (can be left empty)',
+    'zh-CN': '令牌（可留空）',
   },
   adminLoadJobs: {
     ru: 'Показать загрузки',

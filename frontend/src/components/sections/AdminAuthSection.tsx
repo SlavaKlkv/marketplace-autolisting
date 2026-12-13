@@ -1,8 +1,6 @@
 import { Button, Flex, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
-import type { MetaPayload } from '../../api/meta';
-
 interface AdminAuthSectionProps {
   token: string;
   onTokenChange: (value: string) => void;
@@ -10,7 +8,6 @@ interface AdminAuthSectionProps {
   onActorChange?: (value: string) => void;
   busy: boolean;
   onLoadJobs: () => void;
-  environment?: MetaPayload['environment'];
 }
 
 export function AdminAuthSection({
@@ -20,11 +17,8 @@ export function AdminAuthSection({
   onActorChange,
   busy,
   onLoadJobs,
-  environment,
 }: AdminAuthSectionProps) {
   const { t } = useTranslation();
-  const tokenPlaceholder =
-    environment === 'dev' ? t('adminTokenPlaceholderDev') : t('adminTokenPlaceholder');
 
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
@@ -54,7 +48,7 @@ export function AdminAuthSection({
             <PasswordInput
               style={{ flex: 1, minWidth: 0 }}
               label={t('adminTokenLabel')}
-              placeholder={tokenPlaceholder}
+              placeholder={t('adminTokenPlaceholder')}
               value={token}
               onChange={(event) => onTokenChange(event.currentTarget.value)}
             />
