@@ -31,6 +31,12 @@
   --mp-shell-util-h: calc(
     var(--mp-shell-util-pad) * 2 + var(--mp-shell-util-inner) + var(--mp-shell-ctrl-border) * 2
   );
+  /* Фиксированный размер группы служебных бейджей шапки (AI / тема / язык) без скачков при адаптации */
+  --mp-shell-badge-pad: 2.5px;
+  --mp-shell-badge-inner: 20px;
+  --mp-shell-badge-h: calc(
+    var(--mp-shell-badge-pad) * 2 + var(--mp-shell-badge-inner) + var(--mp-shell-ctrl-border) * 2
+  );
 }
 
 @media (min-width: 840px) {
