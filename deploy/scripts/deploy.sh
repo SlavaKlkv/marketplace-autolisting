@@ -15,16 +15,19 @@ BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-10}"
 
 cd "$DEPLOY_DIR"
 
-ENV_PROD="$DEPLOY_DIR/environments/prod/.env"
-# Одноразовая миграция со старого плоского пути в корне деплоя
-if [[ ! -f "$ENV_PROD" && -f "$DEPLOY_DIR/.env.prod" ]]; then
-  mkdir -p "$DEPLOY_DIR/environments/prod"
+ENV_PROD="$DEPLOY_DIR/environments/docker/prod/.env"
+mkdir -p "$DEPLOY_DIR/environments/docker/prod"
+# Одноразовая миграция со старых путей
+if [[ ! -f "$ENV_PROD" && -f "$DEPLOY_DIR/environments/prod/.env" ]]; then
+  mv "$DEPLOY_DIR/environments/prod/.env" "$ENV_PROD"
+  echo "[deploy] migrated environments/prod/.env → environments/docker/prod/.env"
+elif [[ ! -f "$ENV_PROD" && -f "$DEPLOY_DIR/.env.prod" ]]; then
   mv "$DEPLOY_DIR/.env.prod" "$ENV_PROD"
-  echo "[deploy] migrated .env.prod → environments/prod/.env"
+  echo "[deploy] migrated .env.prod → environments/docker/prod/.env"
 fi
 
 if [[ ! -f "$ENV_PROD" ]]; then
-  echo "[deploy] ERROR: environments/prod/.env not found in $DEPLOY_DIR" >&2
+  echo "[deploy] ERROR: environments/docker/prod/.env not found in $DEPLOY_DIR" >&2
   exit 1
 fi
 
@@ -34,13 +37,13 @@ COMPOSE_CMD=(
   docker compose
   --project-directory "$DEPLOY_DIR"
   -p mpa-prod
-  -f environments/base/docker-compose.yml
-  -f environments/prod/docker-compose.yml
-  --env-file environments/prod/.env
+  -f environments/docker/base/docker-compose.yml
+  -f environments/docker/prod/docker-compose.yml
+  --env-file environments/docker/prod/.env
   --profile vps
 )
 
-# Запускаем контейнер ClamAV только когда CLAMAV_ENABLED=true в environments/prod/.env
+# Запускаем контейнер ClamAV только когда CLAMAV_ENABLED=true в environments/docker/prod/.env
 CLAMAV_ENABLED_VAL="$(grep -E '^CLAMAV_ENABLED=' "$ENV_PROD" | tail -n1 | cut -d= -f2- | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' || true)"
 if [[ "${CLAMAV_ENABLED_VAL:-true}" == "true" || "${CLAMAV_ENABLED_VAL:-}" == "1" || "${CLAMAV_ENABLED_VAL:-}" == "yes" ]]; then
   COMPOSE_CMD+=(--profile clamav)

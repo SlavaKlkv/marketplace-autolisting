@@ -13,7 +13,7 @@ services:
     environment:
       MARIADB_DATABASE: wordpress
       MARIADB_USER: wordpress
-      MARIADB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in environments/prod/.env}
+      MARIADB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in environments/docker/prod/.env}
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
     volumes:
       - woocommerce_db:/var/lib/mysql
@@ -33,7 +33,7 @@ services:
     environment:
       WORDPRESS_DB_HOST: woocommerce-db
       WORDPRESS_DB_USER: wordpress
-      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in environments/prod/.env}
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in environments/docker/prod/.env}
       WORDPRESS_DB_NAME: wordpress
       WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
       WORDPRESS_CONFIG_EXTRA: |
@@ -62,10 +62,10 @@ services:
     environment:
       WORDPRESS_DB_HOST: woocommerce-db
       WORDPRESS_DB_USER: wordpress
-      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in environments/prod/.env}
+      WORDPRESS_DB_PASSWORD: ${WOOCOMMERCE_DB_PASSWORD:?Set WOOCOMMERCE_DB_PASSWORD in environments/docker/prod/.env}
       WORDPRESS_DB_NAME: wordpress
       WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
-      WOOCOMMERCE_ADMIN_PASSWORD: ${WOOCOMMERCE_ADMIN_PASSWORD:?Set WOOCOMMERCE_ADMIN_PASSWORD in environments/prod/.env}
+      WOOCOMMERCE_ADMIN_PASSWORD: ${WOOCOMMERCE_ADMIN_PASSWORD:?Set WOOCOMMERCE_ADMIN_PASSWORD in environments/docker/prod/.env}
       WOOCOMMERCE_CURRENCY: ${WOOCOMMERCE_CURRENCY:-RUB}
     entrypoint: ["sh", "-c", "mkdir -p /var/www/html/wp-content/upgrade /var/www/html/wp-content/plugins /var/www/html/wp-content/themes && chown -R 82:82 /run/woocommerce /var/www/html/wp-content/upgrade /var/www/html/wp-content/plugins /var/www/html/wp-content/themes && exec su www-data -s /bin/sh -c 'sh /setup/setup.sh'"]
     volumes:
