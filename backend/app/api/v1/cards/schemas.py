@@ -109,6 +109,7 @@ class CardSourceOut(BaseModel):
     total_pages: int = 0
     locations: list[CardSourceLocationOut] = Field(default_factory=list)
     preview_url: str | None = None
+    file_url: str | None = None
     can_preview: bool = False
 
 

@@ -290,7 +290,8 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
         doc_pages = pages_by_doc.get(doc.id, [])
         doc_evidence = evidence_by_doc.get(doc.id, [])
         can_preview = _is_previewable_document(doc, doc_pages)
-        base_preview_url = f"/api/v1/cards/{card.card_id}/sources/{doc.id}/preview" if can_preview else None
+        file_url = f"/api/v1/cards/{card.card_id}/sources/{doc.id}/preview"
+        base_preview_url = file_url if can_preview else None
 
         routes_set: set[str] = set()
         for ev in doc_evidence:
@@ -300,8 +301,17 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
             fmt = (doc.source_format or "").upper()
             if fmt in {"XLSX", "XLS", "CSV", "TSV"}:
                 routes_set.add("DETERMINISTIC")
-            elif fmt in {"JPEG", "JPG", "PNG", "WEBP", "TIFF"}:
+            elif fmt in {"JPEG", "JPG", "PNG", "WEBP", "TIFF", "GIF"}:
                 routes_set.add("LLM")
+            elif fmt == "PDF":
+                if any(getattr(p, "rendered_storage_key", None) for p in doc_pages):
+                    routes_set.add("LLM")
+                elif any(getattr(p, "ocr_payload", None) for p in doc_pages):
+                    routes_set.add("OCR_LAYOUT")
+                else:
+                    routes_set.add("DETERMINISTIC")
+            else:
+                routes_set.add("DETERMINISTIC")
         routes = sorted(routes_set, key=lambda r: (_ROUTE_PRIORITY.get(r, 99), r))
 
         seen_loc_keys: set[tuple[int | None, str | None, str]] = set()
@@ -329,8 +339,19 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
                 )
             )
 
-        locations.sort(key=lambda item: (item.page_number or 0, item.sheet_name or "", item.locator))
         total_pages = len(doc_pages)
+        if not locations and total_pages > 1:
+            for page in doc_pages[:10]:
+                locations.append(
+                    CardSourceLocationOut(
+                        locator=f"page={page.page_number}",
+                        page_number=page.page_number,
+                        sheet_name=None,
+                        preview_url=f"{base_preview_url}?page={page.page_number}" if base_preview_url else None,
+                    )
+                )
+
+        locations.sort(key=lambda item: (item.page_number or 0, item.sheet_name or "", item.locator))
         # Если в документе ровно 1 страница и нет разных листов — отдельные локации не дублируем.
         has_multiple_places = total_pages > 1 or len(locations) > 1 or any(loc.sheet_name for loc in locations)
         if not has_multiple_places:
@@ -346,6 +367,7 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
                 total_pages=total_pages,
                 locations=locations,
                 preview_url=base_preview_url,
+                file_url=file_url,
                 can_preview=can_preview,
             )
         )
