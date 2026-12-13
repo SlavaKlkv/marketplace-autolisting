@@ -6,8 +6,8 @@
 #   3. Собирает и публикует production-образы backend, frontend и clamav в GHCR с кешем Buildx.
 #   4. Синхронизирует compose/deploy/configs на VPS по SSH и выполняет deploy/scripts/deploy.sh
 #      (pre-deploy бэкап БД, pull образов, up -d --no-build, healthcheck, авто-откат при сбое).
-#      Файл `.env.prod` на VPS не трогает: его заливает разработчик/агент с машины через
-#      `make sync-env-prod` (параллельно с CI/CD после старта деплоя).
+#      Файл environments/prod/.env на VPS не трогает: его заливает разработчик/агент с
+#      машины через `make sync-env-prod` (параллельно с CI/CD после старта деплоя).
 
 name: CD
 
@@ -164,16 +164,24 @@ jobs:
 
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p '${DEPLOY_PATH}'"
 
-          # `.env.prod` не в include — на сервере его не затираем (заливается локально через make sync-env-prod).
+          # Только base+prod compose; environments/prod/.env на сервере не трогаем
+          # (заливается локально через make sync-env-prod).
           rsync -az --delete \
             -e "ssh $SSH_OPTS" \
-            --include='docker-compose.yml' \
-            --include='docker-compose.prod.yml' \
+            --include='environments/' \
+            --include='environments/base/' \
+            --include='environments/base/***' \
+            --include='environments/prod/' \
+            --include='environments/prod/docker-compose.yml' \
+            --filter='P environments/prod/.env' \
             --include='Makefile' \
             --include='configs/***' \
             --include='deploy/***' \
             --exclude='*' \
             ./ "${VPS_USER}@${VPS_HOST}:${DEPLOY_PATH}/"
+          # Убрать устаревшие compose в корне деплоя (до layout environments/).
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "rm -f '${DEPLOY_PATH}/docker-compose.yml' '${DEPLOY_PATH}/docker-compose.prod.yml'"
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}
