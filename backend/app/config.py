@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     """Параметры запуска API, воркеров, хранилищ и лимитов обработки."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Хост: environments/host/.env; в Docker переменные уже в окружении контейнера.
+        env_file=("environments/host/.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,

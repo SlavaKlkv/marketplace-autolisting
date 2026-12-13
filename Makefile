@@ -25,11 +25,12 @@ MSG ?= auto
 help: ## Показать список доступных команд
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-env-init: ## Создать environments/{dev,test,prod}/.env из example (существующие не затирает)
+env-init: ## Создать environments/{host,dev,test,prod}/.env из example (существующие не затирает)
+	@test -f environments/host/.env || cp environments/host/.env.example environments/host/.env
 	@test -f environments/dev/.env  || cp environments/dev/.env.example environments/dev/.env
 	@test -f environments/test/.env || cp environments/test/.env.example environments/test/.env
 	@test -f environments/prod/.env || cp environments/prod/.env.example environments/prod/.env
-	@echo "Готово: environments/{dev,test,prod}/.env"
+	@echo "Готово: environments/{host,dev,test,prod}/.env"
 
 sync-env-prod: ## Залить environments/prod/.env на VPS по SSH (параллельно с CI/CD после старта деплоя)
 	@test -f environments/prod/.env || { echo "ERROR: environments/prod/.env не найден (сначала make env-init и заполните секреты)"; exit 1; }
