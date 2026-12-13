@@ -5,7 +5,7 @@ import { fixtures, mockCoreApi } from './helpers/api-mocks';
 test.beforeEach(async ({ page }) => {
   await mockCoreApi(page);
   await page.goto('/');
-  await page.getByText('Оператор', { exact: true }).click();
+  await page.getByText('Дашборд', { exact: true }).click();
 });
 
 test('загрузка списка задач и открытие диагностики', async ({ page }) => {
