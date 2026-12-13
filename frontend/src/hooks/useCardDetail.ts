@@ -3,11 +3,20 @@ import { useTranslation } from 'react-i18next';
 
 import { fetchCard, type CardDetail, type CardLocaleCode } from '../api/client';
 
+const SUPPORTED_CARD_LOCALES: ReadonlySet<CardLocaleCode> = new Set(['ru', 'en', 'zh-CN']);
+
+function resolveInitialLocale(language: string | undefined): CardLocaleCode {
+  if (language && SUPPORTED_CARD_LOCALES.has(language as CardLocaleCode)) {
+    return language as CardLocaleCode;
+  }
+  return 'ru';
+}
+
 export function useCardDetail(activeCardId: string | null) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [locale, setLocale] = useState<CardLocaleCode>('ru');
+  const [locale, setLocale] = useState<CardLocaleCode>(() => resolveInitialLocale(i18n.language));
   const [requestText, setRequestText] = useState('');
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
 

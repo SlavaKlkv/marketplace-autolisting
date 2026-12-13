@@ -117,6 +117,8 @@ export function buildInitialDraft(
       ? (payload.fields as Record<string, unknown>)
       : {};
   const attributes = readStringRecord(fieldsObj.attributes);
+  const localeAttributes = readStringRecord(activeLocale?.fields?.attributes);
+  const mergedAttributes = { ...attributes, ...localeAttributes };
   const origins = cardDetail.field_origins ?? {};
 
   const fieldTitle = typeof fieldsObj.title === 'string' ? fieldsObj.title : '';
@@ -148,12 +150,12 @@ export function buildInitialDraft(
 
   const extraAttributes: Record<string, string> = {};
   for (const key of KNOWN_EXTRA_ATTRIBUTE_KEYS) {
-    const value = readEditableAttribute(key, attributes, facts, origins);
+    const value = readEditableAttribute(key, mergedAttributes, facts, origins);
     if (value || origins[`attributes.${key}`] === 'USER_INPUT') {
       extraAttributes[key] = value;
     }
   }
-  for (const [key, value] of Object.entries(attributes)) {
+  for (const [key, value] of Object.entries(mergedAttributes)) {
     if (key === 'brand' || key === 'sku' || key in extraAttributes) {
       continue;
     }

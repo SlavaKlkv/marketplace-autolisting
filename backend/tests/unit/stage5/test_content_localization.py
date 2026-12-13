@@ -394,3 +394,31 @@ def test_listing_draft_uses_approved_locale_and_localized_category(session: Sess
     assert draft.title == "Beats 无线耳机 (ZH правка)"
     assert draft.description == "中文描述"
     assert draft.categories == ["电子产品 / 数码设备"]
+
+
+def test_build_locales_translates_bullets_and_attributes_preserving_brand() -> None:
+    """При наличии translator буллиты и текстовые атрибуты переводятся на целевую локаль, бренд и коды не меняются."""
+    payload = _payload(
+        {
+            "title": "Office Chair",
+            "description": "Ergonomic chair for office",
+            "brand": "ErgoMax",
+            "model_code": "EM-200",
+            "color": "Black",
+            "material": "Mesh",
+        }
+    )
+    translator = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+
+    ru_fields = locales["ru"]["fields"]
+    assert ru_fields["attributes"]["brand"] == "ErgoMax"
+    assert ru_fields["attributes"]["model_code"] == "EM-200"
+    assert ru_fields["attributes"]["color"] == "[ru] Black"
+    assert ru_fields["attributes"]["material"] == "[ru] Mesh"
+    assert any("[ru] Black" in bullet for bullet in ru_fields["bullets"])
+    assert any("[ru] Mesh" in bullet for bullet in ru_fields["bullets"])
+
+    en_fields = locales["en"]["fields"]
+    assert en_fields["attributes"]["color"] == "Black"
+    assert en_fields["attributes"]["material"] == "Mesh"

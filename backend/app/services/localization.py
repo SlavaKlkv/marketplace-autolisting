@@ -9,6 +9,7 @@ import re
 from typing import Any, Protocol
 
 from app.agents.card_content import DeterministicCardGenerator, extract_numbers
+from app.agents.card_content.constants import ORIGIN_GENERATED
 from app.agents.card_content.generators import LOCALE_LANGUAGE_NAMES
 from app.providers.contracts import ModelProvider
 from app.providers.fx import ExchangeRateError, SnapshotExchangeRates
@@ -39,6 +40,10 @@ LOCALE_CURRENCIES: dict[str, str] = {"ru": "RUB", "en": "USD", "zh-CN": "CNY"}
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
+_HAS_LETTER_RE = re.compile(r"[A-Za-z\u0400-\u04ff\u4e00-\u9fff]")
+_NON_TRANSLATABLE_ATTRIBUTE_KEYS: frozenset[str] = frozenset(
+    {"brand", "sku", "model_code", "gtin", "source_product_code"}
+)
 
 
 class TextTranslator(Protocol):
@@ -186,13 +191,69 @@ def _resolve_locale_category_path(
         return profile.config.fallback_category.path_for_locale(locale)
     if not path:
         return None
-    if locale == gen_locale:
-        return path
     cat_language = detect_language(path)
     if cat_language == locale:
         return path
     translated, ok = _translate_safely(translator, path, cat_language, locale)
     return translated if ok and translated else path
+
+
+def _localize_bullets(
+    *,
+    locale: str,
+    gen_locale: Any,
+    is_original: bool,
+    fallback_fields: set[str],
+    bullets_origin: str | None,
+    generated_bullets: list[str],
+    template_bullets: list[str],
+    translator: TextTranslator | None,
+) -> list[str]:
+    """Возвращает буллиты на целевом языке локали (с переводом при наличии translator)."""
+    if bullets_origin == ORIGIN_GENERATED and generated_bullets and "bullets" not in fallback_fields:
+        if locale == gen_locale:
+            return list(generated_bullets)
+        if translator is not None:
+            result: list[str] = []
+            for item in generated_bullets:
+                item_lang = detect_language(item)
+                if item_lang == locale:
+                    result.append(item)
+                    continue
+                translated, ok = _translate_safely(translator, item, item_lang, locale)
+                result.append(translated if ok and translated else item)
+            return result
+    if translator is None:
+        return list(generated_bullets) if is_original else list(template_bullets)
+    return list(template_bullets)
+
+
+def _localize_attributes(
+    *,
+    attributes: Mapping[str, Any] | None,
+    locale: str,
+    translator: TextTranslator | None,
+) -> dict[str, str]:
+    """Переводит текстовые значения атрибутов карточки на целевой язык, сохраняя бренды и коды."""
+    if translator is None or not isinstance(attributes, Mapping):
+        return {}
+    localized: dict[str, str] = {}
+    for key, raw_value in attributes.items():
+        if raw_value is None:
+            continue
+        value = str(raw_value).strip()
+        if not value:
+            continue
+        if key in _NON_TRANSLATABLE_ATTRIBUTE_KEYS or not _HAS_LETTER_RE.search(value):
+            localized[key] = value
+            continue
+        attr_lang = detect_language(value)
+        if attr_lang == locale:
+            localized[key] = value
+            continue
+        translated, ok = _translate_safely(translator, value, attr_lang, locale)
+        localized[key] = translated if ok and translated else value
+    return localized
 
 
 def build_locales(
@@ -231,10 +292,14 @@ def build_locales(
             "origin_label": ORIGINAL_LABELS.get(locale, ORIGINAL_LABELS["ru"]),
             "original_marker": ORIGINAL_LABELS["ru"] if is_original else None,
         }
+        generated_bullets = [str(item) for item in (fields.get("bullets") or []) if str(item).strip()]
+        template = generator.generate(
+            facts=dict(facts), fields=["title", "description", "bullets"], profile=active_profile, locale=locale
+        )
+        template_bullets = [str(item) for item in (template.get("bullets") or []) if str(item).strip()]
         if is_original:
             title, description = original_title, original_description
             extra["translation_status"] = "ORIGINAL"
-            bullets = list(fields.get("bullets") or [])
             if original_title and title_language != locale:
                 generated_title = fields.get("title")
                 use_generated_title = (
@@ -258,6 +323,24 @@ def build_locales(
                     logger.warning(
                         "Название карточки не переведено (%s -> %s): %s", title_language, locale, original_title
                     )
+            if original_description and description_language != locale:
+                generated_desc = fields.get("description")
+                use_generated_desc = (
+                    locale == gen_locale
+                    and (regenerated_fields is None or "description" in regenerated_fields)
+                    and "description" not in fallback_fields
+                    and isinstance(generated_desc, str)
+                    and generated_desc != original_description
+                    and detect_language(generated_desc) == locale
+                )
+                desc_tr, desc_ok = (
+                    (generated_desc, True)
+                    if use_generated_desc
+                    else _translate_safely(translator, original_description, description_language, locale)
+                )
+                if desc_ok and desc_tr and detect_language(desc_tr) == locale:
+                    description = desc_tr
+                    extra["translation_status"] = "TRANSLATED"
         else:
             title_tr, title_ok = _resolve_locale_text(
                 field_name="title",
@@ -282,14 +365,33 @@ def build_locales(
                 source_language=description_language,
             )
 
-            template = generator.generate(
-                facts=dict(facts), fields=["title", "description", "bullets"], profile=active_profile, locale=locale
-            )
             title = title_tr if title_ok else template.get("title") or original_title
             description = desc_tr if desc_ok else template.get("description") or original_description
-            bullets = list(template.get("bullets") or [])
             extra["translation_status"] = "TRANSLATED" if (title_ok or desc_ok) else "TEMPLATE"
-        extra["bullets"] = bullets
+        localized_attrs = _localize_attributes(
+            attributes=fields.get("attributes"),
+            locale=locale,
+            translator=translator,
+        )
+        if localized_attrs:
+            extra["attributes"] = localized_attrs
+        effective_bullets = template_bullets
+        if localized_attrs:
+            localized_facts = {**dict(facts), **localized_attrs}
+            localized_template = generator.generate(
+                facts=localized_facts, fields=["bullets"], profile=active_profile, locale=locale
+            )
+            effective_bullets = [str(item) for item in (localized_template.get("bullets") or []) if str(item).strip()]
+        extra["bullets"] = _localize_bullets(
+            locale=locale,
+            gen_locale=gen_locale,
+            is_original=is_original,
+            fallback_fields=fallback_fields,
+            bullets_origin=(payload.get("field_origins") or {}).get("bullets"),
+            generated_bullets=generated_bullets,
+            template_bullets=effective_bullets,
+            translator=translator,
+        )
         extra["price_display"] = price_display(payload.get("price"), locale, snapshot)
         category_path = _resolve_locale_category_path(
             category=payload.get("category"),
