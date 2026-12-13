@@ -361,9 +361,9 @@ export function CardDetailSection({
             disabled={busy || isPreviewDirty || !onPreviousCard}
             onClick={onPreviousCard}
           >
-            <span className="mp-card-review-chevron" aria-hidden="true">
-              ‹
-            </span>
+            <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
+              <path d="M6.5 1 1.5 6l5 5" />
+            </svg>
           </ActionIcon>
           <Button
             className="mp-card-review-approve"
@@ -392,9 +392,9 @@ export function CardDetailSection({
             disabled={busy || isPreviewDirty || !onNextCard}
             onClick={onNextCard}
           >
-            <span className="mp-card-review-chevron" aria-hidden="true">
-              ›
-            </span>
+            <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
+              <path d="M1.5 1 6.5 6l-5 5" />
+            </svg>
           </ActionIcon>
         </div>
         {cardPosition != null && cardsTotal != null && cardsTotal > 0 ? (
