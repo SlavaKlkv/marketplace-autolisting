@@ -140,7 +140,11 @@ function ShellContent() {
     }
   }, [i18n]);
 
-  const { data: meta, refetch: refetchMeta } = useQuery({
+  const {
+    data: meta,
+    isLoading: isMetaLoading,
+    refetch: refetchMeta,
+  } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
   });
@@ -180,7 +184,11 @@ function ShellContent() {
           </div>
 
           <div className="mp-shell-utils">
-            <AiAccessControl meta={meta} onTokenChanged={() => void refetchMeta()} />
+            <AiAccessControl
+              meta={meta}
+              isLoading={isMetaLoading}
+              onTokenChanged={() => void refetchMeta()}
+            />
             <ThemeToggle />
             <SegmentedControl
               className="mp-shell-locale"

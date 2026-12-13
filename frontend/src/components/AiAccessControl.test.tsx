@@ -10,8 +10,17 @@ vi.mock('../api/http', () => ({
 }));
 
 describe('AiAccessControl', () => {
-  it('показывает бейдж даже без meta (API недоступен / загрузка)', () => {
+  it('показывает красный статус AI: недоступен, если meta не получена и загрузка завершена', () => {
     renderWithProviders(<AiAccessControl meta={undefined} onTokenChanged={() => undefined} />);
+    const badge = screen.getByRole('button', { name: 'AI: недоступен' });
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute('title', 'Не удалось получить статус AI с сервера');
+  });
+
+  it('показывает статус загрузки, пока meta ещё загружается', () => {
+    renderWithProviders(
+      <AiAccessControl meta={undefined} isLoading onTokenChanged={() => undefined} />,
+    );
     expect(screen.getByRole('button', { name: 'AI: …' })).toBeInTheDocument();
   });
 
@@ -44,7 +53,7 @@ describe('AiAccessControl', () => {
 
   it('открывает модалку по клику без meta', async () => {
     renderWithProviders(<AiAccessControl meta={undefined} onTokenChanged={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI: …' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AI: недоступен' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Доступ к AI-моделям' })).toBeInTheDocument();
   });

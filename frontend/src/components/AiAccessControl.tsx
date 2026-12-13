@@ -6,16 +6,19 @@ import type { MetaPayload } from '../api/meta';
 
 interface AiAccessControlProps {
   meta: MetaPayload | undefined;
+  isLoading?: boolean;
   onTokenChanged: () => void;
 }
 
-/** Индикатор режима AI (AI включён / Базовый режим) и окно ввода токена доступа для устройства. */
-export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) {
+/** Индикатор режима AI (AI включён / Базовый режим / Недоступен) и окно ввода токена доступа для устройства. */
+export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiAccessControlProps) {
   const [opened, setOpened] = useState(false);
   const [draft, setDraft] = useState(() => getStoredAiToken());
 
   // Бейдж всегда в шапке: без meta (загрузка / API недоступен) не прячем его.
   const metaReady = Boolean(meta);
+  const loading = !metaReady && isLoading;
+  const unavailable = !metaReady && !loading;
   const required = Boolean(meta?.ai_access_required);
   const authorized = meta ? meta.ai_access_authorized !== false : true;
   const hasStored = Boolean(getStoredAiToken());
@@ -33,12 +36,21 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
     setOpened(false);
   };
 
-  const label = !metaReady ? 'AI: …' : authorized ? 'AI: вкл' : 'Без AI';
-  const title = !metaReady
+  const badgeColor = loading ? 'gray' : unavailable ? 'red' : authorized ? 'teal' : 'yellow';
+  const label = loading
+    ? 'AI: …'
+    : unavailable
+      ? 'AI: недоступен'
+      : authorized
+        ? 'AI: вкл'
+        : 'Без AI';
+  const title = loading
     ? 'Статус AI загружается…'
-    : authorized
-      ? 'Облачные AI-модели активны'
-      : 'Базовый режим без облачных AI-моделей';
+    : unavailable
+      ? 'Не удалось получить статус AI с сервера'
+      : authorized
+        ? 'Облачные AI-модели активны'
+        : 'Базовый режим без облачных AI-моделей';
 
   return (
     <span className="mp-shell-ai">
@@ -46,7 +58,7 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
         component="button"
         type="button"
         variant="light"
-        color={!metaReady ? 'gray' : authorized ? 'teal' : 'yellow'}
+        color={badgeColor}
         size="sm"
         tt="none"
         className="mp-shell-ai-badge"
@@ -69,11 +81,13 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
       >
         <Stack gap="sm">
           <Text size="sm" c="dimmed">
-            {!metaReady
-              ? 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.'
-              : authorized
-                ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
-                : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
+            {loading
+              ? 'Получаем статус AI с сервера… Токен можно сохранить уже сейчас.'
+              : unavailable
+                ? 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.'
+                : authorized
+                  ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
+                  : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
           </Text>
           {required && hasStored && !authorized ? (
             <Text size="xs" c="red">
