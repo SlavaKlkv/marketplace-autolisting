@@ -266,7 +266,7 @@ export function CardDetailSection({
   const isApproved = cardDetail.approval_status === 'APPROVED';
 
   return (
-    <div className="mp-surface" style={{ padding: '24px' }}>
+    <div className="mp-surface mp-card-detail">
       <Stack gap="lg">
         <ProductCardPreview
           cardDetail={cardDetail}
@@ -328,11 +328,11 @@ export function CardDetailSection({
             </Badge>
           </Group>
           {failedChecks.map((check) => (
-            <Group key={check.code} gap="xs" wrap="nowrap">
-              <Text size="xs" c="red" fw={700}>
+            <Group key={check.code} gap="xs" wrap="nowrap" align="flex-start">
+              <Text size="xs" c="red" fw={700} style={{ flexShrink: 0 }}>
                 !
               </Text>
-              <Text size="sm" c="red">
+              <Text size="sm" c="red" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 {humanizeCheckMessage(check.message || check.code, t)}
               </Text>
             </Group>

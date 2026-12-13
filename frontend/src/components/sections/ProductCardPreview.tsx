@@ -144,8 +144,15 @@ function renderFieldLabel(text: string, origin: string | undefined, t: (key: str
   const meta = fieldOriginMeta(origin, t);
   if (!meta) return text;
   return (
-    <Group gap={6} component="span" display="inline-flex" align="center" wrap="nowrap">
-      <span style={{ whiteSpace: 'nowrap' }}>{text}</span>
+    <Group
+      gap={6}
+      component="span"
+      display="inline-flex"
+      align="center"
+      wrap="wrap"
+      style={{ maxWidth: '100%' }}
+    >
+      <span>{text}</span>
       <Badge color={meta.color} variant="light" size="xs" style={{ flexShrink: 0 }}>
         {meta.label}
       </Badge>
@@ -319,6 +326,8 @@ export function ProductCardPreview({
           flexWrap: 'wrap',
           gap: '20px',
           alignItems: 'flex-start',
+          minWidth: 0,
+          maxWidth: '100%',
         }}
       >
         <CardPhotoGallery
@@ -380,7 +389,7 @@ export function ProductCardPreview({
 
           <Group gap="xs" align="flex-end" wrap="wrap">
             <TextInput
-              style={{ flex: '1 1 180px', minWidth: 160 }}
+              style={{ flex: '1 1 140px', minWidth: 0 }}
               label={renderFieldLabel(t('priceAmountLabel'), cardDetail.field_origins?.price, t)}
               placeholder={t('priceAmountPlaceholder')}
               inputMode="decimal"
@@ -545,6 +554,19 @@ export function ProductCardPreview({
                       variant={draft.category.trim() === item.path ? 'filled' : 'default'}
                       size="compact-xs"
                       disabled={busy}
+                      styles={{
+                        root: {
+                          maxWidth: '100%',
+                          height: 'auto',
+                          minHeight: 24,
+                          paddingBlock: 3,
+                        },
+                        label: {
+                          whiteSpace: 'normal',
+                          textAlign: 'left',
+                          overflowWrap: 'anywhere',
+                        },
+                      }}
                       onClick={() => setDraft((current) => ({ ...current, category: item.path }))}
                     >
                       {item.source_domain ? `${item.path} (${item.source_domain})` : item.path}

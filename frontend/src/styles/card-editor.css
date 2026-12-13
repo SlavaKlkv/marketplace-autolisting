@@ -8,6 +8,7 @@
   width: 100%;
   min-height: 220px;
   padding: 16px;
+  box-sizing: border-box;
   border-radius: var(--radius-md);
   border: 1.5px dashed var(--line-strong);
   background-color: var(--panel-2);
@@ -252,12 +253,21 @@
   }
 }
 
+.mp-card-detail {
+  padding: 16px;
+}
+
 .mp-card-photo-col {
   flex: 1 1 100%;
+  min-width: 0;
   max-width: 100%;
 }
 
 @media (min-width: 640px) {
+  .mp-card-detail {
+    padding: 24px;
+  }
+
   .mp-card-photo-col {
     flex: 0 0 260px;
   }
@@ -334,13 +344,20 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  margin: 24px -24px -24px;
-  padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px));
+  margin: 20px -16px -16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   background-color: color-mix(in srgb, var(--panel) 92%, transparent);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
   border-bottom-left-radius: var(--radius-lg);
   border-bottom-right-radius: var(--radius-lg);
+}
+
+@media (min-width: 640px) {
+  .mp-card-review-section {
+    margin: 24px -24px -24px;
+    padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .mp-card-review-counter {
