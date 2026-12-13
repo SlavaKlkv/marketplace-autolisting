@@ -253,6 +253,10 @@ def generate_cards_for_job(
     card_run.checkpoint = {"items_done": 0, "items_total": total_cards, "cards": 0}
     commit_if_enabled(session, commit_progress)
 
+    snapshot_locale = (job.settings_snapshot or {}).get("locale")
+    preferred_locale = snapshot_locale if isinstance(snapshot_locale, str) else settings.default_ui_locale
+    target_locale = preferred_locale if preferred_locale in profile.config.locales else profile.config.locales[0]
+
     def prepare_card(
         target: tuple[UUID, UUID | None, dict[str, Any], UUID | None],
     ) -> tuple[CardContentResult, list[dict[str, Any]]]:
@@ -266,7 +270,8 @@ def generate_cards_for_job(
                 confirmed_facts=facts,
                 fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
                 task_instructions=job_instructions,
-            )
+            ),
+            locale=target_locale,
         )
         if primary_media_id is not None:
             media_cfg = dict(generated_card.card.payload.get("media") or {})
