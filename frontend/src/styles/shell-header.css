@@ -67,6 +67,14 @@
   max-width: 100%;
 }
 
+.mp-shell-role .mantine-SegmentedControl-label {
+  padding-inline: 10px;
+}
+
+.mp-shell-locale .mantine-SegmentedControl-label {
+  padding-inline: 6px;
+}
+
 .mp-shell-header .mp-theme-pill {
   flex-shrink: 0;
   width: max-content;
@@ -157,11 +165,11 @@
   }
 
   .mp-shell-role .mantine-SegmentedControl-label {
-    padding-inline: 14px;
+    padding-inline: 16px;
   }
 
   .mp-shell-locale .mantine-SegmentedControl-label {
-    padding-inline: 9px;
+    padding-inline: 7px;
   }
 }
 
@@ -174,10 +182,10 @@
 
 /* AI-бейдж компактный в группе utils справа */
 .mp-shell-ai .mantine-Badge-root {
-  height: var(--mp-shell-ctrl-h);
-  min-height: var(--mp-shell-ctrl-h);
-  padding-inline: calc(10px * var(--mantine-scale, 1));
-  font-size: calc(12px * var(--mantine-scale, 1));
+  height: var(--mp-shell-util-h);
+  min-height: var(--mp-shell-util-h);
+  padding-inline: calc(8px * var(--mantine-scale, 1));
+  font-size: calc(10.5px * var(--mantine-scale, 1));
   font-weight: 600;
   border-radius: 999px;
   box-sizing: border-box;
@@ -186,14 +194,13 @@
 }
 
 .mp-shell-ai .mantine-Badge-label {
-  line-height: 1.2;
+  line-height: 1;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Роль и локаль — единая высота со всеми бейджами шапки, без обрезки «中文» */
-.mp-shell-role.mantine-SegmentedControl-root,
-.mp-shell-locale.mantine-SegmentedControl-root {
+/* Роли — крупнее и заметнее как основная навигация */
+.mp-shell-role.mantine-SegmentedControl-root {
   height: var(--mp-shell-ctrl-h);
   padding: var(--mp-shell-ctrl-pad);
   width: max-content;
@@ -202,16 +209,6 @@
   align-items: center;
   box-sizing: border-box;
   overflow: visible;
-}
-
-/* Локаль — в одном стиле-пилюле с темой и AI */
-.mp-shell-locale.mantine-SegmentedControl-root,
-.mp-shell-locale .mantine-SegmentedControl-indicator {
-  border-radius: 999px;
-}
-
-/* Роли — визуально отделены формой и контрастом рамки как основная навигация */
-.mp-shell-role.mantine-SegmentedControl-root {
   border-radius: 10px;
   border-color: var(--line-strong);
 }
@@ -221,27 +218,61 @@
 }
 
 .mp-shell-role .mantine-SegmentedControl-label {
+  height: 100%;
+  font-size: calc(12.5px * var(--mantine-scale, 1));
   font-weight: 600;
+}
+
+/* Локаль — компактная пилюля в одном масштабе с темой и AI, без обрезки «中文» */
+.mp-shell-locale.mantine-SegmentedControl-root {
+  height: var(--mp-shell-util-h);
+  padding: var(--mp-shell-util-pad);
+  width: max-content;
+  max-width: none;
+  flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
+  overflow: visible;
+  border-radius: 999px;
+}
+
+.mp-shell-locale .mantine-SegmentedControl-indicator {
+  border-radius: 999px;
+}
+
+.mp-shell-locale .mantine-SegmentedControl-label {
+  height: 100%;
+  font-size: calc(10.5px * var(--mantine-scale, 1));
+}
+
+/* Строгое вертикальное центрирование текста в ролях и локали */
+.mp-shell-role .mantine-SegmentedControl-control,
+.mp-shell-locale .mantine-SegmentedControl-control {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  overflow: visible;
 }
 
 .mp-shell-role .mantine-SegmentedControl-label,
 .mp-shell-locale .mantine-SegmentedControl-label {
-  height: var(--mp-shell-ctrl-inner);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
   padding-block: 0;
-  padding-inline: 8px;
-  font-size: calc(12px * var(--mantine-scale, 1));
   white-space: nowrap;
-  line-height: 1.2;
+  line-height: 1;
   overflow: visible;
   text-overflow: unset;
 }
 
-.mp-shell-role .mantine-SegmentedControl-control,
-.mp-shell-locale .mantine-SegmentedControl-control {
-  overflow: visible;
+.mp-shell-role .mantine-SegmentedControl-innerLabel,
+.mp-shell-locale .mantine-SegmentedControl-innerLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .mp-shell-role .mantine-SegmentedControl-control::before,
@@ -253,8 +284,8 @@
   display: inline-flex;
   align-items: center;
   gap: calc(2px * var(--mantine-scale, 1));
-  height: var(--mp-shell-ctrl-h);
-  padding: var(--mp-shell-ctrl-pad);
+  height: var(--mp-shell-util-h);
+  padding: var(--mp-shell-util-pad);
   border-radius: 999px;
   background-color: var(--panel-2);
   border: 1px solid var(--line);
@@ -265,8 +296,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--mp-shell-ctrl-inner);
-  height: var(--mp-shell-ctrl-inner);
+  width: var(--mp-shell-util-inner);
+  height: var(--mp-shell-util-inner);
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -279,8 +310,8 @@
 }
 
 .mp-theme-btn svg {
-  width: calc(13px * var(--mantine-scale, 1));
-  height: calc(13px * var(--mantine-scale, 1));
+  width: calc(11px * var(--mantine-scale, 1));
+  height: calc(11px * var(--mantine-scale, 1));
 }
 
 .mp-theme-btn:hover {
