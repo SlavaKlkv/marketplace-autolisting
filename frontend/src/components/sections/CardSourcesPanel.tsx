@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Badge, Collapse, Group, Modal, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import {
+  Anchor,
+  Badge,
+  Button,
+  Collapse,
+  Divider,
+  Group,
+  Modal,
+  Stack,
+  Text,
+  Tooltip,
+  UnstyledButton,
+} from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardSource, CardSourceLocation } from '../../api/cards';
@@ -11,6 +23,7 @@ interface CardSourcesPanelProps {
 interface PreviewTarget {
   title: string;
   url: string;
+  fileUrl: string | null;
   isImage: boolean;
 }
 
@@ -62,19 +75,43 @@ function isImagePreview(source: CardSource, url: string): boolean {
   );
 }
 
-function PreviewEyeIcon() {
+function ChevronIcon({ opened }: { opened: boolean }) {
   return (
     <svg
-      width="13"
-      height="13"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      style={{ flexShrink: 0, opacity: 0.8 }}
+      style={{
+        flexShrink: 0,
+        opacity: 0.7,
+        transform: opened ? 'rotate(180deg)' : 'rotate(0deg)',
+        transition: 'transform 150ms ease',
+      }}
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+function PreviewEyeIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
     >
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
@@ -110,77 +147,75 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
     setPreview({
       title: `${source.filename}${suffix}`,
       url,
+      fileUrl: source.file_url ?? source.preview_url,
       isImage: isImagePreview(source, url),
     });
   };
 
   return (
     <>
-      <div className="mp-surface-subtle" style={{ padding: '10px 14px' }}>
+      <div className="mp-surface-subtle" style={{ padding: '12px 14px' }}>
         <UnstyledButton
           type="button"
           onClick={() => setOpened((prev) => !prev)}
           aria-expanded={opened}
           style={{ width: '100%' }}
         >
-          <Group
-            justify="space-between"
-            align="center"
-            wrap="nowrap"
-            gap="xs"
-            style={{ minWidth: 0 }}
-          >
-            <Group gap={6} align="center" wrap="nowrap" style={{ flexShrink: 0 }}>
-              <Text size="xs" c="dimmed" style={{ lineHeight: 1, userSelect: 'none' }}>
-                {opened ? '▾' : '▸'}
-              </Text>
-              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
-                {heading}
-              </Text>
+          <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+            <Text size="sm" fw={600}>
+              {heading}
+            </Text>
+            <Group gap="xs" align="center" wrap="nowrap" style={{ minWidth: 0 }}>
+              {!opened ? (
+                <Text size="xs" c="dimmed" truncate style={{ maxWidth: 200 }}>
+                  {sources[0].filename}
+                  {sources.length > 1 ? ` +${sources.length - 1}` : ''}
+                </Text>
+              ) : null}
+              <ChevronIcon opened={opened} />
             </Group>
-            {!opened ? (
-              <Text
-                size="xs"
-                c="dimmed"
-                truncate
-                style={{ minWidth: 0, flex: '0 1 auto', maxWidth: '65%' }}
-              >
-                {sources[0].filename}
-                {sources.length > 1 ? ` +${sources.length - 1}` : ''}
-              </Text>
-            ) : null}
           </Group>
         </UnstyledButton>
 
         <Collapse in={opened}>
-          <Stack gap="xs" mt="xs">
-            {sources.map((source) => (
-              <Stack key={source.document_id} gap={4}>
-                <Group justify="space-between" align="center" gap="xs" wrap="wrap">
-                  <Group gap={6} align="center" wrap="wrap">
+          <Divider my="xs" opacity={0.4} />
+          <Stack gap="sm">
+            {sources.map((source) => {
+              const directFileUrl = source.file_url ?? source.preview_url;
+              return (
+                <Group
+                  key={source.document_id}
+                  justify="space-between"
+                  align="center"
+                  gap="xs"
+                  wrap="wrap"
+                >
+                  <Group gap="xs" align="center" wrap="wrap">
                     {source.can_preview && source.preview_url ? (
                       <Tooltip label={t('cardSourcePreviewHint')} withArrow>
-                        <UnstyledButton
-                          type="button"
+                        <Button
+                          variant="subtle"
+                          size="compact-sm"
+                          px={6}
+                          leftSection={<PreviewEyeIcon />}
                           onClick={() => openPreview(source)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            color: 'var(--mantine-color-anchor)',
-                            borderBottom: '1px dashed currentColor',
-                            paddingBottom: 1,
-                            fontSize: 'var(--mantine-font-size-xs)',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
+                          styles={{ label: { fontWeight: 500 } }}
                         >
-                          <PreviewEyeIcon />
-                          <span>{source.filename}</span>
-                        </UnstyledButton>
+                          {source.filename}
+                        </Button>
                       </Tooltip>
+                    ) : directFileUrl ? (
+                      <Anchor
+                        href={directFileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        size="sm"
+                        fw={500}
+                      >
+                        {source.filename}
+                      </Anchor>
                     ) : (
-                      <Text size="xs" fw={600}>
+                      <Text size="sm" fw={500}>
                         {source.filename}
                       </Text>
                     )}
@@ -201,8 +236,8 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                             style={{ cursor: 'pointer' }}
                           >
                             <Badge
-                              size="xs"
-                              variant="outline"
+                              size="sm"
+                              variant="light"
                               color="blue"
                               style={{ textTransform: 'none', cursor: 'pointer' }}
                             >
@@ -213,7 +248,7 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                       ) : (
                         <Badge
                           key={loc.locator}
-                          size="xs"
+                          size="sm"
                           variant="light"
                           color="gray"
                           style={{ textTransform: 'none' }}
@@ -224,12 +259,12 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                     })}
                   </Group>
 
-                  <Group gap={4} wrap="wrap">
+                  <Group gap={6} wrap="wrap">
                     {source.extraction_routes.map((route) => {
                       const meta = getRouteBadgeMeta(route);
                       return (
                         <Tooltip key={route} label={t(meta.hintKey)} withArrow multiline maw={260}>
-                          <Badge size="xs" variant="light" color={meta.color}>
+                          <Badge size="sm" variant="light" color={meta.color}>
                             {t(meta.labelKey)}
                           </Badge>
                         </Tooltip>
@@ -237,8 +272,8 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                     })}
                   </Group>
                 </Group>
-              </Stack>
-            ))}
+              );
+            })}
           </Stack>
         </Collapse>
       </div>
@@ -246,7 +281,20 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
       <Modal
         opened={Boolean(preview)}
         onClose={() => setPreview(null)}
-        title={preview?.title ?? ''}
+        title={
+          preview ? (
+            <Group gap="sm" align="center" wrap="wrap">
+              <Text fw={600} size="sm">
+                {preview.title}
+              </Text>
+              {preview.fileUrl ? (
+                <Anchor href={preview.fileUrl} target="_blank" rel="noopener noreferrer" size="xs">
+                  {t('cardSourceOpenFile')} ↗
+                </Anchor>
+              ) : null}
+            </Group>
+          ) : null
+        }
         size="xl"
         centered
       >

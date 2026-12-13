@@ -40,6 +40,7 @@ const sampleSources: CardSource[] = [
       },
     ],
     preview_url: null,
+    file_url: '/api/v1/cards/c1/sources/doc-2/preview',
     can_preview: false,
   },
 ];
@@ -55,7 +56,8 @@ describe('CardSourcesPanel', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     expect(screen.getByText('qixin_2025.pdf')).toBeInTheDocument();
-    expect(screen.getByText('price_list.xlsx')).toBeInTheDocument();
+    const xlsxLink = screen.getByRole('link', { name: 'price_list.xlsx' });
+    expect(xlsxLink).toHaveAttribute('href', '/api/v1/cards/c1/sources/doc-2/preview');
     expect(screen.getByText('стр. 4')).toBeInTheDocument();
     expect(screen.getByText('лист «Цены»')).toBeInTheDocument();
     expect(screen.getByText('ИИ (VLM)')).toBeInTheDocument();
@@ -63,6 +65,10 @@ describe('CardSourcesPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'стр. 4' }));
     expect(await screen.findByText('qixin_2025.pdf · стр. 4')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Открыть исходный файл/ })).toHaveAttribute(
+      'href',
+      '/api/v1/cards/c1/sources/doc-1/preview',
+    );
   });
 
   it('не рендерится при пустом списке источников', () => {
