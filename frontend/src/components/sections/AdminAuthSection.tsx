@@ -1,9 +1,7 @@
-import { Button, Flex, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Button, Flex, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 interface AdminAuthSectionProps {
-  token: string;
-  onTokenChange: (value: string) => void;
   actor?: string;
   onActorChange?: (value: string) => void;
   busy: boolean;
@@ -11,8 +9,6 @@ interface AdminAuthSectionProps {
 }
 
 export function AdminAuthSection({
-  token,
-  onTokenChange,
   actor = '',
   onActorChange,
   busy,
@@ -45,13 +41,6 @@ export function AdminAuthSection({
             align={{ base: 'stretch', sm: 'flex-end' }}
             gap="sm"
           >
-            <PasswordInput
-              style={{ flex: 1, minWidth: 0 }}
-              label={t('adminTokenLabel')}
-              placeholder={t('adminTokenPlaceholder')}
-              value={token}
-              onChange={(event) => onTokenChange(event.currentTarget.value)}
-            />
             {onActorChange ? (
               <TextInput
                 style={{ flex: 1, minWidth: 0 }}

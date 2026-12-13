@@ -9,7 +9,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('загрузка списка задач и открытие диагностики', async ({ page }) => {
-  await page.getByLabel('Токен доступа').fill('e2e-token');
   await page.getByRole('button', { name: 'Показать загрузки' }).click();
 
   await expect(page.getByText(fixtures.jobId)).toBeVisible();

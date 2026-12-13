@@ -46,13 +46,13 @@ describe('useAdminWorkspace', () => {
     const { result } = renderHook(() => useAdminWorkspace());
 
     act(() => {
-      result.current.setToken('secret');
+      result.current.setActor('ops');
     });
     await act(async () => {
       await result.current.loadJobs();
     });
 
-    expect(fetchAdminJobs).toHaveBeenCalledWith({ token: 'secret' });
+    expect(fetchAdminJobs).toHaveBeenCalledWith({ actor: 'ops' });
     expect(result.current.jobs).toHaveLength(1);
     expect(result.current.status).toContain('1');
   });
@@ -86,11 +86,7 @@ describe('useAdminWorkspace', () => {
       await result.current.restart();
     });
 
-    expect(restartFailedScope).toHaveBeenCalledWith(
-      'job-1',
-      { scope: 'failed' },
-      { token: undefined },
-    );
+    expect(restartFailedScope).toHaveBeenCalledWith('job-1', { scope: 'failed' }, {});
     // restart после успеха перечитывает job — статус success сбрасывается в openJob
     expect(fetchAdminJob).toHaveBeenCalledTimes(2);
     expect(result.current.selectedJobId).toBe('job-1');

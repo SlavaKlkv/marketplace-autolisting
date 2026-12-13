@@ -2,16 +2,6 @@
 import type { LocaleDictionary } from '../types';
 
 export const adminKeys = {
-  adminTokenLabel: {
-    ru: 'Токен доступа',
-    en: 'Access token',
-    'zh-CN': '访问令牌',
-  },
-  adminTokenPlaceholder: {
-    ru: 'Токен (можно оставить пустым)',
-    en: 'Token (can be left empty)',
-    'zh-CN': '令牌（可留空）',
-  },
   adminLoadJobs: {
     ru: 'Показать загрузки',
     en: 'Show uploads',

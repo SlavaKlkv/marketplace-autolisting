@@ -78,52 +78,45 @@ export interface AdminBlock {
 }
 
 export interface AdminAuth {
-  token?: string;
   actor?: string;
 }
 
-export const fetchAdminJobs = (auth: AdminAuth) =>
+export const fetchAdminJobs = (auth: AdminAuth = {}) =>
   request<AdminJobRow[]>('/api/v1/admin/jobs', {
-    adminToken: auth.token,
     adminActor: auth.actor,
   });
 
-export const fetchAdminJob = (jobId: string, auth: AdminAuth) =>
+export const fetchAdminJob = (jobId: string, auth: AdminAuth = {}) =>
   request<AdminJobDetail>(`/api/v1/admin/jobs/${jobId}`, {
-    adminToken: auth.token,
     adminActor: auth.actor,
   });
 
-export const fetchAdminEvidence = (jobId: string, auth: AdminAuth) =>
+export const fetchAdminEvidence = (jobId: string, auth: AdminAuth = {}) =>
   request<AdminEvidence[]>(`/api/v1/admin/jobs/${jobId}/evidence`, {
-    adminToken: auth.token,
     adminActor: auth.actor,
   });
 
-export const fetchAdminPrices = (jobId: string, auth: AdminAuth) =>
+export const fetchAdminPrices = (jobId: string, auth: AdminAuth = {}) =>
   request<AdminPrice[]>(`/api/v1/admin/jobs/${jobId}/prices`, {
-    adminToken: auth.token,
     adminActor: auth.actor,
   });
 
-export const fetchAdminPages = (jobId: string, auth: AdminAuth) =>
+export const fetchAdminPages = (jobId: string, auth: AdminAuth = {}) =>
   request<AdminPageRow[]>(`/api/v1/admin/jobs/${jobId}/pages`, {
-    adminToken: auth.token,
     adminActor: auth.actor,
   });
 
-export const fetchAdminBlocks = (jobId: string, auth: AdminAuth) =>
+export const fetchAdminBlocks = (jobId: string, auth: AdminAuth = {}) =>
   request<AdminBlock[]>(`/api/v1/admin/jobs/${jobId}/blocks`, {
-    adminToken: auth.token,
     adminActor: auth.actor,
   });
 
 export const restartFailedScope = (
   jobId: string,
   body: { scope: 'failed' | 'stage' | 'page' | 'document'; stage_run_id?: string },
-  auth: AdminAuth,
+  auth: AdminAuth = {},
 ) =>
   request<{ restarted: { id: string; stage_name: string; attempt: number }[] }>(
     `/api/v1/admin/jobs/${jobId}/restart`,
-    { method: 'POST', body, adminToken: auth.token, adminActor: auth.actor },
+    { method: 'POST', body, adminActor: auth.actor },
   );

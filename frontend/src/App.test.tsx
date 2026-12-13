@@ -85,14 +85,14 @@ describe('App shell', () => {
     render(<App />);
 
     fireEvent.click(screen.getByText('Оператор'));
-    const tokenInput = screen.getByLabelText('Токен доступа');
-    fireEvent.change(tokenInput, { target: { value: 'secret-token' } });
+    const actorInput = screen.getByLabelText('Актор (опционально)');
+    fireEvent.change(actorInput, { target: { value: 'ops-1' } });
 
     fireEvent.click(screen.getByText('Продавец'));
     expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
     expect(screen.getByText('Панель оператора')).not.toBeVisible();
 
     fireEvent.click(screen.getByText('Оператор'));
-    expect(screen.getByLabelText('Токен доступа')).toHaveValue('secret-token');
+    expect(screen.getByLabelText('Актор (опционально)')).toHaveValue('ops-1');
   });
 });

@@ -114,20 +114,20 @@ describe('API client modules', () => {
     });
   });
 
-  it('передаёт admin token в admin-эндпоинты', async () => {
+  it('передаёт admin actor в admin-эндпоинты', async () => {
     mockedRequest.mockResolvedValue([]);
-    const auth = { token: 'tok' };
+    const auth = { actor: 'ops' };
     await fetchAdminJobs(auth);
     await fetchAdminJob('job-1', auth);
     await fetchAdminEvidence('job-1', auth);
     await fetchAdminPrices('job-1', auth);
     await restartFailedScope('job-1', { scope: 'failed' }, auth);
 
-    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/admin/jobs', { adminToken: 'tok' });
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/admin/jobs', { adminActor: 'ops' });
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/admin/jobs/job-1/restart', {
       method: 'POST',
       body: { scope: 'failed' },
-      adminToken: 'tok',
+      adminActor: 'ops',
     });
   });
 });

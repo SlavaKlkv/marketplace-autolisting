@@ -18,8 +18,6 @@ export function AdminPage() {
   return (
     <Stack gap="md">
       <AdminAuthSection
-        token={admin.token}
-        onTokenChange={admin.setToken}
         actor={admin.actor}
         onActorChange={admin.setActor}
         busy={admin.loadingJobs}
