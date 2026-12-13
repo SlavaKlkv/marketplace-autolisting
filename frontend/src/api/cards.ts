@@ -69,12 +69,32 @@ export interface ReadinessReport {
   checks: { code: string; ok: boolean; message: string }[];
 }
 
+export interface CardSourceLocation {
+  locator: string;
+  page_number: number | null;
+  sheet_name: string | null;
+  preview_url: string | null;
+}
+
+export interface CardSource {
+  document_id: string;
+  filename: string;
+  source_format: string | null;
+  mime_type: string | null;
+  extraction_routes: string[];
+  total_pages: number;
+  locations: CardSourceLocation[];
+  preview_url: string | null;
+  can_preview: boolean;
+}
+
 export interface CardDetail extends CardSummary {
   payload: Record<string, unknown>;
   field_origins: Record<string, string>;
   locales: CardLocale[];
   review_items: FieldReviewItem[];
   media: CardMedia[];
+  sources?: CardSource[];
   clarifications: Clarification[];
   readiness: ReadinessReport;
   approval_current: boolean;

@@ -25,14 +25,13 @@ import type {
 import { fetchMeta } from '../../api/meta';
 import { getApprovalStatusMeta } from '../../utils/statusLabels';
 import { CardPhotoGallery } from './CardPhotoGallery';
+import { CardSourcesPanel } from './CardSourcesPanel';
 import {
   areDraftsEqual,
   buildCardEditPatch,
   buildInitialDraft,
-  distinctDescription,
   formatAttributeLabel,
   isValidPriceAmount,
-  readStringRecord,
   type CardDraft,
   type CardEditPatch,
 } from './productCardDraft';
@@ -189,19 +188,9 @@ export function ProductCardPreview({
     return map;
   }, [meta?.currencies]);
   const approvalMeta = getApprovalStatusMeta(cardDetail.approval_status, t);
-  const facts = useMemo(
-    () => readStringRecord(cardDetail.payload.facts),
-    [cardDetail.payload.facts],
-  );
 
   const marketplace =
     typeof cardDetail.payload.marketplace === 'string' ? cardDetail.payload.marketplace.trim() : '';
-
-  const originalTitle = activeLocale?.original_title ?? facts.title ?? null;
-  const originalDescription = distinctDescription(
-    originalTitle,
-    activeLocale?.original_description ?? facts.description,
-  );
 
   const initialDraft = useMemo(
     () => buildInitialDraft(cardDetail, locale, activeLocale),
@@ -597,35 +586,8 @@ export function ProductCardPreview({
         </SimpleGrid>
       </Stack>
 
-      {/* Оригинал из каталога для быстрой сверки */}
-      {originalTitle || originalDescription ? (
-        <div className="mp-surface-subtle" style={{ padding: '12px 14px' }}>
-          <Stack gap={4}>
-            <Group justify="space-between" align="center">
-              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
-                {t('originalColumn')}
-              </Text>
-              {activeLocale?.is_original || activeLocale?.origin_label ? (
-                <Badge color="gray" variant="light" size="xs">
-                  {activeLocale.origin_label || t('originalMarker')}
-                </Badge>
-              ) : (
-                <Badge color="gray" variant="light" size="xs">
-                  {t('originalSourceHeading')}
-                </Badge>
-              )}
-            </Group>
-            <Text size="sm" fw={600}>
-              {originalTitle ?? '—'}
-            </Text>
-            {originalDescription ? (
-              <Text size="xs" c="dimmed">
-                {originalDescription}
-              </Text>
-            ) : null}
-          </Stack>
-        </div>
-      ) : null}
+      {/* Источники карточки (свёрнуты по умолчанию) */}
+      <CardSourcesPanel sources={cardDetail.sources ?? []} />
     </Stack>
   );
 }
