@@ -181,27 +181,29 @@ function ShellContent() {
             ]}
           />
 
-          <div className="mp-shell-settings">
-            <AiAccessControl
-              meta={meta}
-              isLoading={isMetaLoading}
-              onTokenChanged={() => void refetchMeta()}
-            />
-            <ThemeToggle />
-          </div>
+          <div className="mp-shell-utils">
+            <div className="mp-shell-settings">
+              <AiAccessControl
+                meta={meta}
+                isLoading={isMetaLoading}
+                onTokenChanged={() => void refetchMeta()}
+              />
+              <ThemeToggle />
+            </div>
 
-          <SegmentedControl
-            className="mp-shell-locale"
-            aria-label={t('localeLabel')}
-            size="xs"
-            value={i18n.language}
-            onChange={handleLocaleChange}
-            data={[
-              { label: 'RU', value: 'ru' },
-              { label: 'EN', value: 'en' },
-              { label: '中文', value: 'zh-CN' },
-            ]}
-          />
+            <SegmentedControl
+              className="mp-shell-locale"
+              aria-label={t('localeLabel')}
+              size="xs"
+              value={i18n.language}
+              onChange={handleLocaleChange}
+              data={[
+                { label: 'RU', value: 'ru' },
+                { label: 'EN', value: 'en' },
+                { label: '中文', value: 'zh-CN' },
+              ]}
+            />
+          </div>
         </div>
 
         <div hidden={route !== 'miniapp'}>

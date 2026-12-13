@@ -125,19 +125,19 @@ body {
 }
 
 /*
-  Адаптивная шапка на CSS Grid — строгая визуальная иерархия:
-  - разделы (role) никогда не оказываются выше общих настроек (locale, settings);
-  - на мобильных (< 560px): строка 1 — бренд + языки; строка 2 — AI + тема; строка 3 — разделы;
-  - на планшетах (560px–959px): строка 1 — бренд + языки; строка 2 — разделы слева, AI + тема справа;
-  - на десктопе (>= 960px): всё в одну строку (бренд + разделы ... AI + тема + языки).
+  Адаптивная шапка на CSS Grid — без наездов и с чёткой иерархией:
+  - < 430px (узкий мобильный): строка 1 — бренд на всю ширину; строка 2 — все служебные (AI, тема, языки) справа; строка 3 — разделы;
+  - 430px–539px: строка 1 — бренд слева + языки справа; строка 2 — AI + тема справа под языками; строка 3 — разделы слева;
+  - 540px–959px: строка 1 — бренд слева + языки справа; строка 2 — разделы слева под брендом, AI + тема справа под языками;
+  - >= 960px (десктоп): 1 строка — бренд слева, разделы строго по центру, AI + тема + языки справа.
 */
 .mp-shell-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    'brand locale'
-    'settings settings'
-    'role role';
+    'brand'
+    'utils'
+    'role';
   align-items: center;
   column-gap: 10px;
   row-gap: 10px;
@@ -152,6 +152,16 @@ body {
 }
 
 .mp-shell-brand-text {
+  min-width: 0;
+}
+
+.mp-shell-utils {
+  grid-area: utils;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -171,14 +181,14 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
 }
 
 .mp-shell-role {
   grid-area: role;
-  justify-self: stretch;
+  justify-self: start;
   min-width: 0;
   max-width: 100%;
 }
@@ -196,38 +206,27 @@ body {
   max-width: 100%;
 }
 
-@media (max-width: 439px) {
-  .mp-shell-header {
-    column-gap: 8px;
-  }
-
-  .mp-shell-brand {
-    gap: 8px;
-  }
-
-  .mp-shell-brand svg,
-  .mp-shell-brand img {
-    height: 20px;
-    width: auto;
-    flex-shrink: 0;
-  }
-
-  .mp-shell-brand-text .mantine-Title-root {
-    font-size: 1rem;
-  }
-
-  .mp-shell-brand-text .mantine-Text-root {
-    font-size: 0.6875rem;
-    line-height: 1.2;
-  }
-
-  .mp-shell-locale .mantine-SegmentedControl-label {
-    padding-inline: 5px;
-    font-size: 11px;
+@media (min-width: 430px) and (max-width: 959px) {
+  .mp-shell-utils {
+    display: contents;
   }
 }
 
-@media (min-width: 560px) {
+@media (min-width: 430px) {
+  .mp-shell-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand locale'
+      'settings settings'
+      'role role';
+  }
+
+  .mp-shell-settings {
+    justify-self: end;
+  }
+}
+
+@media (min-width: 540px) {
   .mp-shell-header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -237,28 +236,30 @@ body {
     row-gap: 12px;
     padding-bottom: 14px;
   }
-
-  .mp-shell-settings {
-    justify-content: flex-end;
-  }
-
-  .mp-shell-role {
-    justify-self: start;
-  }
 }
 
 @media (min-width: 960px) {
   .mp-shell-header {
-    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-    grid-template-areas: 'brand role . settings locale';
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: 'brand role utils';
     column-gap: 14px;
     padding-bottom: 18px;
     margin-bottom: 4px;
   }
 
+  .mp-shell-brand {
+    justify-self: start;
+  }
+
   .mp-shell-role {
+    justify-self: center;
     border-radius: 999px;
     padding: 3px;
+  }
+
+  .mp-shell-utils {
+    justify-self: end;
+    flex-wrap: nowrap;
   }
 
   .mp-shell-role .mantine-SegmentedControl-indicator {
