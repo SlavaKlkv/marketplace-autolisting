@@ -134,8 +134,8 @@ function renderFieldLabel(text: string, origin: string | undefined, t: (key: str
   if (!meta) return text;
   return (
     <Group gap={6} component="span" display="inline-flex" align="center" wrap="nowrap">
-      <span>{text}</span>
-      <Badge color={meta.color} variant="light" size="xs">
+      <span style={{ whiteSpace: 'nowrap' }}>{text}</span>
+      <Badge color={meta.color} variant="light" size="xs" style={{ flexShrink: 0 }}>
         {meta.label}
       </Badge>
     </Group>
@@ -333,9 +333,9 @@ export function ProductCardPreview({
             }}
           />
 
-          <Group gap="xs" align="flex-start" wrap="nowrap">
+          <Group gap="xs" align="flex-end" wrap="wrap">
             <TextInput
-              style={{ flex: 1, minWidth: 0 }}
+              style={{ flex: '1 1 180px', minWidth: 160 }}
               label={renderFieldLabel(t('priceAmountLabel'), cardDetail.field_origins?.price, t)}
               placeholder={t('priceAmountPlaceholder')}
               inputMode="decimal"
@@ -349,7 +349,8 @@ export function ProductCardPreview({
               }}
             />
             <NativeSelect
-              w={96}
+              w={104}
+              style={{ flexShrink: 0 }}
               label={t('priceCurrencyLabel')}
               data={currencyChoices}
               value={draft.priceCurrency}
@@ -376,8 +377,9 @@ export function ProductCardPreview({
             />
             {onRefreshFx ? (
               <Button
-                variant="light"
+                variant="default"
                 size="sm"
+                style={{ flexShrink: 0 }}
                 loading={fxLoading}
                 disabled={busy}
                 onClick={() => onRefreshFx(draft.priceCurrency)}
