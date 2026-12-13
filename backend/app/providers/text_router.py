@@ -16,6 +16,7 @@ from redis import Redis
 
 from app.providers import openrouter as openrouter_mod
 from app.providers.openrouter import _extract_json_object
+from app.providers.usage import AIUsageInfo, extract_gemini_usage
 from app.providers.vlm.resilience import (
     ModelCooldownTracker,
     OpenRouterFreeModelDiscovery,
@@ -74,6 +75,7 @@ class GeminiChatProvider:
         self._base_url = base_url.rstrip("/")
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
+        self.last_usage: AIUsageInfo | None = None
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -118,6 +120,7 @@ class GeminiChatProvider:
         )
         response.raise_for_status()
         data = response.json()
+        self.last_usage = extract_gemini_usage(data, provider=self.provider_name, model_id=self._model)
         try:
             parts = data["candidates"][0]["content"]["parts"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -209,6 +212,15 @@ class ResilientTextRouter:
         self._state_lock = threading.Lock()
         self.last_provider_used: str | None = None
         self.last_model_used: str | None = None
+        self.last_usage: AIUsageInfo | None = None
+        self._usage_log: list[AIUsageInfo] = []
+
+    def drain_usage(self) -> list[AIUsageInfo]:
+        """Потокобезопасно возвращает и очищает накопленный расход токенов/стоимости."""
+        with self._state_lock:
+            items = list(self._usage_log)
+            self._usage_log.clear()
+            return items
 
     @property
     def has_candidates(self) -> bool:
@@ -262,7 +274,12 @@ class ResilientTextRouter:
                 timeout_seconds=self._timeout_seconds,
                 client=client,
             )
-            return provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+            result = provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+            with self._state_lock:
+                self.last_usage = provider.last_usage
+                if provider.last_usage is not None:
+                    self._usage_log.append(provider.last_usage)
+            return result
         or_provider = self._openrouter_cls(
             api_key=self._openrouter_key,
             model=candidate.model,
@@ -270,7 +287,13 @@ class ResilientTextRouter:
             timeout_seconds=self._timeout_seconds,
             client=client,
         )
-        return or_provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+        result = or_provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+        usage = getattr(or_provider, "last_usage", None)
+        with self._state_lock:
+            self.last_usage = usage
+            if isinstance(usage, AIUsageInfo):
+                self._usage_log.append(usage)
+        return result
 
     def _record_failure(self, candidate: ModelCandidate, exc: Exception) -> None:
         is_timeout = isinstance(exc, httpx.TimeoutException)

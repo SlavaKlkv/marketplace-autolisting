@@ -75,14 +75,22 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
 
   const handleCreateExport = () => {
     if (exporting) return;
+    const hadExports = exportsList.length > 0;
     setExporting(true);
     setToolNotice(null);
     void createExport({ job_id: jobId })
-      .then((res) => {
-        setExportsList(res.artifacts);
-        setToolNotice(t('exportsCreated'));
+      .then(async (res) => {
+        const refreshed = await fetchExports(jobId).catch(() => res.artifacts);
+        setExportsList(refreshed);
+        if (res.reused) {
+          setToolNotice(t('exportsUpToDate'));
+        } else {
+          setToolNotice(hadExports ? t('exportsUpdated') : t('exportsCreated'));
+        }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        setToolNotice(t('exportsError'));
+      })
       .finally(() => setExporting(false));
   };
 
@@ -155,11 +163,18 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
             <Badge variant="light" color="teal" size="sm">
               {t('qualityReportApproved')}: {qualityReport.approved_cards_count}
             </Badge>
-            <Badge variant="light" color="gray" size="sm">
-              {t('qualityReportAiCost')}:{' '}
-              {qualityReport.ai_cost_actual ?? qualityReport.ai_cost_estimated ?? '—'}{' '}
-              {qualityReport.ai_cost_currency}
-            </Badge>
+            {(() => {
+              const aiCostRaw =
+                qualityReport.ai_cost_actual ?? qualityReport.ai_cost_estimated ?? null;
+              if (aiCostRaw === null || Number(aiCostRaw) <= 0) {
+                return null;
+              }
+              return (
+                <Badge variant="light" color="gray" size="sm">
+                  {t('qualityReportAiCost')}: {aiCostRaw} {qualityReport.ai_cost_currency}
+                </Badge>
+              );
+            })()}
             <Badge variant="outline" color="gray" size="sm">
               {t('qualityReportTokens')}: {qualityReport.metrics.ai.input_tokens} /{' '}
               {qualityReport.metrics.ai.output_tokens}
@@ -180,7 +195,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
             disabled={busy}
             onClick={handleCreateExport}
           >
-            {t('exportsRun')}
+            {exportsList.length > 0 ? t('exportsRefresh') : t('exportsRun')}
           </Button>
         </Group>
         {exportsList.length === 0 ? (
@@ -195,6 +210,11 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
                   {artifact.format}
                 </Badge>
                 <Text size="xs">{artifact.template_code}</Text>
+                {artifact.created_at ? (
+                  <Text size="xs" c="dimmed">
+                    {new Date(artifact.created_at).toLocaleString()}
+                  </Text>
+                ) : null}
               </Group>
               <Button
                 size="compact-xs"

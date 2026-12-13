@@ -21,8 +21,10 @@ from app.providers.contracts import ModelProvider
 from app.providers.openrouter import OpenRouterChatProvider
 from app.providers.page_fetcher import PolicyPageFetcher
 from app.providers.text_router import ResilientTextRouter
+from app.providers.usage import drain_provider_usage
 from app.providers.web_search import build_search_provider
 from app.schemas.enums import StageRunStatus
+from app.services.ai_budget import AIBudgetService
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.matching import choose_primary_media_id
@@ -296,6 +298,9 @@ def generate_cards_for_job(
                     variant_id=variant_id,
                 )
                 created_cards.append(card)
+                budget = AIBudgetService(session)
+                for usage in drain_provider_usage(provider):
+                    budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)
                 card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
                 commit_if_enabled(session, commit_progress)
 

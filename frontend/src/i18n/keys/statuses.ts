@@ -81,6 +81,12 @@ export const statusKeys = {
   overallProgress: { ru: 'Общий прогресс', en: 'Overall progress', 'zh-CN': '总体进度' },
   fileProgress: { ru: 'Обработка файлов', en: 'File processing', 'zh-CN': '文件处理' },
   matchingProducts: { ru: 'Сопоставление товаров', en: 'Matching products', 'zh-CN': '商品匹配' },
+  matchingInProgress: { ru: 'Выполняется…', en: 'In progress…', 'zh-CN': '进行中…' },
+  matchingWaitingCards: {
+    ru: 'Объединяем совпадения и готовим товары к созданию карточек…',
+    en: 'Merging duplicate products and preparing cards…',
+    'zh-CN': '正在合并重复商品并准备生成商品卡…',
+  },
   incompleteSources: {
     ru: 'Часть файлов не удалось обработать. Карточки созданы по доступным данным; набор может быть неполным.',
     en: 'Some files could not be processed. Cards use available data and the set may be incomplete.',

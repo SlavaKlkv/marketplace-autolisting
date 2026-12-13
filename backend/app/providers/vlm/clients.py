@@ -9,6 +9,7 @@ from typing import Any, Self
 
 import httpx
 
+from app.providers.usage import AIUsageInfo, extract_gemini_usage, extract_openrouter_usage
 from app.providers.vlm.parsing import _build_extraction_prompt, _parse_vlm_products_json
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class OpenRouterVisionProvider:
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
+        self.last_usage: AIUsageInfo | None = None
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -90,6 +92,7 @@ class OpenRouterVisionProvider:
             message = f"{exc}: {detail}" if detail else str(exc)
             raise httpx.HTTPStatusError(message, request=exc.request, response=exc.response) from exc
         data = response.json()
+        self.last_usage = extract_openrouter_usage(data, provider=self.provider_name, model_id=model)
         try:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -157,6 +160,7 @@ class GeminiVisionProvider:
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
+        self.last_usage: AIUsageInfo | None = None
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -211,6 +215,7 @@ class GeminiVisionProvider:
         )
         response.raise_for_status()
         data = response.json()
+        self.last_usage = extract_gemini_usage(data, provider=self.provider_name, model_id=model)
         try:
             parts = data["candidates"][0]["content"]["parts"]
         except (KeyError, IndexError, TypeError) as exc:
