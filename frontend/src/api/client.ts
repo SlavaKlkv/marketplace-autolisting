@@ -60,6 +60,7 @@ export {
   answerClarification,
   sendUserRequest,
   fetchCardVersions,
+  restoreCardVersion,
   ensureCardLocale,
   fetchFxRates,
   refreshJobFxSnapshot,

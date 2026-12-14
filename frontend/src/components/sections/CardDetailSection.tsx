@@ -324,6 +324,7 @@ export function CardDetailSection({
             <CardVersionsPanel
               cardId={cardDetail.card_id}
               cardVersion={cardDetail.version}
+              cardDetail={cardDetail}
               guard={guard}
               locale={locale}
               busy={globalBusy}

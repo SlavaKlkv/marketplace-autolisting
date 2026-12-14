@@ -482,3 +482,85 @@ def test_regeneration_resets_field_origin_baseline(session: Session, make_card: 
     assert regen.created
     assert regen.card.payload["field_origins"]["description"] != "USER_INPUT"
     assert "description" not in (regen.card.payload.get("field_origin_baselines") or {})
+
+
+def test_restore_card_version_single_field_fx_and_full(
+    session: Session, job: ProcessingJob, make_card: Callable[..., ProductCard]
+) -> None:
+    """Восстановление отдельного поля, старого снимка курсов FX и всей версии целиком."""
+    first_fx = SnapshotExchangeRates(job.id, {("RUB", "USD"): Decimal("0.011"), ("RUB", "CNY"): Decimal("0.08")})
+    second_fx = SnapshotExchangeRates(job.id, {("RUB", "USD"): Decimal("0.015"), ("RUB", "CNY"): Decimal("0.09")})
+    card = make_card(snapshot=first_fx)
+    v1_title = next(r for r in cv.list_locales(session, card) if r.locale == "ru").title
+
+    fx1 = cv.apply_fx_snapshot(session, card.card_id, first_fx)
+    v_fx1 = fx1.card.version
+    edited = cv.edit_card(
+        session,
+        card.card_id,
+        field_edits={"title": "Новое название"},
+        locale_edits={"ru": {"title": "Новое название"}},
+    )
+    fx2 = cv.apply_fx_snapshot(session, card.card_id, second_fx)
+    session.commit()
+    assert edited.created and fx2.created
+
+    # Подставляем только старое название из v1, курсы остаются от second_fx
+    restored_title = cv.restore_card_version(
+        session,
+        card.card_id,
+        source_version=1,
+        expected_version=fx2.card.version,
+        expected_fingerprint=fx2.card.fingerprint,
+        fields=["title"],
+        locale="ru",
+    )
+    assert restored_title.created
+    restored_ru = next(r for r in cv.list_locales(session, restored_title.card) if r.locale == "ru")
+    assert restored_ru.title == v1_title
+    assert restored_title.card.payload["fx"]["snapshot_fingerprint"] == second_fx.fingerprint
+
+    # Подставляем только старые курсы FX из v_fx1
+    restored_fx = cv.restore_card_version(
+        session,
+        card.card_id,
+        source_version=v_fx1,
+        fields=["fx"],
+    )
+    assert restored_fx.created
+    assert restored_fx.card.payload["fx"]["snapshot_fingerprint"] == first_fx.fingerprint
+
+    # Подставляем всю версию edited.card.version целиком
+    restored_all = cv.restore_card_version(
+        session,
+        card.card_id,
+        source_version=edited.card.version,
+    )
+    assert restored_all.created
+    restored_all_ru = next(r for r in cv.list_locales(session, restored_all.card) if r.locale == "ru")
+    assert restored_all_ru.title == "Новое название"
+
+
+def test_prune_old_versions_respects_limit(session: Session, make_card: Callable[..., ProductCard]) -> None:
+    """История версий ограничивается лимитом MAX_CARD_VERSION_HISTORY, самые старые удаляются."""
+    card = make_card()
+    for idx in range(cv.MAX_CARD_VERSION_HISTORY + 4):
+        cv.edit_card(session, card.card_id, field_edits={"title": f"Товар v{idx + 2}"})
+    session.commit()
+
+    versions = list(
+        session.execute(
+            select(ProductCard).where(ProductCard.card_id == card.card_id).order_by(ProductCard.version)
+        ).scalars()
+    )
+    changes = list(
+        session.execute(
+            select(ProductCardChange)
+            .where(ProductCardChange.card_id == card.card_id)
+            .order_by(ProductCardChange.to_version)
+        ).scalars()
+    )
+    assert len(versions) == cv.MAX_CARD_VERSION_HISTORY
+    assert versions[-1].is_latest is True
+    assert versions[0].version > 1
+    assert len(changes) == cv.MAX_CARD_VERSION_HISTORY

@@ -23,6 +23,7 @@ from app.api.v1.cards.schemas import (
     LocaleOut,
     MediaOut,
     RegenerateRequest,
+    RestoreVersionRequest,
     UserRequestBody,
 )
 from app.api.v1.stage5_deps import get_card_agent, get_content_profile
@@ -85,9 +86,32 @@ def card_versions(card_id: UUID, session: Session = Depends(get_sync_session)) -
             change_source=row.change_source,
             from_fingerprint=row.from_fingerprint,
             to_fingerprint=row.to_fingerprint,
+            created_at=row.created_at,
         )
         for row in rows
     ]
+
+
+@router.post("/{card_id}/versions/{source_version}/restore", response_model=EditResponse)
+def restore_card_version_route(
+    card_id: UUID,
+    source_version: int,
+    body: RestoreVersionRequest,
+    session: Session = Depends(get_sync_session),
+) -> EditResponse:
+    """Подставляет в актуальную карточку всю историческую версию или выбранные поля."""
+    result = versioning.restore_card_version(
+        session,
+        card_id,
+        source_version=source_version,
+        expected_version=body.expected_version,
+        expected_fingerprint=body.expected_fingerprint,
+        fields=body.fields,
+        locale=body.locale,
+        actor=body.actor,
+    )
+    session.commit()
+    return EditResponse(created_new_version=result.created, card=mappers.summary(result.card))
 
 
 @router.get("/{card_id}/locales", response_model=list[LocaleOut])
