@@ -102,10 +102,12 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
 
   const pillContent = (
     <>
-      <span className="mp-shell-ai-prefix">AI:</span>{' '}
-      <span className={`mp-shell-ai-status mp-shell-ai-status--${statusTone}`}>{statusLabel}</span>
+      <span className={`mp-shell-ai-dot mp-shell-ai-dot--${statusTone}`} aria-hidden="true" />
+      <span className="mp-shell-ai-label">AI</span>
     </>
   );
+
+  const ariaLabel = `AI: ${statusLabel} — ${title}`;
 
   return (
     <span className="mp-shell-ai">
@@ -125,7 +127,7 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
           <Popover.Target>
             <span
               className="mp-shell-ai-pill"
-              aria-label={title}
+              aria-label={ariaLabel}
               tabIndex={0}
               onPointerEnter={(event) => {
                 if (event.pointerType === 'mouse') {
@@ -157,6 +159,7 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
             setDraft(getStoredAiToken());
             setOpened(true);
           }}
+          aria-label={ariaLabel}
           title={title}
         >
           {pillContent}
