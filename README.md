@@ -182,7 +182,7 @@ Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_reque
 
 | Job | Проверки |
 | --- | --- |
-| `backend` | `make test-backend` + pyright |
+| `backend` | `make test-backend` (ruff, mypy, pyright app/alembic, pytest) + полный pyright на хосте |
 | `frontend` | `make test-frontend` |
 | `compose` | `make compose-config` (dev / test / prod / prod+vps) |
 | `clamav` | `make clamav-smoke` |
@@ -191,7 +191,7 @@ Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) на `pull_reque
 
 Workflow [`.github/workflows/cd.yml`](.github/workflows/cd.yml) при `push` в `main`, по тегу `v*.*.*` или вручную (`workflow_dispatch`) собирает production-образы в `ghcr.io`, синхронизирует конфиги на VPS и выполняет деплой с pre-deploy бэкапом БД и автооткатом; подробности — [`docs/deployment.md`](docs/deployment.md).
 
-Локально: `make test`. Лицензия проекта — [`AGPL-3.0`](LICENSE); реестр сторонних компонентов и ограничений — [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Локально: `make test` (канон в Docker) или быстрый `make lint` / `make lint-host`. Лицензия проекта — [`AGPL-3.0`](LICENSE); реестр сторонних компонентов и ограничений — [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Материалы
 

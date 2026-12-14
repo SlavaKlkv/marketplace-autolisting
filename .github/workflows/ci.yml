@@ -28,21 +28,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # ruff check/format, mypy и pytest --cov-fail-under=85 в TEST-контейнере (docker-checks.sh)
+      # ruff check/format, mypy, pyright(app/alembic) и pytest --cov-fail-under=85 в TEST-контейнере
       - name: make test-backend
         run: make test-backend
 
-      # pyright не входит в docker-checks.sh, поэтому запускается отдельно на тех же зависимостях
+      # Полный pyright (app+tests+alembic) на хосте: единый прогон в slim-контейнере часто OOM
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - name: pyright
+      - name: pyright (full)
         working-directory: backend
         run: |
           uv sync --frozen --extra dev
-          .venv/bin/pyright --project ../pyrightconfig.json --pythonpath .venv/bin/python
+          .venv/bin/pyright --project pyrightconfig.json --pythonpath .venv/bin/python
 
   frontend:
     name: frontend (tsc, eslint, prettier, vitest, build)

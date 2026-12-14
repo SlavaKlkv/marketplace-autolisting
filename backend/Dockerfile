@@ -28,6 +28,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 FROM base AS deps-dev
 
+# libatomic нужен runtime Node из pyright-python (typecheck в TEST)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --extra dev --no-install-project
 
@@ -56,6 +61,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload
 FROM deps-dev AS test
 
 COPY --chown=appuser:appuser pyproject.toml ./
+COPY --chown=appuser:appuser pyrightconfig.json ./
 COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser alembic.ini .
 COPY --chown=appuser:appuser alembic ./alembic
@@ -66,7 +72,9 @@ COPY --chown=appuser:appuser docker-checks.sh /app/docker-checks.sh
 RUN chmod 755 /app/entrypoint.sh /app/docker-checks.sh \
     && chown -R appuser:appuser /app
 
+# Прогрев nodeenv для pyright на этапе сборки (не качать Node при каждом `compose run`)
 USER appuser
+RUN pyright --version >/dev/null
 
 ENTRYPOINT []
 CMD ["/app/docker-checks.sh"]

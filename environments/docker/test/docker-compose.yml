@@ -35,6 +35,8 @@ services:
     build:
       target: test
     image: marketplace-autolisting-backend:test
+    # Docker Desktop ~5GiB: не ставить 4g — иначе OOM вместе с postgres/redis/…
+    mem_limit: 2g
     env_file:
       - path: ${ENV_FILE:-environments/docker/test/.env}
         required: false
@@ -47,8 +49,10 @@ services:
       ENRICHMENT_SEARXNG_URL: ""
       CHECK_MODE: ${BACKEND_CHECK_MODE:-all}
       RUN_MIGRATION_TESTS: "1"
+      NODE_OPTIONS: --max-old-space-size=1536
     ports: !reset []
-    depends_on:
+    # Для lint/types pytest нужен только postgres; не тянуть redis/rabbitmq/s3 из base
+    depends_on: !reset
       postgres:
         condition: service_healthy
     healthcheck:
