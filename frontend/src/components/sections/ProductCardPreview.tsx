@@ -230,6 +230,30 @@ export function ProductCardPreview({
 
   const isDirty = !areDraftsEqual(draft, initialDraft);
 
+  const isLocaleTranslating = translatingLocales.includes(locale);
+  const isLocaleMissing = activeLocale?.locale !== locale;
+  const pendingTranslationKeys = useMemo(() => {
+    if (isLocaleMissing) {
+      return null;
+    }
+    const raw = activeLocale?.fields?.pending_translations;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return new Set<string>();
+    }
+    return new Set(Object.keys(raw as Record<string, unknown>));
+  }, [activeLocale, isLocaleMissing]);
+
+  const isFieldTranslating = (key: string): boolean => {
+    if (isLocaleMissing) {
+      return isLocaleTranslating;
+    }
+    return Boolean(pendingTranslationKeys?.has(key));
+  };
+
+  const titleTranslating = isFieldTranslating('title');
+  const descriptionTranslating = isFieldTranslating('description');
+  const categoryTranslating = isFieldTranslating('category_path');
+
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
@@ -508,9 +532,10 @@ export function ProductCardPreview({
             </Group>
             <TextInput
               id={`card-title-${cardDetail.card_id}`}
-              placeholder={t('titlePlaceholder')}
-              value={draft.title}
-              disabled={busy || regeneratingFields.includes('title')}
+              placeholder={titleTranslating ? t('cardLocaleTranslating') : t('titlePlaceholder')}
+              value={titleTranslating ? '' : draft.title}
+              leftSection={titleTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
+              disabled={busy || regeneratingFields.includes('title') || titleTranslating}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, title: value }));
@@ -628,12 +653,24 @@ export function ProductCardPreview({
             </Group>
             <Textarea
               id={`card-description-${cardDetail.card_id}`}
-              placeholder={t('descriptionPlaceholder')}
+              placeholder={
+                descriptionTranslating ? t('cardLocaleTranslating') : t('descriptionPlaceholder')
+              }
               autosize
               minRows={3}
               maxRows={10}
-              value={draft.description}
-              disabled={busy || regeneratingFields.includes('description')}
+              value={descriptionTranslating ? '' : draft.description}
+              leftSection={
+                descriptionTranslating ? <Loader size={14} aria-hidden="true" /> : undefined
+              }
+              leftSectionProps={
+                descriptionTranslating
+                  ? { style: { alignItems: 'flex-start', paddingTop: 10 } }
+                  : undefined
+              }
+              disabled={
+                busy || regeneratingFields.includes('description') || descriptionTranslating
+              }
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, description: value }));
@@ -654,9 +691,14 @@ export function ProductCardPreview({
           <Stack gap={4}>
             <TextInput
               label={renderFieldLabel(t('factLabelCategory'), categoryOrigin, t)}
-              placeholder={t('categoryPlaceholder')}
-              value={draft.category}
-              disabled={busy}
+              placeholder={
+                categoryTranslating ? t('cardLocaleTranslating') : t('categoryPlaceholder')
+              }
+              value={categoryTranslating ? '' : draft.category}
+              leftSection={
+                categoryTranslating ? <Loader size={14} aria-hidden="true" /> : undefined
+              }
+              disabled={busy || categoryTranslating}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, category: value }));
@@ -734,29 +776,35 @@ export function ProductCardPreview({
               setDraft((current) => ({ ...current, sku: value }));
             }}
           />
-          {extraAttributeKeys.map((key) => (
-            <TextInput
-              key={key}
-              label={renderFieldLabel(
-                formatAttributeLabel(key, t),
-                effectiveOrigin(
-                  `attributes.${key}`,
-                  cardDetail.field_origins?.[`attributes.${key}`],
-                ),
-                t,
-              )}
-              placeholder={t('fieldPlaceholderEmpty')}
-              value={draft.extraAttributes[key]}
-              disabled={busy}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setDraft((current) => ({
-                  ...current,
-                  extraAttributes: { ...current.extraAttributes, [key]: value },
-                }));
-              }}
-            />
-          ))}
+          {extraAttributeKeys.map((key) => {
+            const attrTranslating = key !== 'model_code' && isFieldTranslating(`attr:${key}`);
+            return (
+              <TextInput
+                key={key}
+                label={renderFieldLabel(
+                  formatAttributeLabel(key, t),
+                  effectiveOrigin(
+                    `attributes.${key}`,
+                    cardDetail.field_origins?.[`attributes.${key}`],
+                  ),
+                  t,
+                )}
+                placeholder={
+                  attrTranslating ? t('cardLocaleTranslating') : t('fieldPlaceholderEmpty')
+                }
+                value={attrTranslating ? '' : draft.extraAttributes[key]}
+                leftSection={attrTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
+                disabled={busy || attrTranslating}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setDraft((current) => ({
+                    ...current,
+                    extraAttributes: { ...current.extraAttributes, [key]: value },
+                  }));
+                }}
+              />
+            );
+          })}
         </SimpleGrid>
       </Stack>
 

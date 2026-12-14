@@ -1183,4 +1183,46 @@ describe('CardDetailSection', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
   });
+
+  it('скрывает устаревший текст и показывает спиннер в полях с pending_translations', () => {
+    const pendingLocale = {
+      ...cardDetail.locales[0],
+      locale: 'en' as const,
+      title: 'Old English Title',
+      description: 'Kept English Description',
+      fields: {
+        pending_translations: {
+          title: { text: 'Новое название', source_locale: 'ru' },
+        },
+      },
+    };
+    const pendingCard = {
+      ...cardDetail,
+      locales: [cardDetail.locales[0], pendingLocale],
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={pendingCard}
+        guard={{ version: 1, fingerprint: 'fp-1' }}
+        locale="en"
+        onLocaleChange={vi.fn()}
+        activeLocale={pendingLocale}
+        translatingLocales={['en']}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    const titleInput = screen.getByLabelText('Название');
+    expect(titleInput).toHaveValue('');
+    expect(titleInput).toBeDisabled();
+    expect(screen.getByLabelText('Описание')).toHaveValue('Kept English Description');
+    expect(screen.getByLabelText('Описание')).toBeEnabled();
+  });
 });
