@@ -15,7 +15,8 @@ from app.deps import get_sync_session
 from app.services import card_versioning as versioning
 from app.services.advisory_locks import resolve_lock_database_url
 from app.services.bulk_preview import BulkPreviewResult, CardSnapshot, apply_bulk_changes, build_bulk_preview
-from app.services.health_audit import PreflightHealthSummary, audit_card_preflight
+from app.services.health_audit import PreflightHealthSummary, audit_card_preflight, send_preflight_alerts
+from app.utils.concurrency import gather_bounded
 
 
 class BulkPreviewRequest(BaseModel):
@@ -114,3 +115,85 @@ def card_preflight_audit(
     card = versioning.get_latest_card(session, card_id)
     fields = _extract_card_fields(card.payload)
     return audit_card_preflight(fields, require_images=require_images)
+
+
+class PreflightNotifyRequest(BaseModel):
+    """Параметры отправки pre-flight алертов в Webhook / Telegram."""
+
+    require_images: bool = True
+    webhook_url: str = ""
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
+
+class PreflightNotifyResponse(BaseModel):
+    """Результат pre-flight аудита и доставки алертов."""
+
+    card_id: str
+    summary: PreflightHealthSummary
+    delivered: list[str]
+    errors: list[str]
+
+
+class BulkPreflightNotifyRequest(PreflightNotifyRequest):
+    """Пакетный pre-flight аудит и рассылка алертов по списку карточек."""
+
+    card_ids: list[UUID] = Field(default_factory=list)
+    concurrency_limit: int = Field(default=8, ge=1, le=32)
+
+
+@router.post("/{card_id}/preflight/notify", response_model=PreflightNotifyResponse)
+async def notify_card_preflight(
+    card_id: UUID,
+    body: PreflightNotifyRequest,
+    session: Session = Depends(get_sync_session),
+) -> PreflightNotifyResponse:
+    """Запускает pre-flight аудит карточки и отправляет алерты в Webhook/Telegram."""
+    card = versioning.get_latest_card(session, card_id)
+    summary = audit_card_preflight(_extract_card_fields(card.payload), require_images=body.require_images)
+    delivered, errors = await send_preflight_alerts(
+        summary,
+        card_id=str(card_id),
+        webhook_url=body.webhook_url,
+        telegram_bot_token=body.telegram_bot_token,
+        telegram_chat_id=body.telegram_chat_id,
+    )
+    return PreflightNotifyResponse(
+        card_id=str(card_id),
+        summary=summary,
+        delivered=delivered,
+        errors=errors,
+    )
+
+
+@router.post("/bulk/preflight/notify", response_model=list[PreflightNotifyResponse])
+async def bulk_notify_card_preflight(
+    body: BulkPreflightNotifyRequest,
+    session: Session = Depends(get_sync_session),
+) -> list[PreflightNotifyResponse]:
+    """Пакетно проверяет карточки и рассылает алерты через ограниченный параллелизм gather_bounded."""
+    audited: list[tuple[str, PreflightHealthSummary]] = []
+    for cid in body.card_ids:
+        card = versioning.get_latest_card(session, cid)
+        summary = audit_card_preflight(_extract_card_fields(card.payload), require_images=body.require_images)
+        audited.append((str(cid), summary))
+
+    async def _send_one(cid_str: str, summary: PreflightHealthSummary) -> PreflightNotifyResponse:
+        delivered, errors = await send_preflight_alerts(
+            summary,
+            card_id=cid_str,
+            webhook_url=body.webhook_url,
+            telegram_bot_token=body.telegram_bot_token,
+            telegram_chat_id=body.telegram_chat_id,
+        )
+        return PreflightNotifyResponse(
+            card_id=cid_str,
+            summary=summary,
+            delivered=delivered,
+            errors=errors,
+        )
+
+    return await gather_bounded(
+        [_send_one(cid_str, summary) for cid_str, summary in audited],
+        limit=body.concurrency_limit,
+    )
