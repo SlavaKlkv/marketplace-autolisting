@@ -38,7 +38,6 @@ from app.channels.chat_intent import TextIntent, classify_text
 from app.channels.telegram_format import escape_html
 from app.channels.telegram_keyboards import (
     BTN_NEW_JOB,
-    BTN_OPEN_MINIAPP,
     BTN_STATUS,
     card_actions_keyboard,
     cards_list_keyboard,
@@ -49,7 +48,6 @@ from app.channels.telegram_keyboards import (
     read_more_keyboard,
     short_job_id,
     status_cancel_keyboard,
-    webapp_url,
 )
 from app.channels.telegram_notifier import bind_telegram_status, extract_listing_links
 from app.channels.telegram_send import send_html
@@ -146,9 +144,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
     """Создаёт Dispatcher с chat-first обработчиками."""
     dispatcher = Dispatcher()
     router = Router()
-    reply_kb = main_reply_keyboard(
-        miniapp_url=settings.telegram_webapp_url if settings.telegram_webapp_url.startswith("https://") else None
-    )
+    reply_kb = main_reply_keyboard()
 
     async def _show_card(message: Message, chat_id: int, card_id: UUID) -> None:
         def load(session: Session) -> Any:
@@ -487,26 +483,6 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
         else:
             await send_html(message, "Обработку уже нельзя отменить.")
 
-    @router.message(F.text == BTN_OPEN_MINIAPP)
-    async def handle_open_miniapp(message: Message) -> None:
-        ctx = session_store.get(message.chat.id)
-        url = webapp_url(
-            settings.telegram_webapp_url,
-            job_id=ctx.active_job_id,
-            view="upload" if ctx.active_job_id else None,
-        )
-        if not settings.telegram_webapp_url.startswith("https://"):
-            await send_html(
-                message,
-                "Mini App доступен только по HTTPS. Локально используйте чат или задеплоенный URL.",
-            )
-            return
-        from aiogram.utils.keyboard import InlineKeyboardBuilder
-
-        builder = InlineKeyboardBuilder()
-        builder.button(text="Открыть Mini App", web_app=WebAppInfo(url=url))
-        await send_html(message, "Откройте интерфейс:", reply_markup=builder.as_markup())
-
     @router.message(F.document | F.photo | F.video)
     async def handle_media(message: Message) -> None:
         chat_id = message.chat.id
@@ -632,7 +608,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
     @router.message(F.text)
     async def handle_text(message: Message) -> None:
         text = (message.text or "").strip()
-        if text in {BTN_NEW_JOB, BTN_STATUS, BTN_OPEN_MINIAPP}:
+        if text in {BTN_NEW_JOB, BTN_STATUS}:
             return
         chat_id = message.chat.id
         ctx = session_store.get(chat_id)

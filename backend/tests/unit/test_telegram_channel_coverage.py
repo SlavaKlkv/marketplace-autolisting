@@ -17,7 +17,8 @@ from app.channels.chat_card_ops import cards_page, job_status_html, list_job_car
 from app.channels.chat_intent import TextIntent, classify_text
 from app.channels.telegram_format import format_answer_text, split_telegram_html, truncate_label
 from app.channels.telegram_keyboards import (
-    BTN_OPEN_MINIAPP,
+    BTN_NEW_JOB,
+    BTN_STATUS,
     build_pagination_rows,
     card_actions_keyboard,
     cards_list_keyboard,
@@ -76,10 +77,10 @@ def test_keyboards_and_webapp_url() -> None:
     card_id = uuid4()
     assert webapp_url("https://app.example/") == "https://app.example"
     assert "card_id=" in webapp_url("https://app.example", job_id=job_id, card_id=card_id)
-    reply = main_reply_keyboard(miniapp_url="https://app.example")
-    assert any(btn.text == BTN_OPEN_MINIAPP for row in reply.keyboard for btn in row)
-    plain_reply = main_reply_keyboard(miniapp_url="http://insecure")
-    assert plain_reply.keyboard[-1][0].web_app is None
+    reply = main_reply_keyboard()
+    flat_reply = [btn.text for row in reply.keyboard for btn in row]
+    assert flat_reply == [BTN_NEW_JOB, BTN_STATUS]
+    assert all(btn.web_app is None for row in reply.keyboard for btn in row)
     assert product_confirm_keyboard("tok").inline_keyboard
     assert status_cancel_keyboard("abcd1234").inline_keyboard
     assert edit_fields_keyboard("cardshort").inline_keyboard
@@ -102,6 +103,10 @@ def test_keyboards_and_webapp_url() -> None:
     )
     flat = [btn.text for row in actions.inline_keyboard for btn in row]
     assert "Экспорт" in flat and "В магазин" in flat
+    assert "Открыть карточку" in flat
+    card_btn = next(btn for row in actions.inline_keyboard for btn in row if btn.text == "Открыть карточку")
+    assert card_btn.web_app is not None
+    assert f"card_id={card_id}" in card_btn.web_app.url
     assert short_job_id(job_id) == str(job_id).replace("-", "")[:8]
 
 

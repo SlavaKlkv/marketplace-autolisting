@@ -21,7 +21,6 @@ EXPORT_PAGE_SIZE = 5
 
 BTN_NEW_JOB = "Новая задача"
 BTN_STATUS = "Статус"
-BTN_OPEN_MINIAPP = "Открыть Mini App"
 
 
 def short_job_id(job_id: UUID | str) -> str:
@@ -50,15 +49,15 @@ def webapp_url(
     return f"{root}?{'&'.join(params)}"
 
 
-def main_reply_keyboard(*, miniapp_url: str | None = None) -> ReplyKeyboardMarkup:
-    """Постоянная Reply-клавиатура из 2–3 пунктов."""
+def main_reply_keyboard() -> ReplyKeyboardMarkup:
+    """Постоянная Reply-клавиатура: новая задача и статус (без Mini App).
+
+    Вход в Mini App — через Menu Button «Открыть» и контекстные inline-кнопки
+    в сообщениях (карточка / загрузка), а не дублем в нижнем меню.
+    """
     rows: list[list[KeyboardButton]] = [
         [KeyboardButton(text=BTN_NEW_JOB), KeyboardButton(text=BTN_STATUS)],
     ]
-    if miniapp_url and miniapp_url.startswith("https://"):
-        rows.append([KeyboardButton(text=BTN_OPEN_MINIAPP, web_app=WebAppInfo(url=miniapp_url))])
-    else:
-        rows.append([KeyboardButton(text=BTN_OPEN_MINIAPP)])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True)
 
 
@@ -113,10 +112,10 @@ def product_confirm_keyboard(token: str) -> InlineKeyboardMarkup:
 
 
 def miniapp_upload_keyboard(base_url: str, job_id: UUID | str) -> InlineKeyboardMarkup:
-    """Кнопка Web App на загрузку в конкретный job."""
+    """Кнопка Web App: загрузка файлов в конкретный job."""
     builder = InlineKeyboardBuilder()
     builder.button(
-        text="Загрузить в Mini App",
+        text="Загрузить файлы",
         web_app=WebAppInfo(url=webapp_url(base_url, job_id=job_id, view="upload")),
     )
     return builder.as_markup()
@@ -182,7 +181,7 @@ def card_actions_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="Открыть в Mini App",
+                    text="Открыть карточку",
                     web_app=WebAppInfo(
                         url=webapp_url(webapp_base, job_id=job_id, card_id=card_id),
                     ),
