@@ -196,7 +196,8 @@ describe('JobReviewSection', () => {
       'active',
     );
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    expect(screen.getByText('Выполняется…')).toBeInTheDocument();
+    expect(screen.getByLabelText('Выполняется…')).toBeInTheDocument();
+    expect(screen.queryByText('Выполняется…')).not.toBeInTheDocument();
 
     rerender(
       <JobReviewSection
