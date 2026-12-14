@@ -121,4 +121,24 @@ describe('AiAccessControl', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Доступ к AI-моделям' })).toBeInTheDocument();
   });
+
+  it('скрывает крестик при наведении и показывает его при клике по активной пилюле', async () => {
+    renderWithProviders(<AiAccessControl meta={baseMeta} onTokenChanged={() => undefined} />);
+    const pill = screen.getByText('AI').closest('[aria-label]');
+    expect(pill).not.toBeNull();
+
+    const enterEvent = Object.assign(new MouseEvent('pointerover', { bubbles: true }), {
+      pointerType: 'mouse',
+    });
+    fireEvent(pill as Element, enterEvent);
+    expect(await screen.findByText('Облачные AI-модели активны')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Закрыть подсказку' })).not.toBeInTheDocument();
+
+    fireEvent.click(pill as Element);
+    const closeBtn = await screen.findByRole('button', { name: 'Закрыть подсказку' });
+    expect(closeBtn).toBeInTheDocument();
+
+    fireEvent.click(closeBtn);
+    expect(screen.queryByRole('button', { name: 'Закрыть подсказку' })).not.toBeInTheDocument();
+  });
 });
