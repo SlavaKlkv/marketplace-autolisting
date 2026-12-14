@@ -52,6 +52,8 @@ export function StatusBanner({
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
   const [selfDismissed, setSelfDismissed] = useState(false);
+  const [outOfView, setOutOfView] = useState(false);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
   const onDismissRef = useRef(onDismiss);
 
   useEffect(() => {
@@ -61,6 +63,57 @@ export function StatusBanner({
   useEffect(() => {
     setSelfDismissed(false);
   }, [message, title, resetKey]);
+
+  useEffect(() => {
+    if (floating || selfDismissed) {
+      setOutOfView(false);
+      return undefined;
+    }
+    const anchor = anchorRef.current;
+    if (!anchor || typeof window === 'undefined') {
+      return undefined;
+    }
+
+    const checkRect = () => {
+      const rect = anchor.getBoundingClientRect();
+      // В jsdom/headless без layout getBoundingClientRect возвращает нули — оставляем инлайновый вид.
+      if (rect.width === 0 && rect.height === 0) {
+        setOutOfView(false);
+        return;
+      }
+      const inView = rect.bottom > 0 && rect.top < window.innerHeight;
+      setOutOfView(!inView);
+    };
+
+    checkRect();
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) {
+            return;
+          }
+          const rect = entry.boundingClientRect;
+          if (rect.width === 0 && rect.height === 0) {
+            setOutOfView(false);
+            return;
+          }
+          setOutOfView(!entry.isIntersecting);
+        },
+        { threshold: 0.1 },
+      );
+      observer.observe(anchor);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('scroll', checkRect, { passive: true });
+    window.addEventListener('resize', checkRect);
+    return () => {
+      window.removeEventListener('scroll', checkRect);
+      window.removeEventListener('resize', checkRect);
+    };
+  }, [floating, selfDismissed, message, title, resetKey]);
 
   const handleDismiss = () => {
     if (onDismissRef.current) {
@@ -91,31 +144,35 @@ export function StatusBanner({
     return null;
   }
 
+  const isFloating = floating || outOfView;
+
   return (
-    <div
-      className="mp-status-banner"
-      data-tone={tone}
-      data-floating={floating ? 'true' : undefined}
-      role={tone === 'error' ? 'alert' : 'status'}
-      aria-live={tone === 'error' ? 'assertive' : 'polite'}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <div className="mp-status-banner-content">
-        {title ? <div className="mp-status-banner-title">{title}</div> : null}
-        {message ? <span className="mp-status-banner-text">{message}</span> : null}
-        {children}
+    <div ref={anchorRef}>
+      <div
+        className="mp-status-banner"
+        data-tone={tone}
+        data-floating={isFloating ? 'true' : undefined}
+        role={tone === 'error' ? 'alert' : 'status'}
+        aria-live={tone === 'error' ? 'assertive' : 'polite'}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
+        <div className="mp-status-banner-content">
+          {title ? <div className="mp-status-banner-title">{title}</div> : null}
+          {message ? <span className="mp-status-banner-text">{message}</span> : null}
+          {children}
+        </div>
+        {dismissible ? (
+          <button
+            type="button"
+            className="mp-status-banner-close"
+            aria-label={t('close')}
+            onClick={handleDismiss}
+          >
+            ×
+          </button>
+        ) : null}
       </div>
-      {dismissible ? (
-        <button
-          type="button"
-          className="mp-status-banner-close"
-          aria-label={t('close')}
-          onClick={handleDismiss}
-        >
-          ×
-        </button>
-      ) : null}
     </div>
   );
 }
