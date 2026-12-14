@@ -245,7 +245,7 @@ export function ProductCardPreview({
 
   const isFieldTranslating = (key: string): boolean => {
     if (isLocaleMissing) {
-      return isLocaleTranslating;
+      return false;
     }
     return Boolean(pendingTranslationKeys?.has(key));
   };
@@ -441,25 +441,13 @@ export function ProductCardPreview({
             value={locale}
             disabled={busy}
             onChange={(value) => handleLocaleSwitch(value as CardLocaleCode)}
-            data={(
-              [
-                { label: 'RU', value: 'ru' },
-                { label: 'EN', value: 'en' },
-                { label: '中文', value: 'zh-CN' },
-              ] as const
-            ).map((item) => ({
-              value: item.value,
-              label: translatingLocales.includes(item.value) ? (
-                <Group gap={4} wrap="nowrap" align="center" justify="center">
-                  <Loader size={12} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </Group>
-              ) : (
-                item.label
-              ),
-            }))}
+            data={[
+              { label: 'RU', value: 'ru' },
+              { label: 'EN', value: 'en' },
+              { label: '中文', value: 'zh-CN' },
+            ]}
           />
-          {translatingLocales.includes(locale) ? (
+          {isLocaleTranslating && isLocaleMissing ? (
             <Group gap={6} align="center" wrap="nowrap" role="status" aria-live="polite">
               <Loader size={12} aria-hidden="true" />
               <Text size="xs" c="dimmed">

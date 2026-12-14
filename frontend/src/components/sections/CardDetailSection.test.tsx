@@ -1222,6 +1222,7 @@ describe('CardDetailSection', () => {
     const titleInput = screen.getByLabelText('Название');
     expect(titleInput).toHaveValue('');
     expect(titleInput).toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Описание')).toHaveValue('Kept English Description');
     expect(screen.getByLabelText('Описание')).toBeEnabled();
   });
