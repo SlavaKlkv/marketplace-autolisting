@@ -129,7 +129,7 @@ export function CardMarketplacePanel({
           resetKey={`${marketplaceReadiness.ready}-${marketplaceReadiness.issues.length}`}
         >
           {marketplaceReadiness.issues.length > 0 ? (
-            <Stack gap={4}>
+            <Stack gap={4} mah={160} style={{ overflowY: 'auto' }}>
               {marketplaceReadiness.issues.map((issue, idx) => (
                 <Text key={`${issue.code}-${idx}`} size="xs">
                   [{issue.code}] {issue.message}
@@ -180,7 +180,7 @@ export function CardMarketplacePanel({
             </Text>
           ) : null}
           {marketplacePublication.issues.length > 0 ? (
-            <Stack gap={2}>
+            <Stack gap={2} mah={160} style={{ overflowY: 'auto' }}>
               {marketplacePublication.issues.map((issue, idx) => (
                 <Text key={`${issue.code}-${idx}`} size="xs" c="red">
                   [{issue.code}] {issue.message}

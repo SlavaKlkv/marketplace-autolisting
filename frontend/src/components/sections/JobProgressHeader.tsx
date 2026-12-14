@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { type JobProgress } from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
-import { STATUS_BANNER_EXTENDED_MS, StatusBanner } from '../StatusBanner';
+import { StatusBanner } from '../StatusBanner';
 
 interface JobProgressHeaderProps {
   progress: JobProgress | null;
@@ -292,12 +292,15 @@ export function JobProgressHeader({
       </Group>
 
       {progress?.processing_outcome === 'COMPLETED_WITH_ERRORS' && cardsCount > 0 ? (
-        <StatusBanner
-          tone="warning"
-          message={t('incompleteSources')}
-          durationMs={STATUS_BANNER_EXTENDED_MS}
-          resetKey={`${progress.processing_outcome}-${cardsCount}`}
-        />
+        <Text size="xs" c="dimmed">
+          {t('cardCreationProgress', {
+            done: progress.cards_total || cardsCount,
+            total:
+              (progress.cards_expected ?? 0) > 0
+                ? (progress.cards_expected ?? 0)
+                : Math.max(progress.cards_total, cardsCount),
+          })}
+        </Text>
       ) : null}
 
       {progress && !progress.is_terminal ? (

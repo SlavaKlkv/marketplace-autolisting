@@ -2,7 +2,11 @@ import { Badge, Button, Divider, Group, Stack, Text, Textarea } from '@mantine/c
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ListPagination } from '../ListPagination';
 import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
+import { useListPagination } from '../../hooks/useListPagination';
+
+const EXPORTS_PER_PAGE = 5;
 
 import {
   createExport,
@@ -35,6 +39,7 @@ export function JobToolsPanel({
   const [qualityReportSignature, setQualityReportSignature] = useState<string | null>(null);
   const [loadingQuality, setLoadingQuality] = useState(false);
   const [exportsList, setExportsList] = useState<ExportArtifact[]>([]);
+  const exportsPagination = useListPagination(exportsList, EXPORTS_PER_PAGE, jobId);
   const [exporting, setExporting] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [instructionsText, setInstructionsText] = useState('');
@@ -253,29 +258,40 @@ export function JobToolsPanel({
             {t('exportsEmpty')}
           </Text>
         ) : (
-          exportsList.map((artifact) => (
-            <Group key={artifact.id} justify="space-between" align="center" gap="xs">
-              <Group gap="xs">
-                <Badge size="xs" variant="light">
-                  {artifact.format}
-                </Badge>
-                <Text size="xs">{artifact.template_code}</Text>
-                {artifact.created_at ? (
-                  <Text size="xs" c="dimmed">
-                    {new Date(artifact.created_at).toLocaleString()}
-                  </Text>
-                ) : null}
+          <>
+            {exportsPagination.pageItems.map((artifact) => (
+              <Group key={artifact.id} justify="space-between" align="center" gap="xs">
+                <Group gap="xs">
+                  <Badge size="xs" variant="light">
+                    {artifact.format}
+                  </Badge>
+                  <Text size="xs">{artifact.template_code}</Text>
+                  {artifact.created_at ? (
+                    <Text size="xs" c="dimmed">
+                      {new Date(artifact.created_at).toLocaleString()}
+                    </Text>
+                  ) : null}
+                </Group>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  loading={downloadingId === artifact.id}
+                  onClick={() => handleDownloadExport(artifact.id)}
+                >
+                  {t('exportsDownload')}
+                </Button>
               </Group>
-              <Button
-                size="compact-xs"
-                variant="default"
-                loading={downloadingId === artifact.id}
-                onClick={() => handleDownloadExport(artifact.id)}
-              >
-                {t('exportsDownload')}
-              </Button>
-            </Group>
-          ))
+            ))}
+            <ListPagination
+              page={exportsPagination.page}
+              totalPages={exportsPagination.totalPages}
+              pageSize={exportsPagination.pageSize}
+              totalItems={exportsPagination.totalItems}
+              onChange={exportsPagination.setPage}
+              onPageSizeChange={exportsPagination.setPageSize}
+              ariaLabel={t('exportsHeading')}
+            />
+          </>
         )}
       </Stack>
 
