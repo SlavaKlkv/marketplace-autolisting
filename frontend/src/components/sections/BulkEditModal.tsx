@@ -198,12 +198,15 @@ export function BulkEditModal({
                 }}
               >
                 {preview.items.map((item) => {
-                  const statusColor =
-                    item.preflight.status === 'error'
-                      ? 'red'
-                      : item.preflight.status === 'warning'
-                        ? 'yellow'
-                        : 'teal';
+                  const editedFields =
+                    field === 'price' ? new Set(['price', 'currency']) : new Set([field]);
+                  const relevantIssues = item.preflight.issues.filter(
+                    (issue) => issue.field !== null && editedFields.has(issue.field),
+                  );
+                  const hasRelevantError = relevantIssues.some(
+                    (issue) => issue.severity === 'error',
+                  );
+                  const hasRelevantWarning = relevantIssues.length > 0 && !hasRelevantError;
                   const displayTitle = cardTitles[item.card_id] || `${item.card_id.slice(0, 8)}…`;
                   return (
                     <div
@@ -220,14 +223,15 @@ export function BulkEditModal({
                         <Text size="xs" fw={600} truncate>
                           {displayTitle}
                         </Text>
-                        <Badge
-                          size="xs"
-                          variant="light"
-                          color={statusColor}
-                          style={{ flexShrink: 0 }}
-                        >
-                          {item.preflight.status}
-                        </Badge>
+                        {hasRelevantError ? (
+                          <Badge size="xs" variant="light" color="red" style={{ flexShrink: 0 }}>
+                            error
+                          </Badge>
+                        ) : hasRelevantWarning ? (
+                          <Badge size="xs" variant="light" color="yellow" style={{ flexShrink: 0 }}>
+                            warning
+                          </Badge>
+                        ) : null}
                       </Group>
                       {item.diffs.length === 0 ? (
                         <Text size="xs" c="dimmed">
@@ -257,9 +261,9 @@ export function BulkEditModal({
                           ))}
                         </Stack>
                       )}
-                      {item.preflight.issues.length > 0 ? (
+                      {relevantIssues.length > 0 ? (
                         <Stack gap={2} mt={6}>
-                          {item.preflight.issues.map((issue) => (
+                          {relevantIssues.map((issue) => (
                             <Text
                               key={`${issue.code}-${issue.field ?? ''}`}
                               size="xs"
