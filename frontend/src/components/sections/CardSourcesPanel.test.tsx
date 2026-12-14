@@ -78,4 +78,93 @@ describe('CardSourcesPanel', () => {
     renderWithProviders(<CardSourcesPanel sources={[]} />);
     expect(screen.queryByText(/Источник/)).not.toBeInTheDocument();
   });
+
+  it('разбивает длинный список источников на страницы по 5 элементов', () => {
+    const manySources: CardSource[] = Array.from({ length: 7 }, (_, index) => ({
+      document_id: `doc-${index + 1}`,
+      filename: `source_${index + 1}.pdf`,
+      source_format: 'PDF',
+      mime_type: 'application/pdf',
+      extraction_routes: ['DETERMINISTIC'],
+      total_pages: 1,
+      locations: [],
+      preview_url: null,
+      file_url: `/api/v1/cards/c1/sources/doc-${index + 1}/preview`,
+      can_preview: false,
+    }));
+
+    renderWithProviders(<CardSourcesPanel sources={manySources} />);
+    fireEvent.click(screen.getByRole('button', { name: /Источники \(7\)/ }));
+
+    expect(screen.getByText('source_1.pdf')).toBeInTheDocument();
+    expect(screen.getByText('source_5.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('source_6.pdf')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }));
+    expect(screen.getByText('source_6.pdf')).toBeInTheDocument();
+    expect(screen.getByText('source_7.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('source_1.pdf')).not.toBeInTheDocument();
+  });
+
+  it('сворачивает и разворачивает длинный список локаций у источника', () => {
+    const sourceWithManyLocations: CardSource[] = [
+      {
+        document_id: 'doc-xlsx',
+        filename: 'supplier_workbook_v0.5.xlsx',
+        source_format: 'XLSX',
+        mime_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        extraction_routes: ['DETERMINISTIC'],
+        total_pages: 0,
+        locations: [
+          {
+            locator: 'cell=B2',
+            page_number: null,
+            sheet_name: 'Components:cell=B2',
+            preview_url: null,
+          },
+          {
+            locator: 'cell=B3',
+            page_number: null,
+            sheet_name: 'Components:cell=B3',
+            preview_url: null,
+          },
+          {
+            locator: 'cell=A10',
+            page_number: null,
+            sheet_name: 'Price List:cell=A10',
+            preview_url: null,
+          },
+          {
+            locator: 'cell=A11',
+            page_number: null,
+            sheet_name: 'Price List:cell=A11',
+            preview_url: null,
+          },
+        ],
+        preview_url: null,
+        file_url: '/api/v1/cards/c1/sources/doc-xlsx/preview',
+        can_preview: false,
+      },
+    ];
+
+    renderWithProviders(<CardSourcesPanel sources={sourceWithManyLocations} />);
+    fireEvent.click(screen.getByRole('button', { name: /Источник/ }));
+
+    expect(screen.getByText('лист «Components:cell=B2»')).toBeInTheDocument();
+    expect(screen.getByText('лист «Components:cell=B3»')).toBeInTheDocument();
+    expect(screen.queryByText('лист «Price List:cell=A10»')).not.toBeInTheDocument();
+
+    const expandButton = screen.getByRole('button', { name: 'Ещё 2' });
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandButton);
+
+    expect(screen.getByText('лист «Price List:cell=A10»')).toBeInTheDocument();
+    expect(screen.getByText('лист «Price List:cell=A11»')).toBeInTheDocument();
+
+    const collapseButton = screen.getByRole('button', { name: 'Свернуть' });
+    expect(collapseButton).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapseButton);
+
+    expect(screen.queryByText('лист «Price List:cell=A10»')).not.toBeInTheDocument();
+  });
 });

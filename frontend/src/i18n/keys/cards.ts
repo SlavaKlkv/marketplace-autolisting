@@ -112,6 +112,16 @@ export const cardKeys = {
     en: 'Failed to load source file preview.',
     'zh-CN': '无法加载源文件预览。',
   },
+  cardSourceLocationsShowMore: {
+    ru: 'Ещё {{count}}',
+    en: '+{{count}} more',
+    'zh-CN': '还有 {{count}} 项',
+  },
+  cardSourceLocationsShowLess: {
+    ru: 'Свернуть',
+    en: 'Collapse',
+    'zh-CN': '收起',
+  },
   extractionRouteDeterministic: {
     ru: 'Извлечено напрямую',
     en: 'Direct extract',
