@@ -1,9 +1,15 @@
-"""Универсальный механизм шаблонов товаров, проверки характеристик и фиксации конфликтов по трёхуровневой серьёзности.
+"""Централизованный анализ аномалий товаров для всех форматов на базе единой схемы `ambiguities`.
 
-Уровни серьёзности совпадают с `ProcessingIssue.severity` и `quality/metrics.py`:
-- `ERROR` — критичные проблемы (конфликт коммерческих/идентифицирующих полей, отсутствие обязательных полей шаблона);
-- `WARNING` — требует внимания оператора (конфликт характеристик, отсутствие рекомендуемых полей шаблона);
-- `INFO` — информационные наблюдения (например, дубликат строки с пустым полем при наличии заполненного значения).
+Все форматы (CSV, XLSX, PDF, VLM, DOCX, изображения) после `product_structuring` и `product_matching`
+проходят через этот модуль:
+- определение шаблона ожидаемых полей товара по категории (`ProductFieldTemplate`);
+- выявление противоречий, неполноты и неоднозначностей в едином формате `ambiguities`
+  (`severity`: `blocking` | `advisory`, поля: `category`, `field`, `question`, `severity`, `options`, `default_choice`);
+- сохранение ценовых наблюдений (`PriceObservation`);
+- единый маппинг серьёзности в `ProcessingIssue` (`blocking` → `ERROR`, `advisory` → `WARNING`).
+
+`FieldReviewItem` создаются централизованно в `cards.py` (`_create_ambiguity_review_items`) из
+`product.attributes["ambiguities"]`, без дублирования логики.
 """
 
 from __future__ import annotations
@@ -16,11 +22,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.normalization import normalize_currency, normalize_model_code, parse_decimal_amount
-from app.models import FieldReviewItem, PriceObservation, ProcessingIssue, Product, ProductCard
+from app.models import PriceObservation, ProcessingIssue, Product
 
-SEVERITY_ERROR = "ERROR"
-SEVERITY_WARNING = "WARNING"
-SEVERITY_INFO = "INFO"
+# Канонические уровни серьёзности (единые с VLM `ambiguities` из `app.providers.vlm.parsing`)
+SEVERITY_BLOCKING = "blocking"
+SEVERITY_ADVISORY = "advisory"
+
+_ISSUE_SEVERITY_MAP: dict[str, str] = {
+    SEVERITY_BLOCKING: "ERROR",
+    SEVERITY_ADVISORY: "WARNING",
+}
 
 _CRITICAL_FIELDS: frozenset[str] = frozenset(
     {"price_amount", "price_currency", "gtin", "source_product_code", "title_raw", "model_code"}
@@ -28,11 +39,15 @@ _CRITICAL_FIELDS: frozenset[str] = frozenset(
 _CRITICAL_CONFLICT_TYPES: frozenset[str] = frozenset(
     {"GTIN_COLLISION", "CODE_COLLISION", "TITLE_CONFLICT", "INVALID_GTIN", "INVALID_PRICE", "INVALID_CURRENCY"}
 )
+# Поля, которые никогда не должны обогащаться из внешних источников
+NON_ENRICHABLE_FIELDS: frozenset[str] = frozenset(
+    {"price", "price_amount", "price_currency", "stock", "quantity", "inventory"}
+)
 
 
 @dataclass(frozen=True, slots=True)
 class ProductFieldTemplate:
-    """Шаблон ожидаемых полей и характеристик товара для категории."""
+    """Шаблон ожидаемых полей товара для категории."""
 
     category_code: str
     required_fields: tuple[str, ...]
@@ -40,8 +55,6 @@ class ProductFieldTemplate:
     optional_fields: tuple[str, ...] = ()
 
 
-# Базовый шаблон для всех товаров и специализированные шаблоны по категориям.
-# Расширяется добавлением записей в словарь или из профиля контента.
 _DEFAULT_TEMPLATE = ProductFieldTemplate(
     category_code="DEFAULT",
     required_fields=("title", "price"),
@@ -97,27 +110,22 @@ def resolve_product_template(category_code: str | None) -> ProductFieldTemplate:
 
 
 def classify_conflict_severity(conflict: dict[str, Any]) -> str:
-    """Классифицирует любой конфликт структурирования по трёхуровневой шкале ERROR / WARNING / INFO."""
+    """Классифицирует конфликт по единой шкале `blocking` / `advisory`."""
     ctype = str(conflict.get("type") or "").upper()
     field = str(conflict.get("field") or "").lower()
     values = conflict.get("values")
 
     if ctype in _CRITICAL_CONFLICT_TYPES:
-        return SEVERITY_ERROR
+        return SEVERITY_BLOCKING
 
     if ctype in {"VARIANT_FIELD_CONFLICT", "VARIANT_ATTRIBUTE_CONFLICT"}:
-        # Одно пустое значение (например, промо-дубль без цены) → WARNING для критичных,
-        # INFO для атрибутов; два разных непустых → ERROR для критичных, WARNING для атрибутов.
         non_empty = [v for v in (values or []) if v is not None and str(v).strip() != ""]
         both_non_empty = len(non_empty) >= 2
-        if field in _CRITICAL_FIELDS:
-            return SEVERITY_ERROR if both_non_empty else SEVERITY_WARNING
-        return SEVERITY_WARNING if both_non_empty else SEVERITY_INFO
+        if field in _CRITICAL_FIELDS and both_non_empty:
+            return SEVERITY_BLOCKING
+        return SEVERITY_ADVISORY
 
-    if ctype == "ATTRIBUTE_CONFLICT":
-        return SEVERITY_WARNING
-
-    return SEVERITY_INFO
+    return SEVERITY_ADVISORY
 
 
 def _stringify_value(value: Any) -> str | None:
@@ -125,6 +133,64 @@ def _stringify_value(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _append_ambiguity(product: Product, entry: dict[str, Any]) -> bool:
+    """Добавляет запись в `product.attributes['ambiguities']` с дедупликацией."""
+    attrs = dict(product.attributes or {})
+    existing = list(attrs.get("ambiguities") or [])
+    dedup_key = (
+        str(entry.get("category") or "").lower(),
+        str(entry.get("field") or "").lower(),
+        str(entry.get("question") or "").lower(),
+    )
+    for item in existing:
+        if not isinstance(item, dict):
+            continue
+        item_key = (
+            str(item.get("category") or "").lower(),
+            str(item.get("field") or "").lower(),
+            str(item.get("question") or "").lower(),
+        )
+        if item_key == dedup_key:
+            return False
+    existing.append(entry)
+    attrs["ambiguities"] = existing
+    product.attributes = attrs
+    return True
+
+
+def _field_present_on_product(product: Product, field_name: str, *, category_code: str | None = None) -> bool:
+    """Проверяет, заполнено ли поле шаблона на товаре."""
+    attrs = product.attributes or {}
+    if field_name == "title":
+        return bool(product.title_raw or product.title_normalized)
+    if field_name == "price":
+        return product.source_price_amount is not None
+    if field_name == "category":
+        code = category_code or product.category_code
+        return bool(code and str(code).upper() != "UNCATEGORIZED")
+    if field_name == "brand":
+        return bool(product.brand_name or attrs.get("brand"))
+    if field_name == "model_code":
+        return bool(product.manufacturer_model_code)
+    return bool(attrs.get(field_name))
+
+
+def missing_template_fields(
+    product: Product,
+    *,
+    category_code: str | None = None,
+) -> tuple[list[str], list[str]]:
+    """Возвращает `(missing_blocking, missing_advisory)` по шаблону категории товара."""
+    template = resolve_product_template(category_code or product.category_code)
+    missing_blocking = [
+        f for f in template.required_fields if not _field_present_on_product(product, f, category_code=category_code)
+    ]
+    missing_advisory = [
+        f for f in template.recommended_fields if not _field_present_on_product(product, f, category_code=category_code)
+    ]
+    return missing_blocking, missing_advisory
 
 
 def persist_price_observations(
@@ -135,7 +201,7 @@ def persist_price_observations(
     rows: list[dict[str, Any]],
     products: list[Product],
 ) -> int:
-    """Сохраняет все ценовые наблюдения из строк таблицы (включая дубликаты и пустые цены)."""
+    """Сохраняет все ценовые наблюдения из строк (включая дубликаты и пустые цены)."""
     by_model: dict[str, Product] = {}
     by_code: dict[str, Product] = {}
     for prod in products:
@@ -146,8 +212,7 @@ def persist_price_observations(
 
     created = 0
     for idx, row in enumerate(rows, start=1):
-        has_price_col = "price" in row or "currency" in row
-        if not has_price_col:
+        if "price" not in row and "currency" not in row:
             continue
         model_norm = normalize_model_code(row.get("model_code"))
         code_raw = _stringify_value(row.get("source_product_code"))
@@ -179,27 +244,65 @@ def persist_price_observations(
     return created
 
 
-def persist_structuring_conflicts(
+def analyze_job_anomalies(
     session: Session,
     *,
     job_id: UUID,
     document_id: UUID,
-    stage_run_id: UUID,
-    conflicts: list[dict[str, Any]],
+    stage_run_id: UUID | None = None,
+    conflicts: list[dict[str, Any]] | None = None,
 ) -> int:
-    """Сохраняет все конфликты структурирования в `ProcessingIssue` с трёхуровневой серьёзностью."""
-    created = 0
-    for conflict in conflicts:
+    """Единый централизованный анализ аномалий всех товаров задачи (для любых форматов).
+
+    Преобразует конфликты структурирования и пробелы по шаблону товара в канонические
+    записи `product.attributes["ambiguities"]` (`blocking` | `advisory`) и соответствующие
+    `ProcessingIssue` (`ERROR` | `WARNING`).
+    """
+    products = list(session.execute(select(Product).where(Product.processing_job_id == job_id)).scalars())
+    if not products:
+        return 0
+
+    by_key: dict[str, Product] = {}
+    for prod in products:
+        if prod.manufacturer_model_code:
+            by_key[f"model:{normalize_model_code(prod.manufacturer_model_code)}"] = prod
+        if prod.source_product_code:
+            by_key[prod.source_product_code.strip()] = prod
+
+    issues_created = 0
+
+    # 1. Конфликты структурирования (дубликаты, расхождение цен/атрибутов, коллизии ключей)
+    for conflict in conflicts or []:
         severity = classify_conflict_severity(conflict)
+        issue_severity = _ISSUE_SEVERITY_MAP[severity]
         ctype = str(conflict.get("type") or "STRUCTURING_CONFLICT")
-        field = conflict.get("field")
-        product_key = conflict.get("product") or conflict.get("code") or ""
-        values = conflict.get("values")
-        if values is not None:
-            serialized_values = [str(v) if v is not None else None for v in values]
-            msg = f"Конфликт поля '{field}' для {product_key}: {serialized_values}"
-        else:
-            msg = f"Проблема структурирования {ctype} для {product_key}"
+        field = str(conflict.get("field") or ctype.lower())
+        product_key = str(conflict.get("product") or "")
+        code_key = str(conflict.get("code") or "")
+        values = conflict.get("values") or []
+        options = [str(v) for v in values if v is not None and str(v).strip()]
+        default_choice = options[0] if options else None
+        question = (
+            f"Расхождение значения поля '{field}': {', '.join(options)}"
+            if options
+            else f"Обнаружена аномалия {ctype} для поля '{field}'"
+        )
+
+        target_prod = by_key.get(product_key) or by_key.get(code_key)
+        if target_prod is not None:
+            category = "price_unit_or_scope" if "price" in field else "variant_attribution"
+            _append_ambiguity(
+                target_prod,
+                {
+                    "category": category,
+                    "field": field,
+                    "question": question,
+                    "severity": severity,
+                    "options": options,
+                    "default_choice": default_choice,
+                },
+            )
+
         details: dict[str, Any] = {}
         for k, v in conflict.items():
             if isinstance(v, list):
@@ -211,177 +314,69 @@ def persist_structuring_conflicts(
                 processing_job_id=job_id,
                 source_document_id=document_id,
                 stage_run_id=stage_run_id,
-                scope_type="product" if product_key else "document",
-                severity=severity,
+                scope_type="product" if target_prod is not None else "document",
+                severity=issue_severity,
                 code=ctype,
-                message=msg[:1000],
+                message=question[:1000],
                 retryable=False,
                 details=details,
             )
         )
-        created += 1
-    if created:
-        session.flush()
-    return created
+        issues_created += 1
 
-
-def _field_present_on_card(product: Product, card: ProductCard, field_name: str) -> bool:
-    """Проверяет, заполнено ли поле шаблона на товаре/карточке."""
-    payload = card.payload or {}
-    facts = payload.get("facts") or {}
-    attrs = product.attributes or {}
-
-    if field_name == "title":
-        return bool(product.title_raw or product.title_normalized or facts.get("title"))
-    if field_name == "price":
-        price_obj = payload.get("price")
-        has_payload_price = isinstance(price_obj, dict) and price_obj.get("amount") is not None
-        return product.source_price_amount is not None or has_payload_price
-    if field_name == "category":
-        cat = payload.get("category")
-        code = cat.get("code") if isinstance(cat, dict) else (card.category_code or product.category_code)
-        return bool(code and str(code).upper() != "UNCATEGORIZED")
-    if field_name == "brand":
-        return bool(product.brand_name or facts.get("brand") or attrs.get("brand"))
-    if field_name == "model_code":
-        return bool(product.manufacturer_model_code or facts.get("model_code"))
-    return bool(facts.get(field_name) or attrs.get(field_name))
-
-
-def evaluate_cards_and_conflicts_for_review(
-    session: Session,
-    *,
-    job_id: UUID,
-    document_id: UUID,
-    conflicts: list[dict[str, Any]],
-) -> tuple[int, int]:
-    """Проверяет карточки по шаблонам товаров и создаёт `ProcessingIssue` + `FieldReviewItem` для оператора."""
-    cards = list(
-        session.execute(
-            select(ProductCard).where(ProductCard.processing_job_id == job_id, ProductCard.is_latest.is_(True))
-        ).scalars()
-    )
-    if not cards:
-        return 0, 0
-
-    products_by_id: dict[UUID, Product] = {
-        p.id: p for p in session.execute(select(Product).where(Product.processing_job_id == job_id)).scalars()
-    }
-    card_by_product_key: dict[str, ProductCard] = {}
-    for card in cards:
-        prod = products_by_id.get(card.product_id) if card.product_id else None
-        if prod is None:
-            continue
-        if prod.manufacturer_model_code:
-            card_by_product_key[f"model:{normalize_model_code(prod.manufacturer_model_code)}"] = card
-        if prod.source_product_code:
-            card_by_product_key[prod.source_product_code.strip()] = card
-
-    issues_created = 0
-    reviews_created = 0
-
-    # 1. Создаём FieldReviewItem для всех конфликтов значений (цена, атрибуты, GTIN и т.д.)
-    for conflict in conflicts:
-        severity = classify_conflict_severity(conflict)
-        if severity == SEVERITY_INFO:
-            continue
-        product_key = str(conflict.get("product") or "")
-        code_key = str(conflict.get("code") or "")
-        matched_card = card_by_product_key.get(product_key) or card_by_product_key.get(code_key)
-        if matched_card is None:
-            continue
-        field = str(conflict.get("field") or conflict.get("type") or "field")
-        values = conflict.get("values") or []
-        candidate = next((str(v) for v in values[1:] if v is not None and str(v).strip()), None)
-        vals_repr = [str(v) if v is not None else None for v in values]
-        reason = f"[{severity}] {conflict.get('type')}: расхождение значений {vals_repr}"
-        session.add(
-            FieldReviewItem(
-                processing_job_id=job_id,
-                product_card_id=matched_card.id,
-                target_field=field,
-                status="PENDING",
-                reason=reason[:500],
-                candidate_value=candidate,
-            )
-        )
-        reviews_created += 1
-
-    # 2. Проверяем каждую карточку по шаблону её категории
-    for card in cards:
-        prod = products_by_id.get(card.product_id) if card.product_id else None
-        if prod is None:
-            continue
-        cat_obj = (card.payload or {}).get("category")
-        cat_code = cat_obj.get("code") if isinstance(cat_obj, dict) else card.category_code
-        template = resolve_product_template(cat_code)
+    # 2. Проверка каждого товара по шаблону категории (неполнота)
+    for prod in products:
+        template = resolve_product_template(prod.category_code)
+        missing_blocking, missing_advisory = missing_template_fields(prod, category_code=prod.category_code)
         prod_label = prod.manufacturer_model_code or prod.source_product_code or str(prod.id)
 
-        for field_name in template.required_fields:
-            if not _field_present_on_card(prod, card, field_name):
-                msg_req = (
-                    f"Отсутствует обязательное поле '{field_name}' (шаблон {template.category_code}) для {prod_label}"
-                )
-                details_req = {
-                    "product_id": str(prod.id),
-                    "card_id": str(card.id),
+        for field_name in missing_blocking:
+            question = f"Отсутствует обязательное поле '{field_name}' (шаблон {template.category_code})"
+            _append_ambiguity(
+                prod,
+                {
+                    "category": "price_unit_or_scope" if field_name == "price" else "term_ambiguity",
                     "field": field_name,
-                    "template": template.category_code,
-                }
-                session.add(
-                    ProcessingIssue(
-                        processing_job_id=job_id,
-                        source_document_id=document_id,
-                        scope_type="product",
-                        severity=SEVERITY_ERROR,
-                        code=f"MISSING_REQUIRED_{field_name.upper()}",
-                        message=msg_req,
-                        retryable=False,
-                        details=details_req,
-                    )
+                    "question": question,
+                    "severity": SEVERITY_BLOCKING,
+                    "options": [],
+                    "default_choice": None,
+                },
+            )
+            session.add(
+                ProcessingIssue(
+                    processing_job_id=job_id,
+                    source_document_id=document_id,
+                    stage_run_id=stage_run_id,
+                    scope_type="product",
+                    severity=_ISSUE_SEVERITY_MAP[SEVERITY_BLOCKING],
+                    code=f"MISSING_REQUIRED_{field_name.upper()}",
+                    message=f"{question} для {prod_label}",
+                    retryable=False,
+                    details={"product_id": str(prod.id), "field": field_name, "template": template.category_code},
                 )
-                reason_req = (
-                    f"[{SEVERITY_ERROR}] Отсутствует обязательное поле "
-                    f"'{field_name}' по шаблону {template.category_code}"
-                )
-                session.add(
-                    FieldReviewItem(
-                        processing_job_id=job_id,
-                        product_card_id=card.id,
-                        target_field=field_name,
-                        status="PENDING",
-                        reason=reason_req,
-                        candidate_value=None,
-                    )
-                )
-                issues_created += 1
-                reviews_created += 1
+            )
+            issues_created += 1
 
-        for field_name in template.recommended_fields:
-            if not _field_present_on_card(prod, card, field_name):
-                msg_rec = (
-                    f"Отсутствует рекомендуемое поле '{field_name}' (шаблон {template.category_code}) для {prod_label}"
+        for field_name in missing_advisory:
+            session.add(
+                ProcessingIssue(
+                    processing_job_id=job_id,
+                    source_document_id=document_id,
+                    stage_run_id=stage_run_id,
+                    scope_type="product",
+                    severity=_ISSUE_SEVERITY_MAP[SEVERITY_ADVISORY],
+                    code=f"MISSING_RECOMMENDED_{field_name.upper()}",
+                    message=(
+                        f"Отсутствует рекомендуемое поле '{field_name}' "
+                        f"(шаблон {template.category_code}) для {prod_label}"
+                    ),
+                    retryable=False,
+                    details={"product_id": str(prod.id), "field": field_name, "template": template.category_code},
                 )
-                details_rec = {
-                    "product_id": str(prod.id),
-                    "card_id": str(card.id),
-                    "field": field_name,
-                    "template": template.category_code,
-                }
-                session.add(
-                    ProcessingIssue(
-                        processing_job_id=job_id,
-                        source_document_id=document_id,
-                        scope_type="product",
-                        severity=SEVERITY_WARNING,
-                        code=f"MISSING_RECOMMENDED_{field_name.upper()}",
-                        message=msg_rec,
-                        retryable=False,
-                        details=details_rec,
-                    )
-                )
-                issues_created += 1
+            )
+            issues_created += 1
 
-    if issues_created or reviews_created:
+    if issues_created:
         session.flush()
-    return issues_created, reviews_created
+    return issues_created
