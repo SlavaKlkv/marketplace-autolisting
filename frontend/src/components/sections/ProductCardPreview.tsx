@@ -276,8 +276,73 @@ export function ProductCardPreview({
     void onSaveEdit(patch);
   };
 
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const shortcutsRef = useRef({
+    isDirty,
+    busy,
+    save: handleSave,
+    reset: handleReset,
+  });
+  shortcutsRef.current = {
+    isDirty,
+    busy,
+    save: handleSave,
+    reset: handleReset,
+  };
+
+  // Предупреждение браузера при закрытии вкладки с несохранёнными правками карточки.
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  // Горячие клавиши редактора: Cmd/Ctrl+S сохраняет, Escape сбрасывает черновик и снимает фокус с поля.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const { isDirty: dirty, busy: isBusy, save, reset } = shortcutsRef.current;
+      const isSave = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's';
+      if (isSave) {
+        if (dirty && !isBusy) {
+          event.preventDefault();
+          save();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        const active = document.activeElement;
+        const isInsidePreview =
+          active instanceof HTMLElement && previewRef.current?.contains(active);
+        const isEditableField =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          active instanceof HTMLSelectElement;
+
+        if (dirty && !isBusy) {
+          event.preventDefault();
+          reset();
+          if (isInsidePreview && isEditableField) {
+            active.blur();
+          }
+        } else if (isInsidePreview && isEditableField) {
+          event.preventDefault();
+          active.blur();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   return (
     <Stack
+      ref={previewRef}
       gap="lg"
       onTouchStart={(event) => {
         if (event.touches.length === 1) {

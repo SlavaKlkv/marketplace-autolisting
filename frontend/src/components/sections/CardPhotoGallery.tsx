@@ -60,6 +60,8 @@ export function CardPhotoGallery({
 }: CardPhotoGalleryProps) {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lightboxRef = useRef<HTMLDivElement | null>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const prevMediaCountRef = useRef(media.length);
   const prevCardIdRef = useRef(cardId);
@@ -110,10 +112,30 @@ export function CardPhotoGallery({
     if (!lightboxOpen) {
       return;
     }
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    lightboxCloseRef.current?.focus();
+
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setLightboxOpen(false);
+      } else if (event.key === 'Tab') {
+        const focusable = lightboxRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), [href], select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         selectByOffset(-1);
@@ -122,12 +144,13 @@ export function CardPhotoGallery({
         selectByOffset(1);
       }
     };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
     };
   }, [lightboxOpen, selectByOffset]);
 
@@ -260,6 +283,7 @@ export function CardPhotoGallery({
     lightboxOpen && activeMedia
       ? createPortal(
           <div
+            ref={lightboxRef}
             className="mp-photo-lightbox-root"
             role="dialog"
             aria-modal="true"
@@ -267,6 +291,7 @@ export function CardPhotoGallery({
           >
             <div className="mp-photo-lightbox">
               <ActionIcon
+                ref={lightboxCloseRef}
                 className="mp-photo-lightbox-close"
                 variant="subtle"
                 color="gray"
