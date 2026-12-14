@@ -11,10 +11,11 @@ import {
   Textarea,
   Title,
 } from '@mantine/core';
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
+import { useFileDropzone } from '../../hooks/useFileDropzone';
 import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
@@ -75,8 +76,6 @@ export function MiniAppUploadSection({
   onLoadJob,
 }: MiniAppUploadSectionProps) {
   const { t } = useTranslation();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
   const [showOpenByCode, setShowOpenByCode] = useState(false);
@@ -84,63 +83,34 @@ export function MiniAppUploadSection({
   const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
   const acceptAttr = sourceFormatsAcceptAttribute(formats);
 
-  const appendFiles = (incomingList: FileList | File[] | null) => {
-    if (!incomingList) {
-      return;
-    }
-    const incoming = Array.from(incomingList);
-    if (incoming.length === 0) {
-      return;
-    }
-    // Фильтр по расширению нужен для drag-and-drop: `accept` действует только на file picker.
-    const accepted = incoming.filter((file) => isSupportedSourceFormat(file, formats));
-    const rejected = incoming.filter((file) => !isSupportedSourceFormat(file, formats));
-    if (rejected.length > 0) {
-      setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
-    }
-    if (accepted.length > 0) {
-      onFilesChange([...files, ...accepted]);
-    }
-  };
+  const appendFiles = useCallback(
+    (incoming: File[]) => {
+      if (incoming.length === 0) {
+        return;
+      }
+      // Фильтр по расширению нужен для drag-and-drop: `accept` действует только на file picker.
+      const accepted = incoming.filter((file) => isSupportedSourceFormat(file, formats));
+      const rejected = incoming.filter((file) => !isSupportedSourceFormat(file, formats));
+      if (rejected.length > 0) {
+        setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+      }
+      if (accepted.length > 0) {
+        onFilesChange([...files, ...accepted]);
+      }
+    },
+    [files, formats, onFilesChange],
+  );
 
-  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    appendFiles(event.currentTarget.files);
-    event.currentTarget.value = '';
-  };
-
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    if (busy) {
-      return;
-    }
-    appendFiles(event.dataTransfer.files);
-  };
-
-  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (!busy) {
-      setDragging(true);
-    }
-  };
-
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-  };
-
-  const openPicker = () => {
-    if (!busy) {
-      fileInputRef.current?.click();
-    }
-  };
-
-  const handleDropzoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openPicker();
-    }
-  };
+  const {
+    fileInputRef,
+    dragging,
+    openPicker,
+    handleInputChange,
+    handleDrop,
+    handleDragOver,
+    handleDragLeave,
+    handleActivatorKeyDown: handleDropzoneKeyDown,
+  } = useFileDropzone({ busy, onFiles: appendFiles });
 
   const removeFile = (index: number) => {
     onFilesChange(files.filter((_, fileIndex) => fileIndex !== index));
