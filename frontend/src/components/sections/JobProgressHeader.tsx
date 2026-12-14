@@ -219,6 +219,7 @@ export function JobProgressHeader({
           <Title order={2} size="h3">
             {headingText}
           </Title>
+          {isMatching ? <Loader size="xs" aria-label={t('matchingInProgress')} /> : null}
           {showStatusBadge && statusMeta ? (
             <Badge color={statusMeta.color} variant="light" size="md">
               {statusMeta.label}
@@ -261,37 +262,32 @@ export function JobProgressHeader({
 
       {progress && !progress.is_terminal ? (
         <Stack gap="xs">
-          <Group
-            justify="space-between"
-            align="center"
-            wrap="wrap"
-            gap="xs"
-            style={{ minHeight: 22 }}
-          >
-            {showStatusDescription ? (
-              <Text size="sm" c="dimmed">
-                {statusMeta?.description}
-              </Text>
-            ) : null}
-            {isMatching ? (
-              <Group gap="xs" align="center" wrap="nowrap" ml="auto">
-                <Loader size="xs" />
-                <Text size="sm" fw={600}>
-                  {t('matchingInProgress')}
+          {showStatusDescription || showProgressBar ? (
+            <Group
+              justify="space-between"
+              align="center"
+              wrap="wrap"
+              gap="xs"
+              style={{ minHeight: 22 }}
+            >
+              {showStatusDescription ? (
+                <Text size="sm" c="dimmed">
+                  {statusMeta?.description}
                 </Text>
-              </Group>
-            ) : showProgressBar ? (
-              <Text size="sm" fw={600} ml="auto">
-                {`${
-                  creatingCards
-                    ? t('cardProgress')
-                    : progress.workflow_status === 'RETRYING_FILES'
-                      ? t('retryFilesProgress')
-                      : t('fileProgress')
-                }: ${displayedPercent}%`}
-              </Text>
-            ) : null}
-          </Group>
+              ) : null}
+              {showProgressBar ? (
+                <Text size="sm" fw={600} ml="auto">
+                  {`${
+                    creatingCards
+                      ? t('cardProgress')
+                      : progress.workflow_status === 'RETRYING_FILES'
+                        ? t('retryFilesProgress')
+                        : t('fileProgress')
+                  }: ${displayedPercent}%`}
+                </Text>
+              ) : null}
+            </Group>
+          ) : null}
           {showProgressBar ? (
             <Progress
               value={displayedPercent}
