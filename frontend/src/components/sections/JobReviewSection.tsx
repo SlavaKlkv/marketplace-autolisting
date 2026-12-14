@@ -440,6 +440,7 @@ export function JobReviewSection({
       <BulkEditModal
         opened={bulkEditOpen}
         selectedIds={selectedIds}
+        cardTitles={Object.fromEntries(cards.map((c) => [c.card_id, c.title ?? '']))}
         onClose={() => setBulkEditOpen(false)}
         onApplied={() => onJobUpdated?.()}
       />
