@@ -175,6 +175,9 @@ export function CardDetailSection({
       let snapshotResult: { new_versions: number; unchanged: number } | null = null;
       if (cardDetail.processing_job_id) {
         snapshotResult = await refreshJobFxSnapshot(cardDetail.processing_job_id);
+        if (snapshotResult.new_versions > 0) {
+          await onCardAction(async () => undefined);
+        }
       }
       const fresh = await fetchFxRates(targetBase);
       setFxData(fresh);

@@ -62,6 +62,8 @@ describe('useVersionedCardAction', () => {
     });
 
     expect(result.current.status).toMatch(/устарел|stale|обнови/i);
+    expect(refreshJob).toHaveBeenCalledOnce();
+    expect(reloadCard).toHaveBeenCalledOnce();
   });
 
   it('показывает сообщение обычной ошибки', async () => {

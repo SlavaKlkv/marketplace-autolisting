@@ -1004,6 +1004,7 @@ describe('CardDetailSection', () => {
       .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.011' } })
       .mockRejectedValueOnce(new Error('fx offline'));
 
+    const onCardAction = vi.fn().mockResolvedValue(true);
     renderWithProviders(
       <CardDetailSection
         cardDetail={cardDetail}
@@ -1017,7 +1018,7 @@ describe('CardDetailSection', () => {
         onClarificationAnswerClear={vi.fn()}
         requestText=""
         onRequestTextChange={vi.fn()}
-        onCardAction={vi.fn().mockResolvedValue(true)}
+        onCardAction={onCardAction}
       />,
     );
 
@@ -1029,6 +1030,7 @@ describe('CardDetailSection', () => {
         screen.getByText('Курсы обновлены (новых версий: 1, без изменений: 2)'),
       ).toBeInTheDocument();
     });
+    expect(onCardAction).toHaveBeenCalledOnce();
 
     vi.mocked(refreshJobFxSnapshot).mockRejectedValueOnce(new Error('fx error'));
     fireEvent.click(refreshFxBtn);

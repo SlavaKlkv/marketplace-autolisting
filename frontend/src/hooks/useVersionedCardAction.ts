@@ -26,6 +26,12 @@ export function useVersionedCardAction(options: {
       } catch (error) {
         if (error instanceof ApiError && error.code === 'STALE_APPROVAL') {
           setStatus(t('staleApproval'));
+          try {
+            await options.refreshJob();
+            await options.reloadCard();
+          } catch {
+            // Не перебиваем сообщение о конфликте версий
+          }
         } else {
           setStatus(error instanceof Error ? error.message : t('uploadFailed'));
         }
