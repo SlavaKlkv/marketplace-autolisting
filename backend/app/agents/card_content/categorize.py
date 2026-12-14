@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
+import re
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -47,20 +48,58 @@ _LOCALE_NAMES: dict[str, str] = {
 }
 
 
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+# Составные фразы, в которых отдельные слова не должны ложно срабатывать на другую категорию
+_COMPOUND_EXCLUSIONS: dict[str, tuple[str, ...]] = {
+    "iron": ("cast iron", "cast-iron"),
+    "vacuum": ("vacuum insulated", "double-wall vacuum", "vacuum-insulated"),
+    "desk": ("desktop",),
+    "laptop": ("laptop briefcase", "laptop bag", "laptop sleeve", "for laptop"),
+    "charger": ("+ charger", "with charger", "batteries + charger"),
+}
+
+
+def _keyword_matches(word: str, text: str) -> bool:
+    """Проверяет совпадение ключевого слова с учётом границ слов (для CJK — подстрока) и составных исключений."""
+    needle = word.lower().strip()
+    if not needle or not text:
+        return False
+    cleaned = text
+    for phrase in _COMPOUND_EXCLUSIONS.get(needle, ()):
+        if phrase in cleaned:
+            cleaned = cleaned.replace(phrase, " ")
+    if _CJK_RE.search(needle):
+        return needle in cleaned
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", cleaned) is not None
+
+
 def categorize(
     facts: Mapping[str, Any],
     profile: ContentProfileContract,
     *,
     locale: str = "ru",
 ) -> CategoryAssignment:
-    """Категория по внутренней схеме: правило с наибольшим числом совпавших ключевых слов."""
-    haystack = " ".join(str(facts.get(key, "")) for key in ("title", "description", "category")).lower()
+    """Категория по внутренней схеме: границы слов, исключения составных фраз и приоритет заголовка."""
+    title_text = str(facts.get("title", "")).lower()
+    category_text = str(facts.get("category", "")).lower()
+    desc_text = str(facts.get("description", "")).lower()
+    full_haystack = f"{title_text} {category_text} {desc_text}".strip()
+
     best: tuple[int, CategoryAssignment] | None = None
     for rule in profile.config.categories:
-        matched = [word for word in rule.keywords if word.lower() in haystack]
-        if matched and (best is None or len(matched) > best[0]):
+        matched: list[str] = []
+        score = 0
+        for word in rule.keywords:
+            if _keyword_matches(word, title_text) or _keyword_matches(word, category_text):
+                matched.append(word)
+                # Многословные фразы и совпадения в заголовке имеют более высокий вес
+                score += 4 if " " in word else 3
+            elif _keyword_matches(word, desc_text) or _keyword_matches(word, full_haystack):
+                matched.append(word)
+                score += 2 if " " in word else 1
+        if matched and (best is None or score > best[0]):
             best = (
-                len(matched),
+                score,
                 CategoryAssignment(
                     code=rule.code,
                     path=rule.path_for_locale(locale),

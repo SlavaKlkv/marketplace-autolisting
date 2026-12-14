@@ -41,6 +41,8 @@ config:
           планшет,
           наушники,
           колонка,
+          микрофон,
+          накопитель,
           камера,
           монитор,
           клавиатура,
@@ -53,7 +55,10 @@ config:
           laptop,
           tablet,
           headphones,
+          earbuds,
+          microphone,
           speaker,
+          ssd,
           camera,
           monitor,
           keyboard,
@@ -140,11 +145,16 @@ config:
           фен,
           обогреватель,
           увлажнитель,
+          очиститель воздуха,
+          кофемолка,
           холодильник,
           микроволновка,
           vacuum,
           kettle,
-          coffee,
+          coffee grinder,
+          grinder,
+          air purifier,
+          purifier,
           blender,
           iron,
           dryer,
@@ -229,6 +239,7 @@ config:
           дрель,
           шуруповёрт,
           перфоратор,
+          дальномер,
           пила,
           отвёртка,
           винт,
@@ -237,6 +248,9 @@ config:
           шуруп,
           саморез,
           drill,
+          drill driver,
+          distance meter,
+          laser distance meter,
           screwdriver,
           saw,
           wrench,
@@ -247,6 +261,87 @@ config:
           螺丝,
           工具,
           电钻,
+        ]
+    - code: HOME.KITCHENWARE
+      path: Дом и кухня / Посуда и кухонные принадлежности
+      localized_paths:
+        ru: Дом и кухня / Посуда и кухонные принадлежности
+        en: Home & Kitchen / Cookware & Kitchenware
+        zh-CN: 家居厨房 / 厨具与餐具
+      keywords:
+        [
+          кастрюля,
+          казан,
+          жаровня,
+          нож,
+          поварской нож,
+          термос,
+          бутылка для воды,
+          кофейник,
+          посуда,
+          dutch oven,
+          chef knife,
+          knife,
+          water bottle,
+          food jar,
+          thermos,
+          coffee dripper,
+          dripper,
+          carafe,
+          cookware,
+          锅,
+          厨师刀,
+          保温杯,
+        ]
+    - code: SPORTS.OUTDOOR
+      path: Спорт и отдых / Туризм и активный отдых
+      localized_paths:
+        ru: Спорт и отдых / Туризм и активный отдых
+        en: Sports & Outdoors / Camping & Active
+        zh-CN: 运动户外 / 露营与运动装备
+      keywords:
+        [
+          палатка,
+          туристический рюкзак,
+          велошлем,
+          шлем,
+          коврик для йоги,
+          трекинговые палки,
+          hiking backpack,
+          camping tent,
+          tent,
+          cycling helmet,
+          helmet,
+          yoga mat,
+          trekking poles,
+          帐篷,
+          头盔,
+          瑜伽垫,
+          登山杖,
+        ]
+    - code: ACCESSORIES.BAGS_WATCHES
+      path: Аксессуары / Сумки, багаж и часы
+      localized_paths:
+        ru: Аксессуары / Сумки, багаж и часы
+        en: Accessories / Bags, Luggage & Watches
+        zh-CN: 箱包配饰 / 包袋、行李箱与腕表
+      keywords:
+        [
+          портфель,
+          чемодан,
+          ручная кладь,
+          наручные часы,
+          часы,
+          briefcase,
+          laptop briefcase,
+          suitcase,
+          cabin suitcase,
+          luggage,
+          wristwatch,
+          watch,
+          公文包,
+          行李箱,
+          手表,
         ]
   fallback_category:
     code: UNCATEGORIZED
