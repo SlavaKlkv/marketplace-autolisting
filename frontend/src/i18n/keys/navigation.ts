@@ -131,6 +131,99 @@ export const navigationKeys = {
     'zh-CN': '跟随系统',
   },
 
+  // Индикатор доступа к AI в шапке
+  aiStatusLoading: {
+    ru: '…',
+    en: '…',
+    'zh-CN': '…',
+  },
+  aiStatusOn: {
+    ru: 'вкл',
+    en: 'on',
+    'zh-CN': '开启',
+  },
+  aiStatusOff: {
+    ru: 'выкл',
+    en: 'off',
+    'zh-CN': '关闭',
+  },
+  aiStatusUnavailable: {
+    ru: 'недоступен',
+    en: 'unavailable',
+    'zh-CN': '不可用',
+  },
+  aiTooltipLoading: {
+    ru: 'Статус AI загружается…',
+    en: 'Loading AI status…',
+    'zh-CN': '正在加载 AI 状态…',
+  },
+  aiTooltipOn: {
+    ru: 'Облачные AI-модели активны',
+    en: 'Cloud AI models are active',
+    'zh-CN': '云端 AI 模型已启用',
+  },
+  aiTooltipOff: {
+    ru: 'Базовый режим без облачных AI-моделей',
+    en: 'Basic mode without cloud AI models',
+    'zh-CN': '基础模式（未启用云端 AI 模型）',
+  },
+  aiTooltipUnavailable: {
+    ru: 'Не удалось получить статус AI с сервера',
+    en: 'Failed to fetch AI status from server',
+    'zh-CN': '无法从服务器获取 AI 状态',
+  },
+  aiTooltipClose: {
+    ru: 'Закрыть подсказку',
+    en: 'Close tooltip',
+    'zh-CN': '关闭提示',
+  },
+  aiModalTitle: {
+    ru: 'Доступ к AI-моделям',
+    en: 'AI model access',
+    'zh-CN': 'AI 模型访问权限',
+  },
+  aiModalDescLoading: {
+    ru: 'Получаем статус AI с сервера… Токен можно сохранить уже сейчас.',
+    en: 'Fetching AI status from server… You can save your token now.',
+    'zh-CN': '正在从服务器获取 AI 状态… 您现在就可以保存令牌。',
+  },
+  aiModalDescUnavailable: {
+    ru: 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.',
+    en: 'Failed to fetch AI status from server. You can still save your token — it will apply once connection is restored.',
+    'zh-CN': '无法从服务器获取 AI 状态。您仍可保存令牌，恢复连接后将自动生效。',
+  },
+  aiModalDescOff: {
+    ru: 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.',
+    en: 'Basic mode is active (native parser, OCR, and deterministic generation without cloud AI). Enter an access token to enable AI models.',
+    'zh-CN':
+      '当前为基础模式（本地解析、OCR 与确定性生成，未启用云端 AI）。请输入访问令牌以启用 AI 模型。',
+  },
+  aiModalInvalidToken: {
+    ru: 'Сохранённый токен не подошёл. Проверьте значение и сохраните снова.',
+    en: 'The saved token is invalid. Please check the value and save again.',
+    'zh-CN': '已保存的令牌无效，请检查后重新保存。',
+  },
+  aiModalTokenLabel: {
+    ru: 'Токен доступа',
+    en: 'Access token',
+    'zh-CN': '访问令牌',
+  },
+  aiModalTokenPlaceholder: {
+    ru: 'Введите AI_ACCESS_TOKEN',
+    en: 'Enter AI_ACCESS_TOKEN',
+    'zh-CN': '输入 AI_ACCESS_TOKEN',
+  },
+  aiModalReset: {
+    ru: 'Сбросить',
+    en: 'Reset',
+    'zh-CN': '重置',
+  },
+  aiModalSave: {
+    ru: 'Сохранить',
+    en: 'Save',
+    'zh-CN': '保存',
+  },
+
   // Шаги сценария продавца
   stepUpload: {
     ru: 'Загрузка каталога',
