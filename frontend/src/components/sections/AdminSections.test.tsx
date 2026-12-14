@@ -7,29 +7,21 @@ import { AdminJobDetailSection } from './AdminJobDetailSection';
 import { AdminJobsListSection } from './AdminJobsListSection';
 
 describe('Admin sections', () => {
-  it('AdminAuthSection передаёт актора и загружает jobs', () => {
+  it('AdminAuthSection передаёт актора', () => {
     const onActorChange = vi.fn();
-    const onLoadJobs = vi.fn();
 
-    renderWithProviders(
-      <AdminAuthSection
-        actor=""
-        onActorChange={onActorChange}
-        busy={false}
-        onLoadJobs={onLoadJobs}
-      />,
-    );
+    renderWithProviders(<AdminAuthSection actor="" onActorChange={onActorChange} />);
 
     expect(screen.queryByLabelText('Токен доступа')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Показать загрузки' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Оператор (опционально)'), {
       target: { value: 'ops' },
     });
     expect(onActorChange).toHaveBeenCalledWith('ops');
-    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
-    expect(onLoadJobs).toHaveBeenCalledOnce();
   });
 
   it('AdminJobsListSection показывает empty, открывает по ID и из карточки списка, сворачивает inline-детали', () => {
+    const onLoadJobs = vi.fn();
     const onOpenJob = vi.fn();
     const onCloseJob = vi.fn();
     const onRestart = vi.fn();
@@ -41,12 +33,15 @@ describe('Admin sections', () => {
         evidence={[]}
         prices={[]}
         busy={false}
+        onLoadJobs={onLoadJobs}
         onOpenJob={onOpenJob}
         onCloseJob={onCloseJob}
         onRestart={onRestart}
       />,
     );
     expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
+    expect(onLoadJobs).toHaveBeenCalledOnce();
     const jobIdInput = screen.getByLabelText('ID загрузки') as HTMLInputElement;
     expect(jobIdInput).toBeInTheDocument();
     fireEvent.change(jobIdInput, { target: { value: 'job-1' } });
