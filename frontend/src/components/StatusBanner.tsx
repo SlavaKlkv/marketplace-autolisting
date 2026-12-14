@@ -26,7 +26,13 @@ export interface StatusBannerProps {
    * только ручное закрытие. Передайте null, чтобы отключить автоскрытие.
    */
   durationMs?: number | null;
+  /** Принудительно показывать баннер поверх viewport. */
   floating?: boolean;
+  /**
+   * Автоматически переводить баннер в floating-режим, если его место в потоке находится
+   * вне зоны видимости экрана (по умолчанию true для закрываемых уведомлений).
+   */
+  ensureVisible?: boolean;
   /** Ключ сброса внутреннего состояния скрытия для неуправляемого баннера (без onDismiss). */
   resetKey?: string | number;
   /** Показывать ли кнопку закрытия (по умолчанию true). */
@@ -34,9 +40,21 @@ export interface StatusBannerProps {
   onDismiss?: () => void;
 }
 
+/** Определяет, находится ли якорное место баннера за пределами видимого viewport. */
+function isAnchorOutsideViewport(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  // В jsdom без layout-движка все координаты нулевые — считаем элемент в зоне видимости.
+  if (rect.top === 0 && rect.bottom === 0 && rect.width === 0 && rect.height === 0) {
+    return false;
+  }
+  const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+  return rect.bottom <= 0 || rect.top >= viewportHeight;
+}
+
 /**
  * Единый статусный баннер с верхней и левой акцентной полосой, вертикально
- * центрированным крестиком закрытия, автоскрытием (кроме danger/error) и паузой при наведении.
+ * центрированным крестиком закрытия, автоскрытием (кроме danger/error),
+ * паузой при наведении и авто-показом поверх экрана, если место в потоке вне viewport.
  */
 export function StatusBanner({
   message,
@@ -45,6 +63,7 @@ export function StatusBanner({
   tone = 'success',
   durationMs = STATUS_BANNER_SHORT_MS,
   floating = false,
+  ensureVisible,
   resetKey,
   dismissible = true,
   onDismiss,
@@ -52,9 +71,11 @@ export function StatusBanner({
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
   const [selfDismissed, setSelfDismissed] = useState(false);
-  const [outOfView, setOutOfView] = useState(false);
+  const [autoFloating, setAutoFloating] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const onDismissRef = useRef(onDismiss);
+
+  const shouldEnsureVisible = ensureVisible ?? dismissible;
 
   useEffect(() => {
     onDismissRef.current = onDismiss;
@@ -65,55 +86,27 @@ export function StatusBanner({
   }, [message, title, resetKey]);
 
   useEffect(() => {
-    if (floating || selfDismissed) {
-      setOutOfView(false);
-      return undefined;
-    }
-    const anchor = anchorRef.current;
-    if (!anchor || typeof window === 'undefined') {
+    if (floating || !shouldEnsureVisible || selfDismissed) {
+      setAutoFloating(false);
       return undefined;
     }
 
-    const checkRect = () => {
-      const rect = anchor.getBoundingClientRect();
-      // В jsdom/headless без layout getBoundingClientRect возвращает нули — оставляем инлайновый вид.
-      if (rect.width === 0 && rect.height === 0) {
-        setOutOfView(false);
+    const updateVisibility = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) {
         return;
       }
-      const inView = rect.bottom > 0 && rect.top < window.innerHeight;
-      setOutOfView(!inView);
+      setAutoFloating(isAnchorOutsideViewport(anchor));
     };
 
-    checkRect();
-
-    if (typeof IntersectionObserver !== 'undefined') {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (!entry) {
-            return;
-          }
-          const rect = entry.boundingClientRect;
-          if (rect.width === 0 && rect.height === 0) {
-            setOutOfView(false);
-            return;
-          }
-          setOutOfView(!entry.isIntersecting);
-        },
-        { threshold: 0.1 },
-      );
-      observer.observe(anchor);
-      return () => observer.disconnect();
-    }
-
-    window.addEventListener('scroll', checkRect, { passive: true });
-    window.addEventListener('resize', checkRect);
+    updateVisibility();
+    window.addEventListener('scroll', updateVisibility, { passive: true });
+    window.addEventListener('resize', updateVisibility);
     return () => {
-      window.removeEventListener('scroll', checkRect);
-      window.removeEventListener('resize', checkRect);
+      window.removeEventListener('scroll', updateVisibility);
+      window.removeEventListener('resize', updateVisibility);
     };
-  }, [floating, selfDismissed, message, title, resetKey]);
+  }, [floating, shouldEnsureVisible, selfDismissed, message, title, resetKey]);
 
   const handleDismiss = () => {
     if (onDismissRef.current) {
@@ -144,10 +137,10 @@ export function StatusBanner({
     return null;
   }
 
-  const isFloating = floating || outOfView;
+  const isFloating = floating || autoFloating;
 
   return (
-    <div ref={anchorRef}>
+    <div ref={anchorRef} className="mp-status-banner-anchor">
       <div
         className="mp-status-banner"
         data-tone={tone}
