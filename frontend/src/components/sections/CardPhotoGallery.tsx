@@ -10,10 +10,11 @@ import {
   type TouchEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionIcon, Alert, Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardMedia } from '../../api/client';
+import { StatusBanner } from '../StatusBanner';
 
 const PHOTO_FORMATS = ['JPEG', 'PNG', 'WEBP', 'TIFF'] as const;
 
@@ -405,13 +406,10 @@ export function CardPhotoGallery({
       />
 
       {rejectedFiles.length > 0 ? (
-        <Alert
-          color="red"
-          variant="light"
+        <StatusBanner
+          tone="error"
           title={t('uploadUnsupportedTitle')}
-          withCloseButton
-          onClose={() => setRejectedFiles([])}
-          role="alert"
+          onDismiss={() => setRejectedFiles([])}
         >
           <Stack gap={2}>
             {rejectedFiles.map((name, index) => (
@@ -423,7 +421,7 @@ export function CardPhotoGallery({
           <Text size="sm" mt="xs">
             {t('uploadUnsupportedHint')}
           </Text>
-        </Alert>
+        </StatusBanner>
       ) : null}
 
       {activeMedia ? (

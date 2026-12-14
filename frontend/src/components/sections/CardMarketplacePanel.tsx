@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Group, Stack, Text, Tooltip } from '@mantine/core';
+import { Anchor, Badge, Button, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -7,6 +7,7 @@ import {
   type MarketplaceStatus,
 } from '../../api/client';
 import { getPublicationStatusMeta } from '../../utils/statusLabels';
+import { STATUS_BANNER_EXTENDED_MS, STATUS_BANNER_SHORT_MS, StatusBanner } from '../StatusBanner';
 
 interface CardMarketplacePanelProps {
   isApproved: boolean;
@@ -117,12 +118,15 @@ export function CardMarketplacePanel({
       </Group>
 
       {marketplaceReadiness ? (
-        <Alert
-          color={marketplaceReadiness.ready ? 'teal' : 'yellow'}
-          variant="light"
+        <StatusBanner
+          tone={marketplaceReadiness.ready ? 'success' : 'warning'}
           title={
             marketplaceReadiness.ready ? t('marketReadinessReady') : t('marketReadinessBlocked')
           }
+          durationMs={
+            marketplaceReadiness.ready ? STATUS_BANNER_SHORT_MS : STATUS_BANNER_EXTENDED_MS
+          }
+          resetKey={`${marketplaceReadiness.ready}-${marketplaceReadiness.issues.length}`}
         >
           {marketplaceReadiness.issues.length > 0 ? (
             <Stack gap={4}>
@@ -133,7 +137,7 @@ export function CardMarketplacePanel({
               ))}
             </Stack>
           ) : null}
-        </Alert>
+        </StatusBanner>
       ) : null}
 
       {marketplacePublication ? (

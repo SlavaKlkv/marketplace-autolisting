@@ -1,5 +1,4 @@
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -20,6 +19,7 @@ import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
 import { ListPagination } from '../ListPagination';
+import { StatusBanner } from '../StatusBanner';
 
 const FILES_PER_PAGE = 5;
 const RECENT_UPLOADS_PER_PAGE = 5;
@@ -241,13 +241,10 @@ export function MiniAppUploadSection({
             </Stack>
 
             {rejectedFiles.length > 0 ? (
-              <Alert
-                color="red"
-                variant="light"
+              <StatusBanner
+                tone="error"
                 title={t('uploadUnsupportedTitle')}
-                withCloseButton
-                onClose={() => setRejectedFiles([])}
-                role="alert"
+                onDismiss={() => setRejectedFiles([])}
               >
                 <Stack gap={2}>
                   {rejectedFiles.map((name, index) => (
@@ -259,7 +256,7 @@ export function MiniAppUploadSection({
                 <Text size="sm" mt="xs">
                   {t('uploadUnsupportedHint')}
                 </Text>
-              </Alert>
+              </StatusBanner>
             ) : null}
 
             {files.length > 0 ? (

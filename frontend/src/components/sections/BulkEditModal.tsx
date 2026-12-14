@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 
 import { applyBulkCards, previewBulkCards, type BulkPreviewResult } from '../../api/hardening';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { StatusBanner } from '../StatusBanner';
 
 interface BulkEditModalProps {
   opened: boolean;
@@ -138,9 +139,7 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
           </SimpleGrid>
 
           {error ? (
-            <Alert color="red" variant="light">
-              {error}
-            </Alert>
+            <StatusBanner tone="error" message={error} onDismiss={() => setError(null)} />
           ) : null}
 
           {preview ? (

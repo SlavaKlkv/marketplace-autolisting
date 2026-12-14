@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -14,6 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
+import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
 import { BulkEditModal } from './BulkEditModal';
 import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
 import { JobProgressHeader } from './JobProgressHeader';
@@ -399,13 +399,19 @@ export function JobReviewSection({
             </Collapse>
           </Stack>
         ) : isCancelled ? (
-          <Alert color="gray" variant="light">
-            {t('wfCancelledDesc')}
-          </Alert>
+          <StatusBanner
+            tone="neutral"
+            message={t('wfCancelledDesc')}
+            durationMs={STATUS_BANNER_LONG_MS}
+            resetKey={`${currentJobId ?? 'cancelled'}-cancelled`}
+          />
         ) : isFinishedEmpty ? (
-          <Alert color="yellow" variant="light">
-            {t('reviewNoCardsFound')}
-          </Alert>
+          <StatusBanner
+            tone="warning"
+            message={t('reviewNoCardsFound')}
+            durationMs={STATUS_BANNER_LONG_MS}
+            resetKey={`${currentJobId ?? 'empty'}-empty`}
+          />
         ) : !progress ? (
           <Text size="sm" c="dimmed">
             {t('reviewEmpty')}
