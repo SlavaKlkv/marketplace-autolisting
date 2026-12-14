@@ -2,18 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from app.errors import AppError, ErrorCategory, UploadErrorCode
 from app.parsers.limits import ParserResourceLimits, ensure_size_within_limit
 from app.parsers.registry import ParsedBlock
 
+PdfOcrFallback = Callable[[bytes, int], str]
+
 
 class PdfParser:
-    """Извлекает текст по страницам PDF с локатором page/N."""
+    """Извлекает текст по страницам PDF с локатором page/N и опциональным авто-OCR для сканов."""
 
     supported_mime_types = ("application/pdf",)
 
-    def __init__(self, limits: ParserResourceLimits) -> None:
+    def __init__(
+        self,
+        limits: ParserResourceLimits,
+        *,
+        ocr_fallback: PdfOcrFallback | None = None,
+        ocr_dpi: int = 200,
+    ) -> None:
         self._limits = limits
+        self._ocr_fallback = ocr_fallback
+        self._ocr_dpi = max(72, ocr_dpi)
 
     def parse(self, content: bytes, *, mime_type: str, source_name: str) -> list[ParsedBlock]:
         """Разбирает PDF; ошибка одной страницы изолируется в metadata, остальные продолжаются."""
@@ -66,6 +78,16 @@ class PdfParser:
                 try:
                     page = document.load_page(page_index)
                     text = str(page.get_text("text") or "")
+                    extraction_route = "DETERMINISTIC"
+                    ocr_applied = "false"
+                    if not text.strip() and self._ocr_fallback is not None:
+                        pixmap = page.get_pixmap(dpi=self._ocr_dpi)
+                        png_bytes = bytes(pixmap.tobytes("png"))
+                        ocr_text = self._ocr_fallback(png_bytes, page_index + 1)
+                        if ocr_text.strip():
+                            text = ocr_text
+                            extraction_route = "OCR_FALLBACK"
+                            ocr_applied = "true"
                     blocks.append(
                         ParsedBlock(
                             block_family="page",
@@ -75,7 +97,8 @@ class PdfParser:
                             metadata={
                                 "mime_type": mime_type,
                                 "page_number": str(page_index + 1),
-                                "extraction_route": "DETERMINISTIC",
+                                "extraction_route": extraction_route,
+                                "ocr_applied": ocr_applied,
                             },
                         )
                     )
