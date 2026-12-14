@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -135,6 +136,17 @@ class CardVersionOut(BaseModel):
     change_source: str
     from_fingerprint: str | None
     to_fingerprint: str
+    created_at: datetime
+
+
+class RestoreVersionRequest(BaseModel):
+    """Восстановление всей версии или выбранных полей из истории карточки."""
+
+    expected_version: int | None = Field(default=None, ge=1)
+    expected_fingerprint: str | None = None
+    fields: list[str] | None = None
+    locale: Literal["ru", "en", "zh-CN"] | None = None
+    actor: str | None = None
 
 
 class EditResponse(BaseModel):

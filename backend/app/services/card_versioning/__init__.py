@@ -34,11 +34,13 @@ from app.services.card_versioning.regeneration import (
     regenerate_fields,
     update_facts,
 )
+from app.services.card_versioning.restore import restore_card_version
 from app.services.card_versioning.types import VersionResult
-from app.services.card_versioning.versions import create_card
+from app.services.card_versioning.versions import MAX_CARD_VERSION_HISTORY, create_card, prune_old_versions
 from app.services.card_versioning.workflow import refresh_job_review_status
 
 __all__ = [
+    "MAX_CARD_VERSION_HISTORY",
     "VersionResult",
     "accept_suitable_candidates",
     "apply_fx_snapshot",
@@ -56,8 +58,10 @@ __all__ = [
     "is_suitable_candidate",
     "list_locales",
     "locale_to_dict",
+    "prune_old_versions",
     "refresh_job_review_status",
     "regenerate_fields",
+    "restore_card_version",
     "stale_approval_error",
     "to_contract",
     "update_facts",
