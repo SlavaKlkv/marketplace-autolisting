@@ -32,6 +32,26 @@ export const adminKeys = {
     en: 'Upload details',
     'zh-CN': '上传详情',
   },
+  adminTabOverview: {
+    ru: 'Обзор',
+    en: 'Overview',
+    'zh-CN': '概览',
+  },
+  adminTabPipeline: {
+    ru: 'Пайплайн',
+    en: 'Pipeline',
+    'zh-CN': '流水线',
+  },
+  adminTabExtracted: {
+    ru: 'Данные',
+    en: 'Data',
+    'zh-CN': '数据',
+  },
+  adminTabDocument: {
+    ru: 'Документ',
+    en: 'Document',
+    'zh-CN': '文档',
+  },
   adminRestartFailed: {
     ru: 'Повторить с ошибками',
     en: 'Retry failed steps',

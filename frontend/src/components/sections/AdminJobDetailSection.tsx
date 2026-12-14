@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Badge, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type {
@@ -160,439 +160,543 @@ export function AdminJobDetailSection({
         </Badge>
       </Group>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Text fw={600} size="sm">
-            {t('adminQualityCoverageHeading')}
-          </Text>
-          {!qualityReport ? (
-            <Text size="sm" c="dimmed">
-              {t('adminQualityEmpty')}
-            </Text>
-          ) : (
-            <Stack gap="xs">
-              <Group gap="xs" wrap="wrap">
-                <Badge variant="light" color="teal" size="sm">
-                  {t('adminQualityPages', {
-                    completed: qualityReport.metrics.coverage.pages_completed ?? 0,
-                    total: qualityReport.metrics.coverage.pages_total ?? 0,
-                  })}
-                  {formatRatioPercent(qualityReport.metrics.coverage.pages_coverage)}
-                </Badge>
-                <Badge variant="light" color="blue" size="sm">
-                  {t('adminQualityEvidence', {
-                    confirmed: qualityReport.metrics.coverage.evidence_confirmed ?? 0,
-                    total: qualityReport.metrics.coverage.evidence_total ?? 0,
-                  })}
-                  {formatRatioPercent(qualityReport.metrics.coverage.evidence_confirmed_ratio)}
-                </Badge>
-                <Badge variant="light" color="cyan" size="sm">
-                  {t('adminQualityPrices', {
-                    confirmed: qualityReport.metrics.coverage.prices_scope_confirmed ?? 0,
-                    total: qualityReport.metrics.coverage.prices_total ?? 0,
-                  })}
-                  {formatRatioPercent(qualityReport.metrics.coverage.prices_scope_ratio)}
-                </Badge>
-                <Badge variant="light" color="indigo" size="sm">
-                  {t('adminQualityCardsComplete', {
-                    complete: qualityReport.metrics.coverage.cards_complete ?? 0,
-                    total: qualityReport.metrics.cards.total ?? 0,
-                  })}
-                  {formatRatioPercent(qualityReport.metrics.coverage.cards_complete_ratio)}
-                </Badge>
-              </Group>
-              <Text size="xs" c="dimmed">
-                {t('adminQualityCardsBreakdown', {
-                  approved: qualityReport.metrics.cards.approved ?? 0,
-                  rejected: qualityReport.metrics.cards.rejected ?? 0,
-                  pending: qualityReport.metrics.cards.pending ?? 0,
-                })}
-              </Text>
-              <Text size="xs" fw={500} c="dimmed">
-                {t('adminQualityConflictsHeading')}
-              </Text>
-              <Group gap="xs" wrap="wrap">
-                <Badge variant="outline" color="gray" size="xs">
-                  {t('adminQualityOpenMatches', {
-                    count: qualityReport.metrics.conflicts.open_match_candidates ?? 0,
-                  })}
-                </Badge>
-                <Badge variant="outline" color="gray" size="xs">
-                  {t('adminQualityRejectedEvidence', {
-                    count: qualityReport.metrics.conflicts.rejected_evidence ?? 0,
-                  })}
-                </Badge>
-                <Badge variant="outline" color="gray" size="xs">
-                  {t('adminQualityUnconfirmedPrices', {
-                    count: qualityReport.metrics.conflicts.unconfirmed_price_scope ?? 0,
-                  })}
-                </Badge>
-                <Badge variant="outline" color="gray" size="xs">
-                  {t('adminQualityOpenReviews', {
-                    count: qualityReport.metrics.conflicts.open_field_reviews ?? 0,
-                  })}
-                </Badge>
-                <Badge variant="outline" color="gray" size="xs">
-                  {t('adminQualityOpenClarifications', {
-                    count: qualityReport.metrics.conflicts.open_clarifications ?? 0,
-                  })}
-                </Badge>
-              </Group>
-            </Stack>
-          )}
-        </Stack>
-      </div>
+      <Tabs defaultValue="overview" keepMounted={false}>
+        <Tabs.List style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
+          <Tabs.Tab value="overview" style={{ whiteSpace: 'nowrap' }}>
+            {t('adminTabOverview')}
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="pipeline"
+            style={{ whiteSpace: 'nowrap' }}
+            rightSection={
+              <Badge size="xs" variant="light" color={detail.issues.length > 0 ? 'red' : 'gray'}>
+                {detail.stages.length + detail.issues.length}
+              </Badge>
+            }
+          >
+            {t('adminTabPipeline')}
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="extracted"
+            style={{ whiteSpace: 'nowrap' }}
+            rightSection={
+              <Badge size="xs" variant="light" color="gray">
+                {prices.length + evidence.length}
+              </Badge>
+            }
+          >
+            {t('adminTabExtracted')}
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="document"
+            style={{ whiteSpace: 'nowrap' }}
+            rightSection={
+              <Badge size="xs" variant="light" color="gray">
+                {pages.length + blocks.length}
+              </Badge>
+            }
+          >
+            {t('adminTabDocument')}
+          </Tabs.Tab>
+        </Tabs.List>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminAiModelsHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {aiModels.length}
-            </Badge>
-          </Group>
-          {aiModels.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminAiModelsEmpty')}
-            </Text>
-          ) : (
-            <Stack gap="xs">
-              {aiModels.map((model) => {
-                const formattedCost = model.is_paid
-                  ? formatModelCost(model.cost_amount, model.currency_code, model.cost_estimated)
-                  : null;
-                return (
-                  <Group
-                    key={`${model.provider}:${model.model_id}`}
-                    justify="space-between"
-                    align="center"
-                    wrap="wrap"
-                    gap="xs"
-                  >
-                    <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                      <Text size="sm" fw={500} ff="monospace" style={{ wordBreak: 'break-all' }}>
-                        {model.model_id}
-                      </Text>
-                      <Badge color="gray" variant="outline" size="xs">
-                        {model.provider}
-                      </Badge>
-                      <Badge color="gray" variant="light" size="xs">
-                        {t('adminAiModelCalls', { count: model.calls })}
-                      </Badge>
-                    </Group>
-                    <Group gap="xs" wrap="wrap" align="center">
-                      <Text size="xs" c="dimmed" ff="monospace">
-                        {t('adminAiModelTokens', {
-                          input: model.input_tokens,
-                          output: model.output_tokens,
+        <Tabs.Panel value="overview" pt="sm">
+          <Stack gap="md">
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Text fw={600} size="sm">
+                  {t('adminQualityCoverageHeading')}
+                </Text>
+                {!qualityReport ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminQualityEmpty')}
+                  </Text>
+                ) : (
+                  <Stack gap="xs">
+                    <Group gap="xs" wrap="wrap">
+                      <Badge variant="light" color="teal" size="sm">
+                        {t('adminQualityPages', {
+                          completed: qualityReport.metrics.coverage.pages_completed ?? 0,
+                          total: qualityReport.metrics.coverage.pages_total ?? 0,
                         })}
-                      </Text>
-                      {formattedCost ? (
-                        <Badge color="teal" variant="light" size="xs">
-                          {formattedCost}
-                        </Badge>
-                      ) : null}
-                    </Group>
-                  </Group>
-                );
-              })}
-            </Stack>
-          )}
-        </Stack>
-      </div>
-
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminStagesHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {detail.stages.length}
-            </Badge>
-          </Group>
-          {detail.stages.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminStagesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {stagesPagination.pageItems.map((stage) => (
-                <Group key={stage.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      {stage.stage_name}
-                    </Text>
-                    <Badge color={getStatusColor(stage.status)} variant="light" size="xs">
-                      {stage.status}
-                    </Badge>
-                    {stage.error_code ? (
-                      <Badge color="red" variant="outline" size="xs">
-                        {stage.error_code}
+                        {formatRatioPercent(qualityReport.metrics.coverage.pages_coverage)}
                       </Badge>
-                    ) : null}
-                  </Group>
-                  <Text size="xs" c="dimmed">
-                    {t('adminAttemptLabel', { count: stage.attempt })}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={stagesPagination.page}
-                totalPages={stagesPagination.totalPages}
-                pageSize={stagesPagination.pageSize}
-                totalItems={stagesPagination.totalItems}
-                onChange={stagesPagination.setPage}
-                onPageSizeChange={stagesPagination.setPageSize}
-                ariaLabel={t('adminStagesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
-
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminIssuesHeading')}
-            </Text>
-            <Badge variant="light" color={detail.issues.length > 0 ? 'red' : 'gray'} size="xs">
-              {detail.issues.length}
-            </Badge>
-          </Group>
-          {detail.issues.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminIssuesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {issuesPagination.pageItems.map((issue) => (
-                <Group key={issue.id} align="flex-start" gap="xs" wrap="wrap">
-                  <Badge color={getStatusColor(issue.severity)} variant="light" size="xs">
-                    {issue.severity}
-                  </Badge>
-                  <Text
-                    size="sm"
-                    c={issue.severity === 'ERROR' ? 'red' : undefined}
-                    style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
-                  >
-                    {issue.code}: {issue.message}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={issuesPagination.page}
-                totalPages={issuesPagination.totalPages}
-                pageSize={issuesPagination.pageSize}
-                totalItems={issuesPagination.totalItems}
-                onChange={issuesPagination.setPage}
-                onPageSizeChange={issuesPagination.setPageSize}
-                ariaLabel={t('adminIssuesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
-
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminEvidenceHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {evidence.length}
-            </Badge>
-          </Group>
-          {evidence.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminEvidenceEmpty')}
-            </Text>
-          ) : (
-            <>
-              {evidencePagination.pageItems.map((item) => (
-                <Group key={item.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      {item.target_field}
+                      <Badge variant="light" color="blue" size="sm">
+                        {t('adminQualityEvidence', {
+                          confirmed: qualityReport.metrics.coverage.evidence_confirmed ?? 0,
+                          total: qualityReport.metrics.coverage.evidence_total ?? 0,
+                        })}
+                        {formatRatioPercent(
+                          qualityReport.metrics.coverage.evidence_confirmed_ratio,
+                        )}
+                      </Badge>
+                      <Badge variant="light" color="cyan" size="sm">
+                        {t('adminQualityPrices', {
+                          confirmed: qualityReport.metrics.coverage.prices_scope_confirmed ?? 0,
+                          total: qualityReport.metrics.coverage.prices_total ?? 0,
+                        })}
+                        {formatRatioPercent(qualityReport.metrics.coverage.prices_scope_ratio)}
+                      </Badge>
+                      <Badge variant="light" color="indigo" size="sm">
+                        {t('adminQualityCardsComplete', {
+                          complete: qualityReport.metrics.coverage.cards_complete ?? 0,
+                          total: qualityReport.metrics.cards.total ?? 0,
+                        })}
+                        {formatRatioPercent(qualityReport.metrics.coverage.cards_complete_ratio)}
+                      </Badge>
+                    </Group>
+                    <Text size="xs" c="dimmed">
+                      {t('adminQualityCardsBreakdown', {
+                        approved: qualityReport.metrics.cards.approved ?? 0,
+                        rejected: qualityReport.metrics.cards.rejected ?? 0,
+                        pending: qualityReport.metrics.cards.pending ?? 0,
+                      })}
                     </Text>
-                    <Badge
-                      color={getStatusColor(item.association_status)}
-                      variant="light"
-                      size="xs"
-                    >
-                      {item.association_status}
-                    </Badge>
-                    <Badge color="gray" variant="outline" size="xs">
-                      {item.source_type}
-                    </Badge>
-                  </Group>
-                  <Text size="xs" c="dimmed" style={{ wordBreak: 'break-word' }}>
-                    {item.normalized_candidate ?? item.raw_value ?? '—'}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={evidencePagination.page}
-                totalPages={evidencePagination.totalPages}
-                pageSize={evidencePagination.pageSize}
-                totalItems={evidencePagination.totalItems}
-                onChange={evidencePagination.setPage}
-                onPageSizeChange={evidencePagination.setPageSize}
-                ariaLabel={t('adminEvidenceHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+                    <Text size="xs" fw={500} c="dimmed">
+                      {t('adminQualityConflictsHeading')}
+                    </Text>
+                    <Group gap="xs" wrap="wrap">
+                      <Badge variant="outline" color="gray" size="xs">
+                        {t('adminQualityOpenMatches', {
+                          count: qualityReport.metrics.conflicts.open_match_candidates ?? 0,
+                        })}
+                      </Badge>
+                      <Badge variant="outline" color="gray" size="xs">
+                        {t('adminQualityRejectedEvidence', {
+                          count: qualityReport.metrics.conflicts.rejected_evidence ?? 0,
+                        })}
+                      </Badge>
+                      <Badge variant="outline" color="gray" size="xs">
+                        {t('adminQualityUnconfirmedPrices', {
+                          count: qualityReport.metrics.conflicts.unconfirmed_price_scope ?? 0,
+                        })}
+                      </Badge>
+                      <Badge variant="outline" color="gray" size="xs">
+                        {t('adminQualityOpenReviews', {
+                          count: qualityReport.metrics.conflicts.open_field_reviews ?? 0,
+                        })}
+                      </Badge>
+                      <Badge variant="outline" color="gray" size="xs">
+                        {t('adminQualityOpenClarifications', {
+                          count: qualityReport.metrics.conflicts.open_clarifications ?? 0,
+                        })}
+                      </Badge>
+                    </Group>
+                  </Stack>
+                )}
+              </Stack>
+            </div>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminPricesHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {prices.length}
-            </Badge>
-          </Group>
-          {prices.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminPricesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {pricesPagination.pageItems.map((price) => (
-                <Group key={price.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Text size="sm" fw={500}>
-                    {price.amount ?? '—'} {price.currency_code ?? ''}
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminAiModelsHeading')}
+                  </Text>
+                  <Badge variant="light" color="gray" size="xs">
+                    {aiModels.length}
+                  </Badge>
+                </Group>
+                {aiModels.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminAiModelsEmpty')}
+                  </Text>
+                ) : (
+                  <Stack gap="xs">
+                    {aiModels.map((model) => {
+                      const formattedCost = model.is_paid
+                        ? formatModelCost(
+                            model.cost_amount,
+                            model.currency_code,
+                            model.cost_estimated,
+                          )
+                        : null;
+                      return (
+                        <Group
+                          key={`${model.provider}:${model.model_id}`}
+                          justify="space-between"
+                          align="center"
+                          wrap="wrap"
+                          gap="xs"
+                        >
+                          <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                            <Text
+                              size="sm"
+                              fw={500}
+                              ff="monospace"
+                              style={{ wordBreak: 'break-all' }}
+                            >
+                              {model.model_id}
+                            </Text>
+                            <Badge color="gray" variant="outline" size="xs">
+                              {model.provider}
+                            </Badge>
+                            <Badge color="gray" variant="light" size="xs">
+                              {t('adminAiModelCalls', { count: model.calls })}
+                            </Badge>
+                          </Group>
+                          <Group gap="xs" wrap="wrap" align="center">
+                            <Text size="xs" c="dimmed" ff="monospace">
+                              {t('adminAiModelTokens', {
+                                input: model.input_tokens,
+                                output: model.output_tokens,
+                              })}
+                            </Text>
+                            {formattedCost ? (
+                              <Badge color="teal" variant="light" size="xs">
+                                {formattedCost}
+                              </Badge>
+                            ) : null}
+                          </Group>
+                        </Group>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </Stack>
+            </div>
+          </Stack>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="pipeline" pt="sm">
+          <Stack gap="md">
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminStagesHeading')}
+                  </Text>
+                  <Badge variant="light" color="gray" size="xs">
+                    {detail.stages.length}
+                  </Badge>
+                </Group>
+                {detail.stages.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminStagesEmpty')}
+                  </Text>
+                ) : (
+                  <>
+                    {stagesPagination.pageItems.map((stage) => (
+                      <Group
+                        key={stage.id}
+                        justify="space-between"
+                        align="center"
+                        wrap="wrap"
+                        gap="xs"
+                      >
+                        <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                          <Text size="sm" fw={500}>
+                            {stage.stage_name}
+                          </Text>
+                          <Badge color={getStatusColor(stage.status)} variant="light" size="xs">
+                            {stage.status}
+                          </Badge>
+                          {stage.error_code ? (
+                            <Badge color="red" variant="outline" size="xs">
+                              {stage.error_code}
+                            </Badge>
+                          ) : null}
+                        </Group>
+                        <Text size="xs" c="dimmed">
+                          {t('adminAttemptLabel', { count: stage.attempt })}
+                        </Text>
+                      </Group>
+                    ))}
+                    <ListPagination
+                      page={stagesPagination.page}
+                      totalPages={stagesPagination.totalPages}
+                      pageSize={stagesPagination.pageSize}
+                      totalItems={stagesPagination.totalItems}
+                      onChange={stagesPagination.setPage}
+                      onPageSizeChange={stagesPagination.setPageSize}
+                      ariaLabel={t('adminStagesHeading')}
+                    />
+                  </>
+                )}
+              </Stack>
+            </div>
+
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminIssuesHeading')}
                   </Text>
                   <Badge
-                    color={price.scope_confirmed ? 'teal' : 'yellow'}
                     variant="light"
+                    color={detail.issues.length > 0 ? 'red' : 'gray'}
                     size="xs"
                   >
-                    {price.scope_confirmed ? t('adminScopeConfirmed') : t('adminScopeUnconfirmed')}
+                    {detail.issues.length}
                   </Badge>
                 </Group>
-              ))}
-              <ListPagination
-                page={pricesPagination.page}
-                totalPages={pricesPagination.totalPages}
-                pageSize={pricesPagination.pageSize}
-                totalItems={pricesPagination.totalItems}
-                onChange={pricesPagination.setPage}
-                onPageSizeChange={pricesPagination.setPageSize}
-                ariaLabel={t('adminPricesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
-
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminPagesHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {pages.length}
-            </Badge>
-          </Group>
-          {pages.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminPagesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {pagesPagination.pageItems.map((pageRow) => (
-                <Group key={pageRow.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      #{pageRow.page_number}
-                    </Text>
-                    <Badge
-                      color={getStatusColor(pageRow.processing_status)}
-                      variant="light"
-                      size="xs"
-                    >
-                      {pageRow.processing_status}
-                    </Badge>
-                    {pageRow.page_role ? (
-                      <Badge color="gray" variant="outline" size="xs">
-                        {pageRow.page_role}
-                      </Badge>
-                    ) : null}
-                  </Group>
-                  <Text size="xs" c="dimmed" ff="monospace">
-                    {pageRow.source_locator}
+                {detail.issues.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminIssuesEmpty')}
                   </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={pagesPagination.page}
-                totalPages={pagesPagination.totalPages}
-                pageSize={pagesPagination.pageSize}
-                totalItems={pagesPagination.totalItems}
-                onChange={pagesPagination.setPage}
-                onPageSizeChange={pagesPagination.setPageSize}
-                ariaLabel={t('adminPagesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+                ) : (
+                  <>
+                    {issuesPagination.pageItems.map((issue) => (
+                      <Group key={issue.id} align="flex-start" gap="xs" wrap="wrap">
+                        <Badge color={getStatusColor(issue.severity)} variant="light" size="xs">
+                          {issue.severity}
+                        </Badge>
+                        <Text
+                          size="sm"
+                          c={issue.severity === 'ERROR' ? 'red' : undefined}
+                          style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
+                        >
+                          {issue.code}: {issue.message}
+                        </Text>
+                      </Group>
+                    ))}
+                    <ListPagination
+                      page={issuesPagination.page}
+                      totalPages={issuesPagination.totalPages}
+                      pageSize={issuesPagination.pageSize}
+                      totalItems={issuesPagination.totalItems}
+                      onChange={issuesPagination.setPage}
+                      onPageSizeChange={issuesPagination.setPageSize}
+                      ariaLabel={t('adminIssuesHeading')}
+                    />
+                  </>
+                )}
+              </Stack>
+            </div>
+          </Stack>
+        </Tabs.Panel>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminBlocksHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {blocks.length}
-            </Badge>
-          </Group>
-          {blocks.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminBlocksEmpty')}
-            </Text>
-          ) : (
-            <>
-              {blocksPagination.pageItems.map((block) => (
-                <Group key={block.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      {block.block_family}/{block.block_type}
-                    </Text>
-                    {block.extraction_route ? (
-                      <Badge color="gray" variant="outline" size="xs">
-                        {block.extraction_route}
-                      </Badge>
-                    ) : null}
-                  </Group>
-                  <Text size="xs" c="dimmed" lineClamp={1} style={{ maxWidth: 260 }}>
-                    {block.raw_content ?? block.source_locator}
+        <Tabs.Panel value="extracted" pt="sm">
+          <Stack gap="md">
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminEvidenceHeading')}
                   </Text>
+                  <Badge variant="light" color="gray" size="xs">
+                    {evidence.length}
+                  </Badge>
                 </Group>
-              ))}
-              <ListPagination
-                page={blocksPagination.page}
-                totalPages={blocksPagination.totalPages}
-                pageSize={blocksPagination.pageSize}
-                totalItems={blocksPagination.totalItems}
-                onChange={blocksPagination.setPage}
-                onPageSizeChange={blocksPagination.setPageSize}
-                ariaLabel={t('adminBlocksHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+                {evidence.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminEvidenceEmpty')}
+                  </Text>
+                ) : (
+                  <>
+                    {evidencePagination.pageItems.map((item) => (
+                      <Group
+                        key={item.id}
+                        justify="space-between"
+                        align="center"
+                        wrap="wrap"
+                        gap="xs"
+                      >
+                        <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                          <Text size="sm" fw={500}>
+                            {item.target_field}
+                          </Text>
+                          <Badge
+                            color={getStatusColor(item.association_status)}
+                            variant="light"
+                            size="xs"
+                          >
+                            {item.association_status}
+                          </Badge>
+                          <Badge color="gray" variant="outline" size="xs">
+                            {item.source_type}
+                          </Badge>
+                        </Group>
+                        <Text size="xs" c="dimmed" style={{ wordBreak: 'break-word' }}>
+                          {item.normalized_candidate ?? item.raw_value ?? '—'}
+                        </Text>
+                      </Group>
+                    ))}
+                    <ListPagination
+                      page={evidencePagination.page}
+                      totalPages={evidencePagination.totalPages}
+                      pageSize={evidencePagination.pageSize}
+                      totalItems={evidencePagination.totalItems}
+                      onChange={evidencePagination.setPage}
+                      onPageSizeChange={evidencePagination.setPageSize}
+                      ariaLabel={t('adminEvidenceHeading')}
+                    />
+                  </>
+                )}
+              </Stack>
+            </div>
+
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminPricesHeading')}
+                  </Text>
+                  <Badge variant="light" color="gray" size="xs">
+                    {prices.length}
+                  </Badge>
+                </Group>
+                {prices.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminPricesEmpty')}
+                  </Text>
+                ) : (
+                  <>
+                    {pricesPagination.pageItems.map((price) => (
+                      <Group
+                        key={price.id}
+                        justify="space-between"
+                        align="center"
+                        wrap="wrap"
+                        gap="xs"
+                      >
+                        <Text size="sm" fw={500}>
+                          {price.amount ?? '—'} {price.currency_code ?? ''}
+                        </Text>
+                        <Badge
+                          color={price.scope_confirmed ? 'teal' : 'yellow'}
+                          variant="light"
+                          size="xs"
+                        >
+                          {price.scope_confirmed
+                            ? t('adminScopeConfirmed')
+                            : t('adminScopeUnconfirmed')}
+                        </Badge>
+                      </Group>
+                    ))}
+                    <ListPagination
+                      page={pricesPagination.page}
+                      totalPages={pricesPagination.totalPages}
+                      pageSize={pricesPagination.pageSize}
+                      totalItems={pricesPagination.totalItems}
+                      onChange={pricesPagination.setPage}
+                      onPageSizeChange={pricesPagination.setPageSize}
+                      ariaLabel={t('adminPricesHeading')}
+                    />
+                  </>
+                )}
+              </Stack>
+            </div>
+          </Stack>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="document" pt="sm">
+          <Stack gap="md">
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminPagesHeading')}
+                  </Text>
+                  <Badge variant="light" color="gray" size="xs">
+                    {pages.length}
+                  </Badge>
+                </Group>
+                {pages.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminPagesEmpty')}
+                  </Text>
+                ) : (
+                  <>
+                    {pagesPagination.pageItems.map((pageRow) => (
+                      <Group
+                        key={pageRow.id}
+                        justify="space-between"
+                        align="center"
+                        wrap="wrap"
+                        gap="xs"
+                      >
+                        <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                          <Text size="sm" fw={500}>
+                            #{pageRow.page_number}
+                          </Text>
+                          <Badge
+                            color={getStatusColor(pageRow.processing_status)}
+                            variant="light"
+                            size="xs"
+                          >
+                            {pageRow.processing_status}
+                          </Badge>
+                          {pageRow.page_role ? (
+                            <Badge color="gray" variant="outline" size="xs">
+                              {pageRow.page_role}
+                            </Badge>
+                          ) : null}
+                        </Group>
+                        <Text size="xs" c="dimmed" ff="monospace">
+                          {pageRow.source_locator}
+                        </Text>
+                      </Group>
+                    ))}
+                    <ListPagination
+                      page={pagesPagination.page}
+                      totalPages={pagesPagination.totalPages}
+                      pageSize={pagesPagination.pageSize}
+                      totalItems={pagesPagination.totalItems}
+                      onChange={pagesPagination.setPage}
+                      onPageSizeChange={pagesPagination.setPageSize}
+                      ariaLabel={t('adminPagesHeading')}
+                    />
+                  </>
+                )}
+              </Stack>
+            </div>
+
+            <div className="mp-surface-subtle" style={{ padding: '14px' }}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <Text fw={600} size="sm">
+                    {t('adminBlocksHeading')}
+                  </Text>
+                  <Badge variant="light" color="gray" size="xs">
+                    {blocks.length}
+                  </Badge>
+                </Group>
+                {blocks.length === 0 ? (
+                  <Text size="sm" c="dimmed">
+                    {t('adminBlocksEmpty')}
+                  </Text>
+                ) : (
+                  <>
+                    {blocksPagination.pageItems.map((block) => (
+                      <Group
+                        key={block.id}
+                        justify="space-between"
+                        align="center"
+                        wrap="wrap"
+                        gap="xs"
+                      >
+                        <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                          <Text size="sm" fw={500}>
+                            {block.block_family}/{block.block_type}
+                          </Text>
+                          {block.extraction_route ? (
+                            <Badge color="gray" variant="outline" size="xs">
+                              {block.extraction_route}
+                            </Badge>
+                          ) : null}
+                        </Group>
+                        <Text size="xs" c="dimmed" lineClamp={1} style={{ maxWidth: 260 }}>
+                          {block.raw_content ?? block.source_locator}
+                        </Text>
+                      </Group>
+                    ))}
+                    <ListPagination
+                      page={blocksPagination.page}
+                      totalPages={blocksPagination.totalPages}
+                      pageSize={blocksPagination.pageSize}
+                      totalItems={blocksPagination.totalItems}
+                      onChange={blocksPagination.setPage}
+                      onPageSizeChange={blocksPagination.setPageSize}
+                      ariaLabel={t('adminBlocksHeading')}
+                    />
+                  </>
+                )}
+              </Stack>
+            </div>
+          </Stack>
+        </Tabs.Panel>
+      </Tabs>
 
       {onCollapse ? (
         <Button variant="default" size="xs" fullWidth onClick={onCollapse}>
