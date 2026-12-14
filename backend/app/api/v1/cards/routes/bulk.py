@@ -41,11 +41,17 @@ class BulkApplyResponse(BaseModel):
 
 
 def _extract_card_fields(payload: Any) -> dict[str, Any]:
-    if isinstance(payload, dict):
-        fields = payload.get("fields")
-        if isinstance(fields, dict):
-            return dict(fields)
-    return {}
+    if not isinstance(payload, dict):
+        return {}
+    fields = payload.get("fields")
+    result = dict(fields) if isinstance(fields, dict) else {}
+    price_obj = payload.get("price")
+    if isinstance(price_obj, dict):
+        if "price" not in result and price_obj.get("amount") is not None:
+            result["price"] = str(price_obj["amount"])
+        if "currency" not in result and price_obj.get("currency"):
+            result["currency"] = str(price_obj["currency"])
+    return result
 
 
 @router.post("/bulk/preview", response_model=BulkPreviewResult)

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   Badge,
   Button,
   Group,
@@ -20,11 +19,18 @@ import { StatusBanner } from '../StatusBanner';
 interface BulkEditModalProps {
   opened: boolean;
   selectedIds: string[];
+  cardTitles?: Record<string, string>;
   onClose: () => void;
   onApplied: () => void;
 }
 
-export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkEditModalProps) {
+export function BulkEditModal({
+  opened,
+  selectedIds,
+  cardTitles = {},
+  onClose,
+  onApplied,
+}: BulkEditModalProps) {
   const { t } = useTranslation();
   const [field, setField] = useState<string>('currency');
   const [value, setValue] = useState<string>('');
@@ -143,54 +149,80 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
           ) : null}
 
           {preview ? (
-            <Stack gap="xs" mah={260} style={{ overflowY: 'auto' }}>
+            <Stack gap="xs">
               <Text size="sm" fw={600}>
                 {t('bulkEditPreviewHeading')}
               </Text>
-              {preview.items.map((item) => (
-                <Alert
-                  key={item.card_id}
-                  color={
+              <div
+                style={{
+                  maxHeight: 260,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                {preview.items.map((item) => {
+                  const statusColor =
                     item.preflight.status === 'error'
                       ? 'red'
                       : item.preflight.status === 'warning'
                         ? 'yellow'
-                        : 'teal'
-                  }
-                  variant="light"
-                >
-                  <Group justify="space-between" mb={4} wrap="nowrap">
-                    <Text size="xs" fw={600} truncate>
-                      {item.card_id.slice(0, 8)}…
-                    </Text>
-                    <Badge
-                      size="xs"
-                      variant="light"
-                      color={
-                        item.preflight.status === 'error'
-                          ? 'red'
-                          : item.preflight.status === 'warning'
-                            ? 'yellow'
-                            : 'teal'
-                      }
+                        : 'teal';
+                  const displayTitle = cardTitles[item.card_id] || `${item.card_id.slice(0, 8)}…`;
+                  return (
+                    <div
+                      key={item.card_id}
+                      style={{
+                        flexShrink: 0,
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm, 8px)',
+                        border: '1px solid var(--line, rgba(255,255,255,0.12))',
+                        background: 'var(--panel-2, rgba(255,255,255,0.02))',
+                      }}
                     >
-                      {item.preflight.status}
-                    </Badge>
-                  </Group>
-                  {item.diffs.length === 0 ? (
-                    <Text size="xs" c="dimmed">
-                      {t('bulkEditNoChanges')}
-                    </Text>
-                  ) : (
-                    item.diffs.map((d) => (
-                      <Text key={d.field} size="xs">
-                        {fieldLabels[d.field] ?? d.field}: {String(d.before ?? '—')} →{' '}
-                        {String(d.after ?? '—')}
-                      </Text>
-                    ))
-                  )}
-                </Alert>
-              ))}
+                      <Group justify="space-between" mb={4} wrap="nowrap" gap="xs">
+                        <Text size="xs" fw={600} truncate>
+                          {displayTitle}
+                        </Text>
+                        <Badge
+                          size="xs"
+                          variant="light"
+                          color={statusColor}
+                          style={{ flexShrink: 0 }}
+                        >
+                          {item.preflight.status}
+                        </Badge>
+                      </Group>
+                      {item.diffs.length === 0 ? (
+                        <Text size="xs" c="dimmed">
+                          {t('bulkEditNoChanges')}
+                        </Text>
+                      ) : (
+                        item.diffs.map((d) => (
+                          <Text key={d.field} size="xs">
+                            {fieldLabels[d.field] ?? d.field}: {String(d.before ?? '—')} →{' '}
+                            {String(d.after ?? '—')}
+                          </Text>
+                        ))
+                      )}
+                      {item.preflight.issues.length > 0 ? (
+                        <Stack gap={2} mt={4}>
+                          {item.preflight.issues.map((issue) => (
+                            <Text
+                              key={`${issue.code}-${issue.field ?? ''}`}
+                              size="xs"
+                              c={issue.severity === 'error' ? 'red' : 'yellow'}
+                            >
+                              • {issue.message}
+                            </Text>
+                          ))}
+                        </Stack>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
             </Stack>
           ) : null}
 
