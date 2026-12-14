@@ -84,7 +84,7 @@ describe('CardVersionsPanel', () => {
       {
         from_version: 2,
         to_version: 3,
-        change_source: 'MANUAL_EDIT',
+        change_source: 'USER_EDIT',
         from_fingerprint: 'fp22222222',
         to_fingerprint: 'fp33333333',
         created_at: '2026-12-12T15:45:00Z',
@@ -157,8 +157,10 @@ describe('CardVersionsPanel', () => {
       expect(screen.getByText('v1')).toBeInTheDocument();
     });
 
-    // Дата создания отображается в списке
+    // Дата создания отображается в списке, USER_EDIT переведён в «Правка»
     expect(screen.getAllByText(/2026/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Правка')).toBeInTheDocument();
+    expect(screen.queryByText('USER_EDIT')).not.toBeInTheDocument();
 
     // Разворачиваем все версии сразу
     fireEvent.click(screen.getByRole('button', { name: 'Развернуть все' }));
@@ -166,6 +168,14 @@ describe('CardVersionsPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('Кресло старое')).toBeInTheDocument();
     });
+
+    // Для FX_CHANGE показывается «Подставить курсы», а не «Подставить всю версию»
+    expect(screen.getByRole('button', { name: 'Подставить курсы' })).toBeInTheDocument();
+    // Для редактируемой версии есть кнопка «Применить редактируемые поля» и кнопки «Копировать»
+    expect(
+      screen.getByRole('button', { name: 'Применить редактируемые поля' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Копировать' }).length).toBeGreaterThan(0);
 
     // Подстановка одного поля (например, первого отличающегося поля)
     const applyButtons = screen.getAllByRole('button', { name: 'Подставить' });

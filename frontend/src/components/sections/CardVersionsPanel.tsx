@@ -13,7 +13,12 @@ import {
   type CardVersion,
   type VersionGuard,
 } from '../../api/client';
-import { buildVersionFieldDiffs, formatChangeSource, formatVersionDate } from './cardVersionFields';
+import {
+  buildVersionFieldDiffs,
+  EDITABLE_VERSION_FIELDS,
+  formatChangeSource,
+  formatVersionDate,
+} from './cardVersionFields';
 
 const INITIAL_VISIBLE_VERSIONS = 5;
 const MAX_VERSION_HISTORY = 20;
@@ -55,6 +60,7 @@ export function CardVersionsPanel({
   const [loadingDetailVersions, setLoadingDetailVersions] = useState<Record<number, boolean>>({});
   const [detailErrors, setDetailErrors] = useState<Record<number, boolean>>({});
   const [restoringKey, setRestoringKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [localRegeneratingAll, setLocalRegeneratingAll] = useState(false);
   const [regeneratedAll, setRegeneratedAll] = useState(false);
 
@@ -123,6 +129,24 @@ export function CardVersionsPanel({
   );
 
   const remainingCount = Math.max(0, orderedVersions.length - visibleVersions.length);
+  const latestVersion = Math.max(cardVersion, orderedVersions[0]?.to_version ?? cardVersion);
+
+  const handleCopyField = (key: string, text: string) => {
+    if (!text) {
+      return;
+    }
+    const done = () => {
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current));
+      }, 1500);
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).then(done).catch(done);
+    } else {
+      done();
+    }
+  };
 
   const loadVersionDetail = useCallback(
     async (verNumber: number) => {
@@ -283,7 +307,8 @@ export function CardVersionsPanel({
             <div className="mp-versions-scroll">
               <Stack gap="xs">
                 {visibleVersions.map((ver) => {
-                  const isCurrent = ver.to_version === cardVersion;
+                  const isCurrent = ver.to_version === latestVersion;
+                  const isFxOnly = ver.change_source === 'FX_CHANGE';
                   const isExpanded = Boolean(expandedVersions[ver.to_version]);
                   const detail =
                     isCurrent && cardDetail ? cardDetail : versionDetails[ver.to_version];
@@ -293,6 +318,13 @@ export function CardVersionsPanel({
                     detail && cardDetail
                       ? buildVersionFieldDiffs(detail, cardDetail, locale, t)
                       : [];
+                  const editableChangedFields = diffs
+                    .filter(
+                      (field) =>
+                        field.isDifferent &&
+                        (EDITABLE_VERSION_FIELDS as readonly string[]).includes(field.key),
+                    )
+                    .map((field) => field.key);
                   const createdLabel = formatVersionDate(ver.created_at, i18n.language);
 
                   return (
@@ -330,8 +362,26 @@ export function CardVersionsPanel({
                           <Text size="xs" c="dimmed" ff="monospace">
                             {ver.to_fingerprint.slice(0, 8)}
                           </Text>
-                          <span className="mp-version-chevron" aria-hidden="true">
-                            {isExpanded ? '▾' : '▸'}
+                          <span
+                            className="mp-version-chevron"
+                            data-expanded={isExpanded ? 'true' : undefined}
+                            aria-hidden="true"
+                          >
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 16 16"
+                              fill="none"
+                              xmlns="http://www.w3.org/2000/svg"
+                            >
+                              <path
+                                d="M6 3.5L10.5 8L6 12.5"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
                           </span>
                         </div>
                       </button>
@@ -339,16 +389,46 @@ export function CardVersionsPanel({
                       <Collapse in={isExpanded}>
                         <div className="mp-version-details">
                           {!isCurrent ? (
-                            <Group justify="flex-end" mb="xs">
-                              <Button
-                                size="compact-xs"
-                                variant="default"
-                                disabled={busy || restoringKey !== null}
-                                loading={restoringKey === `${ver.to_version}:all`}
-                                onClick={() => handleRestore(ver.to_version)}
-                              >
-                                {t('cardVersionsRestoreAll')}
-                              </Button>
+                            <Group justify="flex-end" gap="xs" wrap="wrap" mb="xs">
+                              {isFxOnly ? (
+                                <Button
+                                  size="compact-xs"
+                                  variant="default"
+                                  disabled={busy || restoringKey !== null}
+                                  loading={restoringKey === `${ver.to_version}:fx`}
+                                  onClick={() => handleRestore(ver.to_version, ['fx'])}
+                                >
+                                  {t('cardVersionsRestoreFx')}
+                                </Button>
+                              ) : (
+                                <>
+                                  {editableChangedFields.length > 0 ? (
+                                    <Button
+                                      size="compact-xs"
+                                      variant="light"
+                                      disabled={busy || restoringKey !== null}
+                                      loading={
+                                        restoringKey ===
+                                        `${ver.to_version}:${editableChangedFields.join(',')}`
+                                      }
+                                      onClick={() =>
+                                        handleRestore(ver.to_version, editableChangedFields)
+                                      }
+                                    >
+                                      {t('cardVersionsRestoreEditable')}
+                                    </Button>
+                                  ) : null}
+                                  <Button
+                                    size="compact-xs"
+                                    variant="default"
+                                    disabled={busy || restoringKey !== null}
+                                    loading={restoringKey === `${ver.to_version}:all`}
+                                    onClick={() => handleRestore(ver.to_version)}
+                                  >
+                                    {t('cardVersionsRestoreAll')}
+                                  </Button>
+                                </>
+                              )}
                             </Group>
                           ) : null}
 
@@ -394,17 +474,38 @@ export function CardVersionsPanel({
                                           </Badge>
                                         ) : null}
                                       </Group>
-                                      {!isCurrent && field.isDifferent ? (
-                                        <Button
-                                          size="compact-xs"
-                                          variant="light"
-                                          disabled={busy || restoringKey !== null}
-                                          loading={restoringKey === fieldRestoreKey}
-                                          onClick={() => handleRestore(ver.to_version, [field.key])}
-                                        >
-                                          {t('cardVersionsRestoreField')}
-                                        </Button>
-                                      ) : null}
+                                      <Group gap={4} wrap="wrap" align="center">
+                                        {field.versionValue ? (
+                                          <Button
+                                            size="compact-xs"
+                                            variant="subtle"
+                                            color="gray"
+                                            onClick={() =>
+                                              handleCopyField(
+                                                `${ver.to_version}:${field.key}`,
+                                                field.versionValue,
+                                              )
+                                            }
+                                          >
+                                            {copiedKey === `${ver.to_version}:${field.key}`
+                                              ? t('cardVersionsCopied')
+                                              : t('cardVersionsCopyField')}
+                                          </Button>
+                                        ) : null}
+                                        {!isCurrent && field.isDifferent ? (
+                                          <Button
+                                            size="compact-xs"
+                                            variant="light"
+                                            disabled={busy || restoringKey !== null}
+                                            loading={restoringKey === fieldRestoreKey}
+                                            onClick={() =>
+                                              handleRestore(ver.to_version, [field.key])
+                                            }
+                                          >
+                                            {t('cardVersionsRestoreField')}
+                                          </Button>
+                                        ) : null}
+                                      </Group>
                                     </div>
 
                                     {!isCurrent && field.isDifferent ? (
