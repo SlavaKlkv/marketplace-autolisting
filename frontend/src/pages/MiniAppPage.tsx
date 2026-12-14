@@ -16,7 +16,7 @@ import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
 import { useCardDetail } from '../hooks/useCardDetail';
 import { useFileUpload } from '../hooks/useFileUpload';
-import { useJobWorkspace } from '../hooks/useJobWorkspace';
+import { readMiniAppDeepLink, useJobWorkspace } from '../hooks/useJobWorkspace';
 import { useMarketplacePublishing } from '../hooks/useMarketplacePublishing';
 import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 
@@ -56,7 +56,9 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
+  const [forceUploadView, setForceUploadView] = useState(false);
   const lastHomeTriggerRef = useRef(homeTrigger);
+  const deepLinkAppliedRef = useRef(false);
 
   useEffect(() => {
     if (homeTrigger === lastHomeTriggerRef.current) {
@@ -65,8 +67,35 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     lastHomeTriggerRef.current = homeTrigger;
     setUploadError(null);
     market.setPublishError(null);
+    setForceUploadView(false);
     workspace.resetWorkspace();
   }, [homeTrigger, market, workspace]);
+
+  useEffect(() => {
+    if (!isActive || deepLinkAppliedRef.current || typeof window === 'undefined') {
+      return;
+    }
+    const { jobId, view, cardId } = readMiniAppDeepLink();
+    if (!jobId) {
+      deepLinkAppliedRef.current = true;
+      return;
+    }
+    deepLinkAppliedRef.current = true;
+    if (view === 'upload') {
+      setForceUploadView(true);
+    }
+    void workspace
+      .loadJob(jobId)
+      .then(() => {
+        workspace.rememberJob(jobId);
+        if (cardId) {
+          workspace.setActiveCardId(cardId);
+        }
+      })
+      .catch((error: unknown) => {
+        setUploadError(error instanceof Error ? error.message : String(error));
+      });
+  }, [isActive, workspace]);
 
   const {
     cardDetail,
@@ -127,13 +156,21 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
   const handleUpload = () => {
     setUploadError(null);
     const snapshot = [...upload.files];
+    const existingJobId =
+      forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD'
+        ? workspace.jobId || undefined
+        : undefined;
     void upload
-      .submitUpload(async (jobId) => {
-        workspace.rememberUpload(jobId, snapshot);
-        workspace.setJobInput(jobId);
-        await workspace.loadJob(jobId);
-        upload.setFiles([]);
-      })
+      .submitUpload(
+        async (jobId) => {
+          workspace.rememberUpload(jobId, snapshot);
+          workspace.setJobInput(jobId);
+          setForceUploadView(false);
+          await workspace.loadJob(jobId);
+          upload.setFiles([]);
+        },
+        { existingJobId },
+      )
       .catch((error: unknown) => {
         setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
       });
@@ -230,7 +267,9 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
   };
 
   const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
-  const currentStep = !hasActiveJob
+  const awaitingUpload =
+    forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD';
+  const currentStep = !hasActiveJob || awaitingUpload
     ? 1
     : workspace.progress?.workflow_status === 'CANCELLED'
       ? 2

@@ -144,6 +144,23 @@ export function useJobWorkspace(isActive = true) {
     });
   }, []);
 
+  const rememberJob = useCallback((id: string, label = 'Из чата') => {
+    const entry: RecentUploadEntry = {
+      jobId: id,
+      label,
+      fileCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    setRecentUploads((current) => {
+      const next = [entry, ...current.filter((item) => item.jobId !== id)].slice(
+        0,
+        MAX_RECENT_UPLOADS,
+      );
+      writeRecentUploads(next);
+      return next;
+    });
+  }, []);
+
   const resetWorkspace = useCallback(() => {
     setJobId('');
     setProgress(null);
@@ -167,6 +184,21 @@ export function useJobWorkspace(isActive = true) {
     toggleAllSelection,
     refreshJobData,
     rememberUpload,
+    rememberJob,
     resetWorkspace,
+  };
+}
+
+/** Читает deep-link параметры Mini App из query string. */
+export function readMiniAppDeepLink(search = window.location.search): {
+  jobId: string | null;
+  view: string | null;
+  cardId: string | null;
+} {
+  const params = new URLSearchParams(search);
+  return {
+    jobId: params.get('job_id'),
+    view: params.get('view'),
+    cardId: params.get('card_id'),
   };
 }

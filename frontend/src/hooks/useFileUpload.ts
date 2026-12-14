@@ -15,35 +15,42 @@ export function useFileUpload() {
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const submitUpload = async (onSuccess: (jobId: string, fileCount: number) => Promise<void>) => {
+  const submitUpload = async (
+    onSuccess: (jobId: string, fileCount: number) => Promise<void>,
+    options?: { existingJobId?: string },
+  ) => {
     if (files.length === 0) {
       throw new Error(t('uploadSelectFiles'));
     }
     setBusy(true);
     try {
-      const job = await createJob({
-        task_instructions: instructions || undefined,
-        expected_files: files.length,
-      });
+      const jobId =
+        options?.existingJobId?.trim() ||
+        (
+          await createJob({
+            task_instructions: instructions || undefined,
+            expected_files: files.length,
+          })
+        ).id;
       for (const file of files) {
         // MIME по расширению, если браузер не заполняет file.type (часто для .txt/.csv).
         const contentType = resolveSourceContentType(file);
         const session = await createUploadSession({
-          job_id: job.id,
+          job_id: jobId,
           filename: file.name,
           content_type: contentType,
           size_bytes: file.size,
         });
         await uploadFileForSession(file, session);
         await completeUpload({
-          job_id: job.id,
+          job_id: jobId,
           object_key: session.object_key,
           filename: file.name,
           declared_mime_type: contentType,
           expected_size_bytes: file.size,
         });
       }
-      await onSuccess(job.id, files.length);
+      await onSuccess(jobId, files.length);
     } finally {
       setBusy(false);
     }
