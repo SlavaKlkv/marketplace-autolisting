@@ -1119,6 +1119,9 @@ describe('CardDetailSection', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Переводим…');
     expect(screen.getByText('中文')).toBeInTheDocument();
+    expect(screen.getByLabelText('Название')).toBeDisabled();
+    expect(screen.getByLabelText('Описание')).toBeDisabled();
+    expect(screen.getByLabelText('Категория')).toBeDisabled();
   });
 
   it('не показывает панель сохранения и не блокирует одобрение при переключении карточек', () => {

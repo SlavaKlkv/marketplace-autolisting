@@ -243,6 +243,8 @@ export function ProductCardPreview({
     return new Set(Object.keys(raw as Record<string, unknown>));
   }, [activeLocale, isLocaleMissing]);
 
+  const isFullCardTranslating = isLocaleMissing && isLocaleTranslating;
+
   const isFieldTranslating = (key: string): boolean => {
     if (isLocaleMissing) {
       return false;
@@ -253,6 +255,14 @@ export function ProductCardPreview({
   const titleTranslating = isFieldTranslating('title');
   const descriptionTranslating = isFieldTranslating('description');
   const categoryTranslating = isFieldTranslating('category_path');
+  const titleDisabled =
+    busy || regeneratingFields.includes('title') || titleTranslating || isFullCardTranslating;
+  const descriptionDisabled =
+    busy ||
+    regeneratingFields.includes('description') ||
+    descriptionTranslating ||
+    isFullCardTranslating;
+  const categoryDisabled = busy || categoryTranslating || isFullCardTranslating;
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -523,7 +533,7 @@ export function ProductCardPreview({
               placeholder={titleTranslating ? t('cardLocaleTranslating') : t('titlePlaceholder')}
               value={titleTranslating ? '' : draft.title}
               leftSection={titleTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
-              disabled={busy || regeneratingFields.includes('title') || titleTranslating}
+              disabled={titleDisabled}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, title: value }));
@@ -656,9 +666,7 @@ export function ProductCardPreview({
                   ? { style: { alignItems: 'flex-start', paddingTop: 10 } }
                   : undefined
               }
-              disabled={
-                busy || regeneratingFields.includes('description') || descriptionTranslating
-              }
+              disabled={descriptionDisabled}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, description: value }));
@@ -686,7 +694,7 @@ export function ProductCardPreview({
               leftSection={
                 categoryTranslating ? <Loader size={14} aria-hidden="true" /> : undefined
               }
-              disabled={busy || categoryTranslating}
+              disabled={categoryDisabled}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({ ...current, category: value }));
@@ -765,7 +773,10 @@ export function ProductCardPreview({
             }}
           />
           {extraAttributeKeys.map((key) => {
-            const attrTranslating = key !== 'model_code' && isFieldTranslating(`attr:${key}`);
+            const isTranslatableAttr = key !== 'model_code';
+            const attrTranslating = isTranslatableAttr && isFieldTranslating(`attr:${key}`);
+            const attrDisabled =
+              busy || attrTranslating || (isTranslatableAttr && isFullCardTranslating);
             return (
               <TextInput
                 key={key}
@@ -782,7 +793,7 @@ export function ProductCardPreview({
                 }
                 value={attrTranslating ? '' : draft.extraAttributes[key]}
                 leftSection={attrTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
-                disabled={busy || attrTranslating}
+                disabled={attrDisabled}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   setDraft((current) => ({
