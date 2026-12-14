@@ -2,6 +2,7 @@ import { Badge, Button, Group, Stack, Text, TextInput, Title } from '@mantine/co
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
 
 import type {
@@ -189,9 +190,17 @@ export function AdminJobsListSection({
                       }}
                     >
                       <Stack gap={8}>
-                        <Text size="sm" fw={600} ff="monospace" style={{ wordBreak: 'break-all' }}>
-                          {job.id}
-                        </Text>
+                        <Group gap={6} align="center" justify="space-between" wrap="nowrap">
+                          <Text
+                            size="sm"
+                            fw={600}
+                            ff="monospace"
+                            style={{ wordBreak: 'break-all', minWidth: 0, flex: 1 }}
+                          >
+                            {job.id}
+                          </Text>
+                          <CopyIdButton value={job.id} />
+                        </Group>
                         <Stack gap={4}>
                           <Group gap={6} wrap="wrap">
                             <Badge color={wfMeta.color} variant="light" size="xs">

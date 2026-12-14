@@ -27,6 +27,16 @@ export const adminKeys = {
     en: 'Collapse',
     'zh-CN': '收起',
   },
+  adminCopyJobId: {
+    ru: 'Скопировать ID загрузки',
+    en: 'Copy upload ID',
+    'zh-CN': '复制上传 ID',
+  },
+  adminJobIdCopied: {
+    ru: 'Скопировано',
+    en: 'Copied',
+    'zh-CN': '已复制',
+  },
   adminJobDetailHeading: {
     ru: 'Детали загрузки',
     en: 'Upload details',
