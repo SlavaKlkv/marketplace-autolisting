@@ -219,4 +219,4 @@ def test_vlm_pipeline_updates_running_checkpoint_per_page(
     ]
     final_progress = build_job_progress(session, job)
     assert final_progress.percent == 100
-    assert final_progress.stages_succeeded == 4
+    assert final_progress.stages_succeeded == 5

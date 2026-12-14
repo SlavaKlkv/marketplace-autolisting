@@ -73,9 +73,11 @@ class ProductStructuringAgent:
 
     @staticmethod
     def _build_product(job_id: UUID, group: dict[str, Any], *, is_bundle: bool) -> ProductContract:
-        """Роль: BUNDLE для родителей комплектов, MODEL при нескольких вариантах, иначе продаваемый товар."""
+        """Роль: BUNDLE для родителей комплектов, MODEL при нескольких разных вариантах, иначе продаваемый товар."""
         variants = group["variants"]
-        single = variants[0] if len(variants) == 1 else None
+        distinct_codes = {v["source_product_code"] for v in variants if v.get("source_product_code")}
+        is_duplicate_single = len(variants) > 1 and len(distinct_codes) <= 1
+        single = variants[0] if (len(variants) == 1 or is_duplicate_single) else None
         if is_bundle:
             role = ProductEntityRole.BUNDLE
         elif single is None:
@@ -83,6 +85,19 @@ class ProductStructuringAgent:
         else:
             role = ProductEntityRole.STANDALONE_SELLABLE
         sellable = role != ProductEntityRole.MODEL and single is not None
+        merged_attrs: dict[str, Any] = {}
+        for variant in variants:
+            for attr_key, attr_val in (variant.get("attributes") or {}).items():
+                if attr_key not in merged_attrs and attr_val is not None and str(attr_val).strip():
+                    merged_attrs[attr_key] = attr_val
+        first_code = next((v["source_product_code"] for v in variants if v.get("source_product_code")), None)
+        first_gtin = next((v["gtin"] for v in variants if v.get("gtin")), None)
+        first_price_variant = next((v for v in variants if v.get("price_amount") is not None), None)
+        first_currency = (
+            first_price_variant["price_currency"]
+            if first_price_variant is not None and first_price_variant.get("price_currency")
+            else next((v["price_currency"] for v in variants if v.get("price_currency")), None)
+        )
         return ProductContract(
             processing_job_id=job_id,
             entity_role=role,
@@ -90,10 +105,12 @@ class ProductStructuringAgent:
             brand_name=next((v["attributes"].get("brand") for v in variants if v["attributes"].get("brand")), None),
             title_raw=group["title_raw"],
             title_normalized=group["title_normalized"] or None,
-            source_product_code=single["source_product_code"] if sellable and single else None,
-            gtin=single["gtin"] if sellable and single else None,
-            source_price_amount=single["price_amount"] if sellable and single else None,
-            source_price_currency=single["price_currency"] if sellable and single else None,
+            source_product_code=first_code if sellable else None,
+            gtin=first_gtin if sellable else None,
+            source_price_amount=first_price_variant["price_amount"] if sellable and first_price_variant else None,
+            source_price_currency=first_currency if sellable else None,
+            attributes=merged_attrs,
+            source_metadata_raw={"row_indexes": list(group.get("row_indexes") or [])},
         )
 
     @staticmethod

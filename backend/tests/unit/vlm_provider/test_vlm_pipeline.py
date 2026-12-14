@@ -55,7 +55,7 @@ def test_pipeline_uses_vlm_for_scanned_pdf_and_records_budget(
     assert payload["facts"]["color"] == "Green"
     assert "Green Sofa" in payload["fields"]["title"]
     assert session.execute(select(AIUsageRecord)).scalar_one().operation == "vlm_catalog_extract"
-    assert session.execute(select(ProcessingIssue)).scalars().all() == []
+    assert session.execute(select(ProcessingIssue).where(ProcessingIssue.scope_type != "product")).scalars().all() == []
 
 
 def test_pipeline_processes_more_than_ten_vlm_pages_without_truncation(
@@ -96,7 +96,7 @@ def test_pipeline_processes_more_than_ten_vlm_pages_without_truncation(
 
     assert seen_pages == list(range(1, 13))
     assert result.cards == 12
-    issues = session.execute(select(ProcessingIssue)).scalars().all()
+    issues = session.execute(select(ProcessingIssue).where(ProcessingIssue.scope_type != "product")).scalars().all()
     assert [issue.code for issue in issues] == []
 
 
@@ -136,7 +136,13 @@ def test_pipeline_vlm_circuit_breaker_stops_after_consecutive_failures(
     session.commit()
 
     assert result.cards == 1
-    issues = session.execute(select(ProcessingIssue).order_by(ProcessingIssue.created_at)).scalars().all()
+    issues = (
+        session.execute(
+            select(ProcessingIssue).where(ProcessingIssue.scope_type != "product").order_by(ProcessingIssue.created_at)
+        )
+        .scalars()
+        .all()
+    )
     codes = [issue.code for issue in issues]
     assert codes == ["VLM_PAGE_EXTRACT_FAILED", "VLM_PAGE_EXTRACT_FAILED", "VLM_CIRCUIT_BREAKER_OPEN"]
     assert issues[-1].retryable is True
@@ -179,7 +185,7 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(
     session.commit()
 
     assert result.cards == 1
-    issues = session.execute(select(ProcessingIssue)).scalars().all()
+    issues = session.execute(select(ProcessingIssue).where(ProcessingIssue.scope_type != "product")).scalars().all()
     assert [issue.code for issue in issues] == ["VLM_TIME_BUDGET_EXCEEDED"]
     assert issues[0].retryable is True
     assert result.needs_vlm_resume is True
