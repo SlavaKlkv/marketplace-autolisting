@@ -522,6 +522,7 @@ export function ProductCardPreview({
               disabled={busy}
               onChange={(event) => {
                 const nextCurrency = event.currentTarget.value;
+                event.currentTarget.blur();
                 setPriceError(null);
                 setDraft((current) => {
                   const converted = convertAmountByFx(

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { buildPaginationItems, sanitizePaginationPageInput } from '../utils/pagination';
 import '../styles/pagination.css';
 
-const DEFAULT_PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
+const DEFAULT_PAGE_SIZE_OPTIONS = [5, 10, 20, 50, 100] as const;
 
 interface ListPaginationProps {
   page: number;
@@ -105,6 +105,7 @@ export function ListPagination({
               disabled={disabled}
               onChange={(event) => {
                 const next = Number(event.target.value);
+                event.currentTarget.blur();
                 if (next === pageSize || !normalizedOptions.includes(next)) {
                   return;
                 }

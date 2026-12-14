@@ -41,7 +41,12 @@ export function CardMediaOrganizePanel({
       <Select
         label={t('mediaTargetCard')}
         value={targetCardId}
-        onChange={setTargetCardId}
+        onChange={(value) => {
+          setTargetCardId(value);
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+        }}
         data={otherCards.map((card) => ({
           value: card.card_id,
           label: card.title || card.card_id,
@@ -51,7 +56,12 @@ export function CardMediaOrganizePanel({
         <Select
           label={t('mediaToMove')}
           value={mediaToMove}
-          onChange={setMediaToMove}
+          onChange={(value) => {
+            setMediaToMove(value);
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur();
+            }
+          }}
           data={media.map((item, index) => ({
             value: item.id,
             label: `${t('mediaHeading')} #${index + 1}`,
