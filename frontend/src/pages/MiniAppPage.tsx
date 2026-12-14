@@ -269,13 +269,14 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
   const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
   const awaitingUpload =
     forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD';
-  const currentStep = !hasActiveJob || awaitingUpload
-    ? 1
-    : workspace.progress?.workflow_status === 'CANCELLED'
-      ? 2
-      : workspace.cards.length > 0 || workspace.progress?.is_terminal
-        ? 3
-        : 2;
+  const currentStep =
+    !hasActiveJob || awaitingUpload
+      ? 1
+      : workspace.progress?.workflow_status === 'CANCELLED'
+        ? 2
+        : workspace.cards.length > 0 || workspace.progress?.is_terminal
+          ? 3
+          : 2;
 
   const steps = [
     { num: 1, label: t('stepUpload') },

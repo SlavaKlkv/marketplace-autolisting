@@ -52,10 +52,7 @@ def test_classify_help() -> None:
 
 
 def test_classify_edit_when_active_card() -> None:
-    assert (
-        classify_text("сделай название короче пожалуйста", has_active_card=True)
-        == TextIntent.CARD_EDIT_FREEFORM
-    )
+    assert classify_text("сделай название короче пожалуйста", has_active_card=True) == TextIntent.CARD_EDIT_FREEFORM
 
 
 def test_file_too_large_gate() -> None:
