@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActionIcon,
-  Alert,
   Badge,
   Button,
   Group,
@@ -26,6 +25,7 @@ import type {
 } from '../../api/client';
 import { fetchMeta } from '../../api/meta';
 import { getApprovalStatusMeta } from '../../utils/statusLabels';
+import { StatusBanner } from '../StatusBanner';
 import { CardPhotoGallery } from './CardPhotoGallery';
 import { CardSourcesPanel } from './CardSourcesPanel';
 import {
@@ -65,7 +65,7 @@ interface ProductCardPreviewProps {
   fxRates?: Record<string, string> | null;
   fxBase?: string | null;
   fxLoading?: boolean;
-  fxNotice?: { tone: 'success' | 'error'; message: string } | null;
+  fxNotice?: { tone: 'success' | 'error'; message: string; durationMs?: number } | null;
   onDismissFxNotice?: () => void;
   onRefreshFx?: (baseCurrency: string) => void;
 }
@@ -556,18 +556,12 @@ export function ProductCardPreview({
           </Group>
 
           {fxNotice ? (
-            <Alert
-              color={fxNotice.tone === 'error' ? 'red' : 'teal'}
-              variant="light"
-              withCloseButton
-              onClose={onDismissFxNotice}
-              styles={{
-                wrapper: { alignItems: 'center' },
-                closeButton: { alignSelf: 'center' },
-              }}
-            >
-              {fxNotice.message}
-            </Alert>
+            <StatusBanner
+              message={fxNotice.message}
+              tone={fxNotice.tone}
+              durationMs={fxNotice.durationMs}
+              onDismiss={() => onDismissFxNotice?.()}
+            />
           ) : null}
 
           <Stack gap={4}>

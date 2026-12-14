@@ -1,6 +1,8 @@
-import { Alert, Badge, Button, Divider, Group, Stack, Text, Textarea } from '@mantine/core';
+import { Badge, Button, Divider, Group, Stack, Text, Textarea } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
 
 import {
   createExport,
@@ -33,17 +35,8 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
   const [toolNotice, setToolNotice] = useState<{
     tone: 'success' | 'error';
     message: string;
+    durationMs?: number;
   } | null>(null);
-
-  useEffect(() => {
-    if (!toolNotice) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setToolNotice(null);
-    }, 5000);
-    return () => window.clearTimeout(timer);
-  }, [toolNotice]);
 
   useEffect(() => {
     setQualityReport(null);
@@ -145,6 +138,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
         setToolNotice({
           tone: 'success',
           message: t('fxRefreshed', { newVersions: res.new_versions, unchanged: res.unchanged }),
+          durationMs: STATUS_BANNER_LONG_MS,
         });
         onJobUpdated?.();
       })
@@ -158,18 +152,12 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
     <>
       <Divider />
       {toolNotice ? (
-        <Alert
-          color={toolNotice.tone === 'error' ? 'red' : 'teal'}
-          variant="light"
-          withCloseButton
-          onClose={() => setToolNotice(null)}
-          styles={{
-            wrapper: { alignItems: 'center' },
-            closeButton: { alignSelf: 'center' },
-          }}
-        >
-          {toolNotice.message}
-        </Alert>
+        <StatusBanner
+          message={toolNotice.message}
+          tone={toolNotice.tone}
+          durationMs={toolNotice.durationMs}
+          onDismiss={() => setToolNotice(null)}
+        />
       ) : null}
 
       <Stack gap="xs" className="mp-surface-subtle" p="sm">
