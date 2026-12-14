@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { buildPaginationItems, sanitizePaginationPageInput } from '../utils/pagination';
@@ -33,6 +33,26 @@ export function ListPagination({
   disabled = false,
 }: ListPaginationProps) {
   const { t } = useTranslation();
+  const navRef = useRef<HTMLElement>(null);
+  const anchorTopRef = useRef<number | null>(null);
+
+  const captureScrollAnchor = () => {
+    const nav = navRef.current;
+    if (!nav) return;
+    anchorTopRef.current = nav.getBoundingClientRect().top;
+  };
+
+  useLayoutEffect(() => {
+    const anchorTop = anchorTopRef.current;
+    if (anchorTop === null) return;
+    anchorTopRef.current = null;
+    const nav = navRef.current;
+    if (!nav) return;
+    const delta = nav.getBoundingClientRect().top - anchorTop;
+    if (Math.abs(delta) > 0.5) {
+      window.scrollBy?.({ top: delta, behavior: 'instant' });
+    }
+  }, [page, pageSize]);
 
   const normalizedOptions = Array.from(new Set([...pageSizeOptions, pageSize])).sort(
     (a, b) => a - b,
@@ -64,11 +84,12 @@ export function ListPagination({
     if (disabled || nextPage < 1 || nextPage > safeTotalPages || nextPage === safePage) {
       return;
     }
+    captureScrollAnchor();
     onChange(nextPage);
   };
 
   return (
-    <nav className="mp-pagination" data-size={size} aria-label={ariaLabel}>
+    <nav ref={navRef} className="mp-pagination" data-size={size} aria-label={ariaLabel}>
       <div className="mp-pagination-meta">
         <Text size="xs" c="dimmed">
           {hasSummary
@@ -84,9 +105,10 @@ export function ListPagination({
               disabled={disabled}
               onChange={(event) => {
                 const next = Number(event.target.value);
-                if (!normalizedOptions.includes(next)) {
+                if (next === pageSize || !normalizedOptions.includes(next)) {
                   return;
                 }
+                captureScrollAnchor();
                 onPageSizeChange(next);
               }}
             >
@@ -192,7 +214,7 @@ function PageJump({
   const close = (restoreFocus = true) => {
     setEditing(false);
     if (restoreFocus) {
-      requestAnimationFrame(() => triggerRef.current?.focus());
+      requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
     }
   };
 
