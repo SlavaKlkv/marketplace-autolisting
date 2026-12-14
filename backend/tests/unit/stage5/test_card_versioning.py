@@ -564,3 +564,58 @@ def test_prune_old_versions_respects_limit(session: Session, make_card: Callable
     assert versions[-1].is_latest is True
     assert versions[0].version > 1
     assert len(changes) == cv.MAX_CARD_VERSION_HISTORY
+
+
+def test_regenerate_fields_binds_to_target_locale_and_queues_pending_translations(
+    session: Session, make_card: Callable[..., ProductCard]
+) -> None:
+    """Перегенерация на выбранной локали обновляет её (даже после ручных правок) и ставит доперевод другим."""
+    card = make_card()
+    cv.edit_card(
+        session,
+        card.card_id,
+        locale_edits={
+            "en": {"title": "Manual EN title", "description": "Manual EN description"},
+            "zh-CN": {"title": "自定义标题"},
+        },
+    )
+
+    class _EnTitleGenerator:
+        def generate(self, **kwargs: Any) -> dict[str, Any]:
+            assert kwargs["locale"] == "en"
+            return {"title": "Regenerated English Title"}
+
+    agent = CardContentAgent(load_profile(), generator=_EnTitleGenerator())
+    regen = cv.regenerate_fields(session, card.card_id, ["title"], agent=agent, locale="en")
+    assert regen.created
+
+    locales_by_code = {row.locale: row for row in cv.list_locales(session, regen.card)}
+    assert locales_by_code["en"].title == "Regenerated English Title"
+    assert locales_by_code["en"].description == "Manual EN description"
+
+    ru_pending = (locales_by_code["ru"].fields or {}).get("pending_translations") or {}
+    assert ru_pending.get("title") == {"text": "Regenerated English Title", "source_locale": "en"}
+    assert ru_pending.get("description") == {"text": "Manual EN description", "source_locale": "en"}
+
+    assert locales_by_code["zh-CN"].title == "自定义标题"
+    assert "pending_translations" not in (locales_by_code["zh-CN"].fields or {})
+
+
+def test_regenerate_fields_keeps_lazy_locales_unmaterialized(
+    session: Session, make_card: Callable[..., ProductCard]
+) -> None:
+    """Перегенерация в активной локали не создаёт отсутствующие ленивые локали."""
+    card = make_card()
+    for row in list(cv.list_locales(session, card)):
+        if row.locale != "ru":
+            session.delete(row)
+    session.flush()
+
+    class _RuDescGenerator:
+        def generate(self, **kwargs: Any) -> dict[str, Any]:
+            return {"description": "Новое описание на русском."}
+
+    agent = CardContentAgent(load_profile(), generator=_RuDescGenerator())
+    regen = cv.regenerate_fields(session, card.card_id, ["description"], agent=agent, locale="ru")
+    assert regen.created
+    assert [row.locale for row in cv.list_locales(session, regen.card)] == ["ru"]

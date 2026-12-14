@@ -440,9 +440,9 @@ def build_locales(
             if source_description and description_language != locale and gen_desc is None:
                 batch_request["description"] = (source_description, description_language)
         else:
-            if source_title and (translator is None or gen_title is None):
+            if source_title and gen_title is None:
                 batch_request["title"] = (source_title, title_language)
-            if source_description and (translator is None or gen_desc is None):
+            if source_description and gen_desc is None:
                 batch_request["description"] = (source_description, description_language)
 
         if (
@@ -507,12 +507,8 @@ def build_locales(
                     description = desc_tr
                     extra["translation_status"] = "TRANSLATED"
         else:
-            title_tr = (
-                gen_title if (translator is not None and gen_title is not None) else translated_batch.get("title")
-            )
-            desc_tr = (
-                gen_desc if (translator is not None and gen_desc is not None) else translated_batch.get("description")
-            )
+            title_tr = gen_title if gen_title is not None else translated_batch.get("title")
+            desc_tr = gen_desc if gen_desc is not None else translated_batch.get("description")
             title_ok = bool(title_tr)
             desc_ok = bool(desc_tr)
             title = title_tr if title_ok else template.get("title") or original_title
