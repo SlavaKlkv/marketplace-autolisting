@@ -33,6 +33,7 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
         file_id: str | None = None
         size: int | None = None
         mime: str | None = None
+        caption = " ".join((message.caption or "").split()).strip() or None
         if message.document:
             file_id = message.document.file_id
             file_name = message.document.file_name or "document.bin"
@@ -99,6 +100,7 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
 
             def work(session: Session) -> ProcessingJob:
                 job: ProcessingJob
+                task_hint = caption[:2000] if caption else None
                 if ctx.active_job_id:
                     existing = get_owned_job(session, ctx.active_job_id, user_id(message))
                     job = existing or create_or_reuse_job(
@@ -106,6 +108,7 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                         settings,
                         update_id=update_id(message),
                         external_user_id=user_id(message),
+                        task_description=task_hint,
                     )
                 else:
                     job = create_or_reuse_job(
@@ -113,7 +116,10 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                         settings,
                         update_id=update_id(message),
                         external_user_id=user_id(message),
+                        task_description=task_hint,
                     )
+                if task_hint and not (job.task_description or "").strip():
+                    job.task_description = task_hint
                 session.commit()
                 session.refresh(job)
                 bind_telegram_status(job, chat_id=chat_id, status_message_id=status.message_id)

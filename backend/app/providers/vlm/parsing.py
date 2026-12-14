@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import re
 from typing import Any
 
 from app.domain.normalization import normalize_currency, parse_decimal_amount
@@ -20,6 +22,41 @@ _VLM_PRODUCT_FIELDS: tuple[str, ...] = (
     "color",
     "category",
     "source_context",
+)
+
+# Имена вроде photo.jpg / IMG_1234 не описывают товар — не подсказывать их модели.
+_GENERIC_IMAGE_STEMS = frozenset(
+    {
+        "photo",
+        "image",
+        "img",
+        "picture",
+        "pic",
+        "scan",
+        "untitled",
+        "file",
+        "upload",
+        "document",
+        "attachment",
+        "telegram",
+        "tg",
+    }
+)
+_GENERIC_IMAGE_STEM_RE = re.compile(
+    r"^(?:photo|image|img|pic|picture|scan|dsc|telegram|tg|untitled|file|upload)"
+    r"[_\-.]?\d*$",
+    re.IGNORECASE,
+)
+
+_PRODUCT_PHOTO_PROMPT = (
+    " This is a standalone product photograph (not a multi-product catalog page). "
+    "Identify the physical product visible in the image: product type, visible brand/logo, "
+    "color, material, form factor, and any readable model markings. "
+    "title MUST name the product itself (e.g. 'Black over-ear headphones'), never the media "
+    "container (JPEG/PNG/file/photograph/image). "
+    "NEVER invent a product from filename, file format, MIME type, or that the input is a digital photo. "
+    "If a single clear product is shown, return exactly one products[] entry; fill description from "
+    "what you see. Put a short English visual_summary on the main image_regions entry."
 )
 
 _VALID_IMAGE_ROLES: frozenset[str] = frozenset(
@@ -73,16 +110,32 @@ _EXTRACTION_PROMPT = (
 )
 
 
+def _is_generic_image_filename(filename: str | None) -> bool:
+    """True для служебных имён вроде photo.jpg / IMG_0001, не несущих товарного смысла."""
+    if not filename:
+        return True
+    stem = Path(filename).stem.strip()
+    if not stem:
+        return True
+    lowered = stem.lower()
+    if lowered in _GENERIC_IMAGE_STEMS:
+        return True
+    return _GENERIC_IMAGE_STEM_RE.fullmatch(stem) is not None
+
+
 def _build_extraction_prompt(filename: str | None, page_number: int | None) -> str:
     """Формирует промпт извлечения товаров с контекстом файла и страницы."""
+    # page_number=None → одиночное изображение (Telegram photo / JPEG upload), не страница PDF.
+    standalone_photo = page_number is None
+    prompt = f"{_EXTRACTION_PROMPT}{_PRODUCT_PHOTO_PROMPT}" if standalone_photo else _EXTRACTION_PROMPT
     context_parts: list[str] = []
-    if filename:
+    if filename and not _is_generic_image_filename(filename):
         context_parts.append(f"file={filename}")
     if page_number is not None:
         context_parts.append(f"page={page_number}")
     if not context_parts:
-        return _EXTRACTION_PROMPT
-    return f"{_EXTRACTION_PROMPT} Context: {', '.join(context_parts)}."
+        return prompt
+    return f"{prompt} Context: {', '.join(context_parts)}."
 
 
 def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
@@ -223,6 +276,34 @@ def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
     return region
 
 
+def _products_from_image_regions(regions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Если VLM описал регионы, но не заполнил products — собираем товар из visual_summary."""
+    products: list[dict[str, Any]] = []
+    seen_titles: set[str] = set()
+    for region in regions:
+        role = str(region.get("role") or "main").strip().lower()
+        if role in {"noise", "dimension_scheme", "packaging"}:
+            continue
+        summary = " ".join(str(region.get("visual_summary") or "").split()).strip()
+        if not summary:
+            continue
+        title_key = summary.casefold()
+        if title_key in seen_titles:
+            continue
+        seen_titles.add(title_key)
+        item: dict[str, Any] = {"title": summary[:240], "description": summary[:2000]}
+        codes = region.get("product_codes")
+        if isinstance(codes, list) and codes:
+            first_code = " ".join(str(codes[0]).split()).strip()
+            if first_code:
+                item["model_code"] = first_code[:120]
+        hint = " ".join(str(region.get("variant_hint") or "").split()).strip()
+        if hint:
+            item["source_context"] = hint[:2000]
+        products.append(item)
+    return products
+
+
 def parse_vlm_page_json(content: str, *, model: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Разбирает JSON-ответ VLM и возвращает `(products, image_regions)`."""
     parsed = _extract_json_object(content)
@@ -242,6 +323,8 @@ def parse_vlm_page_json(content: str, *, model: str) -> tuple[list[dict[str, Any
             normalized_region = _clean_vlm_image_region(entry)
             if normalized_region is not None:
                 cleaned_regions.append(normalized_region)
+    if not cleaned_products and cleaned_regions:
+        cleaned_products = _products_from_image_regions(cleaned_regions)
     return cleaned_products, cleaned_regions
 
 

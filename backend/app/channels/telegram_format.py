@@ -231,3 +231,55 @@ def truncate_label(text: str, max_len: int = 48) -> str:
     if len(cleaned) <= max_len:
         return cleaned
     return cleaned[: max_len - 1].rstrip() + "…"
+
+
+# Человекочитаемые лейблы этапов пайплайна (как во frontend statuses.ts).
+_STAGE_LABELS_RU: dict[str, str] = {
+    "source_parse": "Чтение файла",
+    "catalog_extract": "Поиск товаров",
+    "product_structuring": "Структурирование товаров",
+    "product_matching": "Сопоставление товаров",
+    "web_enrichment": "Обогащение из сети",
+    "card_content": "Создание карточек",
+}
+
+_WORKFLOW_LABELS_RU: dict[str, str] = {
+    "DRAFT": "Черновик",
+    "AWAITING_UPLOAD": "Ожидает загрузки",
+    "SCANNING": "Проверка файлов",
+    "PROCESSING": "Идёт обработка",
+    "RETRYING_FILES": "Повтор файлов",
+    "MATCHING": "Сопоставление товаров",
+    "WEB_ENRICHMENT": "Обогащение из сети",
+    "GENERATING_CARDS": "Создание карточек",
+    "PAUSED": "Пауза",
+    "AWAITING_CLARIFICATION": "Нужно уточнение",
+    "AWAITING_AI_DECISION": "Ожидает решение AI",
+    "READY_FOR_REVIEW": "Готово к проверке",
+    "PARTIALLY_APPROVED": "Частично одобрено",
+    "APPROVED": "Одобрено",
+    "EXPORTING": "Экспорт",
+    "DONE": "Завершено",
+    "FAILED": "Не удалось обработать",
+    "CANCELLED": "Отменено",
+}
+
+
+def human_stage_label(stage: str | None) -> str:
+    """Переводит технический код этапа или workflow в короткую русскую подпись."""
+    if not stage:
+        return "—"
+    key = str(stage).strip()
+    if not key:
+        return "—"
+    return _STAGE_LABELS_RU.get(key) or _WORKFLOW_LABELS_RU.get(key) or key
+
+
+def format_progress_status_html(*, percent: int | float | str, stage: str | None) -> str:
+    """Строка прогресса для статус-сообщения: «42% · Создание карточек»."""
+    try:
+        pct = int(percent)
+    except TypeError, ValueError:
+        pct = 0
+    label = human_stage_label(stage)
+    return f"{pct}% · {escape_html(label)}"

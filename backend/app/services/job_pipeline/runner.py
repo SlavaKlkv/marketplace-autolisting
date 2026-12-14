@@ -31,6 +31,7 @@ from app.services.job_pipeline.persistence import (
     blocks_have_readable_text,
     persist_catalog,
     persist_evidence,
+    should_skip_filename_synthetic,
     synthetic_rows_from_pages,
 )
 from app.services.job_pipeline.stages import PipelineResult, commit_if_enabled, finish_stage, start_stage
@@ -151,13 +152,29 @@ def continue_after_parse(
         )
         commit_if_enabled(session, commit_progress)
         raise text_failure
+    skipped_filename_synthetic = False
     if not rows:
-        rows = synthetic_rows_from_pages(
-            block_dicts,
-            limit=max_cards if max_cards > 0 else 10_000,
+        doc_mime = document.detected_mime_type or document.declared_mime_type or ""
+        if should_skip_filename_synthetic(
+            mime_type=doc_mime,
+            blocks=block_dicts,
             filename=document.original_filename,
-        )
-        synthetic_rows_count = len(rows)
+        ):
+            skipped_filename_synthetic = True
+            logger.info(
+                "pipeline_skip_filename_synthetic",
+                job_id=str(job_id),
+                document_id=str(document_id),
+                filename=document.original_filename,
+                mime_type=doc_mime,
+            )
+        else:
+            rows = synthetic_rows_from_pages(
+                block_dicts,
+                limit=max_cards if max_cards > 0 else 10_000,
+                filename=document.original_filename,
+            )
+            synthetic_rows_count = len(rows)
     if max_cards > 0:
         rows = rows[:max_cards]
     extract_checkpoint: dict[str, Any] = {
@@ -168,6 +185,8 @@ def continue_after_parse(
     }
     if vlm_rows:
         extract_checkpoint["vlm_rows"] = len(vlm_rows)
+    if skipped_filename_synthetic:
+        extract_checkpoint["synthetic_skipped"] = "standalone_image"
     result.needs_vlm_resume = bool(extract_checkpoint.get("vlm_incomplete"))
     finish_stage(
         extract_run,
