@@ -251,13 +251,17 @@ describe('Admin sections', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
+    expect(onRestart).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Пайплайн/ }));
     expect(screen.getByText('parse')).toBeInTheDocument();
     expect(screen.getAllByText('FAILED').length).toBeGreaterThan(0);
     expect(screen.getByText('X: broken')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Данные/ }));
     expect(screen.getByText('12.5 USD')).toBeInTheDocument();
     expect(screen.getByText('Подтверждена')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
-    expect(onRestart).toHaveBeenCalledOnce();
   });
 
   it('AdminJobDetailSection скрывает кнопку «Повторить с ошибками», если нет актуальных FAILED-этапов', () => {
@@ -403,7 +407,8 @@ describe('Admin sections', () => {
       />,
     );
 
-    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(4);
+    fireEvent.click(screen.getByRole('tab', { name: /Пайплайн/ }));
+    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(2);
     expect(screen.getByText('stage-name-1')).toBeInTheDocument();
     expect(screen.queryByText('stage-name-11')).not.toBeInTheDocument();
     fireEvent.click(
@@ -419,6 +424,8 @@ describe('Admin sections', () => {
     );
     expect(screen.getByText('W11: issue-msg-11')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('tab', { name: /Данные/ }));
+    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(2);
     expect(screen.getByText('field-1')).toBeInTheDocument();
     expect(screen.queryByText('field-13')).not.toBeInTheDocument();
     fireEvent.click(
