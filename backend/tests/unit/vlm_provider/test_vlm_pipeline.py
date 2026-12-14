@@ -161,7 +161,7 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(
     )
 
     ticks = iter([100.0, 110.0, 170.0])
-    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(ticks))
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(ticks, 170.0))
 
     class _SlowVLM:
         provider_name = "openrouter"

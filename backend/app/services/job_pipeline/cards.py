@@ -66,7 +66,7 @@ def build_text_provider(
 
 def build_category_enrichment_service(settings: Settings) -> SafeEnrichmentService | None:
     """Создаёт `SafeEnrichmentService` для поиска категорий в открытых источниках."""
-    if not settings.external_search_enabled or not settings.enrichment_search_api_key.strip():
+    if not settings.external_search_enabled:
         return None
     policy = UrlPolicy()
     return SafeEnrichmentService(
