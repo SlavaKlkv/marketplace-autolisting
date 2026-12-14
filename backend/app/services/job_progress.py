@@ -108,6 +108,7 @@ def _compute_percent(
         return min(100, round(100 * done / total)) if total else 0
     if job.workflow_status in {
         WorkflowStatus.MATCHING.value,
+        WorkflowStatus.WEB_ENRICHMENT.value,
         WorkflowStatus.GENERATING_CARDS.value,
         WorkflowStatus.AWAITING_AI_DECISION.value,
         WorkflowStatus.READY_FOR_REVIEW.value,

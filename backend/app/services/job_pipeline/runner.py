@@ -21,9 +21,8 @@ from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.embedded_media import attach_embedded_images
 from app.services.job_pipeline.field_governance import (
-    evaluate_cards_and_conflicts_for_review,
+    analyze_job_anomalies,
     persist_price_observations,
-    persist_structuring_conflicts,
 )
 from app.services.job_pipeline.matching import match_and_merge_job_products
 from app.services.job_pipeline.persistence import (
@@ -36,6 +35,7 @@ from app.services.job_pipeline.persistence import (
 )
 from app.services.job_pipeline.stages import PipelineResult, commit_if_enabled, finish_stage, start_stage
 from app.services.job_pipeline.vlm_extract import extract_rows_via_vlm
+from app.services.job_pipeline.web_enrichment import run_web_enrichment_for_job
 from app.services.localization import detect_language
 from app.services.quality.persist import build_quality_report
 
@@ -230,14 +230,6 @@ def continue_after_parse(
             rows=rows_to_structure,
             products=created_products,
         )
-        if structuring_conflicts:
-            persist_structuring_conflicts(
-                session,
-                job_id=job_id,
-                document_id=document_id,
-                stage_run_id=struct_run.id,
-                conflicts=structuring_conflicts,
-            )
     else:
         unresolved = 0
     finish_stage(
@@ -292,7 +284,22 @@ def continue_after_parse(
         status=StageRunStatus.SUCCEEDED,
         checkpoint={"auto_merged": match_summary.auto_merged, "conflicts": match_summary.conflicts},
     )
+    analyze_job_anomalies(
+        session,
+        job_id=job_id,
+        document_id=document_id,
+        stage_run_id=match_run.id,
+        conflicts=structuring_conflicts,
+    )
     commit_if_enabled(session, commit_progress)
+    run_web_enrichment_for_job(
+        session,
+        settings,
+        job=job,
+        document_id=document_id,
+        input_fp=input_fp,
+        commit_progress=commit_progress,
+    )
     result.cards = generate_cards_for_job(
         session,
         settings,
@@ -301,12 +308,6 @@ def continue_after_parse(
         input_fp=input_fp,
         max_cards=max_cards,
         commit_progress=commit_progress,
-    )
-    evaluate_cards_and_conflicts_for_review(
-        session,
-        job_id=job_id,
-        document_id=document_id,
-        conflicts=structuring_conflicts,
     )
     build_quality_report(session, job_id)
 
