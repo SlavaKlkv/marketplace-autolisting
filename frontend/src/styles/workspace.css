@@ -173,3 +173,72 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Горизонтально прокручиваемая панель вкладок с индикаторами скрытых вкладок */
+.mp-tabs-scroll-wrap {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mp-tabs-scroll-list {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mp-tabs-scroll-list::-webkit-scrollbar {
+  display: none;
+}
+
+.mp-tabs-scroll-btn {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text);
+  background: transparent;
+}
+
+.mp-tabs-scroll-btn--left {
+  left: 0;
+  padding-right: 18px;
+  background: linear-gradient(90deg, var(--panel) 55%, transparent 100%);
+}
+
+.mp-tabs-scroll-btn--right {
+  right: 0;
+  padding-left: 18px;
+  background: linear-gradient(270deg, var(--panel) 55%, transparent 100%);
+}
+
+.mp-tabs-scroll-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background-color: var(--panel-2);
+  color: var(--text);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.mp-tabs-scroll-btn:hover .mp-tabs-scroll-icon,
+.mp-tabs-scroll-btn:focus-visible .mp-tabs-scroll-icon {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.mp-tabs-scroll-btn:focus-visible {
+  outline: none;
+}

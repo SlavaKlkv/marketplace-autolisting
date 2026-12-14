@@ -576,4 +576,69 @@ describe('Admin sections', () => {
     expect(pipelineTab).toHaveStyle({ flexShrink: '0' });
     expect(within(pipelineTab).getByText('1')).toBeInTheDocument();
   });
+
+  it('AdminJobDetailSection показывает индикаторы прокрутки вкладок при переполнении', () => {
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-tabs-scroll',
+            workflow_status: 'READY_FOR_REVIEW',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const tablist = screen.getByRole('tablist');
+    const scrollByMock = vi.fn();
+    Object.defineProperty(tablist, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(tablist, 'scrollWidth', { configurable: true, value: 460 });
+    Object.defineProperty(tablist, 'scrollLeft', {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+    Object.defineProperty(tablist, 'scrollBy', { configurable: true, value: scrollByMock });
+
+    fireEvent(window, new Event('resize'));
+
+    const rightBtn = screen.getByRole('button', { name: 'Прокрутить вкладки вправо' });
+    expect(rightBtn).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Прокрутить вкладки влево' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(rightBtn);
+    expect(scrollByMock).toHaveBeenCalledWith({ left: 195, behavior: 'smooth' });
+
+    Object.defineProperty(tablist, 'scrollLeft', {
+      configurable: true,
+      writable: true,
+      value: 160,
+    });
+    fireEvent.scroll(tablist);
+
+    expect(
+      screen.queryByRole('button', { name: 'Прокрутить вкладки вправо' }),
+    ).not.toBeInTheDocument();
+    const leftBtn = screen.getByRole('button', { name: 'Прокрутить вкладки влево' });
+    expect(leftBtn).toBeInTheDocument();
+
+    fireEvent.click(leftBtn);
+    expect(scrollByMock).toHaveBeenCalledWith({ left: -195, behavior: 'smooth' });
+  });
 });
