@@ -8,6 +8,9 @@ export { fetchMeta } from './meta';
 export type { JobPayload, JobProgress, QualityReport } from './jobs';
 export {
   cancelJob,
+  pauseJob,
+  resumeJob,
+  stopJob,
   createJob,
   decideAIFallback,
   fetchJobProgress,

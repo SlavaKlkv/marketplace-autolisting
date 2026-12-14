@@ -63,6 +63,9 @@ interface JobReviewSectionProps {
   onOpenCard: (cardId: string) => void;
   busy: boolean;
   onBulkReview: (decision: 'APPROVED' | 'REJECTED') => void;
+  onPauseProcessing?: () => void;
+  onResumeProcessing?: () => void;
+  onStopProcessing?: () => void;
   onCancelProcessing?: () => void;
   onSkipFileRetries?: () => void;
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
@@ -85,6 +88,9 @@ export function JobReviewSection({
   onOpenCard,
   busy,
   onBulkReview,
+  onPauseProcessing,
+  onResumeProcessing,
+  onStopProcessing,
   onCancelProcessing,
   onSkipFileRetries,
   onAIDecision,
@@ -166,6 +172,9 @@ export function JobReviewSection({
           isCancelled={isCancelled}
           isWaitingCards={isWaitingCards}
           busy={busy}
+          onPauseProcessing={onPauseProcessing}
+          onResumeProcessing={onResumeProcessing}
+          onStopProcessing={onStopProcessing}
           onCancelProcessing={onCancelProcessing}
           onSkipFileRetries={onSkipFileRetries}
           onAIDecision={onAIDecision}

@@ -22,6 +22,9 @@ interface JobProgressHeaderProps {
   isCancelled: boolean;
   isWaitingCards: boolean;
   busy: boolean;
+  onPauseProcessing?: () => void;
+  onResumeProcessing?: () => void;
+  onStopProcessing?: () => void;
   onCancelProcessing?: () => void;
   onSkipFileRetries?: () => void;
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
@@ -49,7 +52,7 @@ function getActivePipelineStage(progress: JobProgress | null): 1 | 2 | 3 | null 
   if (status === 'MATCHING' || status === 'WEB_ENRICHMENT') {
     return 2;
   }
-  if (['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(status)) {
+  if (['GENERATING_CARDS', 'AWAITING_AI_DECISION', 'PAUSED'].includes(status)) {
     return 3;
   }
   return null;
@@ -62,6 +65,9 @@ export function JobProgressHeader({
   isCancelled,
   isWaitingCards,
   busy,
+  onPauseProcessing,
+  onResumeProcessing,
+  onStopProcessing,
   onCancelProcessing,
   onSkipFileRetries,
   onAIDecision,
@@ -227,22 +233,61 @@ export function JobProgressHeader({
           ) : null}
         </Group>
 
-        <Group gap="xs">
+        <Group gap="xs" wrap="wrap">
           {progress?.workflow_status === 'RETRYING_FILES' && onSkipFileRetries ? (
             <Button variant="default" size="xs" disabled={busy} onClick={onSkipFileRetries}>
               {t('skipFileRetries')}
             </Button>
           ) : null}
-          {onCancelProcessing &&
+          {onPauseProcessing &&
           progress &&
           !progress.is_terminal &&
           [
-            'AWAITING_UPLOAD',
             'SCANNING',
             'PROCESSING',
-            'AWAITING_CLARIFICATION',
-            'AWAITING_AI_DECISION',
+            'RETRYING_FILES',
+            'MATCHING',
+            'WEB_ENRICHMENT',
+            'GENERATING_CARDS',
           ].includes(progress.workflow_status) ? (
+            <Button variant="default" size="xs" onClick={onPauseProcessing} disabled={busy}>
+              {t('pauseProcessing')}
+            </Button>
+          ) : null}
+          {onResumeProcessing && progress?.workflow_status === 'PAUSED' ? (
+            <Button
+              variant="light"
+              color="teal"
+              size="xs"
+              onClick={onResumeProcessing}
+              disabled={busy}
+            >
+              {t('resumeProcessing')}
+            </Button>
+          ) : null}
+          {onStopProcessing &&
+          progress &&
+          !progress.is_terminal &&
+          [
+            'SCANNING',
+            'PROCESSING',
+            'RETRYING_FILES',
+            'MATCHING',
+            'WEB_ENRICHMENT',
+            'GENERATING_CARDS',
+            'PAUSED',
+          ].includes(progress.workflow_status) ? (
+            <Button
+              variant="light"
+              color="orange"
+              size="xs"
+              onClick={onStopProcessing}
+              disabled={busy}
+            >
+              {t('stopProcessing')}
+            </Button>
+          ) : null}
+          {onCancelProcessing && progress && !progress.is_terminal ? (
             <Button
               variant="light"
               color="red"
@@ -292,7 +337,8 @@ export function JobProgressHeader({
             <Progress
               value={displayedPercent}
               animated={
-                !progress.is_terminal && progress.workflow_status !== 'AWAITING_AI_DECISION'
+                !progress.is_terminal &&
+                !['AWAITING_AI_DECISION', 'PAUSED'].includes(progress.workflow_status)
               }
               size="md"
             />
