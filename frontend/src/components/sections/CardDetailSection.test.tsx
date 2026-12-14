@@ -1038,7 +1038,7 @@ describe('CardDetailSection', () => {
     });
   });
 
-  it('автоматически скрывает уведомление об обновлении курсов через 5 секунд', async () => {
+  it('автоматически скрывает подробное уведомление об обновлении курсов через 6 секунд', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
@@ -1078,6 +1078,14 @@ describe('CardDetailSection', () => {
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(
+        screen.getByText('Курсы обновлены (новых версий: 2, без изменений: 0)'),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
       });
 
       expect(

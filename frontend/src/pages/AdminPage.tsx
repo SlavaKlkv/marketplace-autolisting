@@ -1,5 +1,7 @@
-import { Stack, Text } from '@mantine/core';
+import { Stack } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
+
+import { StatusBanner } from '../components/StatusBanner';
 
 import { AdminAuthSection } from '../components/sections/AdminAuthSection';
 import { AdminJobDetailSection } from '../components/sections/AdminJobDetailSection';
@@ -55,11 +57,7 @@ export function AdminPage() {
       </div>
 
       {admin.status ? (
-        <div className="mp-surface-subtle" style={{ padding: '10px 14px' }}>
-          <Text size="xs" c="dimmed">
-            {admin.status}
-          </Text>
-        </div>
+        <StatusBanner message={admin.status} onDismiss={() => admin.setStatus(null)} />
       ) : null}
     </Stack>
   );

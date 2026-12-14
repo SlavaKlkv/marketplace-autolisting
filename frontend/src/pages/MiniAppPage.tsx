@@ -10,6 +10,7 @@ import {
   skipFileRetries,
   type MetaPayload,
 } from '../api/client';
+import { StatusBanner } from '../components/StatusBanner';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
@@ -275,18 +276,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
       ) : null}
 
       {actions.status ? (
-        <div className="mp-status-banner" role="status" aria-live="polite">
-          <span className="mp-status-banner-dot" aria-hidden="true" />
-          <span className="mp-status-banner-text">{actions.status}</span>
-          <button
-            type="button"
-            className="mp-status-banner-close"
-            aria-label={t('close')}
-            onClick={() => actions.setStatus(null)}
-          >
-            ×
-          </button>
-        </div>
+        <StatusBanner message={actions.status} onDismiss={() => actions.setStatus(null)} />
       ) : null}
 
       {currentStep === 1 ? (

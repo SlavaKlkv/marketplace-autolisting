@@ -120,6 +120,7 @@ export function useAdminWorkspace() {
     blocks,
     qualityReport,
     status,
+    setStatus,
     busy,
     loadingJobs,
     loadingJob,

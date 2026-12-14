@@ -22,6 +22,7 @@ import {
   type RegeneratableCardField,
   type VersionGuard,
 } from '../../api/client';
+import { STATUS_BANNER_LONG_MS, STATUS_BANNER_SHORT_MS } from '../StatusBanner';
 import { CardClarificationsPanel } from './CardClarificationsPanel';
 import { CardMarketplacePanel } from './CardMarketplacePanel';
 import { CardMediaOrganizePanel } from './CardMediaOrganizePanel';
@@ -114,9 +115,11 @@ export function CardDetailSection({
   );
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
-  const [fxNotice, setFxNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(
-    null,
-  );
+  const [fxNotice, setFxNotice] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+    durationMs: number;
+  } | null>(null);
   const [regeneratingFields, setRegeneratingFields] = useState<RegeneratableCardField[]>([]);
   const [regeneratingAll, setRegeneratingAll] = useState(false);
   const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
@@ -142,16 +145,6 @@ export function CardDetailSection({
     }, 4000);
     return () => window.clearTimeout(timer);
   }, [regeneratedField]);
-
-  useEffect(() => {
-    if (!fxNotice) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setFxNotice(null);
-    }, 5000);
-    return () => window.clearTimeout(timer);
-  }, [fxNotice]);
 
   const cardPriceCurrency =
     typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
@@ -193,11 +186,13 @@ export function CardDetailSection({
               unchanged: snapshotResult.unchanged,
             })
           : t('fxRatesUpdated'),
+        durationMs: snapshotResult ? STATUS_BANNER_LONG_MS : STATUS_BANNER_SHORT_MS,
       });
     } catch {
       setFxNotice({
         tone: 'error',
         message: t('fxRefreshError'),
+        durationMs: STATUS_BANNER_SHORT_MS,
       });
     } finally {
       setFxLoading(false);
