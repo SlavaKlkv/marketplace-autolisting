@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Any
 from uuid import UUID
 
@@ -13,16 +14,21 @@ from app.api.v1.exports import DEFAULT_MAPPING_CODE
 from app.channels.telegram_format import ensure_telegram_width, escape_html, truncate_label
 from app.channels.telegram_keyboards import CARDS_PAGE_SIZE
 from app.config import Settings
+from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.errors import AppError, ErrorCategory
 from app.export.mapping_resolver import load_mapping_or_error
 from app.export.service import ExportContext, ExportService, S3ExportStorage, export_card_from_orm
 from app.marketplace.woocommerce.adapter import build_woocommerce_adapter
 from app.models import ExportArtifact, ProcessingJob, ProductCard
 from app.schemas.enums import ApprovalStatus, ClarificationStatus
 from app.services import card_versioning as versioning
+from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS
 from app.services.clarification import list_clarifications
 from app.services.job_progress import build_job_progress
 from app.services.marketplace_publishing.service import publish_card
 from app.services.s3 import S3StorageService
+
+_DIRECT_TEXT_EDIT_FIELDS = frozenset({"title", "description"}) & EDITABLE_TEXT_FIELDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,13 +99,16 @@ def preview_card(session: Session, card_id: UUID, *, notice: str | None = None) 
     чтобы не слать отдельное узкое сообщение перед превью.
     """
     card = versioning.get_latest_card(session, card_id)
+    payload: dict[str, Any] = card.payload if isinstance(card.payload, dict) else {}
+    raw_fields = payload.get("fields")
+    fields: dict[str, Any] = raw_fields if isinstance(raw_fields, dict) else {}
+    raw_facts = payload.get("facts")
+    facts: dict[str, Any] = raw_facts if isinstance(raw_facts, dict) else {}
     title = escape_html(_card_title(card))
-    facts = (card.payload or {}).get("facts") or {}
     sku = escape_html(str(facts.get("sku") or "—"))
-    price = facts.get("price")
-    currency = facts.get("currency") or ""
-    price_s = escape_html(f"{price} {currency}".strip() if price is not None else "—")
-    description = str(facts.get("description") or "")
+    price_s = escape_html(_format_price_label(payload, facts))
+    # Правки пишутся в fields; facts — исходник. Превью показывает актуальное.
+    description = str(fields.get("description") or facts.get("description") or "").strip()
     if len(description) > 280:
         description = description[:279].rstrip() + "…"
     desc_html = escape_html(description) if description else "<i>без описания</i>"
@@ -156,11 +165,29 @@ def apply_freeform_edit(
     target_field: str | None = None,
     agent: Any | None = None,
 ) -> None:
-    """Свободная правка через тот же apply_user_request, что и Mini App."""
+    """Прямая правка title/description/price или свободный apply_user_request (как Mini App)."""
+    cleaned = text.strip()
+    if not cleaned:
+        raise AppError(
+            code="EMPTY_EDIT",
+            message="Пустая правка — пришлите текст.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=422,
+            retryable=False,
+        )
+    if target_field in _DIRECT_TEXT_EDIT_FIELDS:
+        versioning.edit_card(session, card_id, field_edits={target_field: cleaned})
+        session.commit()
+        return
+    if target_field == "price":
+        card = versioning.get_latest_card(session, card_id)
+        versioning.edit_card(session, card_id, price=_parse_price_edit(cleaned, card))
+        session.commit()
+        return
     versioning.apply_user_request(
         session,
         card_id,
-        text,
+        cleaned,
         target_field=target_field,
         agent=agent,
     )
@@ -220,6 +247,58 @@ def publish_one(session: Session, settings: Settings, card_id: UUID) -> Any:
 
 
 def _card_title(card: ProductCard) -> str:
-    facts = (card.payload or {}).get("facts") or {}
-    title = facts.get("title") or facts.get("model") or facts.get("sku")
+    payload: dict[str, Any] = card.payload if isinstance(card.payload, dict) else {}
+    raw_fields = payload.get("fields")
+    fields: dict[str, Any] = raw_fields if isinstance(raw_fields, dict) else {}
+    raw_facts = payload.get("facts")
+    facts: dict[str, Any] = raw_facts if isinstance(raw_facts, dict) else {}
+    title = fields.get("title") or facts.get("title") or facts.get("model") or facts.get("sku")
     return str(title or f"Карточка {str(card.card_id)[:8]}")
+
+
+def _format_price_label(payload: dict[str, Any], facts: dict[str, Any]) -> str:
+    """Актуальная цена: payload.price, иначе facts.price/currency."""
+    raw = payload.get("price")
+    if isinstance(raw, dict):
+        amount = raw.get("amount")
+        currency = raw.get("currency") or ""
+        if amount is not None and str(amount).strip():
+            return f"{amount} {currency}".strip()
+    price = facts.get("price")
+    currency = facts.get("currency") or ""
+    if price is not None and str(price).strip():
+        return f"{price} {currency}".strip()
+    return "—"
+
+
+def _parse_price_edit(text: str, card: ProductCard) -> dict[str, str]:
+    """Разбирает «200», «200 USD» и т.п.; валюту берёт из текста или текущей карточки."""
+    amount = parse_decimal_amount(text)
+    if amount is None:
+        raise AppError(
+            code="INVALID_PRICE",
+            message="Не понял цену. Пример: 200 USD",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=422,
+            retryable=False,
+        )
+    remainder = re.sub(r"[\d\s.,]+", " ", text).strip()
+    currency = normalize_currency(remainder) if remainder else None
+    if currency is None:
+        payload: dict[str, Any] = card.payload if isinstance(card.payload, dict) else {}
+        raw_price = payload.get("price")
+        existing: dict[str, Any] = raw_price if isinstance(raw_price, dict) else {}
+        raw_facts = payload.get("facts")
+        facts: dict[str, Any] = raw_facts if isinstance(raw_facts, dict) else {}
+        currency = normalize_currency(str(existing.get("currency") or "")) or normalize_currency(
+            str(facts.get("currency") or "")
+        )
+    if currency is None:
+        raise AppError(
+            code="INVALID_PRICE",
+            message="Укажите валюту, например: 200 USD",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=422,
+            retryable=False,
+        )
+    return {"amount": format(amount, "f"), "currency": currency}

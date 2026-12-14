@@ -631,6 +631,8 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
             try:
                 await asyncio.to_thread(_run_db, settings, work)
                 await _show_card(message, chat_id, card_id, notice="Правка применена.")
+            except AppError as exc:
+                await send_html(message, escape_html(exc.message))
             except Exception:
                 logger.exception("edit failed")
                 await send_html(message, "Не удалось применить правку.")
@@ -656,6 +658,8 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
             try:
                 await asyncio.to_thread(_run_db, settings, work)
                 await _show_card(message, chat_id, card_id, notice="Учёл правку.")
+            except AppError as exc:
+                await send_html(message, escape_html(exc.message))
             except Exception:
                 logger.exception("freeform edit failed")
                 await send_html(message, "Не удалось применить запрос.")
