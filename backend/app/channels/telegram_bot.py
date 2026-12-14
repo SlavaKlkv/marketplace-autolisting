@@ -146,9 +146,15 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
     router = Router()
     reply_kb = main_reply_keyboard()
 
-    async def _show_card(message: Message, chat_id: int, card_id: UUID) -> None:
+    async def _show_card(
+        message: Message,
+        chat_id: int,
+        card_id: UUID,
+        *,
+        notice: str | None = None,
+    ) -> None:
         def load(session: Session) -> Any:
-            return preview_card(session, card_id)
+            return preview_card(session, card_id, notice=notice)
 
         preview = await asyncio.to_thread(_run_db, settings, load)
         short = session_store.remember_card(chat_id, card_id)
@@ -624,8 +630,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
 
             try:
                 await asyncio.to_thread(_run_db, settings, work)
-                await send_html(message, "Правка применена.")
-                await _show_card(message, chat_id, card_id)
+                await _show_card(message, chat_id, card_id, notice="Правка применена.")
             except Exception:
                 logger.exception("edit failed")
                 await send_html(message, "Не удалось применить правку.")
@@ -650,8 +655,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
 
             try:
                 await asyncio.to_thread(_run_db, settings, work)
-                await send_html(message, "Учёл правку.")
-                await _show_card(message, chat_id, card_id)
+                await _show_card(message, chat_id, card_id, notice="Учёл правку.")
             except Exception:
                 logger.exception("freeform edit failed")
                 await send_html(message, "Не удалось применить запрос.")
@@ -800,11 +804,8 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
 
             try:
                 await asyncio.to_thread(_run_db, settings, review_work)
-                await send_html(
-                    message,
-                    "Карточка одобрена." if action == "approve" else "Карточка отклонена.",
-                )
-                await _show_card(message, chat_id, card_id)
+                notice = "Карточка одобрена." if action == "approve" else "Карточка отклонена."
+                await _show_card(message, chat_id, card_id, notice=notice)
             except AppError as exc:
                 await send_html(message, escape_html(exc.message))
             except Exception:
