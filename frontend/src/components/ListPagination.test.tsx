@@ -369,7 +369,11 @@ describe('ListPagination', () => {
       );
 
       const select = screen.getByRole('combobox', { name: 'Записей на странице' });
+      expect(screen.getByRole('option', { name: '100' })).toBeInTheDocument();
+      select.focus();
+      expect(select).toHaveFocus();
       fireEvent.change(select, { target: { value: '10' } });
+      expect(select).not.toHaveFocus();
       expect(scrollBySpy).toHaveBeenCalledWith({ top: 320, behavior: 'instant' });
 
       scrollBySpy.mockRestore();
