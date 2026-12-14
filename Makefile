@@ -1,7 +1,7 @@
 .PHONY: help \
 	env-init compose-config sync-env-prod \
 	dev tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
-	test test-backend test-frontend lint clamav-smoke check \
+	test test-backend test-frontend lint lint-host lint-host-backend lint-host-frontend clamav-smoke check \
 	migrate-dev migration-dev migrate-prod \
 	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
 
@@ -98,13 +98,28 @@ test-frontend: ## Проверки только frontend в Docker (FRONTEND_CHE
 	$(COMPOSE_TEST) run --rm --build frontend
 	$(COMPOSE_TEST) down -v --remove-orphans
 
-lint: ## Линтеры, форматирование и проверка типов в Docker
+lint: ## Линтеры, форматирование и проверка типов в Docker (канон)
 	@test -f environments/docker/test/.env || $(MAKE) env-init
 	BACKEND_CHECK_MODE=lint $(COMPOSE_TEST) run --rm --build backend
 	BACKEND_CHECK_MODE=types $(COMPOSE_TEST) run --rm backend
 	FRONTEND_CHECK_MODE=lint $(COMPOSE_TEST) run --rm --build frontend
 	FRONTEND_CHECK_MODE=types $(COMPOSE_TEST) run --rm frontend
 	$(COMPOSE_TEST) down -v --remove-orphans
+
+lint-host-backend: ## Линт/типы backend на хосте (uv: ruff, mypy, pyright)
+	cd backend && uv sync --frozen --extra dev
+	cd backend && uv run ruff check app tests alembic
+	cd backend && uv run ruff format --check app tests alembic
+	cd backend && uv run mypy app tests alembic
+	cd backend && uv run pyright --project pyrightconfig.json --pythonpath .venv/bin/python
+
+lint-host-frontend: ## Линт/типы frontend на хосте (eslint, prettier, tsc)
+	cd frontend && npm ci
+	cd frontend && npm run lint
+	cd frontend && npm run format:check
+	cd frontend && npm run typecheck
+
+lint-host: lint-host-backend lint-host-frontend ## Быстрый линт на хосте (параллельный путь к make lint)
 
 clamav-smoke: ## Проверить сборку и конфигурацию clamd.conf (AlertExceedsMax, StreamMaxLength) в образе ClamAV
 	$(COMPOSE_TEST) --profile clamav build clamav
