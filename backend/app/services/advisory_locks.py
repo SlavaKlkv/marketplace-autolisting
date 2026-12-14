@@ -6,6 +6,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 import hashlib
 import threading
+from typing import Any
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
@@ -64,6 +65,15 @@ def close_lock_engines() -> None:
         _local_locks.clear()
     for engine in engines:
         engine.dispose()
+
+
+def resolve_lock_database_url(session: Any, fallback_url: str) -> str:
+    """Возвращает URL БД из активной SQLAlchemy-сессии (или fallback_url)."""
+    bind = getattr(session, "bind", None)
+    url = getattr(bind, "url", None)
+    if url is not None and hasattr(url, "render_as_string"):
+        return str(url.render_as_string(hide_password=False))
+    return fallback_url
 
 
 @contextmanager

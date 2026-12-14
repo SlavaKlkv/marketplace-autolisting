@@ -22,6 +22,7 @@ from app.marketplace.woocommerce.adapter import WooCommerceAdapter
 from app.models import MarketplacePublication, ProductCard
 from app.schemas.enums import ApprovalStatus, PublicationStatus
 from app.services import card_versioning as versioning
+from app.services.advisory_locks import advisory_locks, resolve_lock_database_url
 from app.services.marketplace_publishing.draft_builder import build_listing_draft_from_card
 from app.services.marketplace_publishing.images import load_card_images
 from app.services.marketplace_publishing.schemas import BulkCardPublishResult, CardPublicationResult
@@ -141,7 +142,20 @@ def publish_card(
     *,
     idempotency_key: str | None = None,
 ) -> CardPublicationResult:
-    """Публикует одобренную карточку в WooCommerce и сохраняет итог в БД."""
+    """Публикует одобренную карточку в WooCommerce и сохраняет итог в БД под advisory lock."""
+    db_url = resolve_lock_database_url(session, settings.sync_database_url)
+    with advisory_locks(db_url, [str(card_id)], scope="publish"):
+        return _publish_card_locked(session, card_id, adapter, settings, idempotency_key=idempotency_key)
+
+
+def _publish_card_locked(
+    session: Session,
+    card_id: UUID,
+    adapter: WooCommerceAdapter,
+    settings: Settings,
+    *,
+    idempotency_key: str | None = None,
+) -> CardPublicationResult:
     card = versioning.get_latest_card(session, card_id)
     title = _card_title(card)
 

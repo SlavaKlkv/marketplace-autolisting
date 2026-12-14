@@ -277,6 +277,13 @@ def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
             )
         session.commit()
         session.refresh(job)
+    try:
+        from app.config import get_settings
+        from app.services.cancellation import get_cancellation_registry
+
+        get_cancellation_registry(get_settings().redis_url).request_cancel(str(job_id))
+    except Exception:  # noqa: BLE001
+        pass
     return JobResponse(
         id=job.id,
         workflow_status=job.workflow_status,

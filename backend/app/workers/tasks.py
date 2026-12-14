@@ -192,6 +192,19 @@ def process_document_stage(
                     "object_key": object_key,
                 }
             check_job_cancelled(session, UUID(job_id))
+            try:
+                from app.services.cancellation import (
+                    OperationCancelledError,
+                    check_cancelled,
+                    get_cancellation_registry,
+                )
+
+                cancel_check = get_cancellation_registry(settings.redis_url).make_cancel_check(job_id)
+                check_cancelled(cancel_check, stage="process_document_stage", job_id=job_id)
+            except OperationCancelledError:
+                return {"status": "cancelled", "job_id": job_id, "document_id": document_id}
+            except Exception:  # noqa: BLE001
+                pass
             storage = S3StorageService(settings)
             content = storage.get_object_bytes(
                 bucket=settings.s3_quarantine_bucket,

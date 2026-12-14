@@ -73,6 +73,22 @@ class RedisCancellationRegistry:
         return lambda: self.is_cancelled(job_id)
 
 
+_default_memory_registry = RedisCancellationRegistry(redis_client=None)
+
+
+def get_cancellation_registry(redis_url: str | None = None) -> RedisCancellationRegistry:
+    """Возвращает RedisCancellationRegistry (с безопасным fallback на in-memory при недоступном Redis)."""
+    if not redis_url:
+        return _default_memory_registry
+    try:
+        from redis import Redis
+
+        client = Redis.from_url(redis_url, socket_connect_timeout=0.5, socket_timeout=0.5)
+        return RedisCancellationRegistry(redis_client=client)
+    except Exception:  # noqa: BLE001
+        return _default_memory_registry
+
+
 @dataclass
 class BulkRollbackManager[S]:
     """Снимок состояния и детерминированный LIFO-откат для массовых операций над карточками."""
