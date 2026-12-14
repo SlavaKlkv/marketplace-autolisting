@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
@@ -109,6 +110,55 @@ export function AdminJobDetailSection({
   const pagesPagination = useListPagination(pages, PAGES_PER_PAGE, jobId);
   const blocksPagination = useListPagination(blocks, BLOCKS_PER_PAGE, jobId);
 
+  const tabsListRef = useRef<HTMLDivElement | null>(null);
+  const [tabsScroll, setTabsScroll] = useState({ canScrollLeft: false, canScrollRight: false });
+
+  const updateTabsScrollState = useCallback(() => {
+    const el = tabsListRef.current;
+    if (!el) {
+      return;
+    }
+    const maxScrollLeft = el.scrollWidth - el.clientWidth;
+    const canScrollLeft = el.scrollLeft > 2;
+    const canScrollRight = maxScrollLeft - el.scrollLeft > 2;
+    setTabsScroll((prev) =>
+      prev.canScrollLeft === canScrollLeft && prev.canScrollRight === canScrollRight
+        ? prev
+        : { canScrollLeft, canScrollRight },
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = tabsListRef.current;
+    if (!el) {
+      return;
+    }
+    updateTabsScrollState();
+    el.addEventListener('scroll', updateTabsScrollState, { passive: true });
+    window.addEventListener('resize', updateTabsScrollState);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateTabsScrollState) : null;
+    resizeObserver?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', updateTabsScrollState);
+      window.removeEventListener('resize', updateTabsScrollState);
+      resizeObserver?.disconnect();
+    };
+  }, [updateTabsScrollState, jobId]);
+
+  const scrollTabsBy = useCallback((direction: -1 | 1) => {
+    const el = tabsListRef.current;
+    if (!el) {
+      return;
+    }
+    const delta = direction * Math.max(120, Math.round(el.clientWidth * 0.65));
+    if (typeof el.scrollBy === 'function') {
+      el.scrollBy({ left: delta, behavior: 'smooth' });
+    } else {
+      el.scrollLeft += delta;
+    }
+  }, []);
+
   if (!detail) {
     return null;
   }
@@ -170,49 +220,91 @@ export function AdminJobDetailSection({
       </Group>
 
       <Tabs defaultValue="overview" keepMounted={false}>
-        <Tabs.List style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
-          <Tabs.Tab value="overview" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
-            {t('adminTabOverview')}
-          </Tabs.Tab>
-          <Tabs.Tab
-            value="pipeline"
-            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-            rightSection={
-              <Badge
-                size="xs"
-                variant="light"
-                color={detail.issues.length > 0 ? 'red' : 'gray'}
-                style={{ flexShrink: 0 }}
-              >
-                {detail.stages.length + detail.issues.length}
-              </Badge>
-            }
-          >
-            {t('adminTabPipeline')}
-          </Tabs.Tab>
-          <Tabs.Tab
-            value="extracted"
-            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-            rightSection={
-              <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
-                {prices.length + evidence.length}
-              </Badge>
-            }
-          >
-            {t('adminTabExtracted')}
-          </Tabs.Tab>
-          <Tabs.Tab
-            value="document"
-            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-            rightSection={
-              <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
-                {pages.length + blocks.length}
-              </Badge>
-            }
-          >
-            {t('adminTabDocument')}
-          </Tabs.Tab>
-        </Tabs.List>
+        <div className="mp-tabs-scroll-wrap">
+          {tabsScroll.canScrollLeft && (
+            <button
+              type="button"
+              className="mp-tabs-scroll-btn mp-tabs-scroll-btn--left"
+              aria-label={t('adminTabsScrollLeft')}
+              onClick={() => scrollTabsBy(-1)}
+            >
+              <span className="mp-tabs-scroll-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M10 3.5L5.5 8L10 12.5"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </button>
+          )}
+          <Tabs.List ref={tabsListRef} className="mp-tabs-scroll-list">
+            <Tabs.Tab value="overview" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+              {t('adminTabOverview')}
+            </Tabs.Tab>
+            <Tabs.Tab
+              value="pipeline"
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              rightSection={
+                <Badge
+                  size="xs"
+                  variant="light"
+                  color={detail.issues.length > 0 ? 'red' : 'gray'}
+                  style={{ flexShrink: 0 }}
+                >
+                  {detail.stages.length + detail.issues.length}
+                </Badge>
+              }
+            >
+              {t('adminTabPipeline')}
+            </Tabs.Tab>
+            <Tabs.Tab
+              value="extracted"
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              rightSection={
+                <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
+                  {prices.length + evidence.length}
+                </Badge>
+              }
+            >
+              {t('adminTabExtracted')}
+            </Tabs.Tab>
+            <Tabs.Tab
+              value="document"
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              rightSection={
+                <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
+                  {pages.length + blocks.length}
+                </Badge>
+              }
+            >
+              {t('adminTabDocument')}
+            </Tabs.Tab>
+          </Tabs.List>
+          {tabsScroll.canScrollRight && (
+            <button
+              type="button"
+              className="mp-tabs-scroll-btn mp-tabs-scroll-btn--right"
+              aria-label={t('adminTabsScrollRight')}
+              onClick={() => scrollTabsBy(1)}
+            >
+              <span className="mp-tabs-scroll-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M6 3.5L10.5 8L6 12.5"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </button>
+          )}
+        </div>
 
         <Tabs.Panel value="overview" pt="sm">
           <Stack gap="md">

@@ -62,6 +62,16 @@ export const adminKeys = {
     en: 'Document',
     'zh-CN': '文档',
   },
+  adminTabsScrollLeft: {
+    ru: 'Прокрутить вкладки влево',
+    en: 'Scroll tabs left',
+    'zh-CN': '向左滚动标签',
+  },
+  adminTabsScrollRight: {
+    ru: 'Прокрутить вкладки вправо',
+    en: 'Scroll tabs right',
+    'zh-CN': '向右滚动标签',
+  },
   adminRestartFailed: {
     ru: 'Повторить с ошибками',
     en: 'Retry failed steps',
