@@ -32,18 +32,21 @@ class ChatSessionStore:
         self._lock = threading.Lock()
         self._by_chat: dict[int, ChatContext] = {}
 
+    def _get_unlocked(self, chat_id: int) -> ChatContext:
+        ctx = self._by_chat.get(chat_id)
+        if ctx is None:
+            ctx = ChatContext()
+            self._by_chat[chat_id] = ctx
+        return ctx
+
     def get(self, chat_id: int) -> ChatContext:
         with self._lock:
-            ctx = self._by_chat.get(chat_id)
-            if ctx is None:
-                ctx = ChatContext()
-                self._by_chat[chat_id] = ctx
-            return ctx
+            return self._get_unlocked(chat_id)
 
     def try_acquire(self, chat_id: int, *, ttl_s: float = 120.0) -> bool:
         """Один тяжёлый сценарий на чат."""
         with self._lock:
-            ctx = self.get(chat_id)
+            ctx = self._get_unlocked(chat_id)
             now = time.monotonic()
             if ctx.lock_until > now:
                 return False
@@ -52,7 +55,7 @@ class ChatSessionStore:
 
     def release(self, chat_id: int) -> None:
         with self._lock:
-            self.get(chat_id).lock_until = 0.0
+            self._get_unlocked(chat_id).lock_until = 0.0
 
     def remember_job(self, chat_id: int, job_id: UUID) -> str:
         from app.channels.telegram_keyboards import short_job_id

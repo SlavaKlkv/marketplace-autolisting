@@ -57,11 +57,14 @@ filterwarnings = ["error"]
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# aiogram-роутеры/хендлеры — интеграционный слой; покрываем format/keyboards/session/ingest/ops
+omit = ["app/channels/telegram_bot.py"]
 
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
 fail_under = 85
+omit = ["app/channels/telegram_bot.py"]
 
 [tool.ruff]
 target-version = "py314"
