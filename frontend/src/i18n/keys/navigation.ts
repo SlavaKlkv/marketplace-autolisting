@@ -200,4 +200,29 @@ export const navigationKeys = {
     en: 'Back to upload',
     'zh-CN': '返回上传',
   },
+  errorBoundaryEyebrow: {
+    ru: 'Ошибка рендеринга',
+    en: 'Render error',
+    'zh-CN': '渲染错误',
+  },
+  errorBoundaryTitle: {
+    ru: 'Произошла ошибка интерфейса',
+    en: 'Something went wrong in the interface',
+    'zh-CN': '界面发生错误',
+  },
+  errorBoundaryFallback: {
+    ru: 'Неизвестная ошибка интерфейса',
+    en: 'Unknown interface error',
+    'zh-CN': '未知界面错误',
+  },
+  errorBoundaryReload: {
+    ru: 'Перезагрузить',
+    en: 'Reload',
+    'zh-CN': '重新加载',
+  },
+  errorBoundaryContinue: {
+    ru: 'Попробовать продолжить',
+    en: 'Try to continue',
+    'zh-CN': '尝试继续',
+  },
 } satisfies LocaleDictionary;
