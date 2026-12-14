@@ -244,14 +244,7 @@ export function BulkEditModal({
                               <Text size="xs" c="dimmed" fw={500}>
                                 {fieldLabels[d.field] ?? d.field}
                               </Text>
-                              <Text
-                                size="xs"
-                                c="dimmed"
-                                style={{
-                                  opacity: 0.65,
-                                  textDecoration: 'line-through',
-                                }}
-                              >
+                              <Text size="xs" c="dimmed" style={{ opacity: 0.65 }}>
                                 {String(d.before ?? '—')}
                               </Text>
                               <Text size="xs" fw={500}>
