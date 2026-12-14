@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from app.database import create_sync_engine_and_session
 from app.workers.celery_app import celery_app
 from app.workers.stages.document import run_process_document_stage
 from app.workers.stages.finalize import run_finalize_job_products
 from app.workers.stages.helpers import _finish_document, _pause_for_ai_decision
 from app.workers.stages.reconcile import run_reconcile_stale_stage_runs
 from app.workers.stages.resume import run_resume_card_generation_stage
+from app.workers.worker_db import get_worker_sync_session_factory
 
 __all__ = [
     "_finish_document",
     "_pause_for_ai_decision",
-    "create_sync_engine_and_session",
+    "get_worker_sync_session_factory",
     "finalize_job_products",
     "process_document_stage",
     "reconcile_stale_stage_runs",

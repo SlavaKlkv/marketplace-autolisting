@@ -1,8 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
-import { useAdminWorkspace } from './useAdminWorkspace';
+import { AdminWorkspaceProvider, useAdminWorkspace } from './useAdminWorkspace';
+
+function adminWrapper({ children }: { children: ReactNode }) {
+  return <AdminWorkspaceProvider>{children}</AdminWorkspaceProvider>;
+}
 
 const fetchAdminJobs = vi.fn();
 const fetchAdminJob = vi.fn();
@@ -46,7 +51,7 @@ describe('useAdminWorkspace', () => {
     fetchAdminJobs.mockResolvedValue([
       { id: 'job-1', workflow_status: 'DONE', processing_outcome: 'OK' },
     ]);
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
 
     act(() => {
       result.current.setActor('ops');
@@ -78,7 +83,7 @@ describe('useAdminWorkspace', () => {
       restarted: [{ id: 's1', stage_name: 'parse', attempt: 2 }],
     });
 
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
     await act(async () => {
       await result.current.openJob('job-1');
     });
@@ -108,7 +113,7 @@ describe('useAdminWorkspace', () => {
     const { ApiError } = await import('../api/client');
     fetchAdminJobs.mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', 'нет доступа'));
 
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
     await act(async () => {
       await result.current.loadJobs();
     });
@@ -125,7 +130,7 @@ describe('useAdminWorkspace', () => {
     fetchAdminEvidence.mockResolvedValue([]);
     fetchAdminPrices.mockResolvedValue([]);
 
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
 
     let openPromise!: Promise<void>;
     act(() => {

@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator, Iterator
 
 from fastapi import Depends, Request
+from sqlalchemy import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,7 @@ _async_engine = None
 _async_session_factory = None
 _sync_engine = None
 _sync_session_factory = None
+_bound_sync_url: str | None = None
 
 
 def _ensure_async(settings: Settings) -> None:
@@ -22,9 +24,20 @@ def _ensure_async(settings: Settings) -> None:
 
 
 def _ensure_sync(settings: Settings) -> None:
-    global _sync_engine, _sync_session_factory
-    if _sync_session_factory is None:
-        _sync_engine, _sync_session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    global _sync_engine, _sync_session_factory, _bound_sync_url
+    url = settings.sync_database_url
+    if _sync_session_factory is None or _bound_sync_url != url:
+        if _sync_engine is not None:
+            _sync_engine.dispose()
+        _sync_engine, _sync_session_factory = create_sync_engine_and_session(url)
+        _bound_sync_url = url
+
+
+def borrow_sync_engine(settings: Settings) -> Engine:
+    """Возвращает process-level sync engine без создания нового пула (health и прочие пробы)."""
+    _ensure_sync(settings)
+    assert _sync_engine is not None
+    return _sync_engine
 
 
 async def get_async_session(settings: Settings = Depends(get_settings)) -> AsyncIterator[AsyncSession]:

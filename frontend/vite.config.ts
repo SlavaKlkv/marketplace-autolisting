@@ -3,12 +3,30 @@ import { defineConfig } from 'vitest/config';
 
 const backendProxyTarget = process.env.VITE_BACKEND_PROXY_TARGET || 'http://localhost:8000';
 const s3ProxyTarget = process.env.VITE_S3_PROXY_TARGET || 'http://127.0.0.1:9000';
-const s3ProxyHost = new URL(
-  process.env.VITE_S3_PUBLIC_ENDPOINT || 'http://127.0.0.1:9000',
-).host;
+const s3ProxyHost = new URL(process.env.VITE_S3_PUBLIC_ENDPOINT || 'http://127.0.0.1:9000').host;
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) {
+            return;
+          }
+          if (id.includes('@mantine')) {
+            return 'mantine';
+          }
+          if (id.includes('@tanstack/react-query')) {
+            return 'react-query';
+          }
+          if (id.includes('react-dom') || /\/node_modules\/react\//.test(id)) {
+            return 'react';
+          }
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

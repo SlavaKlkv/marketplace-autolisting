@@ -102,17 +102,22 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
     for page in pages_rows:
         pages_by_doc.setdefault(page.source_document_id, []).append(page)
 
-    evidence_rows = list(
-        session.execute(
-            select(FieldEvidence).where(
-                FieldEvidence.processing_job_id == card.processing_job_id,
-                FieldEvidence.source_document_id.in_(doc_ids),
-            )
-        ).scalars()
+    entity_ids = [eid for eid in (card.product_id, card.variant_id) if eid is not None]
+    evidence_stmt = select(FieldEvidence).where(
+        FieldEvidence.processing_job_id == card.processing_job_id,
+        FieldEvidence.source_document_id.in_(doc_ids),
     )
-    entity_ids = {eid for eid in (card.product_id, card.variant_id) if eid is not None}
-    linked_evidence = [ev for ev in evidence_rows if ev.linked_entity_id in entity_ids] if entity_ids else []
-    scoped_evidence = linked_evidence if linked_evidence else evidence_rows
+    if entity_ids:
+        evidence_rows = list(
+            session.execute(evidence_stmt.where(FieldEvidence.linked_entity_id.in_(entity_ids))).scalars()
+        )
+        if not evidence_rows:
+            evidence_rows = list(session.execute(evidence_stmt).scalars())
+        linked_evidence = evidence_rows
+    else:
+        evidence_rows = list(session.execute(evidence_stmt).scalars())
+        linked_evidence = []
+    scoped_evidence = evidence_rows
 
     evidence_by_doc: dict[UUID, list[FieldEvidence]] = {}
     for ev in scoped_evidence:

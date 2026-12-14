@@ -166,17 +166,23 @@ class RedisCancellationRegistry:
 
 
 _default_memory_registry = RedisCancellationRegistry(redis_client=None)
+_redis_registry: RedisCancellationRegistry | None = None
+_redis_registry_url: str | None = None
 
 
 def get_cancellation_registry(redis_url: str | None = None) -> RedisCancellationRegistry:
     """Возвращает RedisCancellationRegistry (с безопасным fallback на in-memory при недоступном Redis)."""
+    global _redis_registry, _redis_registry_url
     if not redis_url:
         return _default_memory_registry
     try:
-        from redis import Redis
+        from app.services.redis_client import get_redis_client
 
-        client = Redis.from_url(redis_url, socket_connect_timeout=0.5, socket_timeout=0.5)
-        return RedisCancellationRegistry(redis_client=client)
+        if _redis_registry is None or _redis_registry_url != redis_url:
+            client = get_redis_client(redis_url, socket_connect_timeout=0.5, socket_timeout=0.5)
+            _redis_registry = RedisCancellationRegistry(redis_client=client)
+            _redis_registry_url = redis_url
+        return _redis_registry
     except Exception:  # noqa: BLE001
         return _default_memory_registry
 

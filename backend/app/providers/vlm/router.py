@@ -77,6 +77,7 @@ class ResilientVisionRouter:
         discover_free: bool = True,
         auto_free_fallback: bool = True,
         models_cache_seconds: int = 900,
+        models_redis_url: str | None = None,
         timeout_seconds: float = 60.0,
         cooldown_seconds: float = 30.0,
         timeout_cooldown_seconds: float = 90.0,
@@ -119,6 +120,7 @@ class ResilientVisionRouter:
                 api_key=self._openrouter_key,
                 models_url=_derive_openrouter_models_url(openrouter_url),
                 cache_seconds=models_cache_seconds,
+                models_redis_url=models_redis_url,
             )
             if self._openrouter_key and discover_free
             else None

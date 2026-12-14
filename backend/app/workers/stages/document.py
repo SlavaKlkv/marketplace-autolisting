@@ -5,7 +5,6 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.config import get_settings
-from app.database import create_sync_engine_and_session
 from app.logging_config import bind_log_context, clear_log_context, get_logger
 from app.models import ProcessingJob, SourceDocument
 from app.parsers.factory import build_parser_registry
@@ -15,6 +14,7 @@ from app.services.job_pipeline import continue_after_parse
 from app.services.job_pipeline.stages import JobCancelled, check_job_cancelled
 from app.services.s3 import S3StorageService
 from app.workers.stages.helpers import _finish_document
+from app.workers.worker_db import get_worker_sync_session_factory
 
 logger = get_logger(__name__)
 
@@ -29,7 +29,7 @@ def run_process_document_stage(
 ) -> dict[str, str]:
     """`source_parse`, затем подготовка карточек до READY_FOR_REVIEW (без publish)."""
     settings = get_settings()
-    engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    _, session_factory = get_worker_sync_session_factory()
     clear_log_context()
     bind_log_context(job_id=job_id, document_id=document_id, resume_attempt=resume_attempt, file_round=round_number)
     logger.info("process_document_stage_started", object_key=object_key)
@@ -145,4 +145,3 @@ def run_process_document_stage(
         return {"status": "failed", "job_id": job_id, "document_id": document_id}
     finally:
         clear_log_context()
-        engine.dispose()

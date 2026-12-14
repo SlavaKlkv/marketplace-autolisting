@@ -3,13 +3,23 @@
 from typing import Any
 
 from celery import Celery
-from celery.signals import setup_logging
+from celery.signals import setup_logging, worker_process_shutdown
 
 from app.config import get_settings
 from app.logging_config import configure_logging
 
 QUEUE_CATALOG_PROCESSING = "catalog_processing"
 QUEUE_MODEL_IO = "model_io"
+
+
+@worker_process_shutdown.connect
+def _dispose_worker_resources(**_kwargs: Any) -> None:
+    """Освобождает пулы БД и Redis при завершении дочернего процесса воркера."""
+    from app.services.redis_client import close_redis_clients
+    from app.workers.worker_db import dispose_worker_sync_engine
+
+    dispose_worker_sync_engine()
+    close_redis_clients()
 
 
 @setup_logging.connect

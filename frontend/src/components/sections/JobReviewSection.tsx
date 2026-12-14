@@ -16,7 +16,8 @@ import { ListPagination } from '../ListPagination';
 import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
 import { BulkEditModal } from './BulkEditModal';
 import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
-import { JobProgressHeader } from './JobProgressHeader';
+import { JobReviewLiveProgressHeader } from './JobReviewLiveProgressHeader';
+import { useOptionalJobWorkspace } from '../../hooks/useJobWorkspace';
 import { JobToolsPanel } from './JobToolsPanel';
 
 import {
@@ -32,7 +33,8 @@ import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/sta
 const CARDS_PER_PAGE = 10;
 
 interface JobReviewSectionProps {
-  progress: JobProgress | null;
+  /** Override for tests; live updates use JobWorkspace context when omitted. */
+  progress?: JobProgress | null;
   cards: CardSummary[];
   selectedIds: string[];
   onToggleSelection: (cardId: string, checked: boolean) => void;
@@ -81,37 +83,39 @@ export function JobReviewSection({
   onJobUpdated,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
+  const workspace = useOptionalJobWorkspace();
+  const structuralProgress = progress !== undefined ? progress : (workspace?.progress ?? null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const cardsRegionId = useId();
-  const currentJobId = progress?.job_id ?? null;
-  const isTerminal = progress?.is_terminal ?? false;
+  const currentJobId = structuralProgress?.job_id ?? null;
+  const isTerminal = structuralProgress?.is_terminal ?? false;
   const qualityDataSignature = useMemo(() => {
-    const progressPart = progress
+    const progressPart = structuralProgress
       ? [
-          progress.workflow_status,
-          progress.processing_outcome,
-          progress.stages_succeeded,
-          progress.stages_failed,
-          progress.stages_running,
-          progress.percent,
-          progress.cards_total,
-          progress.cards_approved,
-          progress.is_terminal ? '1' : '0',
-          progress.ai_provider_rounds ?? 0,
+          structuralProgress.workflow_status,
+          structuralProgress.processing_outcome,
+          structuralProgress.stages_succeeded,
+          structuralProgress.stages_failed,
+          structuralProgress.stages_running,
+          structuralProgress.cards_total,
+          structuralProgress.cards_approved,
+          structuralProgress.is_terminal ? '1' : '0',
+          structuralProgress.ai_provider_rounds ?? 0,
         ].join(':')
       : '';
     const cardsPart = cards
       .map((card) => `${card.card_id}:${card.approval_status}:${card.version}`)
       .join(',');
     return `${progressPart}|${cardsPart}`;
-  }, [progress, cards]);
+  }, [structuralProgress, cards]);
 
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
-  const isCancelled = progress?.workflow_status === 'CANCELLED';
-  const isFinishedEmpty = Boolean(progress?.is_terminal) && cards.length === 0 && !isCancelled;
+  const isCancelled = structuralProgress?.workflow_status === 'CANCELLED';
+  const isFinishedEmpty =
+    Boolean(structuralProgress?.is_terminal) && cards.length === 0 && !isCancelled;
   const isWaitingCards = cards.length === 0 && !isFinishedEmpty;
   const totalPages = Math.max(1, Math.ceil(cards.length / pageSize));
 
@@ -144,8 +148,8 @@ export function JobReviewSection({
   return (
     <div className="mp-surface" style={{ padding: '24px' }}>
       <Stack gap="md">
-        <JobProgressHeader
-          progress={progress}
+        <JobReviewLiveProgressHeader
+          progressOverride={progress}
           cardsCount={cards.length}
           isCancelled={isCancelled}
           isWaitingCards={isWaitingCards}
@@ -399,7 +403,7 @@ export function JobReviewSection({
             durationMs={STATUS_BANNER_LONG_MS}
             resetKey={`${currentJobId ?? 'empty'}-empty`}
           />
-        ) : !progress ? (
+        ) : !structuralProgress ? (
           <Text size="sm" c="dimmed">
             {t('reviewEmpty')}
           </Text>
