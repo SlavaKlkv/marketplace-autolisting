@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 import json
 import logging
@@ -377,10 +377,26 @@ class ResilientTextRouter:
             )
         raise ProviderCycleExhausted("Все модели завершились ошибкой в текущем цикле") from last_exc
 
-    def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Пробует модели по приоритету; при ошибке переходит к следующей и отправляет сбойную на cooldown."""
+    def generate_structured(
+        self,
+        *,
+        prompt: str,
+        schema_name: str,
+        payload: dict[str, Any],
+        budget_reserve_fn: Callable[[Any], None] | None = None,
+        timeout_budget_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Пробует модели по приоритету; при передаче budget_reserve_fn использует ModelRing."""
         if not self._candidates:
             raise ValueError("Нет доступных текстовых провайдеров")
+        if budget_reserve_fn is not None:
+            return self.generate_structured_via_ring(
+                prompt=prompt,
+                schema_name=schema_name,
+                payload=payload,
+                budget_reserve_fn=budget_reserve_fn,
+                timeout_budget_s=timeout_budget_s,
+            )
         if self._external_client is not None:
             return self._run_with_client(
                 self._external_client,
@@ -390,6 +406,45 @@ class ResilientTextRouter:
             )
         with httpx.Client(timeout=self._timeout_seconds) as client:
             return self._run_with_client(client, prompt=prompt, schema_name=schema_name, payload=payload)
+
+    def generate_structured_via_ring(
+        self,
+        *,
+        prompt: str,
+        schema_name: str,
+        payload: dict[str, Any],
+        budget_reserve_fn: Callable[[Any], None] | None = None,
+        timeout_budget_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Выполняет структурированный LLM-вызов через ModelRing с health-state, cooldown и ai_budget."""
+        if not self._candidates:
+            raise ValueError("Нет доступных текстовых провайдеров")
+        ring = self.build_model_ring()
+        candidates_by_key = {f"{c.provider}/{c.model}": c for c in self._candidates}
+
+        def _invoke(client: httpx.Client) -> dict[str, Any]:
+            def _call_slot(slot: Any) -> dict[str, Any]:
+                candidate = candidates_by_key[slot.full_name]
+                return self._call_candidate(
+                    candidate,
+                    client=client,
+                    prompt=prompt,
+                    schema_name=schema_name,
+                    payload=payload,
+                )
+
+            ring_result = ring.execute(
+                _call_slot,
+                budget_reserve_fn=budget_reserve_fn,
+                timeout_budget_s=timeout_budget_s,
+            )
+            result: dict[str, Any] = ring_result.value
+            return result
+
+        if self._external_client is not None:
+            return _invoke(self._external_client)
+        with httpx.Client(timeout=self._timeout_seconds) as client:
+            return _invoke(client)
 
     def build_model_ring(self, *, cooldown_s: float = 60.0) -> Any:
         """Строит ModelRing из сконфигурированных кандидатов роутера."""
