@@ -23,7 +23,7 @@ from app.providers.page_fetcher import PolicyPageFetcher
 from app.providers.text_router import ResilientTextRouter
 from app.providers.usage import drain_provider_usage
 from app.providers.web_search import build_search_provider
-from app.schemas.enums import StageRunStatus
+from app.schemas.enums import StageRunStatus, WorkflowStatus
 from app.services.ai_budget import AIBudgetService
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
@@ -349,36 +349,81 @@ def generate_cards_for_job(
     }
     seen_ambiguity_keys: set[tuple[str, str, str]] = set()
     created_cards: list[ProductCard] = []
+    from app.services.cancellation import (
+        OperationCancelledError,
+        OperationPausedError,
+        OperationStoppedError,
+        get_cancellation_registry,
+    )
+
+    control_registry = get_cancellation_registry(settings.redis_url)
+
+    def _check_lifecycle() -> None:
+        control_registry.check_control_flags(str(job_id), "card_content")
+        session.refresh(job, attribute_names=["workflow_status"])
+        if job.workflow_status == WorkflowStatus.CANCELLED.value:
+            raise OperationCancelledError(stage="card_content", job_id=str(job_id))
+        if job.workflow_status == WorkflowStatus.PAUSED.value:
+            raise OperationPausedError(stage="card_content", job_id=str(job_id))
+
     # Два сетевых запроса одновременно; запись в БД остаётся последовательной.
     concurrency = 2 if provider is not None else 1
-    with ThreadPoolExecutor(max_workers=concurrency) as executor:
-        for offset in range(0, total_cards, concurrency):
-            batch = prepared_targets[offset : offset + concurrency]
-            futures = [executor.submit(prepare_card, target) for target in batch]
-            for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
-                product_id, variant_id, _, _ = target
-                generated_card, locales = future.result()
-                card = create_card(
-                    session,
-                    processing_job_id=job_id,
-                    contract=generated_card.card,
-                    locales=locales,
-                    product_id=product_id,
-                    variant_id=variant_id,
-                )
-                created_cards.append(card)
-                _create_ambiguity_review_items(
-                    session,
-                    job_id=job_id,
-                    card=card,
-                    ambiguities=ambiguities_by_product.get(product_id, []),
-                    seen_keys=seen_ambiguity_keys,
-                )
-                budget = AIBudgetService(session)
-                for usage in drain_provider_usage(provider):
-                    budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)
-                card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
-                commit_if_enabled(session, commit_progress)
+    try:
+        with ThreadPoolExecutor(max_workers=concurrency) as executor:
+            for offset in range(0, total_cards, concurrency):
+                _check_lifecycle()
+                batch = prepared_targets[offset : offset + concurrency]
+                futures = [executor.submit(prepare_card, target) for target in batch]
+                for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
+                    product_id, variant_id, _, _ = target
+                    generated_card, locales = future.result()
+                    card = create_card(
+                        session,
+                        processing_job_id=job_id,
+                        contract=generated_card.card,
+                        locales=locales,
+                        product_id=product_id,
+                        variant_id=variant_id,
+                    )
+                    created_cards.append(card)
+                    _create_ambiguity_review_items(
+                        session,
+                        job_id=job_id,
+                        card=card,
+                        ambiguities=ambiguities_by_product.get(product_id, []),
+                        seen_keys=seen_ambiguity_keys,
+                    )
+                    budget = AIBudgetService(session)
+                    for usage in drain_provider_usage(provider):
+                        budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)
+                    card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
+                    commit_if_enabled(session, commit_progress)
+    except OperationPausedError:
+        finish_stage(
+            card_run,
+            status=StageRunStatus.PAUSED,
+            checkpoint={"items_done": len(created_cards), "items_total": total_cards, "cards": len(created_cards)},
+        )
+        commit_if_enabled(session, commit_progress)
+        raise
+    except OperationStoppedError:
+        card_run.error_code = "STOPPED_BY_USER"
+        finish_stage(
+            card_run,
+            status=StageRunStatus.SUCCEEDED if created_cards else StageRunStatus.FAILED,
+            checkpoint={"items_done": len(created_cards), "items_total": total_cards, "cards": len(created_cards)},
+        )
+        commit_if_enabled(session, commit_progress)
+        raise
+    except OperationCancelledError:
+        card_run.error_code = "CANCELLED"
+        finish_stage(
+            card_run,
+            status=StageRunStatus.FAILED,
+            checkpoint={"items_done": len(created_cards), "items_total": total_cards, "cards": len(created_cards)},
+        )
+        commit_if_enabled(session, commit_progress)
+        raise
 
     cards_count = len(created_cards)
     session.refresh(job, attribute_names=["workflow_status"])

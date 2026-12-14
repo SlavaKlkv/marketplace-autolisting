@@ -27,6 +27,36 @@ class OperationCancelledError(AppError):
         self.job_id = job_id
 
 
+class OperationPausedError(AppError):
+    """Операция кооперативно поставлена на паузу пользователем."""
+
+    def __init__(self, stage: str, job_id: str | None = None) -> None:
+        super().__init__(
+            code="operation_paused",
+            message=f"Операция поставлена на паузу на этапе '{stage}'.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+        self.stage = stage
+        self.job_id = job_id
+
+
+class OperationStoppedError(AppError):
+    """Операция кооперативно остановлена с сохранением уже полученного результата."""
+
+    def __init__(self, stage: str, job_id: str | None = None) -> None:
+        super().__init__(
+            code="operation_stopped",
+            message=f"Операция остановлена на этапе '{stage}'.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+        self.stage = stage
+        self.job_id = job_id
+
+
 def check_cancelled(cancel_check: CancelCheck | None, stage: str, *, job_id: str | None = None) -> None:
     """Проверяет флаг отмены и выбрасывает OperationCancelledError при запросе остановки."""
     if cancel_check is not None and cancel_check():
@@ -45,28 +75,90 @@ class RedisCancellationRegistry:
     def key_for(job_id: str) -> str:
         return f"job:{job_id}:cancel"
 
+    @staticmethod
+    def pause_key_for(job_id: str) -> str:
+        return f"job:{job_id}:pause"
+
+    @staticmethod
+    def stop_key_for(job_id: str) -> str:
+        return f"job:{job_id}:stop"
+
+    def _set_flag(self, key: str) -> None:
+        if self._redis is not None:
+            try:
+                self._redis.set(key, "1", ex=self._ttl_seconds)
+                return
+            except Exception:  # noqa: BLE001
+                pass
+        self._memory_flags.add(key)
+
+    def _clear_flag(self, key: str) -> None:
+        if self._redis is not None:
+            try:
+                self._redis.delete(key)
+                return
+            except Exception:  # noqa: BLE001
+                pass
+        self._memory_flags.discard(key)
+
+    def _has_flag(self, key: str) -> bool:
+        if self._redis is not None:
+            try:
+                return bool(self._redis.exists(key))
+            except Exception:  # noqa: BLE001
+                return key in self._memory_flags
+        return key in self._memory_flags
+
     def request_cancel(self, job_id: str) -> None:
         """Выставляет флаг отмены для задачи."""
-        key = self.key_for(job_id)
-        if self._redis is not None:
-            self._redis.set(key, "1", ex=self._ttl_seconds)
-            return
-        self._memory_flags.add(key)
+        self._set_flag(self.key_for(job_id))
 
     def clear_cancel(self, job_id: str) -> None:
         """Сбрасывает флаг отмены (например, при перезапуске задачи)."""
-        key = self.key_for(job_id)
-        if self._redis is not None:
-            self._redis.delete(key)
-            return
-        self._memory_flags.discard(key)
+        self._clear_flag(self.key_for(job_id))
 
     def is_cancelled(self, job_id: str) -> bool:
         """Возвращает True, если для задачи запрошена отмена."""
-        key = self.key_for(job_id)
-        if self._redis is not None:
-            return bool(self._redis.exists(key))
-        return key in self._memory_flags
+        return self._has_flag(self.key_for(job_id))
+
+    def request_pause(self, job_id: str) -> None:
+        """Выставляет флаг паузы для задачи."""
+        self._set_flag(self.pause_key_for(job_id))
+
+    def clear_pause(self, job_id: str) -> None:
+        """Сбрасывает флаг паузы (при возобновлении задачи)."""
+        self._clear_flag(self.pause_key_for(job_id))
+
+    def is_paused(self, job_id: str) -> bool:
+        """Возвращает True, если для задачи запрошена пауза."""
+        return self._has_flag(self.pause_key_for(job_id))
+
+    def request_stop(self, job_id: str) -> None:
+        """Выставляет флаг мягкой полной остановки с сохранением уже созданных карточек."""
+        self._set_flag(self.stop_key_for(job_id))
+
+    def clear_stop(self, job_id: str) -> None:
+        """Сбрасывает флаг остановки."""
+        self._clear_flag(self.stop_key_for(job_id))
+
+    def is_stopped(self, job_id: str) -> bool:
+        """Возвращает True, если для задачи запрошена остановка."""
+        return self._has_flag(self.stop_key_for(job_id))
+
+    def clear_all(self, job_id: str) -> None:
+        """Сбрасывает все управляющие флаги задачи (cancel, pause, stop)."""
+        self.clear_cancel(job_id)
+        self.clear_pause(job_id)
+        self.clear_stop(job_id)
+
+    def check_control_flags(self, job_id: str, stage: str) -> None:
+        """Проверяет управляющие флаги задачи по приоритету: cancel → stop → pause."""
+        if self.is_cancelled(job_id):
+            raise OperationCancelledError(stage=stage, job_id=job_id)
+        if self.is_stopped(job_id):
+            raise OperationStoppedError(stage=stage, job_id=job_id)
+        if self.is_paused(job_id):
+            raise OperationPausedError(stage=stage, job_id=job_id)
 
     def make_cancel_check(self, job_id: str) -> CancelCheck:
         """Создаёт замыкание CancelCheck для проброса в пайплайн/парсер/батч."""

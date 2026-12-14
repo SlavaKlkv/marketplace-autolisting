@@ -5,16 +5,22 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from celery.exceptions import SoftTimeLimitExceeded
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import create_sync_engine_and_session
 from app.logging_config import bind_log_context, clear_log_context, get_logger
-from app.models import ProcessingJob, ProcessingStageRun, Product, SourceDocument
+from app.models import ProcessingJob, ProcessingStageRun, Product, ProductCard, SourceDocument
 from app.parsers.factory import build_parser_registry
 from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
+from app.services.cancellation import (
+    OperationCancelledError,
+    OperationPausedError,
+    OperationStoppedError,
+)
 from app.services.document_parse import parse_source_document
 from app.services.job_pipeline import continue_after_parse
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
@@ -30,6 +36,72 @@ logger = get_logger(__name__)
 
 
 MAX_FILE_ROUNDS = 3
+STALE_GENERATION_MINUTES = 15
+
+
+def _count_job_cards(session: Session, job_id: UUID) -> int:
+    """Возвращает количество уже созданных карточек в задаче."""
+    return int(
+        session.execute(select(func.count(ProductCard.id)).where(ProductCard.processing_job_id == job_id)).scalar_one()
+        or 0
+    )
+
+
+def _finalize_interrupted_job(
+    session: Session,
+    *,
+    job: ProcessingJob,
+    reason_code: str,
+    reason_message: str,
+    cancel_if_empty: bool = False,
+) -> dict[str, str]:
+    """Корректно завершает прерванную задачу: сохраняет готовые карточки или переводит в FAILED/CANCELLED."""
+    cards_count = _count_job_cards(session, job.id)
+    snapshot = dict(job.settings_snapshot or {})
+    snapshot["last_interruption"] = {
+        "code": reason_code,
+        "message": reason_message,
+        "cards_created": cards_count,
+        "at": datetime.now(UTC).isoformat(),
+    }
+    job.settings_snapshot = snapshot
+    if cards_count > 0:
+        job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
+        job.processing_outcome = ProcessingOutcome.COMPLETED_WITH_ERRORS.value
+        job.error_summary = reason_message
+        session.commit()
+        return {"status": "partial_ready", "job_id": str(job.id), "cards": str(cards_count), "reason": reason_code}
+    if cancel_if_empty:
+        job.workflow_status = WorkflowStatus.CANCELLED.value
+        job.processing_outcome = ProcessingOutcome.CANCELLED.value
+        job.error_summary = reason_message
+        session.commit()
+        return {"status": "cancelled", "job_id": str(job.id), "reason": reason_code}
+    job.workflow_status = WorkflowStatus.FAILED.value
+    job.processing_outcome = ProcessingOutcome.FAILED.value
+    job.error_summary = reason_message
+    session.commit()
+    return {"status": "failed", "job_id": str(job.id), "reason": reason_code}
+
+
+def _pause_job_for_user(
+    session: Session,
+    *,
+    job: ProcessingJob,
+    document_id: UUID | None = None,
+) -> dict[str, str]:
+    """Фиксирует кооперативную паузу задачи с сохранением исходного этапа для возобновления."""
+    snapshot = dict(job.settings_snapshot or {})
+    if job.workflow_status != WorkflowStatus.PAUSED.value:
+        snapshot["paused_from_status"] = job.workflow_status
+    if document_id is not None:
+        snapshot["paused_document_id"] = str(document_id)
+    snapshot["paused_at"] = datetime.now(UTC).isoformat()
+    job.settings_snapshot = snapshot
+    job.workflow_status = WorkflowStatus.PAUSED.value
+    job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
+    session.commit()
+    return {"status": "paused", "job_id": str(job.id)}
 
 
 def _lock_job(session: Session, job_id: UUID) -> ProcessingJob:
@@ -157,8 +229,8 @@ def _pause_for_ai_decision(session: Session, *, job_id: UUID, document_id: UUID)
 
 @celery_app.task(
     name="app.workers.tasks.process_document_stage",
-    soft_time_limit=1800,
-    time_limit=1860,
+    soft_time_limit=None,
+    time_limit=None,
 )
 def process_document_stage(
     job_id: str,
@@ -289,7 +361,7 @@ def process_document_stage(
         engine.dispose()
 
 
-@celery_app.task(name="app.workers.tasks.finalize_job_products", soft_time_limit=1800, time_limit=1860)
+@celery_app.task(name="app.workers.tasks.finalize_job_products", soft_time_limit=None, time_limit=None)
 def finalize_job_products(job_id: str) -> dict[str, str]:
     """После всех файлов сопоставляет товары и только затем создаёт карточки."""
     settings = get_settings()
@@ -338,6 +410,29 @@ def finalize_job_products(job_id: str) -> dict[str, str]:
             except ProviderCycleExhausted:
                 _pause_for_ai_decision(session, job_id=job_uuid, document_id=document_id)
                 return {"status": "awaiting_ai", "job_id": job_id}
+            except OperationPausedError:
+                return _pause_job_for_user(session, job=job, document_id=document_id)
+            except OperationStoppedError:
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="STOPPED_BY_USER",
+                    reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+                    cancel_if_empty=True,
+                )
+            except OperationCancelledError:
+                job.workflow_status = WorkflowStatus.CANCELLED.value
+                job.processing_outcome = ProcessingOutcome.CANCELLED.value
+                session.commit()
+                return {"status": "cancelled", "job_id": job_id}
+            except SoftTimeLimitExceeded:
+                logger.warning("finalize_job_products_soft_time_limit", job_id=job_id)
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="SOFT_TIME_LIMIT_EXCEEDED",
+                    reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
+                )
             job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
             job.processing_outcome = (
                 ProcessingOutcome.COMPLETED_WITH_ERRORS.value
@@ -351,7 +446,7 @@ def finalize_job_products(job_id: str) -> dict[str, str]:
         engine.dispose()
 
 
-@celery_app.task(name="app.workers.tasks.resume_card_generation_stage", soft_time_limit=1800, time_limit=1860)
+@celery_app.task(name="app.workers.tasks.resume_card_generation_stage", soft_time_limit=None, time_limit=None)
 def resume_card_generation_stage(
     job_id: str, document_id: str, *, expected_ai_round: int | None = None
 ) -> dict[str, str]:
@@ -386,6 +481,29 @@ def resume_card_generation_stage(
             except ProviderCycleExhausted:
                 _pause_for_ai_decision(session, job_id=UUID(job_id), document_id=UUID(document_id))
                 return {"status": "awaiting_ai_decision", "job_id": job_id, "document_id": document_id}
+            except OperationPausedError:
+                return _pause_job_for_user(session, job=job, document_id=UUID(document_id))
+            except OperationStoppedError:
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="STOPPED_BY_USER",
+                    reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+                    cancel_if_empty=True,
+                )
+            except OperationCancelledError:
+                job.workflow_status = WorkflowStatus.CANCELLED.value
+                job.processing_outcome = ProcessingOutcome.CANCELLED.value
+                session.commit()
+                return {"status": "cancelled", "job_id": job_id, "document_id": document_id}
+            except SoftTimeLimitExceeded:
+                logger.warning("resume_card_generation_soft_time_limit", job_id=job_id)
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="SOFT_TIME_LIMIT_EXCEEDED",
+                    reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
+                )
             session.refresh(job)
             if job.workflow_status != WorkflowStatus.AWAITING_AI_DECISION.value:
                 job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
@@ -536,6 +654,46 @@ def reconcile_stale_stage_runs() -> dict[str, str | int]:
                         job.processing_outcome = ProcessingOutcome.FAILED.value
                         job.error_summary = "Не удалось получить ни одного файла."
                     session.commit()
+
+            # Отслеживание реально зависших задач генерации/матчинга по отсутствию прогресса (heartbeat)
+            stale_gen_cutoff = datetime.now(UTC) - timedelta(minutes=STALE_GENERATION_MINUTES)
+            stalled_jobs = list(
+                session.execute(
+                    select(ProcessingJob).where(
+                        ProcessingJob.workflow_status.in_(
+                            [
+                                WorkflowStatus.GENERATING_CARDS.value,
+                                WorkflowStatus.MATCHING.value,
+                            ]
+                        )
+                    )
+                ).scalars()
+            )
+            for stalled_job in stalled_jobs:
+                runs = list(
+                    session.execute(
+                        select(ProcessingStageRun).where(ProcessingStageRun.processing_job_id == stalled_job.id)
+                    ).scalars()
+                )
+                timestamps = [stalled_job.updated_at] + [r.updated_at for r in runs if r.updated_at is not None]
+                latest_activity = max(
+                    (ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts for ts in timestamps if ts is not None),
+                    default=None,
+                )
+                if latest_activity is None or latest_activity > stale_gen_cutoff:
+                    continue
+                for run in runs:
+                    if run.status == StageRunStatus.RUNNING.value:
+                        run.status = StageRunStatus.FAILED.value
+                        run.finished_at = datetime.now(UTC)
+                        run.error_code = "STALLED_NO_PROGRESS"
+                _finalize_interrupted_job(
+                    session,
+                    job=stalled_job,
+                    reason_code="STALLED_NO_PROGRESS",
+                    reason_message="Генерация остановилась без прогресса; готовые карточки переведены на проверку.",
+                )
+                completed += 1
             return {"status": "checked", "queued": queued, "completed": completed}
     finally:
         engine.dispose()

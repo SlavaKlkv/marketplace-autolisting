@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.v1.job_access import get_processing_job_or_404
@@ -241,24 +241,179 @@ def decide_ai_fallback(
     )
 
 
+_ACTIVE_PROCESS_STATUSES = (
+    WorkflowStatus.DRAFT.value,
+    WorkflowStatus.AWAITING_UPLOAD.value,
+    WorkflowStatus.SCANNING.value,
+    WorkflowStatus.PROCESSING.value,
+    WorkflowStatus.RETRYING_FILES.value,
+    WorkflowStatus.MATCHING.value,
+    WorkflowStatus.WEB_ENRICHMENT.value,
+    WorkflowStatus.GENERATING_CARDS.value,
+    WorkflowStatus.PAUSED.value,
+    WorkflowStatus.AWAITING_CLARIFICATION.value,
+    WorkflowStatus.AWAITING_AI_DECISION.value,
+    WorkflowStatus.EXPORTING.value,
+)
+
+_PAUSABLE_PROCESS_STATUSES = (
+    WorkflowStatus.SCANNING.value,
+    WorkflowStatus.PROCESSING.value,
+    WorkflowStatus.RETRYING_FILES.value,
+    WorkflowStatus.MATCHING.value,
+    WorkflowStatus.WEB_ENRICHMENT.value,
+    WorkflowStatus.GENERATING_CARDS.value,
+)
+
+
+@router.post("/{job_id}/pause", response_model=JobResponse)
+def pause_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
+    """Ставит активную обработку задачи на паузу с возможностью возобновления."""
+    job = get_processing_job_or_404(session, job_id)
+    if job.workflow_status != WorkflowStatus.PAUSED.value:
+        if job.workflow_status not in _PAUSABLE_PROCESS_STATUSES:
+            from app.errors import AppError, ErrorCategory
+
+            raise AppError(
+                code="JOB_NOT_PAUSABLE",
+                message="Задачу нельзя поставить на паузу в текущем статусе.",
+                category=ErrorCategory.BUSINESS_VALIDATION,
+                http_status=409,
+                retryable=False,
+            )
+        snapshot = dict(job.settings_snapshot or {})
+        snapshot["paused_from_status"] = job.workflow_status
+        job.settings_snapshot = snapshot
+        job.workflow_status = WorkflowStatus.PAUSED.value
+        job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
+        session.commit()
+        session.refresh(job)
+    try:
+        from app.config import get_settings
+        from app.services.cancellation import get_cancellation_registry
+
+        get_cancellation_registry(get_settings().redis_url).request_pause(str(job_id))
+    except Exception:  # noqa: BLE001
+        pass
+    return JobResponse(
+        id=job.id,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+        task_description=job.task_description,
+        task_instructions=job.task_instructions,
+    )
+
+
+@router.post("/{job_id}/resume", response_model=JobResponse)
+def resume_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
+    """Возобновляет задачу после паузы."""
+    job = get_processing_job_or_404(session, job_id)
+    if job.workflow_status != WorkflowStatus.PAUSED.value:
+        from app.errors import AppError, ErrorCategory
+
+        raise AppError(
+            code="JOB_NOT_PAUSED",
+            message="Задача не находится на паузе.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+    try:
+        from app.config import get_settings
+        from app.services.cancellation import get_cancellation_registry
+
+        get_cancellation_registry(get_settings().redis_url).clear_all(str(job_id))
+    except Exception:  # noqa: BLE001
+        pass
+    snapshot = dict(job.settings_snapshot or {})
+    target_status = str(snapshot.pop("paused_from_status", WorkflowStatus.GENERATING_CARDS.value))
+    paused_doc_id = snapshot.pop("paused_document_id", None)
+    job.settings_snapshot = snapshot
+    job.workflow_status = target_status
+    job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
+    session.commit()
+    session.refresh(job)
+    if target_status in {WorkflowStatus.GENERATING_CARDS.value, WorkflowStatus.MATCHING.value}:
+        doc_id = paused_doc_id
+        if not doc_id:
+            from app.models import SourceDocument
+
+            first_doc = session.execute(
+                select(SourceDocument.id).where(SourceDocument.processing_job_id == job_id).limit(1)
+            ).scalar_one_or_none()
+            doc_id = str(first_doc) if first_doc is not None else None
+        if doc_id:
+            try:
+                from app.workers.tasks import resume_card_generation_stage
+
+                resume_card_generation_stage.apply_async(args=[str(job_id), doc_id])
+            except Exception:  # noqa: BLE001
+                pass
+    return JobResponse(
+        id=job.id,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+        task_description=job.task_description,
+        task_instructions=job.task_instructions,
+    )
+
+
+@router.post("/{job_id}/stop", response_model=JobResponse)
+def stop_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
+    """Полностью останавливает процесс обработки, сохраняя уже созданные карточки для проверки."""
+    job = get_processing_job_or_404(session, job_id)
+    if job.workflow_status not in _ACTIVE_PROCESS_STATUSES:
+        from app.errors import AppError, ErrorCategory
+
+        raise AppError(
+            code="JOB_NOT_STOPPABLE",
+            message="Обработка уже завершена.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+    try:
+        from app.config import get_settings
+        from app.services.cancellation import get_cancellation_registry
+
+        get_cancellation_registry(get_settings().redis_url).request_stop(str(job_id))
+    except Exception:  # noqa: BLE001
+        pass
+    from sqlalchemy import func
+
+    from app.models import ProductCard
+
+    cards_count = int(
+        session.execute(select(func.count(ProductCard.id)).where(ProductCard.processing_job_id == job_id)).scalar_one()
+        or 0
+    )
+    if cards_count > 0:
+        job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
+        job.processing_outcome = ProcessingOutcome.COMPLETED_WITH_ERRORS.value
+    else:
+        job.workflow_status = WorkflowStatus.CANCELLED.value
+        job.processing_outcome = ProcessingOutcome.CANCELLED.value
+    session.commit()
+    session.refresh(job)
+    return JobResponse(
+        id=job.id,
+        workflow_status=job.workflow_status,
+        processing_outcome=job.processing_outcome,
+        task_description=job.task_description,
+        task_instructions=job.task_instructions,
+    )
+
+
 @router.post("/{job_id}/cancel", response_model=JobResponse)
 def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
-    """Останавливает дальнейшую обработку загруженных документов."""
+    """Отменяет обработку задачи и останавливает дальнейшее выполнение."""
     job = get_processing_job_or_404(session, job_id)
     if job.workflow_status != WorkflowStatus.CANCELLED.value:
         result = session.execute(
             update(ProcessingJob)
             .where(
                 ProcessingJob.id == job_id,
-                ProcessingJob.workflow_status.in_(
-                    (
-                        WorkflowStatus.AWAITING_UPLOAD.value,
-                        WorkflowStatus.SCANNING.value,
-                        WorkflowStatus.PROCESSING.value,
-                        WorkflowStatus.AWAITING_CLARIFICATION.value,
-                        WorkflowStatus.AWAITING_AI_DECISION.value,
-                    )
-                ),
+                ProcessingJob.workflow_status.in_(_ACTIVE_PROCESS_STATUSES),
             )
             .values(
                 workflow_status=WorkflowStatus.CANCELLED.value, processing_outcome=ProcessingOutcome.CANCELLED.value
