@@ -57,7 +57,8 @@ describe('useAdminWorkspace', () => {
 
     expect(fetchAdminJobs).toHaveBeenCalledWith({ actor: 'ops' });
     expect(result.current.jobs).toHaveLength(1);
-    expect(result.current.status).toContain('1');
+    expect(result.current.jobsStatus?.message).toContain('1');
+    expect(result.current.jobsStatus?.tone).toBe('success');
   });
 
   it('открывает задачу и перезапускает failed scope', async () => {
@@ -90,15 +91,17 @@ describe('useAdminWorkspace', () => {
     });
 
     expect(restartFailedScope).toHaveBeenCalledWith('job-1', { scope: 'failed' }, {});
-    // restart после успеха перечитывает job — статус success сбрасывается в openJob
     expect(fetchAdminJob).toHaveBeenCalledTimes(2);
     expect(result.current.selectedJobId).toBe('job-1');
+    expect(result.current.detailStatus?.message).toContain('1');
+    expect(result.current.detailStatus?.tone).toBe('success');
 
     act(() => {
       result.current.closeJob();
     });
     expect(result.current.selectedJobId).toBeNull();
     expect(result.current.detail).toBeNull();
+    expect(result.current.detailStatus).toBeNull();
   });
 
   it('пишет статус при ApiError', async () => {
@@ -109,7 +112,7 @@ describe('useAdminWorkspace', () => {
     await act(async () => {
       await result.current.loadJobs();
     });
-    expect(result.current.status).toBe('нет доступа');
+    expect(result.current.jobsStatus).toEqual({ message: 'нет доступа', tone: 'error' });
   });
 
   it('loadingJobs остаётся false во время openJob', async () => {

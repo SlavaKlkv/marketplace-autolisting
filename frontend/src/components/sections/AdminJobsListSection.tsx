@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
+import { StatusBanner } from '../StatusBanner';
+import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
 
 import type {
   AdminBlock,
@@ -30,6 +32,10 @@ interface AdminJobsListSectionProps {
   qualityReport?: QualityReport | null;
   busy: boolean;
   loadingJobs?: boolean;
+  status?: AdminStatusNotice | null;
+  onDismissStatus?: () => void;
+  detailStatus?: AdminStatusNotice | null;
+  onDismissDetailStatus?: () => void;
   onLoadJobs?: () => void;
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
@@ -47,6 +53,10 @@ export function AdminJobsListSection({
   qualityReport = null,
   busy,
   loadingJobs = false,
+  status = null,
+  onDismissStatus,
+  detailStatus = null,
+  onDismissDetailStatus,
   onLoadJobs,
   onOpenJob,
   onCloseJob,
@@ -101,6 +111,10 @@ export function AdminJobsListSection({
             </Button>
           ) : null}
         </Group>
+
+        {status && onDismissStatus ? (
+          <StatusBanner message={status.message} tone={status.tone} onDismiss={onDismissStatus} />
+        ) : null}
 
         <form
           onSubmit={(event) => {
@@ -226,6 +240,8 @@ export function AdminJobsListSection({
                           blocks={blocks}
                           qualityReport={qualityReport}
                           busy={busy}
+                          status={detailStatus}
+                          onDismissStatus={onDismissDetailStatus}
                           onRestart={onRestart}
                           embedded
                           onCollapse={onCloseJob}
