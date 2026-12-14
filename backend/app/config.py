@@ -112,6 +112,8 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_webapp_url: str = "http://localhost:5173"
     telegram_mode: Literal["polling", "webhook", "disabled"] = "polling"
+    # Лимит скачивания через Bot API getFile (обычно 20 MiB; local Bot API — выше)
+    telegram_bot_download_limit_mib: int = Field(default=20, ge=1)
 
     # Облачные VLM: Gemini API и OpenRouter (приоритетная цепочка с авто-подбором free-моделей)
     gemini_api_key: str = ""

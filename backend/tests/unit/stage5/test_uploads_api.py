@@ -50,9 +50,10 @@ def storage_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.create_upload_session", create_session)
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.presign_multipart_part", presign_part)
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.complete_multipart_upload", complete_multipart)
-    monkeypatch.setattr("app.api.v1.uploads.S3StorageService.validate_quarantine_object", validate)
-    monkeypatch.setattr("app.api.v1.uploads.S3StorageService.get_object_bytes", get_bytes)
-    monkeypatch.setattr("app.api.v1.uploads.ClamAVScanner.scan_bytes", scan)
+    # complete → finalize_quarantine_object
+    monkeypatch.setattr("app.services.upload_finalize.S3StorageService.validate_quarantine_object", validate)
+    monkeypatch.setattr("app.services.upload_finalize.S3StorageService.get_object_bytes", get_bytes)
+    monkeypatch.setattr("app.services.upload_finalize.ClamAVScanner.scan_bytes", scan)
 
     return {
         "create_session": create_session,

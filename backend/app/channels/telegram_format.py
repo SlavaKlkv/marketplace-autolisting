@@ -1,0 +1,208 @@
+"""Форматирование сообщений для Telegram Bot API (HTML)."""
+
+from __future__ import annotations
+
+import html
+import re
+
+TELEGRAM_MESSAGE_LIMIT = 4096
+_TAG_RE = re.compile(r"<[^>]+>")
+_MULTISPACE_RE = re.compile(r"[ \t]+\n")
+_MARKDOWN_BOLD_RE = re.compile(r"\*\*(?=\S)(.+?\S)\*\*|__(?=\S)(.+?\S)__")
+_MARKDOWN_ITALIC_RE = re.compile(r"(?<!\w)\*(?=\S)([^*\n]+?\S)\*(?!\w)|(?<!\w)_(?=\S)([^_\n]+?\S)_(?!\w)")
+_MARKDOWN_CODE_RE = re.compile(r"`([^`\n]+)`")
+_MARKDOWN_LINK_RE = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
+_UNORDERED_LIST_ITEM_RE = re.compile(r"^(\s*)(?:[-*•])\s+(.*\S)\s*$")
+_ORDERED_LIST_ITEM_RE = re.compile(r"^(\s*)(\d+)[.)]\s+(.*\S)\s*$")
+_HEADING_RE = re.compile(r"^#{1,4}\s+(.*\S)\s*$")
+_BLOCKQUOTE_RE = re.compile(r"^>\s?(.*)$")
+_HR_RE = re.compile(r"^(?:---+|\*\*\*+|___+)\s*$")
+_CODE_FENCE_RE = re.compile(r"^```[a-zA-Z0-9_-]*\s*$")
+
+
+def escape_html(text: str) -> str:
+    """Экранирует текст для Telegram HTML без изменения кавычек в атрибутах."""
+    return html.escape(text, quote=False)
+
+
+def format_answer_text(text: str) -> str:
+    """Готовит произвольный текст к чтению в Telegram: заголовки, списки, цитаты, код."""
+    normalized = text.replace("\r\n", "\n").strip()
+    if not normalized:
+        return ""
+    lines = normalized.split("\n")
+    blocks: list[str] = []
+    paragraph_lines: list[str] = []
+    index = 0
+
+    def flush_paragraph() -> None:
+        if paragraph_lines:
+            blocks.append(_format_inline("\n".join(paragraph_lines)))
+            paragraph_lines.clear()
+
+    while index < len(lines):
+        line = lines[index].rstrip()
+        trimmed = line.strip()
+
+        if not trimmed:
+            flush_paragraph()
+            index += 1
+            continue
+
+        if _CODE_FENCE_RE.match(trimmed):
+            flush_paragraph()
+            index += 1
+            code_lines: list[str] = []
+            while index < len(lines) and not _CODE_FENCE_RE.match(lines[index].strip()):
+                code_lines.append(lines[index])
+                index += 1
+            if index < len(lines):
+                index += 1
+            blocks.append(f"<pre>{escape_html(chr(10).join(code_lines))}</pre>")
+            continue
+
+        heading_match = _HEADING_RE.match(trimmed)
+        if heading_match is not None:
+            flush_paragraph()
+            blocks.append(f"<b>{_format_inline(heading_match.group(1))}</b>")
+            index += 1
+            continue
+
+        if _HR_RE.match(trimmed):
+            flush_paragraph()
+            blocks.append("———")
+            index += 1
+            continue
+
+        if _BLOCKQUOTE_RE.match(trimmed):
+            flush_paragraph()
+            quote_lines: list[str] = []
+            while index < len(lines):
+                q_match = _BLOCKQUOTE_RE.match(lines[index].strip())
+                if q_match is None:
+                    break
+                quote_lines.append(q_match.group(1))
+                index += 1
+            blocks.append(f"<blockquote>{_format_inline(chr(10).join(quote_lines))}</blockquote>")
+            continue
+
+        if _match_list_line(line) is not None:
+            flush_paragraph()
+            list_lines: list[str] = []
+            while index < len(lines):
+                item = _match_list_line(lines[index].rstrip())
+                if item is None:
+                    break
+                indent_level = min(len(item[0]) // 2, 3)
+                prefix = "  " * indent_level
+                marker = f"{item[1]}." if item[1] is not None else "•"
+                list_lines.append(f"{prefix}{marker} {_format_inline(item[2])}")
+                index += 1
+            blocks.append("\n".join(list_lines))
+            continue
+
+        paragraph_lines.append(line)
+        index += 1
+
+    flush_paragraph()
+    return "\n\n".join(part for part in blocks if part)
+
+
+def _match_list_line(line: str) -> tuple[str, str | None, str] | None:
+    unordered = _UNORDERED_LIST_ITEM_RE.match(line)
+    if unordered is not None:
+        return unordered.group(1), None, unordered.group(2)
+    ordered = _ORDERED_LIST_ITEM_RE.match(line)
+    if ordered is not None:
+        return ordered.group(1), ordered.group(2), ordered.group(3)
+    return None
+
+
+def _format_inline_plain(text: str) -> str:
+    code_placeholders: list[str] = []
+
+    def replace_code(match: re.Match[str]) -> str:
+        code_placeholders.append(f"<code>{escape_html(match.group(1))}</code>")
+        return f"\x00CODE{len(code_placeholders) - 1}\x00"
+
+    escaped = escape_html(_MARKDOWN_CODE_RE.sub(replace_code, text))
+    escaped = _MARKDOWN_BOLD_RE.sub(lambda m: f"<b>{m.group(1) or m.group(2)}</b>", escaped)
+    escaped = _MARKDOWN_ITALIC_RE.sub(lambda m: f"<i>{m.group(1) or m.group(2)}</i>", escaped)
+    for idx, code_html in enumerate(code_placeholders):
+        escaped = escaped.replace(f"\x00CODE{idx}\x00", code_html)
+    return escaped
+
+
+def _format_inline(text: str) -> str:
+    parts: list[str] = []
+    cursor = 0
+    for match in _MARKDOWN_LINK_RE.finditer(text):
+        start, end = match.span()
+        if start > cursor:
+            parts.append(_format_inline_plain(text[cursor:start]))
+        label = _format_inline_plain(match.group(1))
+        href = html.escape(match.group(2), quote=True)
+        parts.append(f'<a href="{href}">{label}</a>')
+        cursor = end
+    if cursor < len(text):
+        parts.append(_format_inline_plain(text[cursor:]))
+    return "".join(parts)
+
+
+def split_telegram_html(text: str, limit: int = TELEGRAM_MESSAGE_LIMIT) -> list[str]:
+    """Делит HTML по абзацам/строкам, не разрывая незакрытые теги без необходимости."""
+    cleaned = _MULTISPACE_RE.sub("\n", text.strip())
+    if not cleaned:
+        return []
+    if len(cleaned) <= limit:
+        return [cleaned]
+
+    chunks: list[str] = []
+    remaining = cleaned
+    while remaining:
+        if len(remaining) <= limit:
+            chunks.append(remaining)
+            break
+        window = remaining[:limit]
+        split_at = _find_split(window)
+        if split_at <= 0:
+            split_at = _find_split(window, allow_spaces=True)
+        if split_at <= 0:
+            split_at = limit
+        piece = remaining[:split_at].rstrip()
+        if not piece:
+            piece = remaining[:limit]
+            split_at = len(piece)
+        chunks.append(piece)
+        remaining = remaining[split_at:].lstrip()
+    return chunks
+
+
+def html_to_plain(text: str) -> str:
+    """Упрощённый fallback без разметки при ошибке ParseMode."""
+    plain = text.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n")
+    plain = re.sub(r"</p>\s*<p>", "\n\n", plain, flags=re.IGNORECASE)
+    plain = _TAG_RE.sub("", plain)
+    return html.unescape(plain)
+
+
+def _find_split(window: str, *, allow_spaces: bool = False) -> int:
+    if ">" in window and window.rfind("<") > window.rfind(">"):
+        window = window[: window.rfind("<")]
+    for separator in ("\n\n", "\n"):
+        index = window.rfind(separator)
+        if index > 0:
+            return index + len(separator)
+    if allow_spaces:
+        index = window.rfind(" ")
+        if index > 0:
+            return index + 1
+    return 0
+
+
+def truncate_label(text: str, max_len: int = 48) -> str:
+    """Обрезает подпись кнопки до лимита Telegram."""
+    cleaned = " ".join(text.split())
+    if len(cleaned) <= max_len:
+        return cleaned
+    return cleaned[: max_len - 1].rstrip() + "…"
