@@ -59,6 +59,15 @@ export const createJob = (body: {
   expected_files?: number;
 }) => request<JobPayload>('/api/v1/jobs', { method: 'POST', body });
 
+export const pauseJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/pause`, { method: 'POST' });
+
+export const resumeJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/resume`, { method: 'POST' });
+
+export const stopJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/stop`, { method: 'POST' });
+
 export const cancelJob = (jobId: string) =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
 

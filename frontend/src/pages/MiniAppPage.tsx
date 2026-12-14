@@ -5,6 +5,9 @@ import { useTranslation } from 'react-i18next';
 import {
   bulkReviewCards,
   cancelJob,
+  pauseJob,
+  resumeJob,
+  stopJob,
   decideAIFallback,
   mergeCards,
   skipFileRetries,
@@ -217,6 +220,39 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     }
   }, [workspace]);
 
+  const handlePauseProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void pauseJob(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleResumeProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void resumeJob(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleStopProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void stopJob(workspace.jobId)
+      .then(() => workspace.refreshJobData())
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
   const handleCancelProcessing = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
@@ -422,6 +458,9 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
             onOpenCard={workspace.setActiveCardId}
             busy={busy}
             onBulkReview={handleBulkReview}
+            onPauseProcessing={handlePauseProcessing}
+            onResumeProcessing={handleResumeProcessing}
+            onStopProcessing={handleStopProcessing}
             onCancelProcessing={handleCancelProcessing}
             onSkipFileRetries={handleSkipFileRetries}
             onAIDecision={handleAIDecision}

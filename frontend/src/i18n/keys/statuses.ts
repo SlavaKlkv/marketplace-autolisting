@@ -13,6 +13,31 @@ export const statusKeys = {
     en: 'Cancel processing',
     'zh-CN': '取消处理',
   },
+  pauseProcessing: {
+    ru: 'Пауза',
+    en: 'Pause',
+    'zh-CN': '暂停',
+  },
+  resumeProcessing: {
+    ru: 'Продолжить',
+    en: 'Resume',
+    'zh-CN': '继续',
+  },
+  stopProcessing: {
+    ru: 'Остановить',
+    en: 'Stop',
+    'zh-CN': '停止',
+  },
+  wfPausedLabel: {
+    ru: 'На паузе',
+    en: 'Paused',
+    'zh-CN': '已暂停',
+  },
+  wfPausedDesc: {
+    ru: 'Обработка поставлена на паузу. Можно продолжить или остановить с сохранением готовых карточек.',
+    en: 'Processing is paused. You can resume or stop while keeping created cards.',
+    'zh-CN': '处理已暂停。您可以继续处理，或停止并保留已生成的商品卡。',
+  },
   aiDecisionTitle: {
     ru: 'AI временно недоступен',
     en: 'AI is temporarily unavailable',
