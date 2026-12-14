@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     # Stage 4: SAFE_ENRICHMENT — allow/deny-листы доменов (через запятую), поиск и лимиты загрузки
     enrichment_search_api_key: str = ""
     enrichment_search_url: str = "https://api.tavily.com/search"
+    enrichment_searxng_url: str = ""
     enrichment_search_timeout_seconds: float = Field(default=10.0, gt=0)
     enrichment_domain_allowlist: str = ""
     enrichment_domain_denylist: str = ""

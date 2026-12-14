@@ -371,6 +371,15 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  searxng:
+    image: searxng/searxng:latest
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
   caddy:
     profiles: ["vps"]
     image: caddy:2-alpine

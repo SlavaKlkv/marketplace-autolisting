@@ -142,14 +142,24 @@ def test_build_search_provider_wires_rate_limiter() -> None:
     from app.providers.web_search import FallbackSearchProvider
 
     with_redis = build_search_provider(
-        Settings(external_search_enabled=True, enrichment_search_api_key="tvly-1", redis_url="redis://localhost:6379/0")
+        Settings(
+            external_search_enabled=True,
+            enrichment_search_api_key="tvly-1",
+            enrichment_searxng_url="http://searxng:8080/search",
+            redis_url="redis://localhost:6379/0",
+        )
     )
     assert isinstance(with_redis, FallbackSearchProvider)
     assert isinstance(with_redis._primary, TavilySearchProvider)
     assert isinstance(with_redis._primary._rate_limiter, RedisRateLimiter)
 
     without_redis = build_search_provider(
-        Settings(external_search_enabled=True, enrichment_search_api_key="tvly-1", redis_url="")
+        Settings(
+            external_search_enabled=True,
+            enrichment_search_api_key="tvly-1",
+            enrichment_searxng_url="http://searxng:8080/search",
+            redis_url="",
+        )
     )
     assert isinstance(without_redis, FallbackSearchProvider)
     assert isinstance(without_redis._primary, TavilySearchProvider)

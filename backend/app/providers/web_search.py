@@ -1,12 +1,10 @@
-"""Провайдеры внешнего поиска: `TavilySearchProvider`, `DuckDuckGoSearchProvider`, `FallbackSearchProvider`."""
+"""Провайдеры внешнего поиска: `TavilySearchProvider`, `SearxngSearchProvider`, `FallbackSearchProvider`."""
 
 from __future__ import annotations
 
-from html import unescape
 import logging
-import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import urlparse
 
 import httpx
 
@@ -122,48 +120,20 @@ class TavilySearchProvider:
         return hits
 
 
-_DDG_LINK_RE = re.compile(
-    r'<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="(?P<href>[^"]+)"[^>]*>(?P<title>.*?)</a>',
-    re.IGNORECASE | re.DOTALL,
-)
-_DDG_SNIPPET_RE = re.compile(
-    r'class="[^"]*result__snippet[^"]*"[^>]*>(?P<snippet>.*?)</(?:a|div|span)>',
-    re.IGNORECASE | re.DOTALL,
-)
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
+class SearxngSearchProvider:
+    """`ExternalSearchProvider` поверх self-hosted SearXNG JSON API (без API-ключа и лимитов)."""
 
-
-def _clean_html_text(raw: str) -> str:
-    return " ".join(unescape(_HTML_TAG_RE.sub(" ", raw)).split())
-
-
-def _extract_ddg_url(href: str) -> str:
-    cleaned = unescape(href).strip()
-    if not cleaned:
-        return ""
-    parsed = urlparse(cleaned)
-    qs = parse_qs(parsed.query)
-    if "uddg" in qs and qs["uddg"]:
-        return unquote(qs["uddg"][0]).strip()
-    if cleaned.startswith("//"):
-        return f"https:{cleaned}"
-    return cleaned if cleaned.startswith(("http://", "https://")) else ""
-
-
-class DuckDuckGoSearchProvider:
-    """`ExternalSearchProvider` поверх публичной HTML-выдачи DuckDuckGo (без API-ключа)."""
-
-    provider_name = "duckduckgo"
+    provider_name = "searxng"
 
     def __init__(
         self,
         *,
-        url: str = "https://html.duckduckgo.com/html/",
+        url: str = "http://searxng:8080/search",
         timeout_seconds: float = 10.0,
         client: httpx.Client | None = None,
         circuit_breaker: CircuitBreaker | None = None,
         rate_limiter: RedisRateLimiter | None = None,
-        rate_limit_max: int = 20,
+        rate_limit_max: int = 60,
         rate_limit_window_seconds: int = 60,
     ) -> None:
         self._url = url
@@ -176,66 +146,67 @@ class DuckDuckGoSearchProvider:
         self._rate_limit_window_seconds = rate_limit_window_seconds
 
     def search(self, *, query: str, limit: int = 5) -> list[dict[str, Any]]:
-        """Выполняет поиск через DuckDuckGo HTML и возвращает нормализованных кандидатов."""
+        """Выполняет поиск через SearXNG JSON API и возвращает нормализованных кандидатов."""
         clean_query = query.strip()
         if not clean_query or limit <= 0:
             return []
         if not self._circuit_breaker.allow():
-            logger.warning("DuckDuckGo search пропущен: circuit breaker открыт")
+            logger.warning("SearXNG search пропущен: circuit breaker открыт")
             return []
         if self._rate_limiter is not None:
             try:
                 allowed = self._rate_limiter.allow(
-                    "ddg:search",
+                    "searxng:search",
                     limit=self._rate_limit_max,
                     window_seconds=self._rate_limit_window_seconds,
                 )
             except Exception as exc:  # noqa: BLE001 — fail-open при недоступности Redis
-                logger.warning("Ошибка Redis rate limiter для DuckDuckGo, пропускаем проверку: %s", exc)
+                logger.warning("Ошибка Redis rate limiter для SearXNG, пропускаем проверку: %s", exc)
             else:
                 if not allowed:
-                    logger.warning("DuckDuckGo search пропущен: превышен rate limit")
+                    logger.warning("SearXNG search пропущен: превышен rate limit")
                     return []
 
-        post_kwargs: dict[str, Any] = {
-            "headers": {
-                "User-Agent": "Mozilla/5.0 (compatible; MarketplaceAutoListing/1.0)",
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-            "data": {"q": clean_query},
+        get_kwargs: dict[str, Any] = {
+            "params": {"q": clean_query, "format": "json"},
+            "headers": {"Accept": "application/json"},
         }
         if self._uses_shared_client:
-            post_kwargs["timeout"] = self._timeout_seconds
+            get_kwargs["timeout"] = self._timeout_seconds
         try:
-            response = self._client.post(self._url, **post_kwargs)
+            response = self._client.get(self._url, **get_kwargs)
             response.raise_for_status()
-            body = response.text
+            data = response.json()
         except httpx.HTTPError, ValueError:
             self._circuit_breaker.record_failure()
             raise
         self._circuit_breaker.record_success()
 
-        snippets = [_clean_html_text(m.group("snippet")) for m in _DDG_SNIPPET_RE.finditer(body)]
+        raw_results = data.get("results", []) if isinstance(data, dict) else []
+        if not isinstance(raw_results, list):
+            return []
         hits: list[dict[str, Any]] = []
-        for idx, match in enumerate(_DDG_LINK_RE.finditer(body)):
+        for item in raw_results:
             if len(hits) >= limit:
                 break
-            target_url = _extract_ddg_url(match.group("href"))
+            if not isinstance(item, dict):
+                continue
+            target_url = str(item.get("url") or "").strip()
             if not target_url:
                 continue
             hits.append(
                 {
                     "url": target_url,
-                    "title": _clean_html_text(match.group("title")),
+                    "title": str(item.get("title") or "").strip(),
                     "domain": urlparse(target_url).hostname or "",
-                    "snippet": snippets[idx] if idx < len(snippets) else "",
+                    "snippet": str(item.get("content") or "").strip(),
                 }
             )
         return hits
 
 
 class FallbackSearchProvider:
-    """Пробует `primary` (например, Tavily) и при сбое или пустой выдаче переключается на `fallback` (DuckDuckGo)."""
+    """Пробует `primary` (например, Tavily) и при сбое или пустой выдаче переключается на `fallback` (SearXNG)."""
 
     def __init__(self, *, primary: ExternalSearchProvider, fallback: ExternalSearchProvider) -> None:
         self._primary = primary
@@ -261,25 +232,37 @@ class FallbackSearchProvider:
                 exc,
                 self._fallback_name,
             )
-        return self._fallback.search(query=query, limit=limit)
+        try:
+            return self._fallback.search(query=query, limit=limit)
+        except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+            logger.warning("Сбой fallback-провайдера %s (%s)", self._fallback_name, exc)
+            return []
 
 
 def build_search_provider(settings: Settings) -> ExternalSearchProvider:
-    """Создаёт провайдера внешнего поиска: Tavily → DuckDuckGo fallback (или DuckDuckGo без ключа)."""
+    """Создаёт провайдера внешнего поиска: Tavily → SearXNG fallback (или SearXNG без ключа)."""
     if not settings.external_search_enabled:
         return NullSearchProvider()
     rate_limiter = RedisRateLimiter(settings) if settings.redis_url.strip() else None
-    ddg = DuckDuckGoSearchProvider(
-        timeout_seconds=settings.enrichment_search_timeout_seconds,
-        rate_limiter=rate_limiter,
+    searxng_url = settings.enrichment_searxng_url.strip()
+    searxng: ExternalSearchProvider = (
+        SearxngSearchProvider(
+            url=searxng_url,
+            timeout_seconds=settings.enrichment_search_timeout_seconds,
+            rate_limiter=rate_limiter,
+        )
+        if searxng_url
+        else NullSearchProvider()
     )
     api_key = settings.enrichment_search_api_key.strip()
     if not api_key:
-        return ddg
+        return searxng
     tavily = TavilySearchProvider(
         api_key=api_key,
         url=settings.enrichment_search_url,
         timeout_seconds=settings.enrichment_search_timeout_seconds,
         rate_limiter=rate_limiter,
     )
-    return FallbackSearchProvider(primary=tavily, fallback=ddg)
+    if not searxng_url:
+        return tavily
+    return FallbackSearchProvider(primary=tavily, fallback=searxng)
