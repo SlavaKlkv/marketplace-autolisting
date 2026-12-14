@@ -13,7 +13,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.channels.chat_card_ops import cards_page, job_status_html, list_job_cards, preview_card
+from app.channels.chat_card_ops import (
+    apply_freeform_edit,
+    cards_page,
+    job_status_html,
+    list_job_cards,
+    preview_card,
+)
 from app.channels.chat_intent import TextIntent, classify_text
 from app.channels.telegram_format import format_answer_text, split_telegram_html, truncate_label
 from app.channels.telegram_keyboards import (
@@ -34,6 +40,7 @@ from app.channels.telegram_notifier import bind_telegram_status, extract_listing
 from app.channels.telegram_send import safe_edit_html, send_html
 from app.channels.telegram_session import ChatSessionStore, short_job_matches
 from app.config import Settings
+from app.errors import AppError
 from app.models import Base, ProcessingJob, ProductCard
 from app.schemas.enums import ApprovalStatus, ProcessingOutcome, WorkflowStatus
 
@@ -252,3 +259,87 @@ def test_cards_page_and_preview(session: Session) -> None:
     assert preview.approval_status == ApprovalStatus.PENDING.value
     status_html = job_status_html(session, job)
     assert "Статус задачи" in status_html
+
+
+def _seed_editable_card(session: Session) -> ProductCard:
+    job = ProcessingJob(
+        external_user_id="1",
+        channel="telegram",
+        telegram_update_id=503,
+        workflow_status=WorkflowStatus.READY_FOR_REVIEW.value,
+        processing_outcome=ProcessingOutcome.IN_PROGRESS.value,
+        enrichment_settings_snapshot={},
+        settings_snapshot={},
+    )
+    session.add(job)
+    session.flush()
+    card = ProductCard(
+        processing_job_id=job.id,
+        card_id=uuid4(),
+        version=1,
+        is_latest=True,
+        fingerprint="fp-edit-seed",
+        approval_status=ApprovalStatus.PENDING.value,
+        payload={
+            "facts": {"title": "111111", "sku": "111111", "currency": "USD"},
+            "fields": {"title": "111111"},
+            "price": None,
+        },
+    )
+    session.add(card)
+    session.commit()
+    return card
+
+
+def test_preview_prefers_fields_description_over_facts(session: Session) -> None:
+    from sqlalchemy.orm.attributes import flag_modified
+
+    card = _seed_editable_card(session)
+    card.payload = {
+        "facts": {**(card.payload.get("facts") or {}), "description": ""},
+        "fields": {**(card.payload.get("fields") or {}), "description": "Ручное описание из чата"},
+        "price": None,
+    }
+    flag_modified(card, "payload")
+    session.commit()
+    preview = preview_card(session, card.card_id)
+    assert "Ручное описание из чата" in preview.html
+    assert "без описания" not in preview.html
+
+
+def test_apply_freeform_edit_saves_description_directly(session: Session) -> None:
+    from app.services import card_versioning as versioning
+
+    card = _seed_editable_card(session)
+    apply_freeform_edit(session, card.card_id, "Добавленное описание", target_field="description")
+    preview = preview_card(session, card.card_id)
+    assert "Добавленное описание" in preview.html
+    latest = versioning.get_latest_card(session, card.card_id)
+    assert latest.payload["fields"]["description"] == "Добавленное описание"
+
+
+def test_apply_freeform_edit_saves_price_directly(session: Session) -> None:
+    from app.services import card_versioning as versioning
+
+    card = _seed_editable_card(session)
+    apply_freeform_edit(session, card.card_id, "200", target_field="price")
+    preview = preview_card(session, card.card_id)
+    assert "200 USD" in preview.html
+    latest = versioning.get_latest_card(session, card.card_id)
+    assert latest.payload["price"] == {"amount": "200", "currency": "USD"}
+
+
+def test_apply_freeform_edit_price_requires_currency_when_missing(session: Session) -> None:
+    from sqlalchemy.orm.attributes import flag_modified
+
+    card = _seed_editable_card(session)
+    card.payload = {
+        "facts": {"title": "111111", "sku": "111111"},
+        "fields": {"title": "111111"},
+        "price": None,
+    }
+    flag_modified(card, "payload")
+    session.commit()
+    with pytest.raises(AppError) as err:
+        apply_freeform_edit(session, card.card_id, "200", target_field="price")
+    assert err.value.code == "INVALID_PRICE"
