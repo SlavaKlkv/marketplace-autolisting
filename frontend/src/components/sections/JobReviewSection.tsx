@@ -206,7 +206,7 @@ export function JobReviewSection({
                   disabled={selectedIds.length === 0 || busy}
                   onClick={() => setBulkEditOpen(true)}
                 >
-                  Массово изменить
+                  {t('bulkEdit')}
                 </Button>
                 {onBulkPublish ? (
                   <Tooltip label={t('marketDisconnectedHint')} disabled={!marketDisconnected}>

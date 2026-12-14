@@ -272,4 +272,29 @@ export const adminKeys = {
     en: 'Clarifications: {{count}}',
     'zh-CN': '待确认问题：{{count}}',
   },
+  adminDiagnosticsHeading: {
+    ru: 'Диагностика системы',
+    en: 'System diagnostics',
+    'zh-CN': '系统诊断',
+  },
+  adminDiagnosticsDescription: {
+    ru: 'Состояние подключённых сервисов без раскрытия секретов',
+    en: 'Status of connected services without exposing secrets',
+    'zh-CN': '已连接服务的状态（不暴露敏感信息）',
+  },
+  adminDiagnosticsCheck: {
+    ru: 'Проверить',
+    en: 'Check',
+    'zh-CN': '检查',
+  },
+  adminDiagnosticsRefresh: {
+    ru: 'Обновить',
+    en: 'Refresh',
+    'zh-CN': '刷新',
+  },
+  adminDiagnosticsError: {
+    ru: 'Не удалось получить статус сервисов. Попробуйте позже.',
+    en: 'Could not load service status. Please try again later.',
+    'zh-CN': '无法获取服务状态，请稍后再试。',
+  },
 } satisfies LocaleDictionary;

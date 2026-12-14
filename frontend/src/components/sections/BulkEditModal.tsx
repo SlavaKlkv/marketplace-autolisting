@@ -1,15 +1,20 @@
-import { useState } from 'react';
-import { Alert, Badge, Button, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core';
+import { useMemo, useState } from 'react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Group,
+  Modal,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+} from '@mantine/core';
+import { useTranslation } from 'react-i18next';
 
 import { applyBulkCards, previewBulkCards, type BulkPreviewResult } from '../../api/hardening';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
-
-const EDITABLE_FIELDS = [
-  { value: 'currency', label: 'Валюта (currency)' },
-  { value: 'price', label: 'Цена (price)' },
-  { value: 'title', label: 'Заголовок (title)' },
-  { value: 'description', label: 'Описание (description)' },
-];
 
 interface BulkEditModalProps {
   opened: boolean;
@@ -19,12 +24,33 @@ interface BulkEditModalProps {
 }
 
 export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkEditModalProps) {
+  const { t } = useTranslation();
   const [field, setField] = useState<string>('currency');
   const [value, setValue] = useState<string>('');
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirmDialog();
+
+  const editableFields = useMemo(
+    () => [
+      { value: 'currency', label: t('bulkEditFieldCurrency') },
+      { value: 'price', label: t('bulkEditFieldPrice') },
+      { value: 'title', label: t('bulkEditFieldTitle') },
+      { value: 'description', label: t('bulkEditFieldDescription') },
+    ],
+    [t],
+  );
+
+  const fieldLabels: Record<string, string> = useMemo(
+    () => ({
+      currency: t('bulkEditFieldCurrency'),
+      price: t('bulkEditFieldPrice'),
+      title: t('bulkEditFieldTitle'),
+      description: t('bulkEditFieldDescription'),
+    }),
+    [t],
+  );
 
   const buildPatches = (): Record<string, Record<string, unknown>> => {
     const patches: Record<string, Record<string, unknown>> = {};
@@ -40,8 +66,8 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
     try {
       const result = await previewBulkCards(buildPatches(), false);
       setPreview(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось построить предпросмотр.');
+    } catch {
+      setError(t('bulkEditPreviewError'));
     } finally {
       setLoading(false);
     }
@@ -50,10 +76,10 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
   const handleApply = async () => {
     if (!preview) return;
     const ok = await confirm({
-      title: 'Применить массовые изменения?',
-      message: `Будет обновлено карточек: ${selectedIds.length}. При конфликте версий изменения будут отклонены.`,
-      confirmLabel: 'Применить',
-      cancelLabel: 'Отмена',
+      title: t('bulkEditConfirmTitle'),
+      message: t('bulkEditConfirmMessage', { count: selectedIds.length }),
+      confirmLabel: t('bulkEditApply'),
+      cancelLabel: t('bulkEditCancel'),
     });
     if (!ok) return;
 
@@ -65,8 +91,8 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
       setValue('');
       onApplied();
       onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось применить изменения.');
+    } catch {
+      setError(t('bulkEditApplyError'));
     } finally {
       setLoading(false);
     }
@@ -83,15 +109,15 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
       <Modal
         opened={opened}
         onClose={handleClose}
-        title={`Массовое редактирование (${selectedIds.length})`}
-        size="lg"
+        title={t('bulkEditTitle', { count: selectedIds.length })}
+        size="md"
         centered
       >
         <Stack gap="md">
-          <Group grow align="flex-end">
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
             <Select
-              label="Поле"
-              data={EDITABLE_FIELDS}
+              label={t('bulkEditFieldLabel')}
+              data={editableFields}
               value={field}
               onChange={(next) => {
                 if (next) {
@@ -101,22 +127,26 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
               }}
             />
             <TextInput
-              label="Новое значение"
-              placeholder="Например, USD"
+              label={t('bulkEditValueLabel')}
+              placeholder={t('bulkEditValuePlaceholder')}
               value={value}
               onChange={(event) => {
                 setValue(event.currentTarget.value);
                 setPreview(null);
               }}
             />
-          </Group>
+          </SimpleGrid>
 
-          {error ? <Alert color="red">{error}</Alert> : null}
+          {error ? (
+            <Alert color="red" variant="light">
+              {error}
+            </Alert>
+          ) : null}
 
           {preview ? (
-            <Stack gap="xs">
+            <Stack gap="xs" mah={260} style={{ overflowY: 'auto' }}>
               <Text size="sm" fw={600}>
-                Предпросмотр изменений (Diff + Pre-flight):
+                {t('bulkEditPreviewHeading')}
               </Text>
               {preview.items.map((item) => (
                 <Alert
@@ -130,12 +160,13 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
                   }
                   variant="light"
                 >
-                  <Group justify="space-between" mb={4}>
-                    <Text size="xs" fw={600}>
-                      {item.card_id.slice(0, 8)}… ({item.current_etag})
+                  <Group justify="space-between" mb={4} wrap="nowrap">
+                    <Text size="xs" fw={600} truncate>
+                      {item.card_id.slice(0, 8)}…
                     </Text>
                     <Badge
                       size="xs"
+                      variant="light"
                       color={
                         item.preflight.status === 'error'
                           ? 'red'
@@ -149,12 +180,13 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
                   </Group>
                   {item.diffs.length === 0 ? (
                     <Text size="xs" c="dimmed">
-                      Без изменений
+                      {t('bulkEditNoChanges')}
                     </Text>
                   ) : (
                     item.diffs.map((d) => (
                       <Text key={d.field} size="xs">
-                        {d.field}: {String(d.before ?? '—')} → {String(d.after ?? '—')}
+                        {fieldLabels[d.field] ?? d.field}: {String(d.before ?? '—')} →{' '}
+                        {String(d.after ?? '—')}
                       </Text>
                     ))
                   )}
@@ -163,24 +195,24 @@ export function BulkEditModal({ opened, selectedIds, onClose, onApplied }: BulkE
             </Stack>
           ) : null}
 
-          <Group justify="flex-end" gap="sm">
-            <Button variant="default" onClick={handleClose} disabled={loading}>
-              Закрыть
+          <Group justify="flex-end" gap="xs" wrap="wrap">
+            <Button variant="subtle" color="gray" onClick={handleClose} disabled={loading}>
+              {t('bulkEditClose')}
             </Button>
             <Button
-              variant="light"
+              variant="default"
               onClick={() => void handlePreview()}
               loading={loading}
               disabled={!value.trim() || selectedIds.length === 0}
             >
-              Предпросмотр (Diff)
+              {t('bulkEditPreview')}
             </Button>
             <Button
               onClick={() => void handleApply()}
               loading={loading}
               disabled={!preview || preview.has_blocking_errors}
             >
-              Применить
+              {t('bulkEditApply')}
             </Button>
           </Group>
         </Stack>

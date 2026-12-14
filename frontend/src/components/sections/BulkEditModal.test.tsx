@@ -36,9 +36,9 @@ describe('BulkEditModal', () => {
 
     const input = await screen.findByPlaceholderText('Например, USD');
     fireEvent.change(input, { target: { value: 'USD' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр (Diff)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
 
-    expect(await screen.findByText(/currency: EUR → USD/)).toBeInTheDocument();
+    expect(await screen.findByText(/Валюта: EUR → USD/)).toBeInTheDocument();
     expect(previewSpy).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
