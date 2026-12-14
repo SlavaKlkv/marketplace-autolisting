@@ -155,4 +155,42 @@ describe('StatusBanner', () => {
 
     expect(screen.getByRole('status')).toHaveAttribute('data-floating', 'true');
   });
+
+  it('автоматически переходит в floating-режим, если якорь вне viewport, и возвращается при прокрутке', () => {
+    const rectMock = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: -120,
+      bottom: -80,
+      left: 0,
+      right: 400,
+      width: 400,
+      height: 40,
+      x: 0,
+      y: -120,
+      toJSON: () => ({}),
+    });
+
+    try {
+      renderWithProviders(<StatusBanner message="Карточка утверждена" onDismiss={vi.fn()} />);
+
+      const banner = screen.getByRole('status');
+      expect(banner).toHaveAttribute('data-floating', 'true');
+
+      rectMock.mockReturnValue({
+        top: 100,
+        bottom: 140,
+        left: 0,
+        right: 400,
+        width: 400,
+        height: 40,
+        x: 0,
+        y: 100,
+        toJSON: () => ({}),
+      });
+      fireEvent.scroll(window);
+
+      expect(banner).not.toHaveAttribute('data-floating');
+    } finally {
+      rectMock.mockRestore();
+    }
+  });
 });
