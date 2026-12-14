@@ -1,0 +1,105 @@
+"""Финализация задачи: сопоставление товаров и генерация карточек."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from celery.exceptions import SoftTimeLimitExceeded
+from sqlalchemy import select
+
+from app.config import get_settings
+from app.database import create_sync_engine_and_session
+from app.logging_config import get_logger
+from app.models import ProcessingJob, Product, SourceDocument
+from app.providers.text_router import ProviderCycleExhausted
+from app.schemas.enums import ProcessingOutcome, WorkflowStatus
+from app.services.cancellation import OperationCancelledError, OperationPausedError, OperationStoppedError
+from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
+from app.services.job_pipeline.matching import match_and_merge_job_products
+from app.workers.stages.helpers import _finalize_interrupted_job, _pause_for_ai_decision, _pause_job_for_user
+
+logger = get_logger(__name__)
+
+
+def run_finalize_job_products(job_id: str) -> dict[str, str]:
+    """После всех файлов сопоставляет товары и только затем создаёт карточки."""
+    settings = get_settings()
+    engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    try:
+        with session_factory() as session:
+            job_uuid = UUID(job_id)
+            session.info["processing_job_id"] = job_uuid
+            job = session.get(ProcessingJob, job_uuid)
+            if job is None or job.workflow_status == WorkflowStatus.CANCELLED.value:
+                return {"status": "cancelled", "job_id": job_id}
+            if job.workflow_status != WorkflowStatus.MATCHING.value:
+                return {"status": "superseded", "job_id": job_id}
+            product_ids = list(
+                session.execute(
+                    select(Product.id).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
+                ).scalars()
+            )
+            if len(product_ids) > 1:
+                match_and_merge_job_products(
+                    session,
+                    job_id=job_uuid,
+                    new_product_ids=product_ids[1:],
+                    provider=build_text_provider(settings),
+                )
+            job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
+            session.commit()
+            if not product_ids:
+                job.workflow_status = WorkflowStatus.DONE.value
+                job.processing_outcome = ProcessingOutcome.COMPLETED_WITH_ERRORS.value
+                session.commit()
+                return {"status": "empty", "job_id": job_id}
+            document_id = session.execute(
+                select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
+            ).scalar_one()
+            try:
+                cards = generate_cards_for_job(
+                    session,
+                    settings,
+                    job=job,
+                    document_id=document_id,
+                    input_fp="job_finalized",
+                    max_cards=settings.pipeline_max_cards,
+                    commit_progress=True,
+                )
+            except ProviderCycleExhausted:
+                _pause_for_ai_decision(session, job_id=job_uuid, document_id=document_id)
+                return {"status": "awaiting_ai", "job_id": job_id}
+            except OperationPausedError:
+                return _pause_job_for_user(session, job=job, document_id=document_id)
+            except OperationStoppedError:
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="STOPPED_BY_USER",
+                    reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+                    cancel_if_empty=True,
+                )
+            except OperationCancelledError:
+                job.workflow_status = WorkflowStatus.CANCELLED.value
+                job.processing_outcome = ProcessingOutcome.CANCELLED.value
+                session.commit()
+                return {"status": "cancelled", "job_id": job_id}
+            except SoftTimeLimitExceeded:
+                logger.warning("finalize_job_products_soft_time_limit", job_id=job_id)
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="SOFT_TIME_LIMIT_EXCEEDED",
+                    reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
+                )
+            job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
+            job.processing_outcome = (
+                ProcessingOutcome.COMPLETED_WITH_ERRORS.value
+                if (job.settings_snapshot or {}).get("failed_documents")
+                or (job.settings_snapshot or {}).get("missing_uploads")
+                else ProcessingOutcome.COMPLETED.value
+            )
+            session.commit()
+            return {"status": "completed", "job_id": job_id, "cards": str(cards)}
+    finally:
+        engine.dispose()
