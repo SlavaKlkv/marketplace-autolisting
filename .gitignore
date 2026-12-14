@@ -9,7 +9,7 @@ CODEX.md
 # Развёртывание и локальные заметки
 QIXIN_DEPLOY.md
 /docs/ROADMAP.md
-/docs/CHANGELOG.md
+/docs/changelog/
 .clasprc.json
 
 # Локальные файлы окружений (секреты; шаблоны *.example коммитятся)
