@@ -240,6 +240,7 @@ class S3StorageService:
         key: str,
         declared_mime: str | None,
         expected_size: int | None = None,
+        filename: str | None = None,
     ) -> StoredObjectInfo:
         """Проверяет размер/сигнатуру и фиксирует VersionId + SHA-256."""
         try:
@@ -280,7 +281,8 @@ class S3StorageService:
             key=key,
             version_id=version_id,
         )
-        detected_format, detected_mime = sniff_format(payload, declared_mime)
+        # filename уточняет TXT/CSV и подтип OOXML, если MIME пуст.
+        detected_format, detected_mime = sniff_format(payload, declared_mime, filename=filename)
         digest = hashlib.sha256(payload).hexdigest()
         return StoredObjectInfo(
             bucket=self._settings.s3_quarantine_bucket,

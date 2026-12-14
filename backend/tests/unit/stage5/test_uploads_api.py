@@ -140,6 +140,48 @@ def test_create_upload_session_too_many_files(
     storage_mocks["create_session"].assert_not_called()
 
 
+def test_create_upload_session_rejects_unsupported_extension(
+    client: TestClient,
+    job: ProcessingJob,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Неподдерживаемое расширение отклоняется до pre-signed/S3 (как формат фото до storage)."""
+    response = client.post(
+        "/api/v1/uploads/sessions",
+        json={
+            "job_id": str(job.id),
+            "filename": "unsupported-sample.svg",
+            "content_type": "image/svg+xml",
+            "size_bytes": 32,
+        },
+    )
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "UNSUPPORTED_FORMAT"
+    storage_mocks["create_session"].assert_not_called()
+
+
+def test_create_upload_session_resolves_mime_from_extension(
+    client: TestClient,
+    job: ProcessingJob,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Пустой/octet-stream MIME для .txt подставляется по расширению до создания сессии."""
+    response = client.post(
+        "/api/v1/uploads/sessions",
+        json={
+            "job_id": str(job.id),
+            "filename": "notes.txt",
+            "content_type": "application/octet-stream",
+            "size_bytes": 5,
+        },
+    )
+    assert response.status_code == 200
+    storage_mocks["create_session"].assert_called_once()
+    kwargs = storage_mocks["create_session"].call_args.kwargs
+    assert kwargs["content_type"] == "text/plain"
+    assert kwargs["filename"] == "notes.txt"
+
+
 def test_multipart_presign_and_complete(
     client: TestClient,
     storage_mocks: dict[str, MagicMock],
