@@ -409,6 +409,7 @@
   padding: calc(10px * var(--mantine-scale, 1)) calc(14px * var(--mantine-scale, 1));
   border-radius: var(--radius-md);
   border: 1px solid var(--line-strong);
+  border-top-color: var(--success);
   border-left: 3px solid var(--success);
   background-color: var(--panel);
   color: var(--text);
@@ -417,19 +418,8 @@
 }
 
 .mp-status-banner[data-tone='error'] {
+  border-top-color: var(--danger);
   border-left-color: var(--danger);
-}
-
-.mp-status-banner-dot {
-  width: calc(8px * var(--mantine-scale, 1));
-  height: calc(8px * var(--mantine-scale, 1));
-  border-radius: 999px;
-  background-color: var(--success);
-  flex-shrink: 0;
-}
-
-.mp-status-banner[data-tone='error'] .mp-status-banner-dot {
-  background-color: var(--danger);
 }
 
 .mp-status-banner-text {
