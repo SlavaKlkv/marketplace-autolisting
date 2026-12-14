@@ -51,9 +51,14 @@ services:
       RUN_MIGRATION_TESTS: "1"
       NODE_OPTIONS: --max-old-space-size=1536
     ports: !reset []
-    # Для lint/types pytest нужен только postgres; не тянуть redis/rabbitmq/s3 из base
-    depends_on: !reset
+    depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      s3:
         condition: service_healthy
     healthcheck:
       disable: true
