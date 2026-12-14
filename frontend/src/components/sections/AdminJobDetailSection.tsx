@@ -11,6 +11,7 @@ import type {
   QualityReport,
 } from '../../api/client';
 import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
+import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
 import { useListPagination } from '../../hooks/useListPagination';
 
@@ -140,9 +141,17 @@ export function AdminJobDetailSection({
                 {wfMeta.label}
               </Badge>
             </Group>
-            <Text size="xs" c="dimmed" ff="monospace" style={{ wordBreak: 'break-all' }}>
-              {detail.job.id}
-            </Text>
+            <Group gap={6} align="center" wrap="nowrap">
+              <Text
+                size="xs"
+                c="dimmed"
+                ff="monospace"
+                style={{ wordBreak: 'break-all', minWidth: 0 }}
+              >
+                {detail.job.id}
+              </Text>
+              <CopyIdButton value={detail.job.id} />
+            </Group>
           </Stack>
 
           {restartButton}
@@ -162,14 +171,19 @@ export function AdminJobDetailSection({
 
       <Tabs defaultValue="overview" keepMounted={false}>
         <Tabs.List style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
-          <Tabs.Tab value="overview" style={{ whiteSpace: 'nowrap' }}>
+          <Tabs.Tab value="overview" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
             {t('adminTabOverview')}
           </Tabs.Tab>
           <Tabs.Tab
             value="pipeline"
-            style={{ whiteSpace: 'nowrap' }}
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             rightSection={
-              <Badge size="xs" variant="light" color={detail.issues.length > 0 ? 'red' : 'gray'}>
+              <Badge
+                size="xs"
+                variant="light"
+                color={detail.issues.length > 0 ? 'red' : 'gray'}
+                style={{ flexShrink: 0 }}
+              >
                 {detail.stages.length + detail.issues.length}
               </Badge>
             }
@@ -178,9 +192,9 @@ export function AdminJobDetailSection({
           </Tabs.Tab>
           <Tabs.Tab
             value="extracted"
-            style={{ whiteSpace: 'nowrap' }}
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             rightSection={
-              <Badge size="xs" variant="light" color="gray">
+              <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
                 {prices.length + evidence.length}
               </Badge>
             }
@@ -189,9 +203,9 @@ export function AdminJobDetailSection({
           </Tabs.Tab>
           <Tabs.Tab
             value="document"
-            style={{ whiteSpace: 'nowrap' }}
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             rightSection={
-              <Badge size="xs" variant="light" color="gray">
+              <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
                 {pages.length + blocks.length}
               </Badge>
             }

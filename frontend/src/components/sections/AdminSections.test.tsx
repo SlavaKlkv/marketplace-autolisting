@@ -494,4 +494,86 @@ describe('Admin sections', () => {
     expect(screen.getByText('google/gemini-2.5-flash:free')).toBeInTheDocument();
     expect(screen.getByText('5000 / 1500 ток.')).toBeInTheDocument();
   });
+
+  it('AdminJobsListSection копирует ID загрузки без открытия карточки', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const onOpenJob = vi.fn();
+
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[
+          {
+            id: '05bdfa31-c34a-4bd6-94e8-c33372ed2782',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+        ]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={onOpenJob}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const copyBtn = screen.getByRole('button', { name: 'Скопировать ID загрузки' });
+    fireEvent.click(copyBtn);
+
+    expect(writeText).toHaveBeenCalledWith('05bdfa31-c34a-4bd6-94e8-c33372ed2782');
+    expect(onOpenJob).not.toHaveBeenCalled();
+  });
+
+  it('AdminJobDetailSection не сжимает вкладки и бейджи счётчиков в горизонтальном списке', () => {
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-tabs-1',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { documents: 1 },
+          ai_usage_calls: 2,
+          stages: [
+            {
+              id: 's1',
+              stage_name: 'parse',
+              status: 'COMPLETED',
+              attempt: 1,
+              source_document_id: null,
+              page_id: null,
+              error_code: null,
+              error_message: null,
+              cache_hit: false,
+            },
+          ],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const pipelineTab = screen.getByRole('tab', { name: /Пайплайн/ });
+    expect(pipelineTab).toHaveStyle({ flexShrink: '0' });
+    expect(within(pipelineTab).getByText('1')).toBeInTheDocument();
+  });
 });
