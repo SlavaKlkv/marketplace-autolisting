@@ -6,6 +6,12 @@ import html
 import re
 
 TELEGRAM_MESSAGE_LIMIT = 4096
+# Ширина «удобного» пузыря на телефоне (~половина–¾ контентной колонки).
+# Короткие title/SKU без подложки сжимают и текст, и inline-клавиатуру в столбик слева.
+TELEGRAM_MIN_BUBBLE_WIDTH = 36
+# Figure space: ширина цифры; Telegram не схлопывает и обычно не обрезает как trailing ASCII-space.
+_FIGURE_SPACE = "\u2007"
+_ZWSP = "\u200b"
 _TAG_RE = re.compile(r"<[^>]+>")
 _MULTISPACE_RE = re.compile(r"[ \t]+\n")
 _MARKDOWN_BOLD_RE = re.compile(r"\*\*(?=\S)(.+?\S)\*\*|__(?=\S)(.+?\S)__")
@@ -23,6 +29,25 @@ _CODE_FENCE_RE = re.compile(r"^```[a-zA-Z0-9_-]*\s*$")
 def escape_html(text: str) -> str:
     """Экранирует текст для Telegram HTML без изменения кавычек в атрибутах."""
     return html.escape(text, quote=False)
+
+
+def ensure_telegram_width(html_text: str, min_width: int = TELEGRAM_MIN_BUBBLE_WIDTH) -> str:
+    """Гарантирует минимальную ширину пузыря Telegram по самой длинной строке.
+
+    Клиент считает ширину по контенту: короткий title вроде «111111» и
+    «без описания» оставляют карточку и кнопки нестандартно узкими. Невидимая
+    подложка из figure space расширяет пузырь без лишнего визуального шума.
+    """
+    cleaned = html_text.rstrip()
+    if not cleaned or min_width <= 0:
+        return cleaned
+    plain = html_to_plain(cleaned)
+    longest = max((len(line) for line in plain.splitlines()), default=0)
+    if longest >= min_width:
+        return cleaned
+    # ZWSP по краям — страховка от trim trailing whitespace на стороне клиента.
+    strut = f"{_ZWSP}{_FIGURE_SPACE * min_width}{_ZWSP}"
+    return f"{cleaned}\n{strut}"
 
 
 def format_answer_text(text: str) -> str:

@@ -39,9 +39,16 @@ class TelegramMessaging:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    async def show_card(self, message: Message, chat_id: int, card_id: UUID) -> None:
+    async def show_card(
+        self,
+        message: Message,
+        chat_id: int,
+        card_id: UUID,
+        *,
+        notice: str | None = None,
+    ) -> None:
         def load(session: Session) -> Any:
-            return preview_card(session, card_id)
+            return preview_card(session, card_id, notice=notice)
 
         preview = await asyncio.to_thread(run_db, self.settings, load)
         short = session_store.remember_card(chat_id, card_id)

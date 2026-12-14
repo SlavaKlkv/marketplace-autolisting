@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.exports import DEFAULT_MAPPING_CODE
-from app.channels.telegram_format import escape_html, truncate_label
+from app.channels.telegram_format import ensure_telegram_width, escape_html, truncate_label
 from app.channels.telegram_keyboards import CARDS_PAGE_SIZE
 from app.config import Settings
 from app.domain.normalization import normalize_currency, parse_decimal_amount
@@ -84,7 +84,7 @@ def cards_page(session: Session, job_id: UUID, page: int = 0) -> CardListPage:
     if total_pages > 1:
         header += f" · стр. {page + 1}/{total_pages}"
     return CardListPage(
-        header_html=header,
+        header_html=ensure_telegram_width(header),
         items=items,
         page=page,
         total_pages=total_pages if total else 1,
@@ -92,8 +92,12 @@ def cards_page(session: Session, job_id: UUID, page: int = 0) -> CardListPage:
     )
 
 
-def preview_card(session: Session, card_id: UUID) -> CardPreview:
-    """HTML-превью актуальной версии карточки."""
+def preview_card(session: Session, card_id: UUID, *, notice: str | None = None) -> CardPreview:
+    """HTML-превью актуальной версии карточки.
+
+    ``notice`` — короткий статус над карточкой («Правка применена.» и т.п.),
+    чтобы не слать отдельное узкое сообщение перед превью.
+    """
     card = versioning.get_latest_card(session, card_id)
     payload: dict[str, Any] = card.payload if isinstance(card.payload, dict) else {}
     raw_fields = payload.get("fields")
@@ -109,7 +113,18 @@ def preview_card(session: Session, card_id: UUID) -> CardPreview:
         description = description[:279].rstrip() + "…"
     desc_html = escape_html(description) if description else "<i>без описания</i>"
     status = escape_html(card.approval_status)
-    html = f"<b>{title}</b>\nSKU: <code>{sku}</code> · {price_s}\nСтатус: <code>{status}</code>\n\n{desc_html}"
+    short_id = str(card.card_id).replace("-", "")[:8]
+    body = (
+        f"<b>{title}</b>\n"
+        f"SKU: <code>{sku}</code> · {price_s}\n"
+        f"Статус: <code>{status}</code>\n"
+        f"\n{desc_html}\n"
+        f"\n<code>{short_id}</code> · v{card.version}"
+    )
+    if notice:
+        notice_html = escape_html(notice.strip())
+        body = f"{notice_html}\n\n{body}"
+    html = ensure_telegram_width(body)
     return CardPreview(
         card_id=card.card_id,
         job_id=card.processing_job_id,

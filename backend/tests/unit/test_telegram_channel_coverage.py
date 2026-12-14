@@ -21,7 +21,13 @@ from app.channels.chat_card_ops import (
     preview_card,
 )
 from app.channels.chat_intent import TextIntent, classify_text
-from app.channels.telegram_format import format_answer_text, split_telegram_html, truncate_label
+from app.channels.telegram_format import (
+    TELEGRAM_MIN_BUBBLE_WIDTH,
+    ensure_telegram_width,
+    format_answer_text,
+    split_telegram_html,
+    truncate_label,
+)
 from app.channels.telegram_keyboards import (
     BTN_NEW_JOB,
     BTN_STATUS,
@@ -110,11 +116,20 @@ def test_keyboards_and_webapp_url() -> None:
     )
     flat = [btn.text for row in actions.inline_keyboard for btn in row]
     assert "Экспорт" in flat and "В магазин" in flat
-    assert "Открыть карточку" in flat
-    card_btn = next(btn for row in actions.inline_keyboard for btn in row if btn.text == "Открыть карточку")
+    assert "Открыть в Mini App" in flat
+    card_btn = next(btn for row in actions.inline_keyboard for btn in row if btn.text == "Открыть в Mini App")
     assert card_btn.web_app is not None
     assert f"card_id={card_id}" in card_btn.web_app.url
     assert short_job_id(job_id) == str(job_id).replace("-", "")[:8]
+
+
+def test_ensure_telegram_width_pads_short_html() -> None:
+    short = "<b>111111</b>\nSKU: <code>111111</code> · —\nСтатус: <code>PENDING</code>\n\n<i>без описания</i>"
+    padded = ensure_telegram_width(short)
+    assert padded.startswith(short)
+    assert "\u2007" * TELEGRAM_MIN_BUBBLE_WIDTH in padded
+    long_line = "<b>" + ("Товар " * 12).strip() + "</b>"
+    assert ensure_telegram_width(long_line) == long_line
 
 
 def test_pagination_clamp_and_many_pages() -> None:
@@ -256,7 +271,26 @@ def test_cards_page_and_preview(session: Session) -> None:
     first_id = page0.items[0][2]
     preview = preview_card(session, first_id)
     assert "Товар" in preview.html
+    assert " · v1" in preview.html
     assert preview.approval_status == ApprovalStatus.PENDING.value
+
+    short_card = ProductCard(
+        processing_job_id=job.id,
+        card_id=uuid4(),
+        version=2,
+        is_latest=True,
+        fingerprint="fp-short",
+        approval_status=ApprovalStatus.PENDING.value,
+        payload={"facts": {"title": "111111", "sku": "111111", "description": ""}},
+    )
+    session.add(short_card)
+    session.commit()
+    short_preview = preview_card(session, short_card.card_id, notice="Правка применена.")
+    assert short_preview.html.startswith("Правка применена.")
+    assert "111111" in short_preview.html
+    assert "\u2007" * TELEGRAM_MIN_BUBBLE_WIDTH in short_preview.html
+    assert f"· v{short_card.version}" in short_preview.html
+
     status_html = job_status_html(session, job)
     assert "Статус задачи" in status_html
 

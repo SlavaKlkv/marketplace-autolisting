@@ -162,11 +162,8 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
 
             try:
                 await asyncio.to_thread(run_db, settings, review_work)
-                await send_html(
-                    message,
-                    "Карточка одобрена." if action == "approve" else "Карточка отклонена.",
-                )
-                await messaging.show_card(message, chat_id, card_id)
+                notice = "Карточка одобрена." if action == "approve" else "Карточка отклонена."
+                await messaging.show_card(message, chat_id, card_id, notice=notice)
             except AppError as exc:
                 await send_html(message, escape_html(exc.message))
             except Exception:

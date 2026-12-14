@@ -13,10 +13,12 @@ from app.channels.chat_intent import TextIntent, classify_text
 from app.channels.telegram._db import run_db
 from app.channels.telegram.constants import HELP_TEXT, logger
 from app.channels.telegram.messaging import TelegramMessaging
+from app.channels.telegram_format import escape_html
 from app.channels.telegram_keyboards import BTN_NEW_JOB, BTN_STATUS, product_confirm_keyboard
 from app.channels.telegram_send import send_html
 from app.channels.telegram_session import session_store
 from app.config import Settings
+from app.errors import AppError
 
 
 def register_text_handlers(
@@ -45,8 +47,9 @@ def register_text_handlers(
 
             try:
                 await asyncio.to_thread(run_db, settings, work)
-                await send_html(message, "Правка применена.")
-                await messaging.show_card(message, chat_id, card_id)
+                await messaging.show_card(message, chat_id, card_id, notice="Правка применена.")
+            except AppError as exc:
+                await send_html(message, escape_html(exc.message))
             except Exception:
                 logger.exception("edit failed")
                 await send_html(message, "Не удалось применить правку.")
@@ -71,8 +74,9 @@ def register_text_handlers(
 
             try:
                 await asyncio.to_thread(run_db, settings, work)
-                await send_html(message, "Учёл правку.")
-                await messaging.show_card(message, chat_id, card_id)
+                await messaging.show_card(message, chat_id, card_id, notice="Учёл правку.")
+            except AppError as exc:
+                await send_html(message, escape_html(exc.message))
             except Exception:
                 logger.exception("freeform edit failed")
                 await send_html(message, "Не удалось применить запрос.")

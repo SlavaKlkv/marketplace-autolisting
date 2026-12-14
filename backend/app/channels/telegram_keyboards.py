@@ -181,7 +181,8 @@ def card_actions_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="Открыть карточку",
+                    # Длиннее «Открыть карточку» — задаёт нижнюю границу ширины ряда кнопок.
+                    text="Открыть в Mini App",
                     web_app=WebAppInfo(
                         url=webapp_url(webapp_base, job_id=job_id, card_id=card_id),
                     ),
