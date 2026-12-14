@@ -19,12 +19,20 @@ interface JobToolsPanelProps {
   jobId: string;
   isTerminal: boolean;
   busy: boolean;
+  dataSignature?: string;
   onJobUpdated?: () => void;
 }
 
-export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobToolsPanelProps) {
+export function JobToolsPanel({
+  jobId,
+  isTerminal,
+  busy,
+  dataSignature = '',
+  onJobUpdated,
+}: JobToolsPanelProps) {
   const { t } = useTranslation();
   const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
+  const [qualityReportSignature, setQualityReportSignature] = useState<string | null>(null);
   const [loadingQuality, setLoadingQuality] = useState(false);
   const [exportsList, setExportsList] = useState<ExportArtifact[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -40,6 +48,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
 
   useEffect(() => {
     setQualityReport(null);
+    setQualityReportSignature(null);
     setExportsList([]);
     setToolNotice(null);
     let cancelled = false;
@@ -51,11 +60,13 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
       })
       .catch(() => undefined);
     if (isTerminal) {
+      const requestedSignature = dataSignature;
       setLoadingQuality(true);
       void fetchQualityReport(jobId)
         .then((report) => {
           if (!cancelled) {
             setQualityReport(report);
+            setQualityReportSignature(requestedSignature);
           }
         })
         .catch(() => undefined)
@@ -68,16 +79,27 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, isTerminal]);
 
   const handleLoadQualityReport = () => {
     if (loadingQuality) return;
+    const requestedSignature = dataSignature;
     setLoadingQuality(true);
     void fetchQualityReport(jobId)
-      .then((report) => setQualityReport(report))
+      .then((report) => {
+        setQualityReport(report);
+        setQualityReportSignature(requestedSignature);
+      })
       .catch(() => undefined)
       .finally(() => setLoadingQuality(false));
   };
+
+  const isQualityReportUpToDate =
+    Boolean(qualityReport) &&
+    !loadingQuality &&
+    isTerminal &&
+    qualityReportSignature === dataSignature;
 
   const handleCreateExport = () => {
     if (exporting) return;
@@ -165,7 +187,7 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
           <Text fw={600} size="sm">
             {t('qualityReportHeading')}
           </Text>
-          {qualityReport && !loadingQuality ? (
+          {isQualityReportUpToDate ? (
             <Text size="xs" c="dimmed">
               {t('qualityReportUpToDate')}
             </Text>
@@ -176,26 +198,26 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
               loading={loadingQuality}
               onClick={handleLoadQualityReport}
             >
-              {t('qualityReportLoad')}
+              {qualityReport ? t('qualityReportRefresh') : t('qualityReportLoad')}
             </Button>
           )}
         </Group>
         {qualityReport ? (
           <Stack gap="xs">
-            <Group gap="xs" wrap="nowrap">
-              <Badge variant="light" color="teal" size="sm">
+            <Group gap="xs" wrap="wrap">
+              <Badge variant="light" color="teal" size="sm" className="mp-summary-badge">
                 {t('qualityReportApproved')}: {qualityReport.approved_cards_count}
               </Badge>
-              <Badge variant="light" color="red" size="sm">
+              <Badge variant="light" color="red" size="sm" className="mp-summary-badge">
                 {t('qualityReportRejected')}: {qualityReport.metrics.cards?.rejected ?? 0}
               </Badge>
             </Group>
-            <Group gap="xs" wrap="nowrap">
-              <Badge variant="outline" color="gray" size="sm">
+            <Group gap="xs" wrap="wrap">
+              <Badge variant="outline" color="gray" size="sm" className="mp-summary-badge">
                 {t('qualityReportTokens')}: {qualityReport.metrics.ai.input_tokens} /{' '}
                 {qualityReport.metrics.ai.output_tokens}
               </Badge>
-              <Badge variant="light" color="gray" size="sm">
+              <Badge variant="light" color="gray" size="sm" className="mp-summary-badge">
                 {t('qualityReportAiCost')}:{' '}
                 {(() => {
                   const aiCostRaw =

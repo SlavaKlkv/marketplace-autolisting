@@ -117,41 +117,133 @@ describe('JobToolsPanel', () => {
     });
   });
 
-  it('показывает «Сводка по обработке», кнопку «Загрузить», а после загрузки — «Данные актуальны», отклонённые и стоимость ИИ', async () => {
+  it('во время обработки оставляет кнопку «Обновить» активной и подгружает свежие данные', async () => {
     vi.mocked(client.fetchExports).mockResolvedValue([]);
-    vi.mocked(client.fetchQualityReport).mockResolvedValueOnce({
-      job_id: 'job-1',
-      persisted: true,
-      approved_cards_count: 3,
-      ai_cost_actual: null,
-      ai_cost_estimated: null,
-      ai_cost_unknown: true,
-      ai_cost_currency: 'USD',
-      metrics: {
-        coverage: {},
-        conflicts: {},
-        cards: { total: 5, approved: 3, rejected: 2, pending: 0 },
-        ai: {
-          input_tokens: 1200,
-          output_tokens: 800,
-          cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
+    vi.mocked(client.fetchQualityReport)
+      .mockResolvedValueOnce({
+        job_id: 'job-1',
+        persisted: false,
+        approved_cards_count: 0,
+        ai_cost_actual: null,
+        ai_cost_estimated: null,
+        ai_cost_unknown: true,
+        ai_cost_currency: 'USD',
+        metrics: {
+          coverage: {},
+          conflicts: {},
+          cards: { total: 2, approved: 0, rejected: 0, pending: 2 },
+          ai: {
+            input_tokens: 1200,
+            output_tokens: 800,
+            cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
+          },
         },
-      },
-    });
+      })
+      .mockResolvedValueOnce({
+        job_id: 'job-1',
+        persisted: false,
+        approved_cards_count: 1,
+        ai_cost_actual: '0.00120',
+        ai_cost_estimated: null,
+        ai_cost_unknown: false,
+        ai_cost_currency: 'USD',
+        metrics: {
+          coverage: {},
+          conflicts: {},
+          cards: { total: 3, approved: 1, rejected: 0, pending: 2 },
+          ai: {
+            input_tokens: 3400,
+            output_tokens: 1500,
+            cost_per_approved_card: { value: '0.00120', basis: 'actual', currency: 'USD' },
+          },
+        },
+      });
 
     renderWithProviders(<JobToolsPanel jobId="job-1" isTerminal={false} busy={false} />);
 
     expect(screen.getByText('Сводка по обработке')).toBeInTheDocument();
-    const loadBtn = screen.getByRole('button', { name: 'Загрузить' });
-    fireEvent.click(loadBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Загрузить' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
+      expect(screen.queryByText('Данные актуальны')).not.toBeInTheDocument();
+      expect(screen.getByText('Токены: 1200 / 800')).toBeInTheDocument();
+      expect(screen.getByText('Стоимость ИИ: —')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Одобрено карточек: 1')).toBeInTheDocument();
+      expect(screen.getByText('Токены: 3400 / 1500')).toBeInTheDocument();
+      expect(screen.getByText('Стоимость ИИ: 0.00120 USD')).toBeInTheDocument();
+    });
+    expect(client.fetchQualityReport).toHaveBeenCalledTimes(2);
+  });
+
+  it('после завершения показывает «Данные актуальны», а при изменении данных сразу активирует «Обновить»', async () => {
+    vi.mocked(client.fetchExports).mockResolvedValue([]);
+    vi.mocked(client.fetchQualityReport)
+      .mockResolvedValueOnce({
+        job_id: 'job-1',
+        persisted: true,
+        approved_cards_count: 3,
+        ai_cost_actual: null,
+        ai_cost_estimated: null,
+        ai_cost_unknown: true,
+        ai_cost_currency: 'USD',
+        metrics: {
+          coverage: {},
+          conflicts: {},
+          cards: { total: 5, approved: 3, rejected: 2, pending: 0 },
+          ai: {
+            input_tokens: 1200,
+            output_tokens: 800,
+            cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        job_id: 'job-1',
+        persisted: true,
+        approved_cards_count: 4,
+        ai_cost_actual: null,
+        ai_cost_estimated: null,
+        ai_cost_unknown: true,
+        ai_cost_currency: 'USD',
+        metrics: {
+          coverage: {},
+          conflicts: {},
+          cards: { total: 5, approved: 4, rejected: 1, pending: 0 },
+          ai: {
+            input_tokens: 1200,
+            output_tokens: 800,
+            cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
+          },
+        },
+      });
+
+    const { rerender } = renderWithProviders(
+      <JobToolsPanel jobId="job-1" isTerminal={true} busy={false} dataSignature="v1" />,
+    );
 
     await waitFor(() => {
       expect(screen.getByText('Данные актуальны')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Загрузить' })).not.toBeInTheDocument();
       expect(screen.getByText('Одобрено карточек: 3')).toBeInTheDocument();
       expect(screen.getByText('Отклонено: 2')).toBeInTheDocument();
-      expect(screen.getByText('Токены: 1200 / 800')).toBeInTheDocument();
-      expect(screen.getByText('Стоимость ИИ: —')).toBeInTheDocument();
+    });
+
+    rerender(<JobToolsPanel jobId="job-1" isTerminal={true} busy={false} dataSignature="v2" />);
+
+    expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
+    expect(screen.queryByText('Данные актуальны')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Данные актуальны')).toBeInTheDocument();
+      expect(screen.getByText('Одобрено карточек: 4')).toBeInTheDocument();
+      expect(screen.getByText('Отклонено: 1')).toBeInTheDocument();
     });
   });
 });

@@ -242,3 +242,18 @@
 .mp-tabs-scroll-btn:focus-visible {
   outline: none;
 }
+
+.mp-summary-badge {
+  height: auto;
+  min-height: var(--badge-height);
+  max-width: 100%;
+  padding-block: 3px;
+}
+
+.mp-summary-badge .mantine-Badge-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
