@@ -349,7 +349,7 @@ export function JobProgressHeader({
               })}
             </Text>
           ) : null}
-          {progress.current_stage ? (
+          {activeStage && progress.current_stage ? (
             <Text size="xs" c="dimmed">
               {t('currentProcessingStage', {
                 stage: t(
