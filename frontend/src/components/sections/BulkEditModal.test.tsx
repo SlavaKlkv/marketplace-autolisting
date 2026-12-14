@@ -6,13 +6,16 @@ import { renderWithProviders } from '../../test-utils';
 import { BulkEditModal } from './BulkEditModal';
 
 describe('BulkEditModal', () => {
-  it('runs preview -> diff -> confirm dialog -> apply flow', async () => {
+  it('runs price + currency preview -> stacked diff -> confirm dialog -> apply flow', async () => {
     const previewSpy = vi.spyOn(hardeningApi, 'previewBulkCards').mockResolvedValue({
       items: [
         {
           card_id: '11111111-1111-1111-1111-111111111111',
           current_etag: 'v1:abcdef',
-          diffs: [{ field: 'currency', before: 'EUR', after: 'USD' }],
+          diffs: [
+            { field: 'price', before: '50', after: '100' },
+            { field: 'currency', before: 'EUR', after: 'USD' },
+          ],
           preflight: { status: 'ok', issues: [] },
         },
       ],
@@ -29,17 +32,23 @@ describe('BulkEditModal', () => {
       <BulkEditModal
         opened
         selectedIds={['11111111-1111-1111-1111-111111111111']}
+        cardTitles={{ '11111111-1111-1111-1111-111111111111': 'Desk Lamp' }}
         onClose={onClose}
         onApplied={onApplied}
       />,
     );
 
-    const input = await screen.findByPlaceholderText('Например, USD');
-    fireEvent.change(input, { target: { value: 'USD' } });
+    const input = await screen.findByPlaceholderText('100');
+    fireEvent.change(input, { target: { value: '100' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
 
-    expect(await screen.findByText(/Валюта: EUR → USD/)).toBeInTheDocument();
-    expect(previewSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Desk Lamp')).toBeInTheDocument();
+    expect(screen.getByText('50')).toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(previewSpy).toHaveBeenCalledWith(
+      { '11111111-1111-1111-1111-111111111111': { price: '100', currency: 'USD' } },
+      false,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
     expect(await screen.findByText('Применить массовые изменения?')).toBeInTheDocument();
