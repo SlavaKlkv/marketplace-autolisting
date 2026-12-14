@@ -147,7 +147,9 @@ export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiA
           <Popover.Dropdown>
             <Group gap={6} wrap="nowrap" align="center">
               <span>{title}</span>
-              <CloseButton size="xs" aria-label={t('aiTooltipClose')} onClick={closeHint} />
+              {hintPinned ? (
+                <CloseButton size="xs" aria-label={t('aiTooltipClose')} onClick={closeHint} />
+              ) : null}
             </Group>
           </Popover.Dropdown>
         </Popover>
