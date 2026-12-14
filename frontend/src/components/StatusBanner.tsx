@@ -53,7 +53,6 @@ export function StatusBanner({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <span className="mp-status-banner-dot" aria-hidden="true" />
       <span className="mp-status-banner-text">{message}</span>
       <button
         type="button"

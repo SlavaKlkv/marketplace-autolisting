@@ -17,7 +17,9 @@ describe('StatusBanner', () => {
     const onDismiss = vi.fn();
     renderWithProviders(<StatusBanner message="Изменения сохранены" onDismiss={onDismiss} />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Изменения сохранены');
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent('Изменения сохранены');
+    expect(banner.querySelector('.mp-status-banner-dot')).toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(STATUS_BANNER_SHORT_MS - 1);
