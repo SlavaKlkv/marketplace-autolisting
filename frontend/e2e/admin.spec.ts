@@ -18,9 +18,13 @@ test('загрузка списка задач и открытие диагно�
   await page.getByRole('button', { name: fixtures.jobId }).click();
 
   await expect(page.getByText('Детали загрузки')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить с ошибками' })).toBeVisible();
+
+  await page.getByRole('tab', { name: /Пайплайн/ }).click();
   await expect(page.getByText('parse', { exact: true })).toBeVisible();
   await expect(page.getByText('TIMEOUT', { exact: true })).toBeVisible();
   await expect(page.getByText('Попытка 1')).toBeVisible();
+
+  await page.getByRole('tab', { name: /Данные/ }).click();
   await expect(page.getByText(/10\.00 USD/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Повторить с ошибками' })).toBeVisible();
 });
