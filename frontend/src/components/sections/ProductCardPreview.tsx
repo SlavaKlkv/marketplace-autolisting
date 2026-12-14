@@ -28,6 +28,7 @@ import { getApprovalStatusMeta } from '../../utils/statusLabels';
 import { StatusBanner } from '../StatusBanner';
 import { CardPhotoGallery } from './CardPhotoGallery';
 import { CardSourcesPanel } from './CardSourcesPanel';
+import { CardSaveBar } from './CardSaveBar';
 import {
   areDraftsEqual,
   buildCardEditPatch,
@@ -736,21 +737,13 @@ export function ProductCardPreview({
         </SimpleGrid>
       </Stack>
 
-      {isDirty ? (
-        <Stack gap={6} mt={4}>
-          <Group gap="xs" wrap="wrap">
-            <Button loading={busy && !regeneratingAll} disabled={busy} onClick={handleSave}>
-              {t('saveChanges')}
-            </Button>
-            <Button variant="default" disabled={busy} onClick={handleReset}>
-              {t('resetChanges')}
-            </Button>
-          </Group>
-          <Text size="xs" c="dimmed">
-            {t('unsavedChangesHint')}
-          </Text>
-        </Stack>
-      ) : null}
+      <CardSaveBar
+        visible={isDirty}
+        busy={busy}
+        loading={busy && !regeneratingAll}
+        onSave={handleSave}
+        onReset={handleReset}
+      />
 
       {/* Источники карточки (свёрнуты по умолчанию) */}
       <CardSourcesPanel sources={cardDetail.sources ?? []} />
