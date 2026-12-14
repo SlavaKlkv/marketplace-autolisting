@@ -17,12 +17,7 @@ export function AdminPage() {
 
   return (
     <Stack gap="md">
-      <AdminAuthSection
-        actor={admin.actor}
-        onActorChange={admin.setActor}
-        busy={admin.loadingJobs}
-        onLoadJobs={() => void admin.loadJobs()}
-      />
+      <AdminAuthSection actor={admin.actor} onActorChange={admin.setActor} />
 
       <div className="mp-admin-workspace" data-has-detail={showSideDetail ? 'true' : 'false'}>
         <AdminJobsListSection
@@ -35,6 +30,8 @@ export function AdminPage() {
           blocks={admin.blocks}
           qualityReport={admin.qualityReport}
           busy={jobBusy}
+          loadingJobs={admin.loadingJobs}
+          onLoadJobs={() => void admin.loadJobs()}
           onOpenJob={(jobId) => void admin.openJob(jobId)}
           onCloseJob={admin.closeJob}
           onRestart={() => void admin.restart()}

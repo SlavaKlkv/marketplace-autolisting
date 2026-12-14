@@ -1,19 +1,12 @@
-import { Button, Flex, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Stack, Text, TextInput, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 interface AdminAuthSectionProps {
   actor?: string;
   onActorChange?: (value: string) => void;
-  busy: boolean;
-  onLoadJobs: () => void;
 }
 
-export function AdminAuthSection({
-  actor = '',
-  onActorChange,
-  busy,
-  onLoadJobs,
-}: AdminAuthSectionProps) {
+export function AdminAuthSection({ actor = '', onActorChange }: AdminAuthSectionProps) {
   const { t } = useTranslation();
 
   return (
@@ -28,33 +21,14 @@ export function AdminAuthSection({
           </Text>
         </div>
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!busy) {
-              onLoadJobs();
-            }
-          }}
-        >
-          <Flex
-            direction={{ base: 'column', sm: 'row' }}
-            align={{ base: 'stretch', sm: 'flex-end' }}
-            gap="sm"
-          >
-            {onActorChange ? (
-              <TextInput
-                style={{ flex: 1, minWidth: 0 }}
-                label={t('adminActorLabel')}
-                placeholder={t('adminActorPlaceholder')}
-                value={actor}
-                onChange={(event) => onActorChange(event.currentTarget.value)}
-              />
-            ) : null}
-            <Button type="submit" loading={busy}>
-              {t('adminLoadJobs')}
-            </Button>
-          </Flex>
-        </form>
+        {onActorChange ? (
+          <TextInput
+            label={t('adminActorLabel')}
+            placeholder={t('adminActorPlaceholder')}
+            value={actor}
+            onChange={(event) => onActorChange(event.currentTarget.value)}
+          />
+        ) : null}
       </Stack>
     </div>
   );

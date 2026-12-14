@@ -28,6 +28,8 @@ interface AdminJobsListSectionProps {
   blocks?: AdminBlock[];
   qualityReport?: QualityReport | null;
   busy: boolean;
+  loadingJobs?: boolean;
+  onLoadJobs?: () => void;
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
   onRestart: () => void;
@@ -43,6 +45,8 @@ export function AdminJobsListSection({
   blocks = [],
   qualityReport = null,
   busy,
+  loadingJobs = false,
+  onLoadJobs,
   onOpenJob,
   onCloseJob,
   onRestart,
@@ -90,6 +94,11 @@ export function AdminJobsListSection({
               </Badge>
             ) : null}
           </Group>
+          {onLoadJobs ? (
+            <Button size="sm" loading={loadingJobs} onClick={onLoadJobs}>
+              {t('adminLoadJobs')}
+            </Button>
+          ) : null}
         </Group>
 
         <form
