@@ -228,7 +228,7 @@ export function CardDetailSection({
         expected_fingerprint: guard.fingerprint,
         ...patch,
       });
-    }, t('cardSaved'));
+    });
     return result !== false;
   };
 

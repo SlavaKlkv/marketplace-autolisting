@@ -264,6 +264,18 @@ export function ProductCardPreview({
     isFullCardTranslating;
   const categoryDisabled = busy || categoryTranslating || isFullCardTranslating;
 
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSaveNotice(null);
+  }, [cardDetail.card_id]);
+
+  useEffect(() => {
+    if (isDirty) {
+      setSaveNotice(null);
+    }
+  }, [isDirty]);
+
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
@@ -310,7 +322,12 @@ export function ProductCardPreview({
     }
     setPriceError(null);
     const patch = buildCardEditPatch(cardDetail, locale, draft, initialDraft);
-    void onSaveEdit(patch);
+    void (async () => {
+      const saved = await onSaveEdit(patch);
+      if (saved !== false) {
+        setSaveNotice(t('cardSaved'));
+      }
+    })();
   };
 
   const handleLocaleSwitch = (nextLocale: CardLocaleCode) => {
@@ -814,6 +831,10 @@ export function ProductCardPreview({
         onSave={handleSave}
         onReset={handleReset}
       />
+
+      {saveNotice ? (
+        <StatusBanner message={saveNotice} onDismiss={() => setSaveNotice(null)} />
+      ) : null}
 
       {/* Источники карточки (свёрнуты по умолчанию) */}
       <CardSourcesPanel sources={cardDetail.sources ?? []} />
