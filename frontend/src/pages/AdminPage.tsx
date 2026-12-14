@@ -57,7 +57,7 @@ export function AdminPage() {
       </div>
 
       {admin.status ? (
-        <StatusBanner message={admin.status} onDismiss={() => admin.setStatus(null)} />
+        <StatusBanner message={admin.status} floating onDismiss={() => admin.setStatus(null)} />
       ) : null}
     </Stack>
   );

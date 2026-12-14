@@ -88,4 +88,12 @@ describe('StatusBanner', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it('помечает плавающий баннер атрибутом data-floating для показа поверх экрана', () => {
+    renderWithProviders(
+      <StatusBanner message="Изменения сохранены" floating onDismiss={vi.fn()} />,
+    );
+
+    expect(screen.getByRole('status')).toHaveAttribute('data-floating', 'true');
+  });
 });

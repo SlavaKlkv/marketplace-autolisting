@@ -11,6 +11,7 @@ export interface StatusBannerProps {
   message: string;
   tone?: 'success' | 'error';
   durationMs?: number;
+  floating?: boolean;
   onDismiss: () => void;
 }
 
@@ -21,6 +22,7 @@ export function StatusBanner({
   message,
   tone = 'success',
   durationMs = STATUS_BANNER_SHORT_MS,
+  floating = false,
   onDismiss,
 }: StatusBannerProps) {
   const { t } = useTranslation();
@@ -45,6 +47,7 @@ export function StatusBanner({
     <div
       className="mp-status-banner"
       data-tone={tone}
+      data-floating={floating ? 'true' : undefined}
       role={tone === 'error' ? 'alert' : 'status'}
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
       onMouseEnter={() => setHovered(true)}
