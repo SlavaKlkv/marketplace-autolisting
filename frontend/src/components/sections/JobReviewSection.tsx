@@ -104,6 +104,26 @@ export function JobReviewSection({
   const cardsRegionId = useId();
   const currentJobId = progress?.job_id ?? null;
   const isTerminal = progress?.is_terminal ?? false;
+  const qualityDataSignature = useMemo(() => {
+    const progressPart = progress
+      ? [
+          progress.workflow_status,
+          progress.processing_outcome,
+          progress.stages_succeeded,
+          progress.stages_failed,
+          progress.stages_running,
+          progress.percent,
+          progress.cards_total,
+          progress.cards_approved,
+          progress.is_terminal ? '1' : '0',
+          progress.ai_provider_rounds ?? 0,
+        ].join(':')
+      : '';
+    const cardsPart = cards
+      .map((card) => `${card.card_id}:${card.approval_status}:${card.version}`)
+      .join(',');
+    return `${progressPart}|${cardsPart}`;
+  }, [progress, cards]);
 
   const approvedCount = cards.filter((card) => card.approval_status === 'APPROVED').length;
   const isCancelled = progress?.workflow_status === 'CANCELLED';
@@ -397,6 +417,7 @@ export function JobReviewSection({
             jobId={currentJobId}
             isTerminal={isTerminal}
             busy={busy}
+            dataSignature={qualityDataSignature}
             onJobUpdated={onJobUpdated}
           />
         ) : null}

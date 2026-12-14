@@ -887,6 +887,11 @@ export const cardKeys = {
     en: 'Load',
     'zh-CN': '加载',
   },
+  qualityReportRefresh: {
+    ru: 'Обновить',
+    en: 'Refresh',
+    'zh-CN': '刷新',
+  },
   qualityReportUpToDate: {
     ru: 'Данные актуальны',
     en: 'Up to date',
