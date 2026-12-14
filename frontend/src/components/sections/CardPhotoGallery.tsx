@@ -10,10 +10,25 @@ import {
   type TouchEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionIcon, Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
+import { ActionIcon, Alert, Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardMedia } from '../../api/client';
+
+const PHOTO_FORMATS = ['JPEG', 'PNG', 'WEBP', 'TIFF'] as const;
+
+function isSupportedPhoto(file: File): boolean {
+  const parts = file.name.split('.');
+  const ext = parts.length > 1 ? parts[parts.length - 1].toUpperCase() : '';
+  const format = ext === 'JPG' ? 'JPEG' : ext === 'TIF' ? 'TIFF' : ext;
+  if ((PHOTO_FORMATS as readonly string[]).includes(format)) {
+    return true;
+  }
+  const mime = (file.type || '').toLowerCase();
+  return (
+    mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp' || mime === 'image/tiff'
+  );
+}
 
 /** Главное фото всегда первым; относительный порядок остальных сохраняется. */
 function orderMedia(media: CardMedia[]): CardMedia[] {
@@ -66,6 +81,7 @@ export function CardPhotoGallery({
   const prevMediaCountRef = useRef(media.length);
   const prevCardIdRef = useRef(cardId);
   const [dragging, setDragging] = useState(false);
+  const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(() =>
@@ -170,11 +186,23 @@ export function CardPhotoGallery({
     setLightboxOpen(false);
   };
 
+  const takeSupportedPhotos = (incoming: File[]) => {
+    const accepted = incoming.filter(isSupportedPhoto);
+    const rejected = incoming.filter((file) => !isSupportedPhoto(file));
+    if (rejected.length > 0) {
+      setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+    }
+    if (accepted.length > 0) {
+      onUploadFiles(accepted);
+    }
+  };
+
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
     if (selected.length > 0) {
-      onUploadFiles(selected);
+      // `accept` фильтрует picker; на всякий случай режем и здесь (как в Mini App).
+      takeSupportedPhotos(selected);
     }
   };
 
@@ -184,9 +212,10 @@ export function CardPhotoGallery({
     if (busy) {
       return;
     }
+    // Drag-and-drop обходит `accept` — отсекаем не-фото до запроса к API.
     const dropped = Array.from(event.dataTransfer.files ?? []);
     if (dropped.length > 0) {
-      onUploadFiles(dropped);
+      takeSupportedPhotos(dropped);
     }
   };
 
@@ -367,13 +396,35 @@ export function CardPhotoGallery({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/tiff"
+        accept="image/jpeg,image/png,image/webp,image/tiff,.jpg,.jpeg,.png,.webp,.tif,.tiff"
         multiple
         disabled={busy}
         aria-label={t('mediaGalleryAria')}
         onChange={handleInputChange}
         style={{ display: 'none' }}
       />
+
+      {rejectedFiles.length > 0 ? (
+        <Alert
+          color="red"
+          variant="light"
+          title={t('uploadUnsupportedTitle')}
+          withCloseButton
+          onClose={() => setRejectedFiles([])}
+          role="alert"
+        >
+          <Stack gap={2}>
+            {rejectedFiles.map((name, index) => (
+              <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                {name}
+              </Text>
+            ))}
+          </Stack>
+          <Text size="sm" mt="xs">
+            {t('uploadUnsupportedHint')}
+          </Text>
+        </Alert>
+      ) : null}
 
       {activeMedia ? (
         <div

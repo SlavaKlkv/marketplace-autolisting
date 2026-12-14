@@ -17,8 +17,9 @@ import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
 import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
-import { ListPagination } from '../ListPagination';
 import { useListPagination } from '../../hooks/useListPagination';
+import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
+import { ListPagination } from '../ListPagination';
 
 const FILES_PER_PAGE = 5;
 const RECENT_UPLOADS_PER_PAGE = 5;
@@ -54,12 +55,6 @@ function fileExtension(name: string): string {
   return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : 'FILE';
 }
 
-function supportedFormat(file: File, formats: string[]): boolean {
-  const extension = fileExtension(file.name);
-  const format = extension === 'JPG' ? 'JPEG' : extension === 'TIF' ? 'TIFF' : extension;
-  return formats.includes(format);
-}
-
 function fileKey(file: File, index: number): string {
   return `${file.name}-${file.size}-${file.lastModified}-${index}`;
 }
@@ -87,6 +82,7 @@ export function MiniAppUploadSection({
   const [showOpenByCode, setShowOpenByCode] = useState(false);
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
   const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
+  const acceptAttr = sourceFormatsAcceptAttribute(formats);
 
   const appendFiles = (incomingList: FileList | File[] | null) => {
     if (!incomingList) {
@@ -96,8 +92,9 @@ export function MiniAppUploadSection({
     if (incoming.length === 0) {
       return;
     }
-    const accepted = incoming.filter((file) => supportedFormat(file, formats));
-    const rejected = incoming.filter((file) => !supportedFormat(file, formats));
+    // Фильтр по расширению нужен для drag-and-drop: `accept` действует только на file picker.
+    const accepted = incoming.filter((file) => isSupportedSourceFormat(file, formats));
+    const rejected = incoming.filter((file) => !isSupportedSourceFormat(file, formats));
     if (rejected.length > 0) {
       setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
     }
@@ -175,6 +172,7 @@ export function MiniAppUploadSection({
               ref={fileInputRef}
               type="file"
               multiple
+              accept={acceptAttr || undefined}
               onChange={handleInputChange}
               disabled={busy}
               aria-label={t('uploadFilesLabel')}

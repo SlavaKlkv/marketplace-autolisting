@@ -19,6 +19,7 @@ from app.schemas.enums import ScanStatus, WorkflowStatus
 from app.services.clamav import ClamAVScanner, rejection_message_for_scan
 from app.services.outbox import enqueue_outbox_event
 from app.services.s3 import S3StorageService
+from app.services.source_formats import resolve_upload_mime
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
 
@@ -112,11 +113,14 @@ def create_upload_session(
             retryable=False,
         )
 
+    # Allowlist по расширению до S3 — как проверка формата фото до записи в storage.
+    _, resolved_mime = resolve_upload_mime(filename=body.filename, declared_mime=body.content_type)
+
     storage = S3StorageService(settings)
     info = storage.create_upload_session(
         job_id=str(job.id),
         filename=body.filename,
-        content_type=body.content_type,
+        content_type=resolved_mime,
         size_bytes=body.size_bytes,
     )
     job.workflow_status = WorkflowStatus.SCANNING.value
@@ -180,10 +184,15 @@ def complete_upload(
         )
 
     storage = S3StorageService(settings)
+    _, resolved_mime = resolve_upload_mime(
+        filename=body.filename,
+        declared_mime=body.declared_mime_type,
+    )
     stored = storage.validate_quarantine_object(
         key=body.object_key,
-        declared_mime=body.declared_mime_type,
+        declared_mime=resolved_mime,
         expected_size=body.expected_size_bytes,
+        filename=body.filename,
     )
     payload = storage.get_object_bytes(
         bucket=stored.bucket,
