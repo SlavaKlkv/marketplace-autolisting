@@ -241,7 +241,12 @@ export function AdminJobDetailSection({
               </span>
             </button>
           )}
-          <Tabs.List ref={tabsListRef} className="mp-tabs-scroll-list">
+          <Tabs.List
+            ref={tabsListRef}
+            className="mp-tabs-scroll-list"
+            data-scroll-left={tabsScroll.canScrollLeft ? 'true' : undefined}
+            data-scroll-right={tabsScroll.canScrollRight ? 'true' : undefined}
+          >
             <Tabs.Tab value="overview" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
               {t('adminTabOverview')}
             </Tabs.Tab>
