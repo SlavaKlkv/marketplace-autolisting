@@ -92,7 +92,7 @@ def _query_terms_for_product(product: Product) -> list[str]:
 
 
 def _build_web_enrichment_service(settings: Settings) -> SafeEnrichmentService | None:
-    if not settings.external_search_enabled or not settings.enrichment_search_api_key.strip():
+    if not settings.external_search_enabled:
         return None
     policy = UrlPolicy()
     return SafeEnrichmentService(
