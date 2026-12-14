@@ -177,6 +177,35 @@ def enrich_category_from_web(
     return suggestions
 
 
+def _normalize_generated_category_payload(raw: Any) -> dict[str, Any]:
+    """Нормализует ответ LLM для категории: принимает синонимы ключа пути и игнорирует лишние поля."""
+    if not isinstance(raw, Mapping):
+        return {}
+    path_value: Any = raw.get("path")
+    if not path_value:
+        for alias in ("category_path", "category", "breadcrumb", "name"):
+            candidate = raw.get(alias)
+            if isinstance(candidate, str) and candidate.strip():
+                path_value = candidate.strip()
+                break
+    raw_alts = raw.get("alternatives")
+    alternatives: list[str] = []
+    if isinstance(raw_alts, list):
+        for item in raw_alts:
+            if isinstance(item, str) and item.strip():
+                alternatives.append(item.strip())
+            elif isinstance(item, Mapping):
+                alt_path = item.get("path") or item.get("category_path") or item.get("category")
+                if isinstance(alt_path, str) and alt_path.strip():
+                    alternatives.append(alt_path.strip())
+    elif isinstance(raw_alts, str) and raw_alts.strip():
+        alternatives.append(raw_alts.strip())
+    return {
+        "path": path_value.strip() if isinstance(path_value, str) and path_value.strip() else None,
+        "alternatives": alternatives[:5],
+    }
+
+
 def generate_category_with_llm(
     facts: Mapping[str, Any],
     provider: ModelProvider,
@@ -188,7 +217,8 @@ def generate_category_with_llm(
     prompt = (
         f"Определи подходящую категорию маркетплейса для товара на {language_name} "
         "в формате иерархического пути через ' / ' (формат: 'Категория / Подкатегория / Тип товара'). "
-        "Опирайся только на переданные факты товара. При необходимости укажи до 3 альтернатив в alternatives."
+        "Верни JSON с полями `path` (строка пути) и `alternatives` (список до 3 альтернативных путей). "
+        "Категория не обязана входить в заранее заданную схему: подбери наиболее точную категорию по фактам товара."
     )
     try:
         raw = provider.generate_structured(
@@ -196,7 +226,7 @@ def generate_category_with_llm(
             schema_name="GeneratedCategory",
             payload={"facts": dict(facts), "locale": locale},
         )
-        parsed = GeneratedCategory.model_validate(raw)
+        parsed = GeneratedCategory.model_validate(_normalize_generated_category_payload(raw))
     except (ValidationError, httpx.HTTPError, ValueError, RuntimeError) as exc:
         logger.warning("Ошибка LLM-генерации категории, возврат к fallback: %s", exc)
         return None
