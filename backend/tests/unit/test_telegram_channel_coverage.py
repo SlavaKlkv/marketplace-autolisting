@@ -22,7 +22,6 @@ from app.channels.chat_card_ops import (
 )
 from app.channels.chat_intent import TextIntent, classify_text
 from app.channels.telegram_format import (
-    TELEGRAM_MIN_BUBBLE_WIDTH,
     ensure_telegram_width,
     format_answer_text,
     split_telegram_html,
@@ -124,10 +123,13 @@ def test_keyboards_and_webapp_url() -> None:
 
 
 def test_ensure_telegram_width_pads_short_html() -> None:
-    short = "<b>111111</b>\nSKU: <code>111111</code> · —\nСтатус: <code>PENDING</code>\n\n<i>без описания</i>"
+    short = "<b>111111</b>\nSKU: <code>111111</code>\nСтатус: На проверке\n\n<i>без описания</i>"
     padded = ensure_telegram_width(short)
     assert padded.startswith(short)
-    assert "\u2007" * TELEGRAM_MIN_BUBBLE_WIDTH in padded
+    # Подложка в той же последней строке — без отдельной пустой строки под контентом.
+    assert "\n\u2007" not in padded
+    assert "\u2007" in padded
+    assert ensure_telegram_width(padded) == padded
     long_line = "<b>" + ("Товар " * 12).strip() + "</b>"
     assert ensure_telegram_width(long_line) == long_line
 
@@ -271,7 +273,9 @@ def test_cards_page_and_preview(session: Session) -> None:
     first_id = page0.items[0][2]
     preview = preview_card(session, first_id)
     assert "Товар" in preview.html
-    assert " · v1" in preview.html
+    assert "На проверке" in preview.html
+    assert "PENDING" not in preview.html
+    assert " · v1" not in preview.html
     assert preview.approval_status == ApprovalStatus.PENDING.value
 
     short_card = ProductCard(
@@ -288,8 +292,11 @@ def test_cards_page_and_preview(session: Session) -> None:
     short_preview = preview_card(session, short_card.card_id, notice="Правка применена.")
     assert short_preview.html.startswith("Правка применена.")
     assert "111111" in short_preview.html
-    assert "\u2007" * TELEGRAM_MIN_BUBBLE_WIDTH in short_preview.html
-    assert f"· v{short_card.version}" in short_preview.html
+    assert "На проверке" in short_preview.html
+    assert "\n\u2007" not in short_preview.html
+    assert "\u2007" in short_preview.html
+    assert f"· v{short_card.version}" not in short_preview.html
+    assert str(short_card.card_id).replace("-", "")[:8] not in short_preview.html
 
     status_html = job_status_html(session, job)
     assert "Статус задачи" in status_html

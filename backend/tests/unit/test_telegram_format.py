@@ -63,3 +63,11 @@ def test_format_progress_status_html_uses_human_label() -> None:
     line = format_progress_status_html(percent=100, stage="card_content")
     assert line == "100% · Создание карточек"
     assert "card_content" not in line
+
+
+def test_human_approval_label_maps_pending() -> None:
+    from app.channels.telegram_format import human_approval_label
+
+    assert human_approval_label("PENDING") == "На проверке"
+    assert human_approval_label("APPROVED") == "Одобрено"
+    assert human_approval_label(None) == "—"

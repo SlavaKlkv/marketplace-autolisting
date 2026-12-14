@@ -35,19 +35,24 @@ def ensure_telegram_width(html_text: str, min_width: int = TELEGRAM_MIN_BUBBLE_W
     """Гарантирует минимальную ширину пузыря Telegram по самой длинной строке.
 
     Клиент считает ширину по контенту: короткий title вроде «111111» и
-    «без описания» оставляют карточку и кнопки нестандартно узкими. Невидимая
-    подложка из figure space расширяет пузырь без лишнего визуального шума.
+    «без описания» оставляют карточку и кнопки нестандартно узкими. Подложка из
+    figure space дописывается в конец последней строки — без отдельной пустой
+    строки, иначе пузырь получает высокий «пустой» низ.
     """
     cleaned = html_text.rstrip()
     if not cleaned or min_width <= 0:
         return cleaned
     plain = html_to_plain(cleaned)
-    longest = max((len(line) for line in plain.splitlines()), default=0)
+    plain_lines = plain.splitlines() or [""]
+    longest = max((len(line) for line in plain_lines), default=0)
     if longest >= min_width:
         return cleaned
+    last_len = len(plain_lines[-1])
+    pad_len = max(0, min_width - last_len)
+    if pad_len <= 0:
+        return cleaned
     # ZWSP по краям — страховка от trim trailing whitespace на стороне клиента.
-    strut = f"{_ZWSP}{_FIGURE_SPACE * min_width}{_ZWSP}"
-    return f"{cleaned}\n{strut}"
+    return f"{cleaned}{_ZWSP}{_FIGURE_SPACE * pad_len}{_ZWSP}"
 
 
 def format_answer_text(text: str) -> str:
@@ -265,6 +270,13 @@ _WORKFLOW_LABELS_RU: dict[str, str] = {
 }
 
 
+_APPROVAL_LABELS_RU: dict[str, str] = {
+    "PENDING": "На проверке",
+    "APPROVED": "Одобрено",
+    "REJECTED": "Отклонено",
+}
+
+
 def human_stage_label(stage: str | None) -> str:
     """Переводит технический код этапа или workflow в короткую русскую подпись."""
     if not stage:
@@ -273,6 +285,14 @@ def human_stage_label(stage: str | None) -> str:
     if not key:
         return "—"
     return _STAGE_LABELS_RU.get(key) or _WORKFLOW_LABELS_RU.get(key) or key
+
+
+def human_approval_label(status: str | None) -> str:
+    """Человекочитаемый статус согласования карточки (не PENDING/APPROVED)."""
+    if not status:
+        return "—"
+    key = str(status).strip().upper()
+    return _APPROVAL_LABELS_RU.get(key) or str(status).strip()
 
 
 def format_progress_status_html(*, percent: int | float | str, stage: str | None) -> str:
