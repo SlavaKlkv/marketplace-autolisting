@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.agents.card_content import CardContentAgent
 from app.api.v1.cards import mappers
-from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import (
     AcceptSuitableRequest,
     AcceptSuitableResponse,
@@ -25,6 +24,8 @@ from app.deps import get_sync_session
 from app.errors import AppError
 from app.schemas.enums import ApprovalStatus
 from app.services import card_versioning as versioning
+
+router = APIRouter(prefix="/cards", tags=["cards · review"])
 
 
 @router.post("/review/bulk", response_model=list[BulkReviewResult])

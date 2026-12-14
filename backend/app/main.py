@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.v1.cards.router import OPENAPI_TAGS as CARDS_OPENAPI_TAGS
 from app.api.v1.router import api_v1_router
 from app.config import get_settings
 from app.errors import register_exception_handlers
@@ -17,6 +18,17 @@ from app.services.advisory_locks import close_lock_engines
 from app.services.http_client import close_http_clients
 
 logger = get_logger(__name__)
+
+_OPENAPI_TAGS: list[dict[str, str]] = [
+    {"name": "health", "description": "Проверка доступности сервиса"},
+    {"name": "meta", "description": "Метаданные платформы и лимиты"},
+    {"name": "jobs", "description": "Задачи обработки загрузок"},
+    {"name": "uploads", "description": "Загрузка исходных файлов"},
+    *CARDS_OPENAPI_TAGS,
+    {"name": "exports", "description": "Экспорт карточек"},
+    {"name": "admin", "description": "Административные операции"},
+    {"name": "marketplace", "description": "Публикация на маркетплейсы"},
+]
 
 
 @asynccontextmanager
@@ -43,6 +55,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         openapi_url=f"{settings.api_v1_prefix}/openapi.json",
         docs_url=f"{settings.api_v1_prefix}/docs",
+        openapi_tags=_OPENAPI_TAGS,
         lifespan=_lifespan,
     )
 
