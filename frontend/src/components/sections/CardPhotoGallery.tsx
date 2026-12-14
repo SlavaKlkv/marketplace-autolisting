@@ -25,7 +25,9 @@ function isSupportedPhoto(file: File): boolean {
     return true;
   }
   const mime = (file.type || '').toLowerCase();
-  return mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp' || mime === 'image/tiff';
+  return (
+    mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp' || mime === 'image/tiff'
+  );
 }
 
 /** Главное фото всегда первым; относительный порядок остальных сохраняется. */

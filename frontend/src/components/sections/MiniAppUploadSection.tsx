@@ -18,10 +18,7 @@ import { useTranslation } from 'react-i18next';
 import type { SystemLimits } from '../../api/client';
 import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
-import {
-  isSupportedSourceFormat,
-  sourceFormatsAcceptAttribute,
-} from '../../utils/sourceFormats';
+import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
 import { ListPagination } from '../ListPagination';
 
 const FILES_PER_PAGE = 5;

@@ -60,7 +60,12 @@ export function resolveSourceContentType(file: File): string {
 export function sourceFormatsAcceptAttribute(formats: string[]): string {
   const tokens = new Set<string>();
   for (const raw of formats) {
-    const format = raw.toUpperCase() === 'JPG' ? 'JPEG' : raw.toUpperCase() === 'TIF' ? 'TIFF' : raw.toUpperCase();
+    const format =
+      raw.toUpperCase() === 'JPG'
+        ? 'JPEG'
+        : raw.toUpperCase() === 'TIF'
+          ? 'TIFF'
+          : raw.toUpperCase();
     const mime = FORMAT_MIME[format];
     if (!mime) {
       continue;

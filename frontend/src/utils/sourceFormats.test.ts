@@ -22,9 +22,9 @@ describe('sourceFormats', () => {
   it('подставляет MIME по расширению, если браузер не заполняет type', () => {
     expect(resolveSourceContentType(new File(['hi'], 'notes.txt'))).toBe('text/plain');
     expect(resolveSourceContentType(new File(['a,b'], 'p.csv'))).toBe('text/csv');
-    expect(
-      resolveSourceContentType(new File(['x'], 'a.pdf', { type: 'application/pdf' })),
-    ).toBe('application/pdf');
+    expect(resolveSourceContentType(new File(['x'], 'a.pdf', { type: 'application/pdf' }))).toBe(
+      'application/pdf',
+    );
   });
 
   it('собирает accept для file input', () => {
