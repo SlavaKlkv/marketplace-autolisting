@@ -3,7 +3,9 @@
 from app.channels.telegram_format import (
     escape_html,
     format_answer_text,
+    format_progress_status_html,
     html_to_plain,
+    human_stage_label,
     split_telegram_html,
 )
 from app.channels.telegram_keyboards import build_pagination_rows
@@ -48,3 +50,16 @@ def test_build_pagination_rows_many_pages_numbers() -> None:
     rows = build_pagination_rows("job:abc:cards", 1, 4)
     assert len(rows) == 2
     assert any(btn.text.startswith("·") for btn in rows[1])
+
+
+def test_human_stage_label_maps_pipeline_and_workflow() -> None:
+    assert human_stage_label("card_content") == "Создание карточек"
+    assert human_stage_label("READY_FOR_REVIEW") == "Готово к проверке"
+    assert human_stage_label(None) == "—"
+    assert human_stage_label("unknown_stage_xyz") == "unknown_stage_xyz"
+
+
+def test_format_progress_status_html_uses_human_label() -> None:
+    line = format_progress_status_html(percent=100, stage="card_content")
+    assert line == "100% · Создание карточек"
+    assert "card_content" not in line

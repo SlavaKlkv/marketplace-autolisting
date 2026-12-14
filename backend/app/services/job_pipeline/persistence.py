@@ -46,6 +46,44 @@ def catalog_hint_from_filename(filename: str | None) -> tuple[str, str]:
     return brand[:80], cleaned[:200]
 
 
+def _is_generic_upload_filename(filename: str | None) -> bool:
+    """True для photo.jpg / IMG_1 и т.п. — из имени нельзя выводить товар."""
+    if not filename:
+        return True
+    stem = Path(filename).stem.strip().lower()
+    if not stem:
+        return True
+    if stem in {"photo", "image", "img", "picture", "pic", "scan", "untitled", "upload", "file"}:
+        return True
+    return (
+        re.fullmatch(
+            r"(?:photo|image|img|pic|picture|scan|dsc|telegram|tg|untitled|file|upload)[_\-.]?\d*",
+            stem,
+        )
+        is not None
+    )
+
+
+def should_skip_filename_synthetic(
+    *,
+    mime_type: str | None,
+    blocks: list[dict[str, Any]],
+    filename: str | None = None,
+) -> bool:
+    """Не изобретать товар из имени файла для одиночных фото / image-only источников.
+
+    VLM уже отработал; заглушка «photo.jpg → IMG0001» даёт карточку про JPEG вместо товара.
+    """
+    mime = (mime_type or "").strip().lower()
+    if mime.startswith("image/"):
+        return True
+    if filename and _is_generic_upload_filename(filename):
+        image_only = bool(blocks) and all(block.get("block_type") == "image" for block in blocks)
+        if image_only:
+            return True
+    return False
+
+
 def blocks_have_readable_text(blocks: list[dict[str, Any]]) -> bool:
     """Есть ли в документе непустой текст, из которого ещё можно собрать товар."""
     for block in blocks:
@@ -62,8 +100,9 @@ def synthetic_rows_from_pages(
     limit: int,
     filename: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Заглушки только для скана без текста и картинки. Абзацы товарами не становятся."""
+    """Заглушки только для скана без текста. Одиночные фото с generic-именем пропускаются."""
     brand, catalog_title = catalog_hint_from_filename(filename)
+    generic_name = _is_generic_upload_filename(filename)
     rows: list[dict[str, Any]] = []
     for index, block in enumerate(blocks):
         block_type = block.get("block_type")
@@ -71,6 +110,9 @@ def synthetic_rows_from_pages(
         is_image = block_type == "image"
         is_empty_page = (block_type == "pdf_page" or block.get("block_family") == "page") and not text
         if not is_image and not is_empty_page:
+            continue
+        # Не делаем товар «Цифровая фотография JPEG» из Telegram photo.jpg без OCR-текста.
+        if is_image and generic_name and not text:
             continue
         meta = block.get("metadata") or {}
         page_no = meta.get("page_number") or (index + 1)

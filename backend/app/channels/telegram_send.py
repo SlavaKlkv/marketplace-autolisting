@@ -10,7 +10,7 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
 
-from app.channels.telegram_format import html_to_plain, split_telegram_html
+from app.channels.telegram_format import ensure_telegram_width, html_to_plain, split_telegram_html
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,9 @@ async def send_html(
     disable_web_page_preview: bool = True,
 ) -> Message:
     """Отправляет HTML; при ошибке разметки — plain. Клавиатура только на последней части."""
-    parts = split_telegram_html(text) or [""]
+    # Глобально: короткие статусы («Принимаю файл…») не сжимают пузырь и inline-кнопки.
+    widened = ensure_telegram_width(text)
+    parts = split_telegram_html(widened) or [""]
     last: Message | None = None
     for index, part in enumerate(parts):
         markup = reply_markup if index == len(parts) - 1 else None
@@ -49,7 +51,8 @@ async def safe_edit_html(
     disable_web_page_preview: bool = True,
 ) -> Message | None:
     """Редактирует сообщение; игнорирует «message is not modified»; при BadRequest — plain."""
-    parts = split_telegram_html(text) or [""]
+    widened = ensure_telegram_width(text)
+    parts = split_telegram_html(widened) or [""]
     body = parts[0]
     try:
         result = await bot.edit_message_text(

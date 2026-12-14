@@ -17,7 +17,7 @@ from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import callback_message, require_bot, update_id, user_id
 from app.channels.telegram._helpers import typing as send_typing
 from app.channels.telegram.constants import logger
-from app.channels.telegram_format import escape_html
+from app.channels.telegram_format import escape_html, format_progress_status_html
 from app.channels.telegram_keyboards import (
     card_actions_keyboard,
     cards_list_keyboard,
@@ -227,7 +227,10 @@ class TelegramMessaging:
                     bot,
                     chat_id=chat_id,
                     message_id=int(msg_id),
-                    text=(f"<i>Собираю карточку…</i>\n{state['percent']}% · {escape_html(str(state['stage']))}"),
+                    text=(
+                        f"<i>Собираю карточку…</i>\n"
+                        f"{format_progress_status_html(percent=state['percent'], stage=state['stage'])}"
+                    ),
                     reply_markup=status_cancel_keyboard(short_job_id(job_id)),
                 )
 
