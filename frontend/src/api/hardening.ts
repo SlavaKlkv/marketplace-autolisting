@@ -52,9 +52,9 @@ export function previewBulkCards(
   patches: Record<string, Record<string, unknown>>,
   requireImages = false,
 ): Promise<BulkPreviewResult> {
-  return request<BulkPreviewResult>('/cards/bulk/preview', {
+  return request<BulkPreviewResult>('/api/v1/cards/bulk/preview', {
     method: 'POST',
-    body: JSON.stringify({ patches, require_images: requireImages }),
+    body: { patches, require_images: requireImages },
   });
 }
 
@@ -63,13 +63,13 @@ export function applyBulkCards(
   expectedVersions: Record<string, string>,
   actor = 'operator',
 ): Promise<BulkApplyResponse> {
-  return request<BulkApplyResponse>('/cards/bulk/apply', {
+  return request<BulkApplyResponse>('/api/v1/cards/bulk/apply', {
     method: 'POST',
-    body: JSON.stringify({
+    body: {
       patches,
       expected_versions: expectedVersions,
       actor,
-    }),
+    },
   });
 }
 
@@ -78,10 +78,10 @@ export function getCardPreflight(
   requireImages = true,
 ): Promise<PreflightHealthSummary> {
   return request<PreflightHealthSummary>(
-    `/cards/${encodeURIComponent(cardId)}/preflight?require_images=${String(requireImages)}`,
+    `/api/v1/cards/${encodeURIComponent(cardId)}/preflight?require_images=${String(requireImages)}`,
   );
 }
 
 export function getAdminDiagnostics(): Promise<AdminDiagnosticsReport> {
-  return request<AdminDiagnosticsReport>('/admin/diagnostics');
+  return request<AdminDiagnosticsReport>('/api/v1/admin/diagnostics');
 }
