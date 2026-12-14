@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../test-utils';
@@ -532,6 +532,83 @@ describe('Admin sections', () => {
 
     expect(writeText).toHaveBeenCalledWith('05bdfa31-c34a-4bd6-94e8-c33372ed2782');
     expect(onOpenJob).not.toHaveBeenCalled();
+  });
+
+  it('AdminJobsListSection копирует ID через execCommand fallback, если navigator.clipboard недоступен или отклоняет запрос', async () => {
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    const { rerender } = renderWithProviders(
+      <AdminJobsListSection
+        jobs={[
+          {
+            id: '05bdfa31-c34a-4bd6-94e8-c33372ed2782',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+        ]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать ID загрузки' }));
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+
+    execCommand.mockClear();
+    const failingWriteText = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: failingWriteText },
+      configurable: true,
+    });
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[
+          {
+            id: '11111111-2222-3333-4444-555555555555',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+        ]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Скопировать ID загрузки|Скопировано/ }));
+    await waitFor(() => {
+      expect(failingWriteText).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555');
+      expect(execCommand).toHaveBeenCalledWith('copy');
+    });
   });
 
   it('AdminJobDetailSection не сжимает вкладки и бейджи счётчиков в горизонтальном списке', () => {
