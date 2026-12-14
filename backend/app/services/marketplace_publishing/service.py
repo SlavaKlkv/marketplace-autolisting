@@ -297,7 +297,14 @@ def refresh_card_publication(
 
 def get_job_publications(session: Session, job_id: UUID) -> list[CardPublicationResult]:
     """Возвращает последние записи публикаций по всем карточкам задачи."""
-    all_cards = list(session.execute(select(ProductCard).where(ProductCard.processing_job_id == job_id)).scalars())
+    all_cards = list(
+        session.execute(
+            select(ProductCard).where(
+                ProductCard.processing_job_id == job_id,
+                ProductCard.is_latest.is_(True),
+            )
+        ).scalars()
+    )
     card_id_by_pk: dict[UUID, UUID] = {card.id: card.card_id for card in all_cards}
     titles: dict[UUID, str | None] = {}
     for card in all_cards:

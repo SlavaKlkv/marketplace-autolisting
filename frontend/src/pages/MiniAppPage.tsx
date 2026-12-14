@@ -53,7 +53,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     multipart_threshold_mib: 100,
   };
 
-  const workspace = useJobWorkspace(isActive);
+  const workspace = useJobWorkspace();
   const upload = useFileUpload();
   const market = useMarketplacePublishing(workspace.jobId, isActive);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -449,7 +449,6 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
             </Button>
           </Group>
           <JobReviewSection
-            progress={workspace.progress}
             cards={workspace.cards}
             selectedIds={workspace.selectedIds}
             onToggleSelection={workspace.toggleCardSelection}

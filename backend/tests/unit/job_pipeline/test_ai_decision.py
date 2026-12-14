@@ -106,7 +106,7 @@ def test_reconcile_closes_completed_files_without_waiting_for_staleness(
     )
     session.commit()
     job_id = job.id
-    with patch("app.workers.tasks.create_sync_engine_and_session") as factory:
+    with patch("app.workers.stages.reconcile.get_worker_sync_session_factory") as factory:
         factory.return_value = (
             type("Engine", (), {"dispose": lambda self: None})(),
             sessionmaker(session.get_bind(), expire_on_commit=False),
@@ -215,7 +215,7 @@ def test_reconcile_resumes_orphaned_stage(
     session.add(run)
     session.commit()
     run_id = run.id
-    with patch("app.workers.tasks.create_sync_engine_and_session") as factory:
+    with patch("app.workers.stages.reconcile.get_worker_sync_session_factory") as factory:
         factory.return_value = (
             type("Engine", (), {"dispose": lambda self: None})(),
             sessionmaker(session.get_bind(), expire_on_commit=False),

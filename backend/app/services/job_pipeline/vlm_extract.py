@@ -52,6 +52,7 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
         discover_free=settings.openrouter_discover_free,
         auto_free_fallback=settings.openrouter_auto_free_fallback,
         models_cache_seconds=settings.openrouter_models_cache_seconds,
+        models_redis_url=settings.redis_url,
         timeout_seconds=settings.llm_request_timeout_seconds,
         cooldown_seconds=settings.llm_cooldown_seconds,
         timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,

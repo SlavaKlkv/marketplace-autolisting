@@ -6,7 +6,7 @@ import { type JobProgress } from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { StatusBanner } from '../StatusBanner';
 
-interface JobProgressHeaderProps {
+export interface JobProgressHeaderProps {
   progress: JobProgress | null;
   cardsCount: number;
   isCancelled: boolean;

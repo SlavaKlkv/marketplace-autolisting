@@ -14,7 +14,7 @@ import {
   type VariantColorsResolver,
 } from '@mantine/core';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
@@ -22,8 +22,18 @@ import { fetchMeta } from './api/client';
 import { AiAccessControl } from './components/AiAccessControl';
 import { BrandLogo } from './components/BrandLogo';
 import { ThemeToggle } from './components/ThemeToggle';
-import { AdminPage } from './pages/AdminPage';
-import { MiniAppPage } from './pages/MiniAppPage';
+import { AdminWorkspaceProvider } from './hooks/useAdminWorkspace';
+import { JobWorkspaceProvider } from './hooks/useJobWorkspace';
+
+const MiniAppPage = lazy(async () => {
+  const module = await import('./pages/MiniAppPage');
+  return { default: module.MiniAppPage };
+});
+
+const AdminPage = lazy(async () => {
+  const module = await import('./pages/AdminPage');
+  return { default: module.AdminPage };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -219,12 +229,17 @@ function ShellContent() {
           </div>
         </header>
 
-        <div hidden={route !== 'miniapp'}>
-          <MiniAppPage meta={meta} isActive={route === 'miniapp'} homeTrigger={homeTrigger} />
-        </div>
-        <div hidden={route !== 'admin'}>
-          <AdminPage />
-        </div>
+        <JobWorkspaceProvider isActive={route === 'miniapp'}>
+          <AdminWorkspaceProvider>
+            <Suspense fallback={null}>
+              {route === 'miniapp' ? (
+                <MiniAppPage meta={meta} isActive={route === 'miniapp'} homeTrigger={homeTrigger} />
+              ) : (
+                <AdminPage />
+              )}
+            </Suspense>
+          </AdminWorkspaceProvider>
+        </JobWorkspaceProvider>
       </Stack>
     </Container>
   );

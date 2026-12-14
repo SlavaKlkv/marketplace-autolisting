@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, createElement, useContext, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -25,7 +25,11 @@ export interface AdminStatusNotice {
   tone: 'success' | 'error';
 }
 
-export function useAdminWorkspace() {
+export type AdminWorkspaceValue = ReturnType<typeof useAdminWorkspaceState>;
+
+const AdminWorkspaceContext = createContext<AdminWorkspaceValue | null>(null);
+
+function useAdminWorkspaceState() {
   const { t } = useTranslation();
   const [actor, setActor] = useState('');
   const [jobs, setJobs] = useState<AdminJobRow[]>([]);
@@ -154,4 +158,17 @@ export function useAdminWorkspace() {
     closeJob,
     restart,
   };
+}
+
+export function AdminWorkspaceProvider({ children }: { children: ReactNode }) {
+  const value = useAdminWorkspaceState();
+  return createElement(AdminWorkspaceContext.Provider, { value }, children);
+}
+
+export function useAdminWorkspace(): AdminWorkspaceValue {
+  const context = useContext(AdminWorkspaceContext);
+  if (!context) {
+    throw new Error('useAdminWorkspace must be used within AdminWorkspaceProvider');
+  }
+  return context;
 }

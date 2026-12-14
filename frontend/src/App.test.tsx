@@ -58,13 +58,15 @@ describe('App shell', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'MP AutoListing' })).toBeInTheDocument();
-    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument(),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Светлая тема' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
     fireEvent.click(screen.getByText('Дашборд'));
-    expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('EN'));
     expect(screen.getByText('Processing monitor')).toBeInTheDocument();
@@ -85,15 +87,18 @@ describe('App shell', () => {
     render(<App />);
 
     fireEvent.click(screen.getByText('Дашборд'));
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument());
     const actorInput = screen.getByLabelText('Оператор (опционально)');
     fireEvent.change(actorInput, { target: { value: 'ops-1' } });
 
     fireEvent.click(screen.getByText('Мастер'));
-    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
-    expect(screen.getByText('Мониторинг обработок')).not.toBeVisible();
+    await waitFor(() => expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible());
+    expect(screen.queryByText('Мониторинг обработок')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Дашборд'));
-    expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1'),
+    );
   });
 
   it('возвращает на главную начальную страницу при нажатии на бренд', async () => {
@@ -107,7 +112,7 @@ describe('App shell', () => {
     fireEvent.click(brandLink);
 
     expect(window.location.pathname).toBe('/');
-    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
-    expect(screen.getByText('Мониторинг обработок')).not.toBeVisible();
+    await waitFor(() => expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible());
+    expect(screen.queryByText('Мониторинг обработок')).not.toBeInTheDocument();
   });
 });

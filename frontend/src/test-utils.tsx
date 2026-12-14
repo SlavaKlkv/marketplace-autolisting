@@ -4,6 +4,8 @@ import { render, type RenderOptions } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 
 import './i18n';
+import { AdminWorkspaceProvider } from './hooks/useAdminWorkspace';
+import { JobWorkspaceProvider } from './hooks/useJobWorkspace';
 
 /** Рендер с Mantine + QueryClient + i18n для component/page-тестов. */
 export function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) {
@@ -16,7 +18,11 @@ export function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptio
 
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
-      <MantineProvider>{children}</MantineProvider>
+      <MantineProvider>
+        <JobWorkspaceProvider isActive>
+          <AdminWorkspaceProvider>{children}</AdminWorkspaceProvider>
+        </JobWorkspaceProvider>
+      </MantineProvider>
     </QueryClientProvider>
   );
 

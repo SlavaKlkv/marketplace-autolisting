@@ -12,7 +12,6 @@ from types import TracebackType
 from typing import Any, Literal, Self
 
 import httpx
-from redis import Redis
 
 from app.providers import openrouter as openrouter_mod
 from app.providers.openrouter import _extract_json_object
@@ -38,22 +37,21 @@ def _provider_request_slot(redis_url: str | None) -> Iterator[None]:
     if redis_url is None:
         yield
         return
-    client = Redis.from_url(redis_url)
+    from app.services.redis_client import get_redis_client
+
+    client = get_redis_client(redis_url)
     deadline = time.monotonic() + 1800
-    try:
-        while time.monotonic() < deadline:
-            for index in range(2):
-                lock = client.lock(f"mpa:text-provider:slot:{index}", timeout=180, blocking=False)
-                if lock.acquire(blocking=False):
-                    try:
-                        yield
-                    finally:
-                        lock.release()
-                    return
-            time.sleep(0.2)
-        raise TimeoutError("Лимит ожидания свободного запроса к AI-модели исчерпан")
-    finally:
-        client.close()
+    while time.monotonic() < deadline:
+        for index in range(2):
+            lock = client.lock(f"mpa:text-provider:slot:{index}", timeout=180, blocking=False)
+            if lock.acquire(blocking=False):
+                try:
+                    yield
+                finally:
+                    lock.release()
+                return
+        time.sleep(0.2)
+    raise TimeoutError("Лимит ожидания свободного запроса к AI-модели исчерпан")
 
 
 class GeminiChatProvider:
@@ -153,6 +151,7 @@ class ResilientTextRouter:
         discover_free: bool = False,
         auto_free_fallback: bool = False,
         models_cache_seconds: int = 900,
+        models_redis_url: str | None = None,
         default_tier: Literal["standard", "heavy"] = "standard",
         timeout_seconds: float = 60.0,
         cooldown_seconds: float = 30.0,
@@ -180,6 +179,7 @@ class ResilientTextRouter:
                 cache_seconds=models_cache_seconds,
                 client=client,
                 require_vision=False,
+                models_redis_url=models_redis_url,
             )
             if self._openrouter_key and self._discover_free
             else None

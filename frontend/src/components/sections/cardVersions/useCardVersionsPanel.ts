@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,6 +14,8 @@ import {
 } from '../../../api/client';
 import { formatChangeSource } from '../cardVersionFields';
 import { INITIAL_VISIBLE_VERSIONS } from './cardVersionsConstants';
+
+const CONCURRENT_VERSION_DETAIL_FETCHES = 2;
 
 export interface UseCardVersionsPanelOptions {
   cardId: string;
@@ -50,6 +52,10 @@ export function useCardVersionsPanel({
   const [versionDetails, setVersionDetails] = useState<Record<number, CardDetail>>({});
   const [loadingDetailVersions, setLoadingDetailVersions] = useState<Record<number, boolean>>({});
   const [detailErrors, setDetailErrors] = useState<Record<number, boolean>>({});
+  const versionDetailsRef = useRef<Record<number, CardDetail>>({});
+  versionDetailsRef.current = versionDetails;
+  const loadingDetailVersionsRef = useRef<Record<number, boolean>>({});
+  loadingDetailVersionsRef.current = loadingDetailVersions;
   const [restoringKey, setRestoringKey] = useState<string | null>(null);
   const [localRegeneratingAll, setLocalRegeneratingAll] = useState(false);
   const [regeneratedAll, setRegeneratedAll] = useState(false);
@@ -143,13 +149,13 @@ export function useCardVersionsPanel({
 
   const remainingCount = Math.max(0, orderedVersions.length - visibleVersions.length);
 
-  const loadVersionDetail = useCallback(
+  const fetchOneVersionDetail = useCallback(
     async (verNumber: number) => {
       if (cardDetail && verNumber === cardDetail.version) {
         setVersionDetails((prev) => ({ ...prev, [verNumber]: cardDetail }));
         return;
       }
-      if (versionDetails[verNumber] || loadingDetailVersions[verNumber]) {
+      if (versionDetailsRef.current[verNumber] || loadingDetailVersionsRef.current[verNumber]) {
         return;
       }
       setLoadingDetailVersions((prev) => ({ ...prev, [verNumber]: true }));
@@ -163,7 +169,36 @@ export function useCardVersionsPanel({
         setLoadingDetailVersions((prev) => ({ ...prev, [verNumber]: false }));
       }
     },
-    [cardDetail, cardId, loadingDetailVersions, versionDetails],
+    [cardDetail, cardId],
+  );
+
+  const loadVersionDetailsBatch = useCallback(
+    async (versionNumbers: number[]) => {
+      const unique = [...new Set(versionNumbers)];
+      let cursor = 0;
+      const workerCount = Math.min(CONCURRENT_VERSION_DETAIL_FETCHES, unique.length || 1);
+
+      const worker = async () => {
+        while (cursor < unique.length) {
+          const verNumber = unique[cursor];
+          cursor += 1;
+          if (verNumber === undefined) {
+            continue;
+          }
+          await fetchOneVersionDetail(verNumber);
+        }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    },
+    [fetchOneVersionDetail],
+  );
+
+  const loadVersionDetail = useCallback(
+    (verNumber: number) => {
+      void fetchOneVersionDetail(verNumber);
+    },
+    [fetchOneVersionDetail],
   );
 
   const toggleVersionRow = (verNumber: number) => {
@@ -188,9 +223,9 @@ export function useCardVersionsPanel({
     const nextMap: Record<number, boolean> = {};
     for (const ver of visibleVersions) {
       nextMap[ver.to_version] = true;
-      void loadVersionDetail(ver.to_version);
     }
     setExpandedVersions(nextMap);
+    void loadVersionDetailsBatch(visibleVersions.map((ver) => ver.to_version));
   };
 
   const handleRestore = (sourceVersion: number, fields?: string[]) => {

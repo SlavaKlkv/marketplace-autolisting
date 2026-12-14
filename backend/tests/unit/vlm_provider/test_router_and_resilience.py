@@ -72,6 +72,58 @@ def test_openrouter_free_model_discovery_filters_and_caches() -> None:
     assert calls == 1
 
 
+def test_openrouter_free_model_discovery_uses_redis_cache() -> None:
+    """Список моделей кэшируется в Redis между экземплярами discovery."""
+    store: dict[str, bytes] = {}
+
+    class FakeRedis:
+        def get(self, key: str) -> bytes | None:
+            return store.get(key)
+
+        def set(self, key: str, value: str, *, ex: int) -> None:
+            store[key] = value.encode("utf-8")
+            assert ex == 120
+
+    handler_calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal handler_calls
+        handler_calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "qwen/qwen-vl-free:free",
+                        "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    }
+                ]
+            },
+        )
+
+    first = OpenRouterFreeModelDiscovery(
+        api_key="or-key",
+        cache_seconds=120,
+        client=mock_httpx_client(handler),
+        models_redis_url="redis://127.0.0.1:6379/0",
+    )
+    first._redis = FakeRedis()  # noqa: SLF001
+
+    assert first.list_free_vision_models() == ["qwen/qwen-vl-free:free"]
+    assert handler_calls == 1
+
+    second = OpenRouterFreeModelDiscovery(
+        api_key="or-key",
+        cache_seconds=120,
+        client=mock_httpx_client(handler),
+        models_redis_url="redis://127.0.0.1:6379/0",
+    )
+    second._redis = FakeRedis()  # noqa: SLF001
+    assert second.list_free_vision_models() == ["qwen/qwen-vl-free:free"]
+    assert handler_calls == 1
+
+
 def test_model_cooldown_tracker_and_aimd_throttle() -> None:
     """Cooldown различает таймаут и обычный сбой; AIMD режет ёмкость при 429 и растит после серии успехов."""
     tracker = ModelCooldownTracker(cooldown_seconds=10.0, timeout_cooldown_seconds=50.0)
