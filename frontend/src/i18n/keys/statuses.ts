@@ -81,6 +81,7 @@ export const statusKeys = {
   overallProgress: { ru: 'Общий прогресс', en: 'Overall progress', 'zh-CN': '总体进度' },
   fileProgress: { ru: 'Обработка файлов', en: 'File processing', 'zh-CN': '文件处理' },
   matchingProducts: { ru: 'Сопоставление товаров', en: 'Matching products', 'zh-CN': '商品匹配' },
+  webEnrichment: { ru: 'Обогащение из сети', en: 'Web enrichment', 'zh-CN': '网络信息补充' },
   matchingInProgress: { ru: 'Выполняется…', en: 'In progress…', 'zh-CN': '进行中…' },
   matchingWaitingCards: {
     ru: 'Объединяем совпадения и готовим товары к созданию карточек…',

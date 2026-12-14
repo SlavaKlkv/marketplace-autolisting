@@ -46,7 +46,7 @@ function getActivePipelineStage(progress: JobProgress | null): 1 | 2 | 3 | null 
   ) {
     return 1;
   }
-  if (status === 'MATCHING') {
+  if (status === 'MATCHING' || status === 'WEB_ENRICHMENT') {
     return 2;
   }
   if (['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(status)) {
