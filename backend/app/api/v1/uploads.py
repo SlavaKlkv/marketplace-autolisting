@@ -2,24 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.job_access import get_processing_job_or_404
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
-from app.errors import AppError, ErrorCategory, UploadErrorCode
-from app.models import SourceDocument
-from app.schemas.enums import ScanStatus, WorkflowStatus
-from app.services.clamav import ClamAVScanner, rejection_message_for_scan
-from app.services.outbox import enqueue_outbox_event
+from app.schemas.enums import WorkflowStatus
 from app.services.s3 import S3StorageService
 from app.services.source_formats import resolve_upload_mime
+from app.services.upload_finalize import ensure_job_accepts_upload, finalize_quarantine_object
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
 
@@ -93,25 +88,7 @@ def create_upload_session(
 ) -> UploadSessionResponse:
     """Создаёт pre-signed PUT / multipart session в quarantine prefix."""
     job = get_processing_job_or_404(session, body.job_id)
-    if job.workflow_status == WorkflowStatus.CANCELLED.value:
-        raise AppError(
-            code="JOB_CANCELLED",
-            message="Обработка отменена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=409,
-            retryable=False,
-        )
-    files_count = session.execute(
-        select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job.id)
-    ).scalar_one()
-    if int(files_count) >= settings.max_files_per_task:
-        raise AppError(
-            code=UploadErrorCode.TOO_MANY_FILES.value,
-            message="Превышен лимит числа файлов в задаче.",
-            category=ErrorCategory.UPLOAD_VALIDATION,
-            http_status=400,
-            retryable=False,
-        )
+    ensure_job_accepts_upload(session, job, settings)
 
     # Allowlist по расширению до S3 — как проверка формата фото до записи в storage.
     _, resolved_mime = resolve_upload_mime(filename=body.filename, declared_mime=body.content_type)
@@ -174,82 +151,18 @@ def complete_upload(
 ) -> CompleteUploadResponse:
     """Валидирует объект, сканирует ClamAV и допускает только CLEAN+verified VersionId."""
     job = get_processing_job_or_404(session, body.job_id)
-    if job.workflow_status == WorkflowStatus.CANCELLED.value:
-        raise AppError(
-            code="JOB_CANCELLED",
-            message="Обработка отменена.",
-            category=ErrorCategory.BUSINESS_VALIDATION,
-            http_status=409,
-            retryable=False,
-        )
-
-    storage = S3StorageService(settings)
-    _, resolved_mime = resolve_upload_mime(
-        filename=body.filename,
-        declared_mime=body.declared_mime_type,
-    )
-    stored = storage.validate_quarantine_object(
-        key=body.object_key,
-        declared_mime=resolved_mime,
-        expected_size=body.expected_size_bytes,
-        filename=body.filename,
-    )
-    payload = storage.get_object_bytes(
-        bucket=stored.bucket,
-        key=stored.key,
-        version_id=stored.version_id,
-    )
-    scan_status = ClamAVScanner(settings).scan_bytes(payload)
-    verified_version = stored.version_id if scan_status == ScanStatus.CLEAN else None
-
-    document = SourceDocument(
-        processing_job_id=job.id,
-        original_filename=body.filename,
-        declared_mime_type=body.declared_mime_type,
-        detected_mime_type=stored.detected_mime,
-        source_format=stored.detected_format,
-        size_bytes=stored.size_bytes,
-        content_sha256=stored.content_sha256,
-        storage_key=stored.key,
-        version=1,
-        upload_session_id=body.object_key.split("/")[2] if "/" in body.object_key else None,
-        object_version_id=stored.version_id,
-        verified_object_version_id=verified_version,
-        checksum_algorithm="SHA256",
-        checksum_value=stored.content_sha256,
-        scan_status=scan_status.value,
-        scan_completed_at=datetime.now(UTC),
-    )
-    session.add(document)
-    session.flush()
-
-    if scan_status != ScanStatus.CLEAN:
-        session.commit()
-        raise AppError(
-            code=scan_status.value,
-            message=rejection_message_for_scan(scan_status),
-            category=ErrorCategory.UPLOAD_VALIDATION,
-            http_status=422,
-            retryable=False,
-        )
-
-    enqueue_outbox_event(
+    document = finalize_quarantine_object(
         session,
-        event_type="document.ready_for_processing",
-        idempotency_key=f"document.ready:{document.id}:{verified_version}",
-        payload={
-            "processing_job_id": str(job.id),
-            "source_document_id": str(document.id),
-            "storage_key": document.storage_key,
-            "verified_object_version_id": verified_version,
-        },
-        processing_job_id=job.id,
+        settings,
+        job=job,
+        object_key=body.object_key,
+        filename=body.filename,
+        declared_mime_type=body.declared_mime_type,
+        expected_size_bytes=body.expected_size_bytes,
     )
-    job.workflow_status = WorkflowStatus.PROCESSING.value
-    session.commit()
     return CompleteUploadResponse(
         source_document_id=document.id,
-        scan_status=scan_status.value,
-        verified_object_version_id=verified_version,
-        content_sha256=stored.content_sha256,
+        scan_status=document.scan_status,
+        verified_object_version_id=document.verified_object_version_id,
+        content_sha256=document.content_sha256,
     )

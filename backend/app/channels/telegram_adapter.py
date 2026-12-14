@@ -9,8 +9,6 @@ from typing import Any
 from urllib.parse import parse_qsl
 
 from aiogram import Bot
-from aiogram.types import WebAppInfo
-from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -28,23 +26,37 @@ class TelegramAdapter:
         self._bot = bot or (Bot(token=settings.telegram_bot_token) if settings.telegram_bot_token else None)
 
     async def send_text(self, recipient_id: str, text: str) -> None:
-        """Отправляет текстовое сообщение пользователю."""
+        """Отправляет текстовое сообщение пользователю (HTML при возможности)."""
         if self._bot is None:
             return
-        await self._bot.send_message(chat_id=int(recipient_id), text=text)
+        from app.channels.telegram_send import send_html
+
+        await send_html(self._bot, text, chat_id=int(recipient_id))
 
     async def send_upload_prompt(self, recipient_id: str, job_id: str, webapp_url: str) -> None:
-        """Отправляет кнопку открытия Mini App загрузки."""
+        """Отправляет кнопку открытия Mini App загрузки для конкретного job."""
         if self._bot is None:
             return
-        builder = InlineKeyboardBuilder()
-        url = f"{webapp_url}?job_id={job_id}"
-        builder.button(text="Открыть загрузку", web_app=WebAppInfo(url=url))
-        await self._bot.send_message(
+        from app.channels.telegram_keyboards import miniapp_upload_keyboard
+        from app.channels.telegram_send import send_html
+
+        await send_html(
+            self._bot,
+            "Добавь материалы через Mini App.",
             chat_id=int(recipient_id),
-            text="Добавь материалы через Mini App.",
-            reply_markup=builder.as_markup(),
+            reply_markup=miniapp_upload_keyboard(webapp_url, job_id),
         )
+
+    async def download_telegram_file(self, file_id: str) -> bytes:
+        """Скачивает файл Bot API по file_id."""
+        if self._bot is None:
+            raise RuntimeError("Telegram bot не инициализирован")
+        tg_file = await self._bot.get_file(file_id)
+        assert tg_file.file_path
+        buf = await self._bot.download_file(tg_file.file_path)
+        if buf is None:
+            return b""
+        return buf.read()
 
     def validate_init_data(self, init_data: str) -> dict[str, Any]:
         """Проверяет HMAC-подпись Telegram WebApp initData."""
