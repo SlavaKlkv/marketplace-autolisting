@@ -217,13 +217,15 @@ export function ProductCardPreview({
     [cardDetail, locale, activeLocale],
   );
 
+  const [prevInitialDraft, setPrevInitialDraft] = useState<CardDraft>(initialDraft);
   const [draft, setDraft] = useState<CardDraft>(initialDraft);
   const [priceError, setPriceError] = useState<string | null>(null);
 
-  useEffect(() => {
+  if (prevInitialDraft !== initialDraft) {
+    setPrevInitialDraft(initialDraft);
     setDraft(initialDraft);
     setPriceError(null);
-  }, [initialDraft]);
+  }
 
   const isDirty = !areDraftsEqual(draft, initialDraft);
 

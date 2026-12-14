@@ -121,6 +121,12 @@ export function CardDetailSection({
   const [regeneratingAll, setRegeneratingAll] = useState(false);
   const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
   const [isPreviewDirty, setIsPreviewDirty] = useState(false);
+  const [prevCardId, setPrevCardId] = useState(cardDetail.card_id);
+
+  if (prevCardId !== cardDetail.card_id) {
+    setPrevCardId(cardDetail.card_id);
+    setIsPreviewDirty(false);
+  }
 
   useEffect(() => {
     setRegeneratedField(null);
