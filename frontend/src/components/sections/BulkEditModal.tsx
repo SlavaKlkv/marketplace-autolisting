@@ -16,6 +16,8 @@ import { applyBulkCards, previewBulkCards, type BulkPreviewResult } from '../../
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { StatusBanner } from '../StatusBanner';
 
+const CURRENCY_OPTIONS = ['USD', 'EUR', 'RUB', 'CNY', 'GBP'];
+
 interface BulkEditModalProps {
   opened: boolean;
   selectedIds: string[];
@@ -32,8 +34,9 @@ export function BulkEditModal({
   onApplied,
 }: BulkEditModalProps) {
   const { t } = useTranslation();
-  const [field, setField] = useState<string>('currency');
+  const [field, setField] = useState<'price' | 'title' | 'description'>('price');
   const [value, setValue] = useState<string>('');
+  const [currency, setCurrency] = useState<string>('USD');
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,6 @@ export function BulkEditModal({
 
   const editableFields = useMemo(
     () => [
-      { value: 'currency', label: t('bulkEditFieldCurrency') },
       { value: 'price', label: t('bulkEditFieldPrice') },
       { value: 'title', label: t('bulkEditFieldTitle') },
       { value: 'description', label: t('bulkEditFieldDescription') },
@@ -61,8 +63,13 @@ export function BulkEditModal({
 
   const buildPatches = (): Record<string, Record<string, unknown>> => {
     const patches: Record<string, Record<string, unknown>> = {};
+    const trimmed = value.trim();
     for (const id of selectedIds) {
-      patches[id] = { [field]: value.trim() };
+      if (field === 'price') {
+        patches[id] = { price: trimmed, currency };
+      } else {
+        patches[id] = { [field]: trimmed };
+      }
     }
     return patches;
   };
@@ -111,6 +118,11 @@ export function BulkEditModal({
     onClose();
   };
 
+  const isPriceValid =
+    field !== 'price' ||
+    (value.trim() !== '' && Number.isFinite(Number(value.trim())) && Number(value.trim()) > 0);
+  const canPreview = value.trim().length > 0 && isPriceValid && selectedIds.length > 0;
+
   return (
     <>
       <Modal
@@ -121,32 +133,55 @@ export function BulkEditModal({
         centered
       >
         <Stack gap="md">
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            <Select
-              label={t('bulkEditFieldLabel')}
-              data={editableFields}
-              value={field}
-              onChange={(next) => {
-                if (next) {
-                  setField(next);
+          <Select
+            label={t('bulkEditFieldLabel')}
+            data={editableFields}
+            value={field}
+            onChange={(next) => {
+              if (next === 'price' || next === 'title' || next === 'description') {
+                setField(next);
+                setValue('');
+                setPreview(null);
+              }
+            }}
+          />
+
+          {field === 'price' ? (
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              <TextInput
+                label={t('bulkEditFieldPrice')}
+                placeholder="100"
+                inputMode="decimal"
+                value={value}
+                onChange={(event) => {
+                  setValue(event.currentTarget.value);
                   setPreview(null);
-                }
-              }}
-            />
+                }}
+              />
+              <Select
+                label={t('bulkEditFieldCurrency')}
+                data={CURRENCY_OPTIONS}
+                value={currency}
+                onChange={(next) => {
+                  if (next) {
+                    setCurrency(next);
+                    setPreview(null);
+                  }
+                }}
+              />
+            </SimpleGrid>
+          ) : (
             <TextInput
               label={t('bulkEditValueLabel')}
-              placeholder={t('bulkEditValuePlaceholder')}
               value={value}
               onChange={(event) => {
                 setValue(event.currentTarget.value);
                 setPreview(null);
               }}
             />
-          </SimpleGrid>
+          )}
 
-          {error ? (
-            <StatusBanner tone="error" message={error} onDismiss={() => setError(null)} />
-          ) : null}
+          {error ? <StatusBanner message={error} onDismiss={() => setError(null)} /> : null}
 
           {preview ? (
             <Stack gap="xs">
@@ -181,7 +216,7 @@ export function BulkEditModal({
                         background: 'var(--panel-2, rgba(255,255,255,0.02))',
                       }}
                     >
-                      <Group justify="space-between" mb={4} wrap="nowrap" gap="xs">
+                      <Group justify="space-between" mb={6} wrap="nowrap" gap="xs">
                         <Text size="xs" fw={600} truncate>
                           {displayTitle}
                         </Text>
@@ -199,15 +234,31 @@ export function BulkEditModal({
                           {t('bulkEditNoChanges')}
                         </Text>
                       ) : (
-                        item.diffs.map((d) => (
-                          <Text key={d.field} size="xs">
-                            {fieldLabels[d.field] ?? d.field}: {String(d.before ?? '—')} →{' '}
-                            {String(d.after ?? '—')}
-                          </Text>
-                        ))
+                        <Stack gap={6}>
+                          {item.diffs.map((d) => (
+                            <Stack key={d.field} gap={2}>
+                              <Text size="xs" c="dimmed" fw={500}>
+                                {fieldLabels[d.field] ?? d.field}
+                              </Text>
+                              <Text
+                                size="xs"
+                                c="dimmed"
+                                style={{
+                                  opacity: 0.65,
+                                  textDecoration: 'line-through',
+                                }}
+                              >
+                                {String(d.before ?? '—')}
+                              </Text>
+                              <Text size="xs" fw={500}>
+                                {String(d.after ?? '—')}
+                              </Text>
+                            </Stack>
+                          ))}
+                        </Stack>
                       )}
                       {item.preflight.issues.length > 0 ? (
-                        <Stack gap={2} mt={4}>
+                        <Stack gap={2} mt={6}>
                           {item.preflight.issues.map((issue) => (
                             <Text
                               key={`${issue.code}-${issue.field ?? ''}`}
@@ -234,15 +285,11 @@ export function BulkEditModal({
               variant="default"
               onClick={() => void handlePreview()}
               loading={loading}
-              disabled={!value.trim() || selectedIds.length === 0}
+              disabled={!canPreview}
             >
               {t('bulkEditPreview')}
             </Button>
-            <Button
-              onClick={() => void handleApply()}
-              loading={loading}
-              disabled={!preview || preview.has_blocking_errors}
-            >
+            <Button onClick={() => void handleApply()} loading={loading} disabled={!preview}>
               {t('bulkEditApply')}
             </Button>
           </Group>

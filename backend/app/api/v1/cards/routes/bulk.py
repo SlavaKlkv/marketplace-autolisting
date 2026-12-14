@@ -89,11 +89,20 @@ def bulk_apply_cards(
         )
 
     def _apply(card_id: str, merged_fields: dict[str, Any]) -> None:
-        patch = body.patches[card_id]
+        patch = dict(body.patches[card_id])
+        price_val = patch.pop("price", None)
+        currency_val = patch.pop("currency", None)
+        price_payload: dict[str, Any] | None = None
+        if price_val is not None or currency_val is not None:
+            amount = str(price_val if price_val is not None else merged_fields.get("price") or "").strip()
+            currency = str(currency_val if currency_val is not None else merged_fields.get("currency") or "").strip()
+            if amount and currency:
+                price_payload = {"amount": amount, "currency": currency.upper()}
         versioning.edit_card(
             session,
             UUID(card_id),
-            field_edits=patch,
+            field_edits=patch or None,
+            price=price_payload,
             actor=body.actor,
         )
 
