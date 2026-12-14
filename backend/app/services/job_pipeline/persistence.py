@@ -70,18 +70,19 @@ def should_skip_filename_synthetic(
     blocks: list[dict[str, Any]],
     filename: str | None = None,
 ) -> bool:
-    """Не изобретать товар из имени файла для одиночных фото / image-only источников.
+    """Не изобретать товар из служебных имён вроде photo.jpg / IMG_0001.
 
-    VLM уже отработал; заглушка «photo.jpg → IMG0001» даёт карточку про JPEG вместо товара.
+    Meaningful имена (modern_chair.jpg) по-прежнему могут дать synthetic-заглушку,
+    если VLM недоступен. Telegram chat photo всегда приходит как photo.jpg — его
+    нельзя превращать в карточку «цифровая фотография JPEG».
     """
+    if not _is_generic_upload_filename(filename):
+        return False
     mime = (mime_type or "").strip().lower()
     if mime.startswith("image/"):
         return True
-    if filename and _is_generic_upload_filename(filename):
-        image_only = bool(blocks) and all(block.get("block_type") == "image" for block in blocks)
-        if image_only:
-            return True
-    return False
+    image_only = bool(blocks) and all(block.get("block_type") == "image" for block in blocks)
+    return image_only
 
 
 def blocks_have_readable_text(blocks: list[dict[str, Any]]) -> bool:

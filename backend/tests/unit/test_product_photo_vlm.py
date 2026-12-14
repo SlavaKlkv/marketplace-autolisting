@@ -64,6 +64,26 @@ def test_synthetic_skips_telegram_photo_jpg() -> None:
     assert synthetic_rows_from_pages(blocks, limit=10, filename="photo.jpg") == []
 
 
+def test_synthetic_allows_meaningful_image_filename() -> None:
+    blocks = [
+        {
+            "block_type": "image",
+            "block_family": "media",
+            "source_locator": "modern_chair.jpg:image:0",
+            "raw_content": "",
+            "metadata": {},
+        }
+    ]
+    assert not should_skip_filename_synthetic(
+        mime_type="image/jpeg",
+        blocks=blocks,
+        filename="modern_chair.jpg",
+    )
+    rows = synthetic_rows_from_pages(blocks, limit=10, filename="modern_chair.jpg")
+    assert len(rows) == 1
+    assert "modern chair" in rows[0]["title"].lower()
+
+
 def test_synthetic_still_builds_scanned_pdf_pages() -> None:
     blocks = [
         {
