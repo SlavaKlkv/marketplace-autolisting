@@ -5,12 +5,11 @@ from __future__ import annotations
 from uuid import UUID
 
 from botocore.exceptions import ClientError
-from fastapi import Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.cards import mappers
-from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import AnswerRequest, ClarificationOut
 from app.api.v1.stage5_deps import get_media_storage
 from app.config import Settings, get_settings
@@ -25,6 +24,8 @@ from app.services.clarification import (
 )
 from app.services.outbox import enqueue_outbox_event
 from app.services.s3 import S3StorageService
+
+router = APIRouter(prefix="/cards", tags=["cards · clarifications"])
 
 
 @router.get("/clarifications", response_model=list[ClarificationOut])

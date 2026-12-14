@@ -5,11 +5,10 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.cards.router import router
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.services import card_versioning as versioning
@@ -17,6 +16,8 @@ from app.services.advisory_locks import resolve_lock_database_url
 from app.services.bulk_preview import BulkPreviewResult, CardSnapshot, apply_bulk_changes, build_bulk_preview
 from app.services.health_audit import PreflightHealthSummary, audit_card_preflight, send_preflight_alerts
 from app.utils.concurrency import gather_bounded
+
+router = APIRouter(prefix="/cards", tags=["cards · bulk"])
 
 
 class BulkPreviewRequest(BaseModel):

@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import FxRatesResponse, FxRefreshResponse
 from app.api.v1.job_access import get_processing_job_or_404
 from app.api.v1.stage5_deps import get_exchange_rate_provider
@@ -19,6 +18,8 @@ from app.providers.fx import ExchangeRateError, SnapshotExchangeRates, normalize
 from app.services import card_versioning as versioning
 from app.services.currency_catalog import get_currency_catalog
 from app.services.localization import required_fx_pairs
+
+router = APIRouter(prefix="/cards", tags=["cards · fx"])
 
 
 @router.get("/fx-rates", response_model=FxRatesResponse)

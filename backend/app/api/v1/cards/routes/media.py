@@ -7,13 +7,12 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from botocore.exceptions import ClientError
-from fastapi import Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.v1.cards import mappers
-from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import DeleteMediaResponse, MediaOut
 from app.api.v1.cards.source_preview import (
     SourcePreviewDataResponse,
@@ -39,6 +38,8 @@ _FORMAT_EXTENSIONS: dict[str, str] = {
     "WEBP": "webp",
     "TIFF": "tiff",
 }
+
+router = APIRouter(prefix="/cards", tags=["cards · media"])
 
 
 class MoveMediaRequest(BaseModel):

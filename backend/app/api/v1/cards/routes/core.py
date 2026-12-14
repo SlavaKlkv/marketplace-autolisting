@@ -5,13 +5,12 @@ from __future__ import annotations
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.card_content import GENERATED_TEXT_FIELDS, CardContentAgent
 from app.api.v1.cards import mappers
-from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import (
     CardDetail,
     CardSummary,
@@ -37,6 +36,8 @@ from app.services.content_profile import ContentProfileContract
 from app.services.occ_guard import ObservedCardGuard, compute_card_etag, parse_if_match
 from app.services.outbox import enqueue_outbox_event
 from app.services.readiness import ReadinessReport
+
+router = APIRouter(prefix="/cards", tags=["cards"])
 
 
 @router.get("", response_model=list[CardSummary])
