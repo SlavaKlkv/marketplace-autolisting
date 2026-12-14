@@ -1117,7 +1117,7 @@ describe('CardDetailSection', () => {
       />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent('Переводим карточку…');
+    expect(screen.getByRole('status')).toHaveTextContent('Переводим…');
     expect(screen.getByText('中文')).toBeInTheDocument();
   });
 

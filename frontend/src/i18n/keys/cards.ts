@@ -53,9 +53,9 @@ export const cardKeys = {
     'zh-CN': '商品卡语言',
   },
   cardLocaleTranslating: {
-    ru: 'Переводим карточку…',
-    en: 'Translating card…',
-    'zh-CN': '正在翻译商品卡…',
+    ru: 'Переводим…',
+    en: 'Translating…',
+    'zh-CN': '正在翻译…',
   },
   sideBySideHeading: {
     ru: 'Карточка товара',
