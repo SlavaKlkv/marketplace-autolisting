@@ -32,6 +32,6 @@ async def configure_bot_menu_button(bot: Bot, settings: Settings) -> None:
         logger.info("Кнопка меню Web App пропущена: TELEGRAM_WEBAPP_URL не использует HTTPS.")
         return
     try:
-        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Открыть", web_app=WebAppInfo(url=webapp)))
+        await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение", web_app=WebAppInfo(url=webapp)))
     except Exception:
         logger.warning("Не удалось установить setChatMenuButton.", exc_info=True)
