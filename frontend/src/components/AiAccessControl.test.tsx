@@ -35,55 +35,69 @@ afterEach(async () => {
 });
 
 describe('AiAccessControl', () => {
-  it('показывает статус AI: недоступен, если meta не получена и загрузка завершена', () => {
-    renderWithProviders(<AiAccessControl meta={undefined} onTokenChanged={() => undefined} />);
-    const badge = screen.getByRole('button', { name: 'AI: недоступен' });
+  it('показывает красную точку статуса, если meta не получена и загрузка завершена', () => {
+    const { container } = renderWithProviders(
+      <AiAccessControl meta={undefined} onTokenChanged={() => undefined} />,
+    );
+    const badge = screen.getByRole('button', {
+      name: 'AI: недоступен — Не удалось получить статус AI с сервера',
+    });
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveAttribute('title', 'Не удалось получить статус AI с сервера');
-    expect(screen.getByText('недоступен')).toHaveClass('mp-shell-ai-status--unavailable');
+    expect(screen.getByText('AI')).toBeInTheDocument();
+    expect(container.querySelector('.mp-shell-ai-dot--unavailable')).toBeInTheDocument();
   });
 
-  it('показывает статус загрузки, пока meta ещё загружается', () => {
-    renderWithProviders(
+  it('показывает серую точку загрузки, пока meta ещё загружается', () => {
+    const { container } = renderWithProviders(
       <AiAccessControl meta={undefined} isLoading onTokenChanged={() => undefined} />,
     );
-    expect(screen.getByRole('button', { name: 'AI: …' })).toBeInTheDocument();
-    expect(screen.getByText('…')).toHaveClass('mp-shell-ai-status--loading');
+    expect(
+      screen.getByRole('button', { name: 'AI: … — Статус AI загружается…' }),
+    ).toBeInTheDocument();
+    expect(container.querySelector('.mp-shell-ai-dot--loading')).toBeInTheDocument();
   });
 
-  it('показывает AI: вкл при авторизованном meta без открытия модалки', () => {
-    renderWithProviders(<AiAccessControl meta={baseMeta} onTokenChanged={() => undefined} />);
-    const status = screen.getByText('вкл');
-    expect(status).toBeInTheDocument();
-    expect(status).toHaveClass('mp-shell-ai-status--on');
-    expect(screen.queryByRole('button', { name: 'AI: вкл' })).not.toBeInTheDocument();
-    expect(status.closest('[aria-label]')).toHaveAttribute(
-      'aria-label',
-      'Облачные AI-модели активны',
+  it('показывает зелёную точку при авторизованном meta без открытия модалки', () => {
+    const { container } = renderWithProviders(
+      <AiAccessControl meta={baseMeta} onTokenChanged={() => undefined} />,
     );
-    expect(status.closest('[title]')).toBeNull();
-    fireEvent.click(status);
+    const label = screen.getByText('AI');
+    expect(label).toBeInTheDocument();
+    expect(container.querySelector('.mp-shell-ai-dot--on')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(label.closest('[aria-label]')).toHaveAttribute(
+      'aria-label',
+      'AI: вкл — Облачные AI-модели активны',
+    );
+    expect(label.closest('[title]')).toBeNull();
+    fireEvent.click(label);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('показывает AI: выкл при неавторизованном meta', () => {
-    renderWithProviders(
+  it('показывает жёлтую точку при неавторизованном meta', () => {
+    const { container } = renderWithProviders(
       <AiAccessControl
         meta={{ ...baseMeta, ai_access_authorized: false }}
         onTokenChanged={() => undefined}
       />,
     );
-    expect(screen.getByRole('button', { name: 'AI: выкл' })).toBeInTheDocument();
-    expect(screen.getByText('выкл')).toHaveClass('mp-shell-ai-status--off');
+    expect(
+      screen.getByRole('button', { name: 'AI: выкл — Базовый режим без облачных AI-моделей' }),
+    ).toBeInTheDocument();
+    expect(container.querySelector('.mp-shell-ai-dot--off')).toBeInTheDocument();
   });
 
-  it('переводит слова состояний на EN и zh-CN, оставляя префикс AI', async () => {
+  it('переводит aria-label и подсказки на EN и zh-CN, оставляя компактную подпись AI', async () => {
     await i18n.changeLanguage('en');
     const { rerender } = renderWithProviders(
       <AiAccessControl meta={baseMeta} onTokenChanged={() => undefined} />,
     );
-    expect(screen.getByText('AI:')).toBeInTheDocument();
-    expect(screen.getByText('on')).toHaveClass('mp-shell-ai-status--on');
+    expect(screen.getByText('AI')).toBeInTheDocument();
+    expect(screen.getByText('AI').closest('[aria-label]')).toHaveAttribute(
+      'aria-label',
+      'AI: on — Cloud AI models are active',
+    );
 
     await i18n.changeLanguage('zh-CN');
     rerender(
@@ -92,13 +106,18 @@ describe('AiAccessControl', () => {
         onTokenChanged={() => undefined}
       />,
     );
-    expect(screen.getByRole('button', { name: 'AI: 关闭' })).toBeInTheDocument();
-    expect(screen.getByText('关闭')).toHaveClass('mp-shell-ai-status--off');
+    expect(
+      screen.getByRole('button', { name: 'AI: 关闭 — 基础模式（未启用云端 AI 模型）' }),
+    ).toBeInTheDocument();
   });
 
   it('открывает модалку по клику без meta', async () => {
     renderWithProviders(<AiAccessControl meta={undefined} onTokenChanged={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI: недоступен' }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'AI: недоступен — Не удалось получить статус AI с сервера',
+      }),
+    );
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Доступ к AI-моделям' })).toBeInTheDocument();
   });

@@ -209,12 +209,12 @@
   }
 }
 
-/* AI-пилюля в одном оформлении с переключателем темы; цвет только у слова состояния */
+/* AI-пилюля в одном оформлении с переключателем темы: цветная статусная точка + AI */
 .mp-shell-ai-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(4px * var(--mantine-scale, 1));
+  gap: calc(6px * var(--mantine-scale, 1));
   height: var(--mp-shell-util-h);
   min-height: var(--mp-shell-util-h);
   padding: 0 calc(10px * var(--mantine-scale, 1));
@@ -247,27 +247,33 @@
   outline-offset: 2px;
 }
 
-.mp-shell-ai-prefix,
-.mp-shell-ai-status {
+.mp-shell-ai-dot {
+  width: calc(7px * var(--mantine-scale, 1));
+  height: calc(7px * var(--mantine-scale, 1));
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.mp-shell-ai-dot--on {
+  background-color: var(--success);
+}
+
+.mp-shell-ai-dot--off {
+  background-color: var(--warning);
+}
+
+.mp-shell-ai-dot--unavailable {
+  background-color: var(--danger);
+}
+
+.mp-shell-ai-dot--loading {
+  background-color: var(--muted);
+}
+
+.mp-shell-ai-label {
   display: inline-flex;
   align-items: center;
   line-height: 1;
-}
-
-.mp-shell-ai-status--on {
-  color: var(--success);
-}
-
-.mp-shell-ai-status--off {
-  color: var(--warning);
-}
-
-.mp-shell-ai-status--unavailable {
-  color: var(--danger);
-}
-
-.mp-shell-ai-status--loading {
-  color: var(--muted);
 }
 
 /* Роли — крупнее и заметнее как основная навигация */
