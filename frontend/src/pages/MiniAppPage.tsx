@@ -84,20 +84,20 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
   } = useCardDetail(workspace.activeCardId);
 
   const cardDetailContainerRef = useRef<HTMLDivElement | null>(null);
-  const lastScrolledCardIdRef = useRef<string | null>(null);
+  const hasScrolledOnOpenRef = useRef(false);
 
   useEffect(() => {
     if (!workspace.activeCardId) {
-      lastScrolledCardIdRef.current = null;
+      hasScrolledOnOpenRef.current = false;
       return;
     }
     if (!cardDetail || cardDetail.card_id !== workspace.activeCardId) {
       return;
     }
-    if (lastScrolledCardIdRef.current === workspace.activeCardId) {
+    if (hasScrolledOnOpenRef.current) {
       return;
     }
-    lastScrolledCardIdRef.current = workspace.activeCardId;
+    hasScrolledOnOpenRef.current = true;
 
     const cardEl = cardDetailContainerRef.current;
     if (!cardEl) {

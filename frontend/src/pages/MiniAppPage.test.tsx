@@ -336,55 +336,22 @@ describe('MiniAppPage', () => {
     await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
 
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    const header = document.createElement('header');
-    header.className = 'mp-shell-header';
-    vi.spyOn(header, 'getBoundingClientRect').mockReturnValue({
-      top: 0,
-      bottom: 96,
-      left: 0,
-      right: 390,
-      width: 390,
-      height: 96,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    });
-    document.body.appendChild(header);
 
     try {
-      const cardContainer =
-        screen.getByText('1/2').closest('.mp-card-review-section')?.parentElement?.parentElement ??
-        null;
-      expect(cardContainer).toBeInstanceOf(HTMLElement);
-      vi.spyOn(cardContainer as HTMLElement, 'getBoundingClientRect').mockReturnValue({
-        top: 240,
-        bottom: 1200,
-        left: 0,
-        right: 390,
-        width: 390,
-        height: 960,
-        x: 0,
-        y: 240,
-        toJSON: () => ({}),
-      });
-
-      // На первой карточке стрелка «назад» активна и переносит на последнюю карточку.
+      // На первой карточке стрелка «назад» активна и переносит на последнюю карточку, сохраняя скролл.
       const prevButton = screen.getByRole('button', { name: 'Предыдущая карточка' });
       expect(prevButton).toBeEnabled();
       fireEvent.click(prevButton);
       await waitFor(() => expect(screen.getByText('2/2')).toBeInTheDocument());
-      await waitFor(() => expect(scrollToSpy).toHaveBeenCalledWith({ top: 136 }));
+      expect(scrollToSpy).not.toHaveBeenCalled();
 
-      scrollToSpy.mockClear();
-
-      // На последней карточке стрелка «вперёд» активна и переносит на первую карточку.
+      // На последней карточке стрелка «вперёд» активна и переносит на первую карточку, сохраняя скролл.
       const nextButton = screen.getByRole('button', { name: 'Следующая карточка' });
       await waitFor(() => expect(nextButton).toBeEnabled());
       fireEvent.click(nextButton);
       await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
-      await waitFor(() => expect(scrollToSpy).toHaveBeenCalledWith({ top: 136 }));
+      expect(scrollToSpy).not.toHaveBeenCalled();
     } finally {
-      header.remove();
       scrollToSpy.mockRestore();
     }
   });
