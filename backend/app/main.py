@@ -13,6 +13,7 @@ from app.api.v1.router import api_v1_router
 from app.config import get_settings
 from app.errors import register_exception_handlers
 from app.logging_config import bind_log_context, clear_log_context, configure_logging, get_logger
+from app.services.advisory_locks import close_lock_engines
 from app.services.http_client import close_http_clients
 
 logger = get_logger(__name__)
@@ -20,11 +21,12 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def _lifespan(_application: FastAPI) -> AsyncIterator[None]:
-    """Управляет жизненным циклом приложения и закрывает общие HTTP-клиенты при остановке."""
+    """Управляет жизненным циклом приложения и закрывает общие HTTP-клиенты и пул блокировок."""
     try:
         yield
     finally:
         close_http_clients()
+        close_lock_engines()
 
 
 def create_app() -> FastAPI:

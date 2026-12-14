@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, Query
+from fastapi import Depends, Header, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -34,6 +34,7 @@ from app.schemas.enums import ApprovalStatus
 from app.services import card_versioning as versioning
 from app.services.clarification import answer_clarification, create_clarification, resolve_clarification
 from app.services.content_profile import ContentProfileContract
+from app.services.occ_guard import ObservedCardGuard, compute_card_etag, parse_if_match
 from app.services.outbox import enqueue_outbox_event
 from app.services.readiness import ReadinessReport
 
@@ -59,6 +60,7 @@ def list_cards(
 @router.get("/{card_id}", response_model=CardDetail)
 def get_card(
     card_id: UUID,
+    response: Response,
     version: int | None = Query(default=None, ge=1),
     session: Session = Depends(get_sync_session),
     profile: ContentProfileContract = Depends(get_content_profile),
@@ -69,6 +71,9 @@ def get_card(
         if version is not None
         else versioning.get_latest_card(session, card_id)
     )
+    fields = card.payload.get("fields") if isinstance(card.payload, dict) else None
+    etag = compute_card_etag(str(card.card_id), card.version, fields if isinstance(fields, dict) else None)
+    response.headers["ETag"] = f'"{etag}"'
     return mappers.detail(session, card, profile)
 
 
@@ -153,8 +158,23 @@ def card_readiness(
 
 
 @router.patch("/{card_id}", response_model=EditResponse)
-def edit_card(card_id: UUID, body: EditCardRequest, session: Session = Depends(get_sync_session)) -> EditResponse:
-    """Правка полей/локалей/цены/категории/медиа → новая версия `PENDING`; устаревший `expected_*` → 409."""
+def edit_card(
+    card_id: UUID,
+    body: EditCardRequest,
+    response: Response,
+    session: Session = Depends(get_sync_session),
+    if_match: str | None = Header(default=None, alias="If-Match"),
+) -> EditResponse:
+    """Правка полей/локалей/цены/категории/медиа → новая версия `PENDING`; устаревший `expected_*`/`If-Match` → 409."""
+    parsed_etag = parse_if_match(if_match)
+    if parsed_etag is not None:
+        current = versioning.get_latest_card(session, card_id)
+        current_fields = current.payload.get("fields") if isinstance(current.payload, dict) else None
+        ObservedCardGuard(expected_versions={str(card_id): parsed_etag}).validate(
+            str(card_id),
+            current.version,
+            current_fields if isinstance(current_fields, dict) else None,
+        )
     locale_edits: dict[str, dict[str, Any]] | None = None
     if body.locale_edits:
         parsed: dict[str, dict[str, Any]] = {}
@@ -177,6 +197,13 @@ def edit_card(card_id: UUID, body: EditCardRequest, session: Session = Depends(g
         actor=body.actor,
     )
     session.commit()
+    updated_fields = result.card.payload.get("fields") if isinstance(result.card.payload, dict) else None
+    new_etag = compute_card_etag(
+        str(result.card.card_id),
+        result.card.version,
+        updated_fields if isinstance(updated_fields, dict) else None,
+    )
+    response.headers["ETag"] = f'"{new_etag}"'
     return mappers.edit_response(result)
 
 

@@ -1,0 +1,116 @@
+"""Маршруты pre-flight аудита и пакетного Preview -> Diff -> Apply для карточек."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import Depends
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.v1.cards.router import router
+from app.config import Settings, get_settings
+from app.deps import get_sync_session
+from app.services import card_versioning as versioning
+from app.services.advisory_locks import resolve_lock_database_url
+from app.services.bulk_preview import BulkPreviewResult, CardSnapshot, apply_bulk_changes, build_bulk_preview
+from app.services.health_audit import PreflightHealthSummary, audit_card_preflight
+
+
+class BulkPreviewRequest(BaseModel):
+    """Запрос предпросмотра пакетных правок карточек."""
+
+    patches: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    require_images: bool = True
+
+
+class BulkApplyRequest(BaseModel):
+    """Запрос применения пакетных правок с проверкой expected_versions."""
+
+    patches: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    expected_versions: dict[str, str] = Field(default_factory=dict)
+    actor: str = "operator"
+
+
+class BulkApplyResponse(BaseModel):
+    """Итог пакетного применения правок."""
+
+    applied_card_ids: list[str]
+
+
+def _extract_card_fields(payload: Any) -> dict[str, Any]:
+    if isinstance(payload, dict):
+        fields = payload.get("fields")
+        if isinstance(fields, dict):
+            return dict(fields)
+    return {}
+
+
+@router.post("/bulk/preview", response_model=BulkPreviewResult)
+def bulk_preview_cards(
+    body: BulkPreviewRequest,
+    session: Session = Depends(get_sync_session),
+) -> BulkPreviewResult:
+    """Строит diff, pre-flight аудит и expected_versions для пакета карточек."""
+    snapshots: dict[str, CardSnapshot] = {}
+    for raw_id in body.patches:
+        card = versioning.get_latest_card(session, UUID(raw_id))
+        snapshots[raw_id] = CardSnapshot(
+            card_id=raw_id,
+            version_number=card.version,
+            payload=_extract_card_fields(card.payload),
+        )
+    return build_bulk_preview(snapshots, body.patches, require_images=body.require_images)
+
+
+@router.post("/bulk/apply", response_model=BulkApplyResponse)
+def bulk_apply_cards(
+    body: BulkApplyRequest,
+    session: Session = Depends(get_sync_session),
+    settings: Settings = Depends(get_settings),
+) -> BulkApplyResponse:
+    """Применяет пакетные правки под advisory locks с OCC-проверкой и откатом при ошибке."""
+    snapshots: dict[str, CardSnapshot] = {}
+    for raw_id in body.patches:
+        card = versioning.get_latest_card(session, UUID(raw_id))
+        snapshots[raw_id] = CardSnapshot(
+            card_id=raw_id,
+            version_number=card.version,
+            payload=_extract_card_fields(card.payload),
+        )
+
+    def _apply(card_id: str, merged_fields: dict[str, Any]) -> None:
+        patch = body.patches[card_id]
+        versioning.edit_card(
+            session,
+            UUID(card_id),
+            field_edits=patch,
+            actor=body.actor,
+        )
+
+    def _restore(card_id: str, _original_fields: dict[str, Any]) -> None:
+        session.rollback()
+
+    applied = apply_bulk_changes(
+        snapshots,
+        body.patches,
+        body.expected_versions,
+        database_url=resolve_lock_database_url(session, settings.sync_database_url),
+        apply_fn=_apply,
+        restore_fn=_restore,
+    )
+    session.commit()
+    return BulkApplyResponse(applied_card_ids=applied)
+
+
+@router.get("/{card_id}/preflight", response_model=PreflightHealthSummary)
+def card_preflight_audit(
+    card_id: UUID,
+    require_images: bool = True,
+    session: Session = Depends(get_sync_session),
+) -> PreflightHealthSummary:
+    """Возвращает результат pre-flight аудита актуальной версии карточки."""
+    card = versioning.get_latest_card(session, card_id)
+    fields = _extract_card_fields(card.payload)
+    return audit_card_preflight(fields, require_images=require_images)

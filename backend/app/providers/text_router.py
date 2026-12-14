@@ -390,3 +390,19 @@ class ResilientTextRouter:
             )
         with httpx.Client(timeout=self._timeout_seconds) as client:
             return self._run_with_client(client, prompt=prompt, schema_name=schema_name, payload=payload)
+
+    def build_model_ring(self, *, cooldown_s: float = 60.0) -> Any:
+        """Строит ModelRing из сконфигурированных кандидатов роутера."""
+        from decimal import Decimal
+
+        from app.providers.model_ring import ModelRing, ModelSlot
+
+        slots = [
+            ModelSlot(
+                provider=c.provider,
+                model_id=c.model,
+                estimated_cost=Decimal("0") if c.is_free else Decimal("0.01"),
+            )
+            for c in self._candidates
+        ]
+        return ModelRing(slots, cooldown_s=cooldown_s)
