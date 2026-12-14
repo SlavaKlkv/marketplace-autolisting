@@ -15,6 +15,10 @@ from sqlalchemy.orm import Session
 from app.api.v1.cards import mappers
 from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import DeleteMediaResponse, MediaOut
+from app.api.v1.cards.source_preview import (
+    SourcePreviewDataResponse,
+    build_source_preview_data,
+)
 from app.api.v1.stage5_deps import get_media_scanner, get_media_storage
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
@@ -358,6 +362,55 @@ def get_card_source_preview(
             "Cache-Control": "private, max-age=3600",
             "Content-Disposition": disposition,
         },
+    )
+
+
+@router.get("/{card_id}/sources/{document_id}/preview-data", response_model=SourcePreviewDataResponse)
+def get_card_source_preview_data(
+    card_id: UUID,
+    document_id: UUID,
+    sheet: str | None = Query(default=None),
+    row: int | None = Query(default=None, ge=1),
+    session: Session = Depends(get_sync_session),
+    settings: Settings = Depends(get_settings),
+    storage: S3StorageService = Depends(get_media_storage),
+) -> SourcePreviewDataResponse:
+    """Возвращает структурированный предпросмотр реального исходника из S3 без ИИ."""
+    card = versioning.get_latest_card(session, card_id)
+    doc = session.get(SourceDocument, document_id)
+    if doc is None or doc.processing_job_id != card.processing_job_id:
+        raise _media_not_found()
+
+    data: bytes | None = None
+    for bucket in (settings.s3_storage_bucket, settings.s3_quarantine_bucket):
+        try:
+            data = storage.get_object_bytes(bucket=bucket, key=doc.storage_key)
+            break
+        except ClientError as exc:
+            if not _is_not_found_error(exc):
+                raise
+    if data is None:
+        raise AppError(
+            code="SOURCE_EXPIRED",
+            message="Исходный файл удалён по сроку хранения.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=410,
+            retryable=False,
+        )
+
+    raw_name = (doc.original_filename or "source").replace("\\", "/").strip()
+    filename = Path(raw_name).name or "source"
+    media_type = doc.detected_mime_type or doc.declared_mime_type or "application/octet-stream"
+    base_url = f"/api/v1/cards/{card_id}/sources/{document_id}/preview"
+    return build_source_preview_data(
+        data,
+        filename=filename,
+        source_format=doc.source_format or "",
+        mime_type=media_type,
+        media_url=base_url,
+        download_url=f"{base_url}?download=true",
+        sheet=sheet,
+        highlight_row=row,
     )
 
 

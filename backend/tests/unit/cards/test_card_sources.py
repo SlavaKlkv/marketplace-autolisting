@@ -89,7 +89,7 @@ def test_sources_for_card_returns_multiple_files_locations_and_routes() -> None:
 
     xlsx_src = next(item for item in sources if item.document_id == doc_xlsx_id)
     assert xlsx_src.filename == "price_2026.xlsx"
-    assert xlsx_src.can_preview is False
+    assert xlsx_src.can_preview is True
     assert xlsx_src.extraction_routes == ["DETERMINISTIC"]
     assert len(xlsx_src.locations) == 1
     assert xlsx_src.locations[0].sheet_name == "Prices"
@@ -102,3 +102,34 @@ def test_is_previewable_document_allows_csv_and_text_formats() -> None:
         declared_mime_type=None,
     )
     assert _is_previewable_document(doc_csv, []) is True  # type: ignore[arg-type]
+
+
+def test_build_source_preview_data_for_csv_and_text() -> None:
+    from app.api.v1.cards.source_preview import build_source_preview_data
+
+    csv_bytes = b"sku,price,name\nA-1,100,Item 1\nA-2,200,Item 2\n"
+    csv_preview = build_source_preview_data(
+        csv_bytes,
+        filename="prices.csv",
+        source_format="CSV",
+        mime_type="text/csv",
+        media_url="/api/v1/cards/c1/sources/d1/preview",
+        download_url="/api/v1/cards/c1/sources/d1/preview?download=true",
+        highlight_row=3,
+    )
+    assert csv_preview.kind == "table"
+    assert csv_preview.headers == ["sku", "price", "name"]
+    assert len(csv_preview.rows) == 2
+    assert csv_preview.rows[1].row_number == 3
+    assert csv_preview.highlight_row == 3
+
+    txt_preview = build_source_preview_data(
+        b"Line 1\nLine 2\n",
+        filename="notes.txt",
+        source_format="TXT",
+        mime_type="text/plain",
+        media_url="/api/v1/cards/c1/sources/d2/preview",
+        download_url="/api/v1/cards/c1/sources/d2/preview?download=true",
+    )
+    assert txt_preview.kind == "text"
+    assert txt_preview.lines == ["Line 1", "Line 2"]

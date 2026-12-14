@@ -83,9 +83,19 @@ export const cardKeys = {
     'zh-CN': '在当前窗口预览',
   },
   cardSourceOpenFile: {
-    ru: 'Открыть исходный файл',
-    en: 'Open original file',
-    'zh-CN': '打开原始文件',
+    ru: 'Скачать оригинал',
+    en: 'Download original',
+    'zh-CN': '下载原文件',
+  },
+  cardSourceExpired: {
+    ru: 'Исходный файл удалён по сроку хранения.',
+    en: 'The original file has expired and was removed.',
+    'zh-CN': '原始文件已过期并被自动清理。',
+  },
+  cardSourceTruncated: {
+    ru: 'Показан фрагмент файла. Скачайте оригинал, чтобы увидеть полностью.',
+    en: 'Showing a portion of the file. Download the original to view everything.',
+    'zh-CN': '仅显示部分内容，请下载原文件查看完整内容。',
   },
   cardSourcePageShort: {
     ru: 'стр. {{page}}',
@@ -113,18 +123,18 @@ export const cardKeys = {
     'zh-CN': '高可信度：直接从表格或文本层提取',
   },
   extractionRouteOcr: {
-    ru: 'Распознано (OCR)',
-    en: 'OCR recognized',
-    'zh-CN': 'OCR 识别',
+    ru: 'Отсканировано',
+    en: 'Scanned',
+    'zh-CN': '扫描识别',
   },
   extractionRouteOcrHint: {
-    ru: 'Среднее доверие: распознано через OCR, стоит сверить цифры',
-    en: 'Medium trust: recognized via OCR, check numbers',
-    'zh-CN': '中可信度：通过 OCR 识别，建议核对数字',
+    ru: 'Распознано со скана или фото — стоит сверить цифры и артикулы',
+    en: 'Recognized from scan or photo — check numbers and SKUs',
+    'zh-CN': '从扫描件或图片识别，建议核对数字与货号',
   },
   extractionRouteLlm: {
     ru: 'Распознано ИИ',
-    en: 'AI extracted',
+    en: 'AI vision',
     'zh-CN': 'AI 识别',
   },
   extractionRouteLlmHint: {
