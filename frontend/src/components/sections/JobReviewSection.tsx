@@ -26,32 +26,10 @@ import {
   type JobProgress,
   type MarketplaceStatus,
 } from '../../api/client';
+import { ChevronIcon } from '../ChevronIcon';
 import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
 
 const CARDS_PER_PAGE = 10;
-
-function ChevronIcon({ opened }: { opened: boolean }) {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      style={{
-        flexShrink: 0,
-        transform: opened ? 'rotate(180deg)' : 'rotate(0deg)',
-        transition: 'transform 150ms ease',
-      }}
-    >
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
 
 interface JobReviewSectionProps {
   progress: JobProgress | null;
@@ -295,7 +273,7 @@ export function JobReviewSection({
                 color="gray"
                 aria-expanded={!cardsCollapsed}
                 aria-controls={cardsRegionId}
-                rightSection={<ChevronIcon opened={!cardsCollapsed} />}
+                rightSection={<ChevronIcon size={14} opened={!cardsCollapsed} />}
                 onClick={(event) => {
                   if (!cardsCollapsed) {
                     event.currentTarget.blur();
