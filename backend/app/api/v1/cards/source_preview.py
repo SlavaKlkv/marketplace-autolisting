@@ -253,14 +253,18 @@ def _build_pptx_preview(
         tables: list[list[list[str]]] = []
         for shape in slide.shapes:
             if shape.has_text_frame:
-                for p in shape.text_frame.paragraphs:
-                    text = p.text.strip()
-                    if text:
-                        paragraphs.append(text)
+                text_frame = getattr(shape, "text_frame", None)
+                if text_frame is not None:
+                    for p in text_frame.paragraphs:
+                        text = p.text.strip()
+                        if text:
+                            paragraphs.append(text)
             if shape.has_table:
-                table_rows = [[cell.text.strip() for cell in row.cells] for row in shape.table.rows]
-                if any(any(cell for cell in r) for r in table_rows):
-                    tables.append(table_rows)
+                table = getattr(shape, "table", None)
+                if table is not None:
+                    table_rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
+                    if any(any(cell for cell in r) for r in table_rows):
+                        tables.append(table_rows)
         sections.append(
             SourcePreviewSection(
                 title=f"Слайд {idx}",
