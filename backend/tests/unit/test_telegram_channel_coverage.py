@@ -115,8 +115,9 @@ def test_keyboards_and_webapp_url() -> None:
     )
     flat = [btn.text for row in actions.inline_keyboard for btn in row]
     assert "Экспорт" in flat and "В магазин" in flat
-    assert "Открыть в Mini App" in flat
-    card_btn = next(btn for row in actions.inline_keyboard for btn in row if btn.text == "Открыть в Mini App")
+    assert "Открыть карточку" in flat
+    assert "Открыть в Mini App" not in flat
+    card_btn = next(btn for row in actions.inline_keyboard for btn in row if btn.text == "Открыть карточку")
     assert card_btn.web_app is not None
     assert f"card_id={card_id}" in card_btn.web_app.url
     assert short_job_id(job_id) == str(job_id).replace("-", "")[:8]

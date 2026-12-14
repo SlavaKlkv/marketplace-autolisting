@@ -178,11 +178,12 @@ def card_actions_keyboard(
     if extra:
         rows.append(extra)
     if webapp_base and job_id is not None:
+        # Подпись — что открываем; иконку Mini App ставит клиент у web_app-кнопки.
+        miniapp_label = "Открыть карточку" if card_id is not None else "Открыть задачу"
         rows.append(
             [
                 InlineKeyboardButton(
-                    # Длиннее «Открыть карточку» — задаёт нижнюю границу ширины ряда кнопок.
-                    text="Открыть в Mini App",
+                    text=miniapp_label,
                     web_app=WebAppInfo(
                         url=webapp_url(webapp_base, job_id=job_id, card_id=card_id),
                     ),
