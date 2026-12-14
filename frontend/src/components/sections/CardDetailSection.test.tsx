@@ -1110,4 +1110,67 @@ describe('CardDetailSection', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Переводим карточку…');
     expect(screen.getByText('中文')).toBeInTheDocument();
   });
+
+  it('не показывает панель сохранения и не блокирует одобрение при переключении карточек', () => {
+    const secondCard: CardDetail = {
+      ...cardDetail,
+      card_id: 'card-2',
+      version: 1,
+      fingerprint: 'fp-card-2',
+      payload: {
+        ...cardDetail.payload,
+        title: 'Другой товар',
+      },
+      locales: [
+        {
+          ...cardDetail.locales[0],
+          title: 'Другая локаль',
+        },
+      ],
+    };
+
+    const { rerender } = renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Сохранить изменения' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+
+    rerender(
+      <CardDetailSection
+        cardDetail={secondCard}
+        guard={{ version: 1, fingerprint: 'fp-card-2' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={secondCard.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    expect(screen.getByLabelText('Название')).toHaveValue('Другая локаль');
+    expect(screen.queryByRole('button', { name: 'Сохранить изменения' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Сохраните правки перед одобрением карточки'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+  });
 });
