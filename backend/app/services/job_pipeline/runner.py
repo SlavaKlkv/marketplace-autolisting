@@ -20,6 +20,11 @@ from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.embedded_media import attach_embedded_images
+from app.services.job_pipeline.field_governance import (
+    evaluate_cards_and_conflicts_for_review,
+    persist_price_observations,
+    persist_structuring_conflicts,
+)
 from app.services.job_pipeline.matching import match_and_merge_job_products
 from app.services.job_pipeline.persistence import (
     attach_source_image_media,
@@ -31,6 +36,8 @@ from app.services.job_pipeline.persistence import (
 )
 from app.services.job_pipeline.stages import PipelineResult, commit_if_enabled, finish_stage, start_stage
 from app.services.job_pipeline.vlm_extract import extract_rows_via_vlm
+from app.services.localization import detect_language
+from app.services.quality.persist import build_quality_report
 
 _DEFAULT_MAX_CARDS = 50
 logger = get_logger(__name__)
@@ -92,6 +99,22 @@ def continue_after_parse(
 
     rows = list(table_extraction.rows)
     table_rows_count = len(rows)
+    if rows:
+        if not document.source_language:
+            sample_text = " ".join(str(r.get("title") or r.get("description") or "") for r in rows[:10]).strip()
+            if sample_text:
+                document.source_language = detect_language(sample_text)
+        if not document.detected_source_role:
+            has_price = any("price" in r for r in rows[:10])
+            has_sku = any(r.get("source_product_code") or r.get("model_code") for r in rows[:10])
+            if has_price and has_sku:
+                document.detected_source_role = "PRICE_LIST"
+                if not document.source_role:
+                    document.source_role = "PRICE_LIST"
+            elif has_sku:
+                document.detected_source_role = "PRODUCT_CATALOG"
+                if not document.source_role:
+                    document.source_role = "PRODUCT_CATALOG"
     vlm_rows: list[dict[str, Any]] = []
     synthetic_rows_count = 0
     text_failure: ProviderCycleExhausted | None = None
@@ -188,11 +211,33 @@ def continue_after_parse(
     )
     commit_if_enabled(session, commit_progress)
     created_product_ids: list[UUID] = []
+    structuring_conflicts: list[dict[str, Any]] = []
     if rows_to_structure:
         structured = ProductStructuringAgent().run(job_id, rows_to_structure)
         result.products, result.variants = persist_catalog(session, structured=structured)
         created_product_ids = [contract.id for contract in structured.products]
-        unresolved = len(structured.unresolved_conflicts)
+        structuring_conflicts = list(structured.unresolved_conflicts)
+        unresolved = len(structuring_conflicts)
+        created_products = (
+            list(session.execute(select(Product).where(Product.id.in_(created_product_ids))).scalars())
+            if created_product_ids
+            else []
+        )
+        persist_price_observations(
+            session,
+            job_id=job_id,
+            document_id=document_id,
+            rows=rows_to_structure,
+            products=created_products,
+        )
+        if structuring_conflicts:
+            persist_structuring_conflicts(
+                session,
+                job_id=job_id,
+                document_id=document_id,
+                stage_run_id=struct_run.id,
+                conflicts=structuring_conflicts,
+            )
     else:
         unresolved = 0
     finish_stage(
@@ -235,7 +280,18 @@ def continue_after_parse(
         commit_if_enabled(session, commit_progress)
         return result
 
-    match_and_merge_job_products(session, job_id=job_id, new_product_ids=created_product_ids, provider=text_provider)
+    match_run = start_stage(
+        session, job_id=job_id, document_id=document_id, stage_name="product_matching", input_fp=input_fp
+    )
+    commit_if_enabled(session, commit_progress)
+    match_summary = match_and_merge_job_products(
+        session, job_id=job_id, new_product_ids=created_product_ids, provider=text_provider
+    )
+    finish_stage(
+        match_run,
+        status=StageRunStatus.SUCCEEDED,
+        checkpoint={"auto_merged": match_summary.auto_merged, "conflicts": match_summary.conflicts},
+    )
     commit_if_enabled(session, commit_progress)
     result.cards = generate_cards_for_job(
         session,
@@ -246,6 +302,13 @@ def continue_after_parse(
         max_cards=max_cards,
         commit_progress=commit_progress,
     )
+    evaluate_cards_and_conflicts_for_review(
+        session,
+        job_id=job_id,
+        document_id=document_id,
+        conflicts=structuring_conflicts,
+    )
+    build_quality_report(session, job_id)
 
     if job.workflow_status == WorkflowStatus.AWAITING_AI_DECISION.value:
         pass

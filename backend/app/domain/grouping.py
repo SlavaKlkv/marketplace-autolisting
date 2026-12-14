@@ -165,9 +165,9 @@ def detect_conflicts(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _variant_conflicts(
     product_key: str, code: str, first: dict[str, Any], other: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Сравнивает две строки с одним кодом позиции: GTIN, цена и валюта должны совпадать."""
+    """Сравнивает две строки с одним кодом позиции по всем коммерческим полям и атрибутам."""
     result: list[dict[str, Any]] = []
-    for field in ("gtin", "price_amount", "price_currency"):
+    for field in ("gtin", "title_raw", "price_amount", "price_currency", "price_qualifier", "price_basis"):
         if first[field] != other[field]:
             result.append(
                 {
@@ -176,6 +176,21 @@ def _variant_conflicts(
                     "code": code,
                     "field": field,
                     "values": [first[field], other[field]],
+                }
+            )
+    first_attrs = first.get("attributes") or {}
+    other_attrs = other.get("attributes") or {}
+    for attr_key in sorted(set(first_attrs) | set(other_attrs)):
+        left_val = first_attrs.get(attr_key)
+        right_val = other_attrs.get(attr_key)
+        if left_val != right_val:
+            result.append(
+                {
+                    "type": "VARIANT_ATTRIBUTE_CONFLICT",
+                    "product": product_key,
+                    "code": code,
+                    "field": attr_key,
+                    "values": [left_val, right_val],
                 }
             )
     return result

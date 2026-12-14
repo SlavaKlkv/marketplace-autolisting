@@ -109,7 +109,7 @@ def test_detect_conflicts_collisions_and_variant_mismatch() -> None:
     ]
     products = group_table_rows_into_products(rows)
     types = [c["type"] for c in detect_conflicts(products)]
-    assert types.count("VARIANT_FIELD_CONFLICT") == 3
+    assert types.count("VARIANT_FIELD_CONFLICT") == 4
     assert "TITLE_CONFLICT" in types
     assert "GTIN_COLLISION" in types
     assert "CODE_COLLISION" in types
