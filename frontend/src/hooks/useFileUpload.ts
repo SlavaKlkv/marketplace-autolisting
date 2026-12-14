@@ -7,6 +7,7 @@ import {
   createUploadSession,
   uploadFileForSession,
 } from '../api/client';
+import { resolveSourceContentType } from '../utils/sourceFormats';
 
 export function useFileUpload() {
   const { t } = useTranslation();
@@ -25,10 +26,12 @@ export function useFileUpload() {
         expected_files: files.length,
       });
       for (const file of files) {
+        // MIME по расширению, если браузер не заполняет file.type (часто для .txt/.csv).
+        const contentType = resolveSourceContentType(file);
         const session = await createUploadSession({
           job_id: job.id,
           filename: file.name,
-          content_type: file.type || 'application/octet-stream',
+          content_type: contentType,
           size_bytes: file.size,
         });
         await uploadFileForSession(file, session);
@@ -36,7 +39,7 @@ export function useFileUpload() {
           job_id: job.id,
           object_key: session.object_key,
           filename: file.name,
-          declared_mime_type: file.type || undefined,
+          declared_mime_type: contentType,
           expected_size_bytes: file.size,
         });
       }
