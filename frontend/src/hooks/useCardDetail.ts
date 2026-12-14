@@ -49,7 +49,14 @@ export function useCardDetail(activeCardId: string | null) {
     if (!cardDetail) {
       return;
     }
-    if (cardDetail.locales.some((item) => item.locale === locale)) {
+    const targetLocaleEntry = cardDetail.locales.find((item) => item.locale === locale);
+    const pendingTranslations = targetLocaleEntry?.fields?.pending_translations;
+    const hasPendingTranslations =
+      Boolean(pendingTranslations) &&
+      typeof pendingTranslations === 'object' &&
+      !Array.isArray(pendingTranslations) &&
+      Object.keys(pendingTranslations as Record<string, unknown>).length > 0;
+    if (targetLocaleEntry && !hasPendingTranslations) {
       return;
     }
     const targetCardId = cardDetail.card_id;

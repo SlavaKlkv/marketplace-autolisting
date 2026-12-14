@@ -142,4 +142,44 @@ describe('useCardDetail', () => {
     await waitFor(() => expect(result.current.translatingLocales).toEqual([]));
     expect(result.current.activeLocale?.title).toBe('中文标题');
   });
+
+  it('вызывает ensureCardLocale для существующей локали, если есть pending_translations', async () => {
+    const detailWithPending = {
+      ...cardDetail,
+      version: 2,
+      locales: [
+        cardDetail.locales[0],
+        {
+          ...cardDetail.locales[1],
+          fields: {
+            pending_translations: {
+              title: { text: 'Новое название', source_locale: 'ru' },
+            },
+          },
+        },
+      ],
+    };
+    fetchCard.mockResolvedValue(detailWithPending);
+    ensureCardLocale.mockResolvedValue({
+      ...detailWithPending,
+      locales: [
+        detailWithPending.locales[0],
+        {
+          ...cardDetail.locales[1],
+          title: 'New Title',
+          fields: {},
+        },
+      ],
+    });
+
+    const { result } = renderHook(() => useCardDetail('card-1'));
+    await waitFor(() => expect(result.current.cardDetail?.version).toBe(2));
+
+    act(() => {
+      result.current.setLocale('en');
+    });
+
+    await waitFor(() => expect(ensureCardLocale).toHaveBeenCalledWith('card-1', 'en'));
+    await waitFor(() => expect(result.current.activeLocale?.title).toBe('New Title'));
+  });
 });

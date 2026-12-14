@@ -9,7 +9,7 @@ import re
 from typing import Any, Protocol
 
 from app.agents.card_content import DeterministicCardGenerator, extract_numbers
-from app.agents.card_content.constants import ORIGIN_GENERATED
+from app.agents.card_content.constants import ORIGIN_GENERATED, ORIGIN_USER
 from app.agents.card_content.generators import LOCALE_LANGUAGE_NAMES
 from app.providers.contracts import ModelProvider
 from app.providers.fx import ExchangeRateError, SnapshotExchangeRates
@@ -319,6 +319,38 @@ def _translate_batch_safely(
     return result
 
 
+def is_translatable_attribute(key: str, value: str) -> bool:
+    """Проверяет, требует ли значение атрибута перевода в других локалях."""
+    cleaned = value.strip()
+    return bool(cleaned) and key not in _NON_TRANSLATABLE_ATTRIBUTE_KEYS and bool(_HAS_LETTER_RE.search(cleaned))
+
+
+def translate_pending_locale_fields(
+    pending: Mapping[str, Any],
+    *,
+    target_locale: str,
+    translator: TextTranslator | None,
+) -> dict[str, str]:
+    """Инкрементально допереводит только изменённые поля из очереди pending_translations."""
+    ready: dict[str, str] = {}
+    batch_request: dict[str, tuple[str, str]] = {}
+    for key, entry in pending.items():
+        if not isinstance(entry, Mapping):
+            continue
+        text = str(entry.get("text") or "").strip()
+        if not text:
+            continue
+        source_lang = str(entry.get("source_locale") or "").strip() or detect_language(text)
+        if source_lang == target_locale:
+            ready[key] = text
+        else:
+            batch_request[key] = (text, source_lang)
+    if batch_request and translator is not None:
+        translated = _translate_batch_safely(translator, batch_request, target_locale)
+        ready.update(translated)
+    return ready
+
+
 def build_locales(
     payload: Mapping[str, Any],
     *,
@@ -337,17 +369,26 @@ def build_locales(
     raw_regenerated = generation.get("regenerated_fields")
     regenerated_fields = set(raw_regenerated) if raw_regenerated is not None else None
     fallback_fields = set(generation.get("fallback_fields") or [])
+    origins: Mapping[str, Any] = payload.get("field_origins") or {}
     original_title = str(facts["title"]) if facts.get("title") else (fields.get("title") or None)
     original_description = (
         str(facts["description"]) if facts.get("description") else (fields.get("description") or None)
+    )
+    source_title = (
+        str(fields["title"]) if origins.get("title") == ORIGIN_USER and fields.get("title") else original_title
+    )
+    source_description = (
+        str(fields["description"])
+        if origins.get("description") == ORIGIN_USER and fields.get("description")
+        else original_description
     )
     language = (
         source_language
         or str(facts.get("language") or "")
         or detect_language(f"{original_title or ''} {original_description or ''}")
     )
-    title_language = detect_language(original_title) if original_title else language
-    description_language = detect_language(original_description) if original_description else language
+    title_language = detect_language(source_title) if source_title else language
+    description_language = detect_language(source_description) if source_description else language
     generator = DeterministicCardGenerator()
     locales_to_build = list(target_locales) if target_locales is not None else list(active_profile.config.locales)
     bullets_origin = (payload.get("field_origins") or {}).get("bullets")
@@ -394,15 +435,15 @@ def build_locales(
         )
 
         if is_original:
-            if original_title and title_language != locale and gen_title is None:
-                batch_request["title"] = (original_title, title_language)
-            if original_description and description_language != locale and gen_desc is None:
-                batch_request["description"] = (original_description, description_language)
+            if source_title and title_language != locale and gen_title is None:
+                batch_request["title"] = (source_title, title_language)
+            if source_description and description_language != locale and gen_desc is None:
+                batch_request["description"] = (source_description, description_language)
         else:
-            if original_title and (translator is None or gen_title is None):
-                batch_request["title"] = (original_title, title_language)
-            if original_description and (translator is None or gen_desc is None):
-                batch_request["description"] = (original_description, description_language)
+            if source_title and (translator is None or gen_title is None):
+                batch_request["title"] = (source_title, title_language)
+            if source_description and (translator is None or gen_desc is None):
+                batch_request["description"] = (source_description, description_language)
 
         if (
             bullets_origin == ORIGIN_GENERATED
