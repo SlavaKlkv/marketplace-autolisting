@@ -20,6 +20,11 @@ import {
   type QualityReport,
 } from '../api/client';
 
+export interface AdminStatusNotice {
+  message: string;
+  tone: 'success' | 'error';
+}
+
 export function useAdminWorkspace() {
   const { t } = useTranslation();
   const [actor, setActor] = useState('');
@@ -31,7 +36,8 @@ export function useAdminWorkspace() {
   const [pages, setPages] = useState<AdminPageRow[]>([]);
   const [blocks, setBlocks] = useState<AdminBlock[]>([]);
   const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [jobsStatus, setJobsStatus] = useState<AdminStatusNotice | null>(null);
+  const [detailStatus, setDetailStatus] = useState<AdminStatusNotice | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [loadingJob, setLoadingJob] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -41,21 +47,27 @@ export function useAdminWorkspace() {
 
   const loadJobs = async () => {
     setLoadingJobs(true);
-    setStatus(null);
+    setJobsStatus(null);
     try {
       const rows = await fetchAdminJobs(auth);
       setJobs(rows);
-      setStatus(t('adminJobsLoaded', { count: rows.length }));
+      setJobsStatus({ message: t('adminJobsLoaded', { count: rows.length }), tone: 'success' });
     } catch (error) {
-      setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
+      setJobsStatus({
+        message: error instanceof ApiError ? error.message : t('adminLoadFailed'),
+        tone: 'error',
+      });
     } finally {
       setLoadingJobs(false);
     }
   };
 
-  const openJob = async (jobId: string) => {
+  const openJob = async (jobId: string, preserveDetailStatus = false) => {
     setLoadingJob(true);
-    setStatus(null);
+    setJobsStatus(null);
+    if (!preserveDetailStatus) {
+      setDetailStatus(null);
+    }
     try {
       const [nextDetail, nextEvidence, nextPrices, nextPages, nextBlocks, nextQuality] =
         await Promise.all([
@@ -74,7 +86,10 @@ export function useAdminWorkspace() {
       setBlocks(nextBlocks);
       setQualityReport(nextQuality);
     } catch (error) {
-      setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
+      setJobsStatus({
+        message: error instanceof ApiError ? error.message : t('adminLoadFailed'),
+        tone: 'error',
+      });
     } finally {
       setLoadingJob(false);
     }
@@ -88,6 +103,7 @@ export function useAdminWorkspace() {
     setPages([]);
     setBlocks([]);
     setQualityReport(null);
+    setDetailStatus(null);
   };
 
   const restart = async () => {
@@ -95,13 +111,19 @@ export function useAdminWorkspace() {
       return;
     }
     setRestarting(true);
-    setStatus(null);
+    setDetailStatus(null);
     try {
       const result = await restartFailedScope(selectedJobId, { scope: 'failed' }, auth);
-      setStatus(t('adminRestarted', { count: result.restarted.length }));
-      await openJob(selectedJobId);
+      setDetailStatus({
+        message: t('adminRestarted', { count: result.restarted.length }),
+        tone: 'success',
+      });
+      await openJob(selectedJobId, true);
     } catch (error) {
-      setStatus(error instanceof ApiError ? error.message : t('adminLoadFailed'));
+      setDetailStatus({
+        message: error instanceof ApiError ? error.message : t('adminLoadFailed'),
+        tone: 'error',
+      });
     } finally {
       setRestarting(false);
     }
@@ -119,8 +141,10 @@ export function useAdminWorkspace() {
     pages,
     blocks,
     qualityReport,
-    status,
-    setStatus,
+    jobsStatus,
+    setJobsStatus,
+    detailStatus,
+    setDetailStatus,
     busy,
     loadingJobs,
     loadingJob,

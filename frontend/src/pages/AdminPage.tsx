@@ -1,8 +1,6 @@
 import { Stack } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 
-import { StatusBanner } from '../components/StatusBanner';
-
 import { AdminAuthSection } from '../components/sections/AdminAuthSection';
 import { AdminDiagnosticsSection } from '../components/sections/AdminDiagnosticsSection';
 import { AdminJobDetailSection } from '../components/sections/AdminJobDetailSection';
@@ -35,6 +33,10 @@ export function AdminPage() {
           qualityReport={admin.qualityReport}
           busy={jobBusy}
           loadingJobs={admin.loadingJobs}
+          status={admin.jobsStatus}
+          onDismissStatus={() => admin.setJobsStatus(null)}
+          detailStatus={admin.detailStatus}
+          onDismissDetailStatus={() => admin.setDetailStatus(null)}
           onLoadJobs={() => void admin.loadJobs()}
           onOpenJob={(jobId) => void admin.openJob(jobId)}
           onCloseJob={admin.closeJob}
@@ -51,16 +53,14 @@ export function AdminPage() {
               blocks={admin.blocks}
               qualityReport={admin.qualityReport}
               busy={jobBusy}
+              status={admin.detailStatus}
+              onDismissStatus={() => admin.setDetailStatus(null)}
               onRestart={() => void admin.restart()}
               onCollapse={admin.closeJob}
             />
           </div>
         ) : null}
       </div>
-
-      {admin.status ? (
-        <StatusBanner message={admin.status} floating onDismiss={() => admin.setStatus(null)} />
-      ) : null}
     </Stack>
   );
 }

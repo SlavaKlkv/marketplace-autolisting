@@ -14,6 +14,8 @@ import type {
 import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
+import { StatusBanner } from '../StatusBanner';
+import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 
 const STAGES_PER_PAGE = 10;
@@ -80,6 +82,8 @@ interface AdminJobDetailSectionProps {
   blocks?: AdminBlock[];
   qualityReport?: QualityReport | null;
   busy: boolean;
+  status?: AdminStatusNotice | null;
+  onDismissStatus?: () => void;
   onRestart: () => void;
   embedded?: boolean;
   onCollapse?: () => void;
@@ -93,6 +97,8 @@ export function AdminJobDetailSection({
   blocks = [],
   qualityReport = null,
   busy,
+  status = null,
+  onDismissStatus,
   onRestart,
   embedded = false,
   onCollapse,
@@ -207,6 +213,10 @@ export function AdminJobDetailSection({
           {restartButton}
         </Group>
       )}
+
+      {status && onDismissStatus ? (
+        <StatusBanner message={status.message} tone={status.tone} onDismiss={onDismissStatus} />
+      ) : null}
 
       <Group gap="xs" wrap="wrap">
         {Object.entries(detail.counts).map(([key, value]) => (

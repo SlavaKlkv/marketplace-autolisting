@@ -306,7 +306,6 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
           message={errorMessage}
           tone="error"
           durationMs={STATUS_BANNER_LONG_MS}
-          floating
           onDismiss={() => {
             setUploadError(null);
             market.setPublishError(null);
@@ -315,7 +314,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
       ) : null}
 
       {actions.status ? (
-        <StatusBanner message={actions.status} floating onDismiss={() => actions.setStatus(null)} />
+        <StatusBanner message={actions.status} onDismiss={() => actions.setStatus(null)} />
       ) : null}
 
       {currentStep === 1 ? (
