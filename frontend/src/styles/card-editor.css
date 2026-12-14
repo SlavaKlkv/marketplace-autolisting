@@ -532,10 +532,18 @@
 }
 
 .mp-version-chevron {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--muted);
-  width: 14px;
-  text-align: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.mp-version-chevron[data-expanded='true'] {
+  transform: rotate(90deg);
 }
 
 .mp-version-details {

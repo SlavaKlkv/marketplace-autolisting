@@ -697,6 +697,26 @@ export const cardKeys = {
     en: 'Apply whole version',
     'zh-CN': '应用整个版本',
   },
+  cardVersionsRestoreEditable: {
+    ru: 'Применить редактируемые поля',
+    en: 'Apply editable fields',
+    'zh-CN': '应用可编辑字段',
+  },
+  cardVersionsRestoreFx: {
+    ru: 'Подставить курсы',
+    en: 'Apply rates',
+    'zh-CN': '应用汇率',
+  },
+  cardVersionsCopyField: {
+    ru: 'Копировать',
+    en: 'Copy',
+    'zh-CN': '复制',
+  },
+  cardVersionsCopied: {
+    ru: 'Скопировано',
+    en: 'Copied',
+    'zh-CN': '已复制',
+  },
   cardVersionsRestoreField: {
     ru: 'Подставить',
     en: 'Apply',
@@ -831,6 +851,16 @@ export const cardKeys = {
     ru: 'Уточнение',
     en: 'Clarification',
     'zh-CN': '补充说明',
+  },
+  cardVersionSourceMedia: {
+    ru: 'Фотографии',
+    en: 'Photos',
+    'zh-CN': '图片',
+  },
+  cardVersionSourceMatch: {
+    ru: 'Сопоставление',
+    en: 'Product match',
+    'zh-CN': '商品匹配',
   },
   aiDecisionRetry: {
     ru: 'Повторить с ИИ',

@@ -13,12 +13,33 @@ export interface VersionFieldDiff {
 const CHANGE_SOURCE_KEYS: Record<string, string> = {
   GENERATION: 'cardVersionSourceGeneration',
   MANUAL_EDIT: 'cardVersionSourceManualEdit',
+  USER_EDIT: 'cardVersionSourceManualEdit',
+  USER_LOCALE_EDIT: 'cardVersionSourceManualEdit',
   FX_CHANGE: 'cardVersionSourceFxChange',
   REGENERATE: 'cardVersionSourceRegenerate',
+  USER_REGENERATE: 'cardVersionSourceRegenerate',
+  FACTS_UPDATE: 'cardVersionSourceRegenerate',
   RESTORE: 'cardVersionSourceRestore',
   FIELD_REVIEW: 'cardVersionSourceFieldReview',
+  FIELD_REVIEW_ACCEPT: 'cardVersionSourceFieldReview',
+  FIELD_REVIEW_ACCEPT_SUITABLE: 'cardVersionSourceFieldReview',
   CLARIFICATION: 'cardVersionSourceClarification',
+  USER_REQUEST: 'cardVersionSourceClarification',
+  USER_MEDIA_UPLOAD: 'cardVersionSourceMedia',
+  USER_MEDIA_DELETE: 'cardVersionSourceMedia',
+  MEDIA_MATCH: 'cardVersionSourceMedia',
+  PRODUCT_MATCH: 'cardVersionSourceMatch',
 };
+
+export const EDITABLE_VERSION_FIELDS = [
+  'title',
+  'short_description',
+  'description',
+  'bullets',
+  'price',
+  'category',
+  'attributes',
+] as const;
 
 /** Переводит технический код источника изменения в человекочитаемую подпись. */
 export function formatChangeSource(source: string, t: TFunction): string {
