@@ -183,20 +183,34 @@ def test_tavily_search_provider_normalizes_results() -> None:
 
 def test_build_search_provider_selects_by_api_key() -> None:
     from app.config import Settings
-    from app.providers.web_search import DuckDuckGoSearchProvider, FallbackSearchProvider
+    from app.providers.web_search import FallbackSearchProvider, SearxngSearchProvider
 
     assert isinstance(
-        build_search_provider(Settings(external_search_enabled=False, enrichment_search_api_key="")),
+        build_search_provider(
+            Settings(external_search_enabled=False, enrichment_search_api_key="", enrichment_searxng_url="")
+        ),
         NullSearchProvider,
     )
     assert isinstance(
-        build_search_provider(Settings(external_search_enabled=True, enrichment_search_api_key="")),
-        DuckDuckGoSearchProvider,
+        build_search_provider(
+            Settings(
+                external_search_enabled=True,
+                enrichment_search_api_key="",
+                enrichment_searxng_url="http://searxng:8080/search",
+            )
+        ),
+        SearxngSearchProvider,
     )
-    fallback = build_search_provider(Settings(external_search_enabled=True, enrichment_search_api_key="tvly-123"))
+    fallback = build_search_provider(
+        Settings(
+            external_search_enabled=True,
+            enrichment_search_api_key="tvly-123",
+            enrichment_searxng_url="http://searxng:8080/search",
+        )
+    )
     assert isinstance(fallback, FallbackSearchProvider)
     assert isinstance(fallback._primary, TavilySearchProvider)
-    assert isinstance(fallback._fallback, DuckDuckGoSearchProvider)
+    assert isinstance(fallback._fallback, SearxngSearchProvider)
 
 
 # --- PolicyPageFetcher ---
