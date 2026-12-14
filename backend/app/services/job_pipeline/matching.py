@@ -88,6 +88,27 @@ def _tokenize(value: str | None) -> set[str]:
     return {match.group(0).lower() for match in _TOKEN_RE.finditer(value)}
 
 
+def _has_conflicting_exact_identity(left: Product, right: Product) -> bool:
+    """Возвращает True, если у двух товаров заполнены и различаются точные идентификаторы."""
+    if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
+        return True
+    if (
+        left.manufacturer_model_code
+        and right.manufacturer_model_code
+        and _normalize_key(left.manufacturer_model_code) != _normalize_key(right.manufacturer_model_code)
+    ):
+        return True
+    if (
+        left.source_product_code
+        and right.source_product_code
+        and not re.fullmatch(r"(?:IMG|P)\d{4,}", left.source_product_code, re.IGNORECASE)
+        and not re.fullmatch(r"(?:IMG|P)\d{4,}", right.source_product_code, re.IGNORECASE)
+        and _normalize_key(left.source_product_code) != _normalize_key(right.source_product_code)
+    ):
+        return True
+    return False
+
+
 def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] | None:
     """Детерминированная оценка совпадения двух товаров без вызова LLM."""
     if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
@@ -437,15 +458,20 @@ def match_and_merge_job_products(
                 soft_candidates.append(existing)
 
         if provider is not None and best_score < _AUTO_MERGE_THRESHOLD:
-            llm_pool = soft_candidates if soft_candidates else existing_products[:5]
-            llm_result = _llm_match_candidate(provider, new_product=new_prod, candidates=llm_pool)
-            budget = AIBudgetService(session)
-            for usage in drain_provider_usage(provider):
-                budget.log_usage(processing_job_id=job_id, operation="product_matching", usage=usage)
-            if llm_result is not None and llm_result[1] > best_score:
-                best_match, best_score, best_rationale = llm_result
+            compatible_existing = [
+                item for item in existing_products if not _has_conflicting_exact_identity(item, new_prod)
+            ]
+            llm_pool = soft_candidates if soft_candidates else compatible_existing[:5]
+            if llm_pool:
+                llm_result = _llm_match_candidate(provider, new_product=new_prod, candidates=llm_pool)
+                budget = AIBudgetService(session)
+                for usage in drain_provider_usage(provider):
+                    budget.log_usage(processing_job_id=job_id, operation="product_matching", usage=usage)
+                if llm_result is not None and llm_result[1] > best_score:
+                    best_match, best_score, best_rationale = llm_result
 
         if best_match is None or best_score < _CONFLICT_THRESHOLD:
+            existing_products.append(new_prod)
             continue
 
         if best_score >= _AUTO_MERGE_THRESHOLD:

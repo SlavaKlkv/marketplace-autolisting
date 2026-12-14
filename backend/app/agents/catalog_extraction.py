@@ -33,6 +33,7 @@ DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "price": ("цена", "стоимость", "price"),
     "currency": ("валюта", "currency"),
     "brand": ("бренд", "марка", "brand"),
+    "unit": ("ед", "ед. изм.", "единица", "unit", "uom"),
 }
 _COORDINATE_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
 _LOCATOR_ROW_COL_RE = re.compile(r"^(?P<table>.+):row=(?P<row>\d+):col=(?P<col>\d+)$")
@@ -260,6 +261,30 @@ class CatalogExtractionAgent:
             locators[field] = str(block.get("source_locator"))
         if not row or self._is_repeated_header(row, header_mapping):
             return
+        # Если в таблице нет отдельной колонки title, но есть description/note — выделяем title до разделителя
+        if not row.get("title"):
+            desc_entry = next(
+                (
+                    (k, str(v).strip())
+                    for k, v in row.items()
+                    if k.lower() in {"description", "note", "notes", "описание", "примечание", "комментарий"}
+                    and isinstance(v, str)
+                    and v.strip()
+                ),
+                None,
+            )
+            if desc_entry is not None:
+                desc_key, raw_desc = desc_entry
+                first_line = raw_desc.splitlines()[0].strip()
+                title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
+                if title_part and len(title_part) <= 180:
+                    row["title"] = title_part
+                    if desc_key in locators:
+                        locators["title"] = locators[desc_key]
+                if not row.get("description"):
+                    row["description"] = raw_desc
+                    if desc_key in locators:
+                        locators["description"] = locators[desc_key]
         result.rows.append(row)
         result.locators.append(locators)
 
