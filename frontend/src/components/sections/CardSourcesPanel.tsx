@@ -1,13 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Anchor,
   Badge,
   Button,
+  Center,
   Collapse,
   Divider,
   Group,
+  Loader,
   Modal,
+  ScrollArea,
   Stack,
+  Table,
   Text,
   Tooltip,
   UnstyledButton,
@@ -23,8 +27,39 @@ interface CardSourcesPanelProps {
 interface PreviewTarget {
   title: string;
   url: string;
-  fileUrl: string | null;
-  isImage: boolean;
+  downloadUrl: string | null;
+  mode: 'image' | 'pdf' | 'structured';
+  sheetName: string | null;
+  rowNumber: number | null;
+}
+
+interface StructuredTableRow {
+  row_number: number;
+  cells: string[];
+}
+
+interface StructuredSection {
+  title: string | null;
+  paragraphs: string[];
+  tables: string[][][];
+}
+
+interface StructuredPreviewData {
+  kind: 'table' | 'text' | 'document' | 'pdf' | 'image';
+  filename: string;
+  source_format: string;
+  download_url: string;
+  media_url: string | null;
+  sheets: string[];
+  active_sheet: string | null;
+  headers: string[];
+  rows: StructuredTableRow[];
+  total_rows: number;
+  highlight_row: number | null;
+  lines: string[];
+  total_lines: number;
+  sections: StructuredSection[];
+  truncated: boolean;
 }
 
 interface RouteBadgeMeta {
@@ -33,14 +68,10 @@ interface RouteBadgeMeta {
   color: string;
 }
 
-function getRouteBadgeMeta(route: string): RouteBadgeMeta {
+function getRouteBadgeMeta(route: string): RouteBadgeMeta | null {
   const normalized = route.toUpperCase();
   if (normalized === 'DETERMINISTIC') {
-    return {
-      labelKey: 'extractionRouteDeterministic',
-      hintKey: 'extractionRouteDeterministicHint',
-      color: 'teal',
-    };
+    return null;
   }
   if (normalized === 'OCR_LAYOUT') {
     return {
@@ -73,6 +104,35 @@ function isImagePreview(source: CardSource, url: string): boolean {
     fmt === 'TIFF' ||
     fmt === 'GIF'
   );
+}
+
+function isPdfPreview(source: CardSource): boolean {
+  const mime = (source.mime_type ?? '').toLowerCase();
+  const fmt = (source.source_format ?? '').toUpperCase();
+  return fmt === 'PDF' || mime === 'application/pdf';
+}
+
+function extractRowNumber(locator?: string): number | null {
+  if (!locator) return null;
+  const match = locator.match(/row\s*[=:]\s*(\d+)/i);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function toDownloadUrl(url: string | null): string | null {
+  if (!url) return null;
+  const base = url.split('?')[0];
+  return `${base}?download=true`;
+}
+
+function toStructuredDataUrl(baseUrl: string, sheet: string | null, row: number | null): string {
+  const cleanBase = baseUrl.split('?')[0].replace(/\/preview$/, '/preview-data');
+  const params = new URLSearchParams();
+  if (sheet) params.set('sheet', sheet);
+  if (row != null) params.set('row', String(row));
+  const qs = params.toString();
+  return qs ? `${cleanBase}?${qs}` : cleanBase;
 }
 
 function ChevronIcon({ opened }: { opened: boolean }) {
@@ -124,6 +184,51 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
   const [opened, setOpened] = useState(false);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewExpired, setPreviewExpired] = useState(false);
+  const [structuredLoading, setStructuredLoading] = useState(false);
+  const [structuredData, setStructuredData] = useState<StructuredPreviewData | null>(null);
+
+  useEffect(() => {
+    if (!preview || preview.mode !== 'structured') {
+      setStructuredData(null);
+      setStructuredLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setStructuredLoading(true);
+    setPreviewFailed(false);
+    setPreviewExpired(false);
+
+    const dataUrl = toStructuredDataUrl(preview.url, preview.sheetName, preview.rowNumber);
+    fetch(dataUrl, { signal: controller.signal })
+      .then(async (res) => {
+        if (res.status === 410) {
+          setPreviewExpired(true);
+          setStructuredData(null);
+          return;
+        }
+        if (!res.ok) {
+          setPreviewFailed(true);
+          setStructuredData(null);
+          return;
+        }
+        const json = (await res.json()) as StructuredPreviewData;
+        setStructuredData(json);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setPreviewFailed(true);
+        setStructuredData(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setStructuredLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [preview]);
 
   if (sources.length === 0) {
     return null;
@@ -143,12 +248,21 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
         : location?.sheet_name
           ? ` · ${t('cardSourceSheetShort', { sheet: location.sheet_name })}`
           : '';
+    const mode: PreviewTarget['mode'] = isImagePreview(source, url)
+      ? 'image'
+      : isPdfPreview(source)
+        ? 'pdf'
+        : 'structured';
+
     setPreviewFailed(false);
+    setPreviewExpired(false);
     setPreview({
       title: `${source.filename}${suffix}`,
       url,
-      fileUrl: source.file_url ?? source.preview_url,
-      isImage: isImagePreview(source, url),
+      downloadUrl: toDownloadUrl(source.file_url ?? source.preview_url),
+      mode,
+      sheetName: location?.sheet_name ?? null,
+      rowNumber: extractRowNumber(location?.locator),
     });
   };
 
@@ -157,12 +271,7 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
       <div className="mp-surface-subtle" style={{ padding: '12px 14px' }}>
         <UnstyledButton
           type="button"
-          onClick={(event) => {
-            if (opened) {
-              event.currentTarget.blur();
-            }
-            setOpened((prev) => !prev);
-          }}
+          onClick={() => setOpened((prev) => !prev)}
           aria-expanded={opened}
           style={{ width: '100%' }}
         >
@@ -186,7 +295,13 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
           <Divider my="xs" opacity={0.4} />
           <Stack gap="sm">
             {sources.map((source) => {
-              const directFileUrl = source.file_url ?? source.preview_url;
+              const directFileUrl = toDownloadUrl(source.file_url ?? source.preview_url);
+              const visibleRouteBadges = source.extraction_routes
+                .map((route) => ({ route, meta: getRouteBadgeMeta(route) }))
+                .filter(
+                  (item): item is { route: string; meta: RouteBadgeMeta } => item.meta !== null,
+                );
+
               return (
                 <Group
                   key={source.document_id}
@@ -218,8 +333,7 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                     ) : directFileUrl ? (
                       <Anchor
                         href={directFileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        download
                         size="sm"
                         fw={500}
                         underline="always"
@@ -273,18 +387,17 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                     })}
                   </Group>
 
-                  <Group gap={6} wrap="wrap">
-                    {source.extraction_routes.map((route) => {
-                      const meta = getRouteBadgeMeta(route);
-                      return (
+                  {visibleRouteBadges.length > 0 ? (
+                    <Group gap={6} wrap="wrap">
+                      {visibleRouteBadges.map(({ route, meta }) => (
                         <Tooltip key={route} label={t(meta.hintKey)} withArrow multiline maw={260}>
                           <Badge size="sm" variant="light" color={meta.color}>
                             {t(meta.labelKey)}
                           </Badge>
                         </Tooltip>
-                      );
-                    })}
-                  </Group>
+                      ))}
+                    </Group>
+                  ) : null}
                 </Group>
               );
             })}
@@ -301,9 +414,9 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
               <Text fw={600} size="sm">
                 {preview.title}
               </Text>
-              {preview.fileUrl ? (
-                <Anchor href={preview.fileUrl} target="_blank" rel="noopener noreferrer" size="xs">
-                  {t('cardSourceOpenFile')} ↗
+              {preview.downloadUrl ? (
+                <Anchor href={preview.downloadUrl} download size="xs">
+                  {t('cardSourceOpenFile')} ↓
                 </Anchor>
               ) : null}
             </Group>
@@ -313,11 +426,15 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
         centered
       >
         {preview ? (
-          previewFailed ? (
+          previewExpired ? (
+            <Text size="sm" c="dimmed">
+              {t('cardSourceExpired')}
+            </Text>
+          ) : previewFailed ? (
             <Text size="sm" c="dimmed">
               {t('cardSourcePreviewError')}
             </Text>
-          ) : preview.isImage ? (
+          ) : preview.mode === 'image' ? (
             <img
               src={preview.url}
               alt={preview.title}
@@ -330,13 +447,167 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                 objectFit: 'contain',
               }}
             />
-          ) : (
+          ) : preview.mode === 'pdf' ? (
             <iframe
               src={preview.url}
               title={preview.title}
               style={{ width: '100%', height: '75vh', border: 'none' }}
             />
-          )
+          ) : structuredLoading ? (
+            <Center py="xl">
+              <Loader size="sm" />
+            </Center>
+          ) : structuredData?.kind === 'table' ? (
+            <Stack gap="xs">
+              {structuredData.sheets.length > 1 ? (
+                <Group gap={6} wrap="wrap">
+                  {structuredData.sheets.map((sheet) => (
+                    <Button
+                      key={sheet}
+                      size="compact-xs"
+                      variant={sheet === structuredData.active_sheet ? 'filled' : 'light'}
+                      onClick={() =>
+                        setPreview((prev) => (prev ? { ...prev, sheetName: sheet } : prev))
+                      }
+                    >
+                      {sheet}
+                    </Button>
+                  ))}
+                </Group>
+              ) : null}
+
+              <ScrollArea h="65vh" type="auto">
+                <Table
+                  striped
+                  highlightOnHover
+                  withTableBorder
+                  withColumnBorders
+                  stickyHeader
+                  fz="xs"
+                >
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th style={{ width: 44, textAlign: 'right' }}>#</Table.Th>
+                      {structuredData.headers.map((header, idx) => (
+                        <Table.Th key={idx} style={{ whiteSpace: 'nowrap' }}>
+                          {header}
+                        </Table.Th>
+                      ))}
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {structuredData.rows.map((row) => {
+                      const isHighlighted =
+                        structuredData.highlight_row !== null &&
+                        row.row_number === structuredData.highlight_row;
+                      return (
+                        <Table.Tr
+                          key={row.row_number}
+                          style={
+                            isHighlighted
+                              ? { backgroundColor: 'rgba(59, 130, 246, 0.16)', fontWeight: 600 }
+                              : undefined
+                          }
+                        >
+                          <Table.Td style={{ textAlign: 'right', opacity: 0.6 }}>
+                            {row.row_number}
+                          </Table.Td>
+                          {structuredData.headers.map((_, colIdx) => (
+                            <Table.Td
+                              key={colIdx}
+                              style={{ maxWidth: 320, whiteSpace: 'pre-wrap' }}
+                            >
+                              {row.cells[colIdx] ?? ''}
+                            </Table.Td>
+                          ))}
+                        </Table.Tr>
+                      );
+                    })}
+                  </Table.Tbody>
+                </Table>
+              </ScrollArea>
+
+              {structuredData.truncated ? (
+                <Text size="xs" c="dimmed">
+                  {t('cardSourceTruncated')}
+                </Text>
+              ) : null}
+            </Stack>
+          ) : structuredData?.kind === 'text' ? (
+            <Stack gap="xs">
+              <ScrollArea h="65vh" type="auto">
+                <pre
+                  style={{
+                    margin: 0,
+                    fontSize: 12,
+                    lineHeight: 1.55,
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    whiteSpace: 'pre',
+                  }}
+                >
+                  {structuredData.lines.map((line, idx) => (
+                    <div key={idx} style={{ display: 'flex', gap: 12 }}>
+                      <span
+                        style={{
+                          minWidth: 36,
+                          textAlign: 'right',
+                          opacity: 0.45,
+                          userSelect: 'none',
+                        }}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span>{line || ' '}</span>
+                    </div>
+                  ))}
+                </pre>
+              </ScrollArea>
+              {structuredData.truncated ? (
+                <Text size="xs" c="dimmed">
+                  {t('cardSourceTruncated')}
+                </Text>
+              ) : null}
+            </Stack>
+          ) : structuredData?.kind === 'document' ? (
+            <Stack gap="xs">
+              <ScrollArea h="65vh" type="auto">
+                <Stack gap="md" pr="xs">
+                  {structuredData.sections.map((section, secIdx) => (
+                    <Stack key={secIdx} gap="xs">
+                      {section.title ? (
+                        <Text size="sm" fw={600}>
+                          {section.title}
+                        </Text>
+                      ) : null}
+                      {section.paragraphs.map((p, pIdx) => (
+                        <Text key={pIdx} size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+                          {p}
+                        </Text>
+                      ))}
+                      {section.tables.map((tbl, tIdx) => (
+                        <Table key={tIdx} withTableBorder withColumnBorders striped fz="xs">
+                          <Table.Tbody>
+                            {tbl.map((row, rIdx) => (
+                              <Table.Tr key={rIdx}>
+                                {row.map((cell, cIdx) => (
+                                  <Table.Td key={cIdx}>{cell}</Table.Td>
+                                ))}
+                              </Table.Tr>
+                            ))}
+                          </Table.Tbody>
+                        </Table>
+                      ))}
+                    </Stack>
+                  ))}
+                </Stack>
+              </ScrollArea>
+              {structuredData.truncated ? (
+                <Text size="xs" c="dimmed">
+                  {t('cardSourceTruncated')}
+                </Text>
+              ) : null}
+            </Stack>
+          ) : null
         ) : null}
       </Modal>
     </>

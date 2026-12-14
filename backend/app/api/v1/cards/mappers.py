@@ -209,9 +209,37 @@ def presented_card_payload(card: ProductCard, profile: ContentProfileContract) -
 _PAGE_LOCATOR_RE = re.compile(r"(?:page|slide)\s*[=:#]\s*(\d+)", re.IGNORECASE)
 _SHEET_LOCATOR_RE = re.compile(r"sheet\s*[=:]\s*([^!;,\]]+)", re.IGNORECASE)
 _PREVIEWABLE_FORMATS: frozenset[str] = frozenset(
-    {"PDF", "JPEG", "JPG", "PNG", "WEBP", "TIFF", "GIF", "CSV", "TSV", "TXT", "JSON", "XML", "MD"}
+    {
+        "PDF",
+        "JPEG",
+        "JPG",
+        "PNG",
+        "WEBP",
+        "TIFF",
+        "GIF",
+        "CSV",
+        "TSV",
+        "XLSX",
+        "XLS",
+        "TXT",
+        "JSON",
+        "XML",
+        "MD",
+        "DOCX",
+        "PPTX",
+    }
 )
-_PREVIEWABLE_MIME_TYPES: frozenset[str] = frozenset({"application/pdf", "application/json", "application/xml"})
+_PREVIEWABLE_MIME_TYPES: frozenset[str] = frozenset(
+    {
+        "application/pdf",
+        "application/json",
+        "application/xml",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    }
+)
 _ROUTE_PRIORITY: dict[str, int] = {
     "LLM_ESCALATED": 0,
     "LLM": 1,
