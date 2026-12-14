@@ -246,7 +246,7 @@ export function MiniAppUploadSection({
                 title={t('uploadUnsupportedTitle')}
                 onDismiss={() => setRejectedFiles([])}
               >
-                <Stack gap={2}>
+                <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
                   {rejectedFiles.map((name, index) => (
                     <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
                       {name}

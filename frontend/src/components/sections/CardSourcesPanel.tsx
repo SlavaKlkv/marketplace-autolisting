@@ -285,9 +285,15 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
           type="button"
           onClick={() => setOpened((prev) => !prev)}
           aria-expanded={opened}
-          style={{ width: '100%' }}
+          style={{ width: '100%', display: 'flex', alignItems: 'center' }}
         >
-          <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+          <Group
+            justify="space-between"
+            align="center"
+            wrap="nowrap"
+            gap="sm"
+            style={{ width: '100%' }}
+          >
             <Group gap="xs" align="center" wrap="nowrap">
               <ChevronIcon opened={opened} />
               <Text size="sm" fw={600}>
@@ -367,43 +373,61 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                       </Text>
                     )}
 
-                    {visibleLocations.map((loc) => {
-                      const label =
-                        loc.page_number != null
-                          ? t('cardSourcePageShort', { page: loc.page_number })
-                          : loc.sheet_name
-                            ? t('cardSourceSheetShort', { sheet: loc.sheet_name })
-                            : loc.locator;
-                      const canOpenLoc = Boolean(source.can_preview && loc.preview_url);
-                      return canOpenLoc ? (
-                        <Tooltip key={loc.locator} label={t('cardSourcePreviewHint')} withArrow>
-                          <UnstyledButton
-                            type="button"
-                            onClick={() => openPreview(source, loc)}
-                            style={{ cursor: 'pointer' }}
-                          >
+                    {visibleLocations.length > 0 ? (
+                      <Group
+                        gap="xs"
+                        align="center"
+                        wrap="wrap"
+                        style={
+                          isLocationsExpanded
+                            ? {
+                                maxHeight: 168,
+                                overflowY: 'auto',
+                                width: '100%',
+                                paddingRight: 4,
+                              }
+                            : undefined
+                        }
+                      >
+                        {visibleLocations.map((loc) => {
+                          const label =
+                            loc.page_number != null
+                              ? t('cardSourcePageShort', { page: loc.page_number })
+                              : loc.sheet_name
+                                ? t('cardSourceSheetShort', { sheet: loc.sheet_name })
+                                : loc.locator;
+                          const canOpenLoc = Boolean(source.can_preview && loc.preview_url);
+                          return canOpenLoc ? (
+                            <Tooltip key={loc.locator} label={t('cardSourcePreviewHint')} withArrow>
+                              <UnstyledButton
+                                type="button"
+                                onClick={() => openPreview(source, loc)}
+                                style={{ cursor: 'pointer' }}
+                              >
+                                <Badge
+                                  size="sm"
+                                  variant="light"
+                                  color="blue"
+                                  style={{ textTransform: 'none', cursor: 'pointer' }}
+                                >
+                                  {label}
+                                </Badge>
+                              </UnstyledButton>
+                            </Tooltip>
+                          ) : (
                             <Badge
+                              key={loc.locator}
                               size="sm"
                               variant="light"
-                              color="blue"
-                              style={{ textTransform: 'none', cursor: 'pointer' }}
+                              color="gray"
+                              style={{ textTransform: 'none' }}
                             >
                               {label}
                             </Badge>
-                          </UnstyledButton>
-                        </Tooltip>
-                      ) : (
-                        <Badge
-                          key={loc.locator}
-                          size="sm"
-                          variant="light"
-                          color="gray"
-                          style={{ textTransform: 'none' }}
-                        >
-                          {label}
-                        </Badge>
-                      );
-                    })}
+                          );
+                        })}
+                      </Group>
+                    ) : null}
 
                     {hasExtraLocations ? (
                       <Button
