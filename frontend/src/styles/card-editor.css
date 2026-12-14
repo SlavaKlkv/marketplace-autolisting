@@ -530,13 +530,20 @@
 
 .mp-versions-panel {
   min-width: 0;
+  min-height: 0;
 }
 
 .mp-versions-scroll {
-  max-height: min(460px, 56vh);
+  display: block;
+  max-height: min(360px, 50vh);
+  min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 2px;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  padding-right: 4px;
 }
 
 .mp-version-item {
@@ -576,8 +583,10 @@
   flex-wrap: wrap;
 }
 
-.mp-version-row-toggle:hover {
-  background: var(--panel-2);
+@media (hover: hover) {
+  .mp-version-row-toggle:hover {
+    background: var(--panel-2);
+  }
 }
 
 .mp-version-row-toggle:focus-visible {

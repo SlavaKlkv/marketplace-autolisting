@@ -123,13 +123,37 @@ export function CardVersionsPanel({
     [versions],
   );
 
+  /** Своя нумерация версий внутри каждого класса изменений (Курсы валют, Правка, Генерация и т.д.). */
+  const classVersionMap = useMemo(() => {
+    const asc = [...versions].sort((a, b) => a.to_version - b.to_version);
+    const counters = new Map<string, number>();
+    const map = new Map<number, { prev: number | null; next: number }>();
+    for (const ver of asc) {
+      const cls = formatChangeSource(ver.change_source, t);
+      const prev = counters.get(cls) ?? 0;
+      const next = prev + 1;
+      counters.set(cls, next);
+      map.set(ver.to_version, { prev: prev > 0 ? prev : null, next });
+    }
+    return map;
+  }, [versions, t]);
+
+  const latestFxVersion = useMemo(
+    () => orderedVersions.find((ver) => ver.change_source === 'FX_CHANGE')?.to_version ?? null,
+    [orderedVersions],
+  );
+
+  const latestContentVersion = useMemo(
+    () => orderedVersions.find((ver) => ver.change_source !== 'FX_CHANGE')?.to_version ?? null,
+    [orderedVersions],
+  );
+
   const visibleVersions = useMemo(
     () => orderedVersions.slice(0, visibleCount),
     [orderedVersions, visibleCount],
   );
 
   const remainingCount = Math.max(0, orderedVersions.length - visibleVersions.length);
-  const latestVersion = Math.max(cardVersion, orderedVersions[0]?.to_version ?? cardVersion);
 
   const loadVersionDetail = useCallback(
     async (verNumber: number) => {
@@ -268,7 +292,10 @@ export function CardVersionsPanel({
                 size="compact-xs"
                 variant="subtle"
                 color="gray"
-                onClick={handleToggleExpandAll}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  handleToggleExpandAll();
+                }}
               >
                 {allVisibleExpanded ? t('cardVersionsCollapseAll') : t('cardVersionsExpandAll')}
               </Button>
@@ -290,8 +317,11 @@ export function CardVersionsPanel({
             <div className="mp-versions-scroll">
               <Stack gap="xs">
                 {visibleVersions.map((ver) => {
-                  const isCurrent = ver.to_version === latestVersion;
                   const isFxOnly = ver.change_source === 'FX_CHANGE';
+                  const isCurrent = isFxOnly
+                    ? ver.to_version === latestFxVersion
+                    : ver.to_version === latestContentVersion;
+                  const classVer = classVersionMap.get(ver.to_version);
                   const isExpanded = Boolean(expandedVersions[ver.to_version]);
                   const detail =
                     isCurrent && cardDetail ? cardDetail : versionDetails[ver.to_version];
@@ -324,13 +354,16 @@ export function CardVersionsPanel({
                         type="button"
                         className="mp-version-row-toggle"
                         aria-expanded={isExpanded}
-                        onClick={() => toggleVersionRow(ver.to_version)}
+                        onClick={(event) => {
+                          event.currentTarget.blur();
+                          toggleVersionRow(ver.to_version);
+                        }}
                       >
                         <div className="mp-version-row-content">
                           <div className="mp-version-row-main">
                             <Badge size="xs" variant="light" color="gray">
-                              {ver.from_version !== null ? `v${ver.from_version} → ` : ''}v
-                              {ver.to_version}
+                              {classVer && classVer.prev !== null ? `v${classVer.prev} → ` : ''}v
+                              {classVer ? classVer.next : ver.to_version}
                             </Badge>
                             <Text size="xs" fw={500} className="mp-version-source">
                               {formatChangeSource(ver.change_source, t)}
