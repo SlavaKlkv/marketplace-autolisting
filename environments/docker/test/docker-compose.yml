@@ -35,6 +35,8 @@ services:
     build:
       target: test
     image: marketplace-autolisting-backend:test
+    # Docker Desktop ~5GiB: не ставить 4g — иначе OOM вместе с postgres/redis/…
+    mem_limit: 2g
     env_file:
       - path: ${ENV_FILE:-environments/docker/test/.env}
         required: false
@@ -47,9 +49,16 @@ services:
       ENRICHMENT_SEARXNG_URL: ""
       CHECK_MODE: ${BACKEND_CHECK_MODE:-all}
       RUN_MIGRATION_TESTS: "1"
+      NODE_OPTIONS: --max-old-space-size=1536
     ports: !reset []
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      s3:
         condition: service_healthy
     healthcheck:
       disable: true

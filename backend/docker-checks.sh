@@ -11,6 +11,11 @@ run_lint() {
 }
 
 run_types() {
+  # Docker: pyright только по app (alembic/tests — make lint-host / CI pyright full).
+  # На Docker Desktop ~5GiB полный охват стабильно OOM вместе с зависимостями compose.
+  export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}"
+  PYRIGHT_PYTHON="$(command -v python)"
+  pyright --project pyrightconfig.json --pythonpath "$PYRIGHT_PYTHON" app
   mypy app tests alembic
 }
 
