@@ -16,7 +16,7 @@ from app.config import Settings
 from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.enrichment.url_policy import UrlPolicy
 from app.logging_config import get_logger
-from app.models import ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
+from app.models import FieldReviewItem, ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
 from app.providers.contracts import ModelProvider
 from app.providers.openrouter import OpenRouterChatProvider
 from app.providers.page_fetcher import PolicyPageFetcher
@@ -146,6 +146,59 @@ def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[
             elif isinstance(value, (int, float, bool)):
                 facts[key] = value
     return facts
+
+
+def _extract_product_ambiguities(product: Product, variant: ProductVariant | None) -> list[dict[str, Any]]:
+    """Извлекает нормализованные семантические неоднозначности из атрибутов товара/варианта."""
+    items: list[dict[str, Any]] = []
+    for attr_source in (product.attributes, variant.attributes if variant else None):
+        if not isinstance(attr_source, dict):
+            continue
+        raw = attr_source.get("ambiguities")
+        if not isinstance(raw, list):
+            continue
+        for entry in raw:
+            if isinstance(entry, dict) and entry.get("field") and entry.get("question"):
+                items.append(entry)
+    return items
+
+
+def _create_ambiguity_review_items(
+    session: Session,
+    *,
+    job_id: UUID,
+    card: ProductCard,
+    ambiguities: list[dict[str, Any]],
+    seen_keys: set[tuple[str, str, str]],
+) -> int:
+    """Создаёт `FieldReviewItem` по неоднозначностям VLM с дедупликацией в рамках задачи."""
+    created = 0
+    for entry in ambiguities:
+        category = str(entry.get("category") or "term_ambiguity").strip().lower()
+        field = str(entry.get("field") or "").strip()[:128]
+        question = str(entry.get("question") or "").strip()
+        if not field or not question:
+            continue
+        dedup_key = (category, field.lower(), question.lower())
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+        severity = str(entry.get("severity") or "advisory").strip().lower()
+        options = [str(opt).strip() for opt in (entry.get("options") or []) if str(opt).strip()]
+        default_choice = str(entry.get("default_choice") or (options[0] if options else "")).strip() or None
+        options_suffix = f" (варианты: {', '.join(options)})" if options else ""
+        session.add(
+            FieldReviewItem(
+                processing_job_id=job_id,
+                product_card_id=card.id,
+                target_field=field,
+                status="PENDING",
+                reason=f"[{severity}:{category}] {question}{options_suffix}",
+                candidate_value=default_choice,
+            )
+        )
+        created += 1
+    return created
 
 
 def collect_card_targets(
@@ -289,6 +342,10 @@ def generate_cards_for_job(
         )
         return generated_card, locales
 
+    ambiguities_by_product: dict[UUID, list[dict[str, Any]]] = {
+        product_row.id: _extract_product_ambiguities(product_row, variant) for product_row, variant, _ in card_targets
+    }
+    seen_ambiguity_keys: set[tuple[str, str, str]] = set()
     created_cards: list[ProductCard] = []
     # Два сетевых запроса одновременно; запись в БД остаётся последовательной.
     concurrency = 2 if provider is not None else 1
@@ -308,6 +365,13 @@ def generate_cards_for_job(
                     variant_id=variant_id,
                 )
                 created_cards.append(card)
+                _create_ambiguity_review_items(
+                    session,
+                    job_id=job_id,
+                    card=card,
+                    ambiguities=ambiguities_by_product.get(product_id, []),
+                    seen_keys=seen_ambiguity_keys,
+                )
                 budget = AIBudgetService(session)
                 for usage in drain_provider_usage(provider):
                     budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)

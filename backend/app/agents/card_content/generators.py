@@ -103,6 +103,7 @@ _NON_ATTRIBUTE_FACT_KEYS: frozenset[str] = frozenset(
         "title",
         "description",
         "source_context",
+        "ambiguities",
         "price",
         "currency",
         "sku",

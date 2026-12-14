@@ -26,12 +26,24 @@ _VALID_IMAGE_ROLES: frozenset[str] = frozenset(
     {"main", "angle", "detail", "kit_part", "dimension_scheme", "packaging", "noise"}
 )
 
+_VALID_AMBIGUITY_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "visual_text_mismatch",
+        "kit_boundary_unclear",
+        "price_unit_or_scope",
+        "variant_attribution",
+        "term_ambiguity",
+    }
+)
+_VALID_AMBIGUITY_SEVERITIES: frozenset[str] = frozenset({"blocking", "advisory"})
+_MAX_AMBIGUITIES_PER_PRODUCT = 2
+
 _EXTRACTION_PROMPT = (
     "Extract all products and product photo regions visible on this catalog page or image. "
     "Return ONLY a JSON object of shape: "
     '{"products": [{"title": "", "model_code": "", "source_product_code": "", '
     '"brand": "", "price": "", "currency": "", "description": "", '
-    '"dimensions": "", "material": "", "color": "", "category": "", "source_context": ""}], '
+    '"dimensions": "", "material": "", "color": "", "category": "", "source_context": "", "ambiguities": []}], '
     '"image_regions": [{"box_2d": [0, 0, 1000, 1000], "product_codes": [], '
     '"variant_hint": "", "role": "main", "confidence": 0.9, "visual_summary": ""}]}. '
     "Rules: "
@@ -50,7 +62,14 @@ _EXTRACTION_PROMPT = (
     "8) After extracting the structured fields, review all remaining text, annotations, callouts, "
     "and visual details on the page that belong to this product and summarize any useful supplementary "
     "information in source_context so downstream text generation can use it without polluting structured attributes. "
-    "Transcribe exact values from the page without substituting values from other products."
+    "Transcribe exact values from the page without substituting values from other products. "
+    "9) Report genuine semantic ambiguities in ambiguities ONLY when one of 5 categories applies: "
+    "visual_text_mismatch (text contradicts photo), kit_boundary_unclear (unclear if a shown/mentioned item is "
+    "included in price), price_unit_or_scope (unclear whether price is per unit/kit/sqm), variant_attribution "
+    "(cannot reliably assign spec/photo to a SKU), or term_ambiguity (source term has 2+ materially different "
+    'product meanings). Each entry: {"category": "...", "field": "...", "question": "...", "options": ["..."], '
+    '"default_choice": "...", "severity": "blocking|advisory"}. Return [] when clear; NEVER report stylistic '
+    "synonyms; at most 2 highest-impact items per product."
 )
 
 
@@ -64,6 +83,51 @@ def _build_extraction_prompt(filename: str | None, page_number: int | None) -> s
     if not context_parts:
         return _EXTRACTION_PROMPT
     return f"{_EXTRACTION_PROMPT} Context: {', '.join(context_parts)}."
+
+
+def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
+    """Нормализует и ограничивает список семантических неоднозначностей (макс. 2 на товар)."""
+    if not isinstance(raw, list):
+        return []
+    cleaned: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        category = str(entry.get("category") or "").strip().lower()
+        field = str(entry.get("field") or "").strip()
+        question = " ".join(str(entry.get("question") or "").split()).strip()
+        severity = str(entry.get("severity") or "advisory").strip().lower()
+        if category not in _VALID_AMBIGUITY_CATEGORIES or not field or not question:
+            continue
+        if severity not in _VALID_AMBIGUITY_SEVERITIES:
+            severity = "advisory"
+        dedup_key = (category, field.lower(), question.lower())
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        raw_options = entry.get("options")
+        options: list[str] = []
+        if isinstance(raw_options, list):
+            for opt in raw_options:
+                opt_text = " ".join(str(opt).split()).strip()
+                if opt_text and opt_text not in options:
+                    options.append(opt_text)
+        default_choice = " ".join(str(entry.get("default_choice") or "").split()).strip()
+        if not default_choice and options:
+            default_choice = options[0]
+        cleaned.append(
+            {
+                "category": category,
+                "field": field,
+                "question": question,
+                "options": options[:4],
+                "default_choice": default_choice,
+                "severity": severity,
+            }
+        )
+    cleaned.sort(key=lambda item: 0 if item["severity"] == "blocking" else 1)
+    return cleaned[:_MAX_AMBIGUITIES_PER_PRODUCT]
 
 
 def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
@@ -82,6 +146,10 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
 
     if "title" not in item:
         return None
+
+    ambiguities = _clean_ambiguities(raw.get("ambiguities"))
+    if ambiguities:
+        item["ambiguities"] = ambiguities
 
     if "price" in item:
         amount = parse_decimal_amount(item["price"])
