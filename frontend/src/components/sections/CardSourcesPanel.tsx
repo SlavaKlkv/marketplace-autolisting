@@ -19,6 +19,11 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import type { CardSource, CardSourceLocation } from '../../api/cards';
+import { useListPagination } from '../../hooks/useListPagination';
+import { ListPagination } from '../ListPagination';
+
+const SOURCES_PER_PAGE = 5;
+const VISIBLE_LOCATIONS_LIMIT = 2;
 
 interface CardSourcesPanelProps {
   sources: CardSource[];
@@ -187,6 +192,13 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
   const [previewExpired, setPreviewExpired] = useState(false);
   const [structuredLoading, setStructuredLoading] = useState(false);
   const [structuredData, setStructuredData] = useState<StructuredPreviewData | null>(null);
+  const [expandedLocations, setExpandedLocations] = useState<Record<string, boolean>>({});
+  const sourcesResetKey = sources.map((source) => source.document_id).join('|');
+  const sourcesPagination = useListPagination(sources, SOURCES_PER_PAGE, sourcesResetKey);
+
+  useEffect(() => {
+    setExpandedLocations({});
+  }, [sourcesResetKey]);
 
   useEffect(() => {
     if (!preview || preview.mode !== 'structured') {
@@ -294,13 +306,20 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
         <Collapse in={opened}>
           <Divider my="xs" opacity={0.4} />
           <Stack gap="sm">
-            {sources.map((source) => {
+            {sourcesPagination.pageItems.map((source) => {
               const directFileUrl = toDownloadUrl(source.file_url ?? source.preview_url);
               const visibleRouteBadges = source.extraction_routes
                 .map((route) => ({ route, meta: getRouteBadgeMeta(route) }))
                 .filter(
                   (item): item is { route: string; meta: RouteBadgeMeta } => item.meta !== null,
                 );
+              const hasExtraLocations = source.locations.length > VISIBLE_LOCATIONS_LIMIT;
+              const isLocationsExpanded = Boolean(expandedLocations[source.document_id]);
+              const visibleLocations =
+                hasExtraLocations && !isLocationsExpanded
+                  ? source.locations.slice(0, VISIBLE_LOCATIONS_LIMIT)
+                  : source.locations;
+              const hiddenLocationsCount = source.locations.length - VISIBLE_LOCATIONS_LIMIT;
 
               return (
                 <Group
@@ -348,7 +367,7 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                       </Text>
                     )}
 
-                    {source.locations.map((loc) => {
+                    {visibleLocations.map((loc) => {
                       const label =
                         loc.page_number != null
                           ? t('cardSourcePageShort', { page: loc.page_number })
@@ -385,6 +404,26 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                         </Badge>
                       );
                     })}
+
+                    {hasExtraLocations ? (
+                      <Button
+                        type="button"
+                        variant="subtle"
+                        color="gray"
+                        size="compact-xs"
+                        aria-expanded={isLocationsExpanded}
+                        onClick={() =>
+                          setExpandedLocations((prev) => ({
+                            ...prev,
+                            [source.document_id]: !prev[source.document_id],
+                          }))
+                        }
+                      >
+                        {isLocationsExpanded
+                          ? t('cardSourceLocationsShowLess')
+                          : t('cardSourceLocationsShowMore', { count: hiddenLocationsCount })}
+                      </Button>
+                    ) : null}
                   </Group>
 
                   {visibleRouteBadges.length > 0 ? (
@@ -401,6 +440,15 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
                 </Group>
               );
             })}
+            <ListPagination
+              page={sourcesPagination.page}
+              totalPages={sourcesPagination.totalPages}
+              pageSize={sourcesPagination.pageSize}
+              totalItems={sourcesPagination.totalItems}
+              onChange={sourcesPagination.setPage}
+              onPageSizeChange={sourcesPagination.setPageSize}
+              ariaLabel={heading}
+            />
           </Stack>
         </Collapse>
       </div>
