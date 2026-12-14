@@ -1,8 +1,9 @@
-import { Alert, Anchor, Badge, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Badge, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { type BulkPublishResponse } from '../../api/client';
 import { getPublicationStatusMeta } from '../../utils/statusLabels';
+import { STATUS_BANNER_EXTENDED_MS, STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
 
 interface BulkPublishSummaryAlertProps {
   summary: BulkPublishResponse;
@@ -14,12 +15,12 @@ export function BulkPublishSummaryAlert({ summary, onDismiss }: BulkPublishSumma
   const { t } = useTranslation();
 
   return (
-    <Alert
-      color={summary.failed > 0 ? 'red' : summary.unconfirmed > 0 ? 'yellow' : 'teal'}
-      variant="light"
+    <StatusBanner
+      tone={summary.failed > 0 ? 'error' : summary.unconfirmed > 0 ? 'warning' : 'success'}
       title={t('marketBulkSummaryTitle')}
-      withCloseButton={Boolean(onDismiss)}
-      onClose={onDismiss}
+      durationMs={summary.unconfirmed > 0 ? STATUS_BANNER_EXTENDED_MS : STATUS_BANNER_LONG_MS}
+      dismissible={Boolean(onDismiss)}
+      onDismiss={onDismiss}
     >
       <Stack gap="xs">
         <Text size="xs" fw={500}>
@@ -59,6 +60,6 @@ export function BulkPublishSummaryAlert({ summary, onDismiss }: BulkPublishSumma
           );
         })}
       </Stack>
-    </Alert>
+    </StatusBanner>
   );
 }

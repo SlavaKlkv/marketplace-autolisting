@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Group,
-  Loader,
-  Progress,
-  Stack,
-  Text,
-  Title,
-} from '@mantine/core';
+import { Badge, Box, Button, Group, Loader, Progress, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { type JobProgress } from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
+import { STATUS_BANNER_EXTENDED_MS, StatusBanner } from '../StatusBanner';
 
 interface JobProgressHeaderProps {
   progress: JobProgress | null;
@@ -257,7 +247,12 @@ export function JobProgressHeader({
       </Group>
 
       {progress?.processing_outcome === 'COMPLETED_WITH_ERRORS' && cardsCount > 0 ? (
-        <Alert color="yellow">{t('incompleteSources')}</Alert>
+        <StatusBanner
+          tone="warning"
+          message={t('incompleteSources')}
+          durationMs={STATUS_BANNER_EXTENDED_MS}
+          resetKey={`${progress.processing_outcome}-${cardsCount}`}
+        />
       ) : null}
 
       {progress && !progress.is_terminal ? (
@@ -349,7 +344,12 @@ export function JobProgressHeader({
       ) : null}
 
       {progress?.workflow_status === 'AWAITING_AI_DECISION' ? (
-        <Alert color="yellow" variant="light" title={t('aiDecisionTitle')}>
+        <StatusBanner
+          tone="warning"
+          title={t('aiDecisionTitle')}
+          durationMs={null}
+          dismissible={false}
+        >
           <Stack gap="sm">
             <Text size="sm">
               {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
@@ -368,7 +368,7 @@ export function JobProgressHeader({
               </Button>
             </Group>
           </Stack>
-        </Alert>
+        </StatusBanner>
       ) : null}
     </>
   );

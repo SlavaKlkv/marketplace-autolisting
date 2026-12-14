@@ -10,7 +10,7 @@ import {
   skipFileRetries,
   type MetaPayload,
 } from '../api/client';
-import { STATUS_BANNER_LONG_MS, StatusBanner } from '../components/StatusBanner';
+import { StatusBanner } from '../components/StatusBanner';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
@@ -305,7 +305,6 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
         <StatusBanner
           message={errorMessage}
           tone="error"
-          durationMs={STATUS_BANNER_LONG_MS}
           onDismiss={() => {
             setUploadError(null);
             market.setPublishError(null);

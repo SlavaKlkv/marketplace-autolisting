@@ -2,7 +2,12 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../test-utils';
-import { STATUS_BANNER_LONG_MS, STATUS_BANNER_SHORT_MS, StatusBanner } from './StatusBanner';
+import {
+  STATUS_BANNER_EXTENDED_MS,
+  STATUS_BANNER_LONG_MS,
+  STATUS_BANNER_SHORT_MS,
+  StatusBanner,
+} from './StatusBanner';
 
 describe('StatusBanner', () => {
   beforeEach(() => {
@@ -78,17 +83,69 @@ describe('StatusBanner', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('поддерживает ручное закрытие и тон error', () => {
+  it('для красного danger (tone="error") не автоскрывается и закрывается только вручную', () => {
     const onDismiss = vi.fn();
     renderWithProviders(
-      <StatusBanner message="Не удалось обновить курсы валют" tone="error" onDismiss={onDismiss} />,
+      <StatusBanner
+        message="Не удалось обновить курсы валют"
+        tone="error"
+        durationMs={STATUS_BANNER_SHORT_MS}
+        onDismiss={onDismiss}
+      />,
     );
 
     const banner = screen.getByRole('alert');
     expect(banner).toHaveAttribute('data-tone', 'error');
 
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(onDismiss).not.toHaveBeenCalled();
+
     fireEvent.click(screen.getByRole('button'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('поддерживает неуправляемое warning-уведомление с автоскрытием и крестиком', () => {
+    renderWithProviders(
+      <StatusBanner
+        tone="warning"
+        message="Часть файлов не удалось обработать."
+        durationMs={STATUS_BANNER_EXTENDED_MS}
+      />,
+    );
+
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveAttribute('data-tone', 'warning');
+    expect(screen.getByRole('button')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(STATUS_BANNER_EXTENDED_MS - 1);
+    });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('поддерживает заголовок, children и отключение закрытия для блока выбора действия', () => {
+    renderWithProviders(
+      <StatusBanner tone="warning" title="Нужно решение" durationMs={null} dismissible={false}>
+        <span>Выберите действие</span>
+      </StatusBanner>,
+    );
+
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent('Нужно решение');
+    expect(banner).toHaveTextContent('Выберите действие');
+    expect(screen.queryByRole('button')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
   it('помечает плавающий баннер атрибутом data-floating для показа поверх экрана', () => {

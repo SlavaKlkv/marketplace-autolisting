@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { getAdminDiagnostics, type AdminDiagnosticsReport } from '../../api/hardening';
+import { StatusBanner } from '../StatusBanner';
 
 export function AdminDiagnosticsSection() {
   const { t } = useTranslation();
@@ -48,9 +49,7 @@ export function AdminDiagnosticsSection() {
         </Group>
 
         {error ? (
-          <Alert color="red" variant="light">
-            {error}
-          </Alert>
+          <StatusBanner tone="error" message={error} onDismiss={() => setError(null)} />
         ) : null}
 
         {report ? (
