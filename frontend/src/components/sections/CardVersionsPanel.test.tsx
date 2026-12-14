@@ -84,8 +84,16 @@ describe('CardVersionsPanel', () => {
       {
         from_version: 2,
         to_version: 3,
-        change_source: 'USER_EDIT',
+        change_source: 'FX_CHANGE',
         from_fingerprint: 'fp22222222',
+        to_fingerprint: 'fp25252525',
+        created_at: '2026-12-11T14:30:00Z',
+      },
+      {
+        from_version: 3,
+        to_version: 4,
+        change_source: 'USER_EDIT',
+        from_fingerprint: 'fp25252525',
         to_fingerprint: 'fp33333333',
         created_at: '2026-12-12T15:45:00Z',
       },
@@ -141,9 +149,9 @@ describe('CardVersionsPanel', () => {
       <MantineProvider>
         <CardVersionsPanel
           cardId="card-1"
-          cardVersion={3}
-          cardDetail={makeCardDetail()}
-          guard={{ version: 3, fingerprint: 'fp33333333' }}
+          cardVersion={4}
+          cardDetail={makeCardDetail({ version: 4 })}
+          guard={{ version: 4, fingerprint: 'fp33333333' }}
           locale="ru"
           busy={false}
           onCardAction={onCardAction}
@@ -154,7 +162,7 @@ describe('CardVersionsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Показать историю' }));
 
     await waitFor(() => {
-      expect(screen.getByText('v1')).toBeInTheDocument();
+      expect(screen.getAllByText('v1').length).toBeGreaterThan(0);
     });
 
     // Дата создания отображается в списке, USER_EDIT переведён в «Правка»
@@ -187,7 +195,7 @@ describe('CardVersionsPanel', () => {
         'card-1',
         2,
         expect.objectContaining({
-          expected_version: 3,
+          expected_version: 4,
           expected_fingerprint: 'fp33333333',
           fields: ['fx'],
         }),
@@ -205,7 +213,7 @@ describe('CardVersionsPanel', () => {
         'card-1',
         1,
         expect.objectContaining({
-          expected_version: 3,
+          expected_version: 4,
           expected_fingerprint: 'fp33333333',
           fields: ['title', 'description', 'price'],
         }),
