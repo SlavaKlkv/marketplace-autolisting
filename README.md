@@ -122,7 +122,7 @@ make dev
 | Сервис | DEV | PROD |
 | --- | --- | --- |
 | **Приложение (Frontend)** | [localhost:5173](http://localhost:5173) · с телефона в LAN: `http://<LAN-IP>:5173` | [mp-autolisting.slvklkv.com](https://mp-autolisting.slvklkv.com) · [localhost:3080](http://localhost:3080) |
-| **API (Swagger)** | [localhost:8000/docs](http://localhost:8000/docs) | [localhost:8001/docs](http://localhost:8001/docs) |
+| **API (Swagger)** | [localhost:8000/api/v1/docs](http://localhost:8000/api/v1/docs) | [localhost:8001/api/v1/docs](http://localhost:8001/api/v1/docs) |
 | **WooCommerce** | [localhost:8081](http://localhost:8081) · с телефона: `http://<LAN-IP>:8081` | — |
 | **RabbitMQ UI** | [localhost:15672](http://localhost:15672) | — |
 | **S3 API** | `:9000` | внутренний (`app_net`) |
