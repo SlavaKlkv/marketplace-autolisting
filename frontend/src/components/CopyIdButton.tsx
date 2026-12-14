@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 interface CopyIdButtonProps {
   value: string;
+  copyLabel?: string;
+  copiedLabel?: string;
+  size?: 'sm' | 'md';
 }
 
 /** Резервное копирование через скрытый textarea для мобильных браузеров и HTTP/WebView. */
@@ -51,7 +54,7 @@ async function copyTextToClipboard(value: string): Promise<boolean> {
 }
 
 /** Кнопка копирования идентификатора в буфер обмена без всплытия клика на родительскую карточку. */
-export function CopyIdButton({ value }: CopyIdButtonProps) {
+export function CopyIdButton({ value, copyLabel, copiedLabel, size = 'md' }: CopyIdButtonProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -80,7 +83,9 @@ export function CopyIdButton({ value }: CopyIdButtonProps) {
     });
   };
 
-  const label = copied ? t('adminJobIdCopied') : t('adminCopyJobId');
+  const label = copied
+    ? (copiedLabel ?? t('adminJobIdCopied'))
+    : (copyLabel ?? t('adminCopyJobId'));
 
   return (
     <Tooltip
@@ -93,7 +98,7 @@ export function CopyIdButton({ value }: CopyIdButtonProps) {
         type="button"
         variant="subtle"
         color={copied ? 'teal' : 'gray'}
-        size="md"
+        size={size}
         aria-label={label}
         style={{ flexShrink: 0, touchAction: 'manipulation' }}
         onClick={(event) => {

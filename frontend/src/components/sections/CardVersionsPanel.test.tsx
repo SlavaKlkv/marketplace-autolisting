@@ -194,9 +194,11 @@ describe('CardVersionsPanel', () => {
       );
     });
 
-    // Подстановка всей версии целиком
-    const restoreAllButtons = screen.getAllByRole('button', { name: 'Подставить всю версию' });
-    fireEvent.click(restoreAllButtons[restoreAllButtons.length - 1]);
+    // Подстановка всех редактируемых полей версии v1 (без курсов FX)
+    const restoreEditableButtons = screen.getAllByRole('button', {
+      name: 'Применить редактируемые поля',
+    });
+    fireEvent.click(restoreEditableButtons[restoreEditableButtons.length - 1]);
 
     await waitFor(() => {
       expect(restoreCardVersionMock).toHaveBeenCalledWith(
@@ -205,6 +207,7 @@ describe('CardVersionsPanel', () => {
         expect.objectContaining({
           expected_version: 3,
           expected_fingerprint: 'fp33333333',
+          fields: ['title', 'description', 'price'],
         }),
       );
     });

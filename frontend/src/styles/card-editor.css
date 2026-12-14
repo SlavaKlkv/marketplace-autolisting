@@ -544,7 +544,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 10px 12px;
   border: 0;
   background: transparent;
@@ -552,6 +552,16 @@
   text-align: left;
   cursor: pointer;
   min-height: 40px;
+}
+
+.mp-version-row-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
 }
 
 .mp-version-row-toggle:hover {
