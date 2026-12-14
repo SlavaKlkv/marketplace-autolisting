@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Group, Stack } from '@mantine/core';
+import { Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -10,7 +10,7 @@ import {
   skipFileRetries,
   type MetaPayload,
 } from '../api/client';
-import { StatusBanner } from '../components/StatusBanner';
+import { STATUS_BANNER_LONG_MS, StatusBanner } from '../components/StatusBanner';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
@@ -302,21 +302,20 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
       </Group>
 
       {errorMessage ? (
-        <Alert
-          color="red"
-          variant="light"
-          withCloseButton
-          onClose={() => {
+        <StatusBanner
+          message={errorMessage}
+          tone="error"
+          durationMs={STATUS_BANNER_LONG_MS}
+          floating
+          onDismiss={() => {
             setUploadError(null);
             market.setPublishError(null);
           }}
-        >
-          {errorMessage}
-        </Alert>
+        />
       ) : null}
 
       {actions.status ? (
-        <StatusBanner message={actions.status} onDismiss={() => actions.setStatus(null)} />
+        <StatusBanner message={actions.status} floating onDismiss={() => actions.setStatus(null)} />
       ) : null}
 
       {currentStep === 1 ? (
