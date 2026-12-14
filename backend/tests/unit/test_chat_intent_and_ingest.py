@@ -72,6 +72,7 @@ def test_webapp_upload_url_and_keyboard() -> None:
     assert f"job_id={job_id}" in url
     assert "view=upload" in url
     markup = miniapp_upload_keyboard("https://example.com/app", job_id)
+    assert markup.inline_keyboard[0][0].text == "Загрузить файлы"
     assert markup.inline_keyboard[0][0].web_app is not None
     assert "view=upload" in markup.inline_keyboard[0][0].web_app.url
 
