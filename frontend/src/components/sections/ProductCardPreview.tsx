@@ -278,6 +278,28 @@ export function ProductCardPreview({
     void onSaveEdit(patch);
   };
 
+  const handleLocaleSwitch = (nextLocale: CardLocaleCode) => {
+    if (nextLocale === locale || busy) {
+      return;
+    }
+    if (!isDirty) {
+      onLocaleChange(nextLocale);
+      return;
+    }
+    if (!isValidPriceAmount(draft.priceAmount)) {
+      setPriceError(t('priceInvalidError'));
+      return;
+    }
+    setPriceError(null);
+    const patch = buildCardEditPatch(cardDetail, locale, draft, initialDraft);
+    void (async () => {
+      const saved = await onSaveEdit(patch);
+      if (saved !== false) {
+        onLocaleChange(nextLocale);
+      }
+    })();
+  };
+
   const previewRef = useRef<HTMLDivElement | null>(null);
   const shortcutsRef = useRef({
     isDirty,
@@ -392,7 +414,8 @@ export function ProductCardPreview({
             aria-label={t('cardLocaleLabel')}
             size="xs"
             value={locale}
-            onChange={(value) => onLocaleChange(value as CardLocaleCode)}
+            disabled={busy}
+            onChange={(value) => handleLocaleSwitch(value as CardLocaleCode)}
             data={(
               [
                 { label: 'RU', value: 'ru' },

@@ -466,3 +466,45 @@ def test_batch_translation_uses_single_call_per_locale_and_lazy_ensure(session: 
     # Повторный вызов берёт локаль из кеша БД без обращения к модели.
     ensure_card_locale(session, card.card_id, "zh-CN", profile=load_profile(), translator=translator)
     assert provider.calls == 1
+
+
+def test_edit_card_marks_pending_translations_and_ensure_translates_only_changed_fields(
+    session: Session, make_card: Any
+) -> None:
+    """Правки в одной локали ставят pending_translations в других, а ensure_card_locale допереводит только их."""
+    from app.services.card_versioning import edit_card, ensure_card_locale, list_locales
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair", "color": "Black"})
+    en_before = next(row for row in list_locales(session, card) if row.locale == "en")
+    old_en_description = en_before.description
+
+    edited = edit_card(
+        session,
+        card.card_id,
+        field_edits={"title": "Новое кресло", "attributes": {"color": "Красный"}},
+        locale_edits={"ru": {"title": "Новое кресло"}},
+        category={"code": "MANUAL", "path": "Офисная мебель"},
+    )
+    assert edited.created is True
+
+    en_after_edit = next(row for row in list_locales(session, edited.card) if row.locale == "en")
+    pending = en_after_edit.fields.get("pending_translations")
+    assert isinstance(pending, dict)
+    assert set(pending.keys()) == {"title", "attr:color", "category_path"}
+
+    provider = _Provider(lambda p: f"[{p['target_language']}] {p['text']}")
+    translator = ProviderTextTranslator(provider)
+
+    ensure_card_locale(session, card.card_id, "en", profile=load_profile(), translator=translator)
+    assert provider.calls == 1
+
+    en_after_ensure = next(row for row in list_locales(session, edited.card) if row.locale == "en")
+    assert en_after_ensure.title == "[en] Новое кресло"
+    assert en_after_ensure.description == old_en_description
+    assert en_after_ensure.fields["attributes"]["color"] == "[en] Красный"
+    assert en_after_ensure.fields["category_path"] == "[en] Офисная мебель"
+    assert "pending_translations" not in en_after_ensure.fields
+
+    # Повторное переключение не дергает переводчик.
+    ensure_card_locale(session, card.card_id, "en", profile=load_profile(), translator=translator)
+    assert provider.calls == 1

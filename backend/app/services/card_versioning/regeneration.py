@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.agents.card_content import GENERATED_TEXT_FIELDS, CardContentAgent, ProviderCardGenerator
 from app.agents.contracts import CardContentInput
@@ -15,11 +16,16 @@ from app.domain.card_fingerprint import card_fingerprint
 from app.models import ProcessingJob, ProductCard
 from app.providers.fx import SnapshotExchangeRates
 from app.services.card_versioning.errors import business_error
-from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
+from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card, list_locales
 from app.services.card_versioning.types import VersionResult
 from app.services.card_versioning.versions import add_locales, spawn_version
 from app.services.content_profile import ContentProfileContract, default_content_profile
-from app.services.localization import ProviderTextTranslator, TextTranslator, build_locales
+from app.services.localization import (
+    ProviderTextTranslator,
+    TextTranslator,
+    build_locales,
+    translate_pending_locale_fields,
+)
 
 
 def merge_task_instructions(*parts: str | None) -> str | None:
@@ -68,6 +74,11 @@ def merge_locales(
                 **combined["fields"],
                 "short_description": copy.deepcopy(prev_fields["short_description"]),
             }
+        prev_pending = prev_fields.get("pending_translations")
+        if isinstance(prev_pending, dict):
+            kept_pending = {k: copy.deepcopy(v) for k, v in prev_pending.items() if k not in regen_set}
+            if kept_pending:
+                combined["fields"] = {**combined["fields"], "pending_translations": kept_pending}
         merged.append(combined)
     return merged
 
@@ -272,15 +283,43 @@ def ensure_card_locale(
     agent: CardContentAgent | None = None,
     translator: TextTranslator | None = None,
 ) -> ProductCard:
-    """Лениво достраивает и кеширует в БД недостающую локаль актуальной версии карточки."""
+    """Лениво достраивает отсутствующую локаль или инкрементально допереводит новые изменения."""
     active_profile = profile or default_content_profile()
     if locale not in active_profile.config.locales:
         raise business_error("UNKNOWN_LOCALE", f"Неподдерживаемая локаль: {locale}", 422)
     card = get_latest_card(session, card_id)
-    existing = current_locales(session, card)
-    if any(item["locale"] == locale for item in existing):
-        return card
+    rows = list_locales(session, card)
+    target_row = next((row for row in rows if row.locale == locale), None)
     active_translator = translator or (_translator_for_agent(agent) if agent is not None else None)
+    if target_row is not None:
+        fields = copy.deepcopy(target_row.fields) if isinstance(target_row.fields, dict) else {}
+        pending = fields.get("pending_translations")
+        if not isinstance(pending, dict) or not pending:
+            return card
+        translated = translate_pending_locale_fields(
+            pending,
+            target_locale=locale,
+            translator=active_translator,
+        )
+        if "title" in translated:
+            target_row.title = translated["title"]
+        if "description" in translated:
+            target_row.description = translated["description"]
+        if "category_path" in translated:
+            fields["category_path"] = translated["category_path"]
+        attr_updates = {
+            key.removeprefix("attr:"): value for key, value in translated.items() if key.startswith("attr:") and value
+        }
+        if attr_updates:
+            raw_loc_attrs = fields.get("attributes")
+            loc_attrs: dict[str, Any] = dict(raw_loc_attrs) if isinstance(raw_loc_attrs, dict) else {}
+            loc_attrs.update(attr_updates)
+            fields["attributes"] = loc_attrs
+        fields.pop("pending_translations", None)
+        target_row.fields = fields
+        flag_modified(target_row, "fields")
+        session.flush()
+        return card
     snapshot = SnapshotExchangeRates.load_latest(session, card.processing_job_id)
     built = build_locales(
         card.payload,
