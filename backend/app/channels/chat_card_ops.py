@@ -11,7 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.exports import DEFAULT_MAPPING_CODE
-from app.channels.telegram_format import ensure_telegram_width, escape_html, truncate_label
+from app.channels.telegram_format import (
+    ensure_telegram_width,
+    escape_html,
+    human_approval_label,
+    truncate_label,
+)
 from app.channels.telegram_keyboards import CARDS_PAGE_SIZE
 from app.config import Settings
 from app.domain.normalization import normalize_currency, parse_decimal_amount
@@ -105,22 +110,22 @@ def preview_card(session: Session, card_id: UUID, *, notice: str | None = None) 
     raw_facts = payload.get("facts")
     facts: dict[str, Any] = raw_facts if isinstance(raw_facts, dict) else {}
     title = escape_html(_card_title(card))
-    sku = escape_html(str(facts.get("sku") or "—"))
-    price_s = escape_html(_format_price_label(payload, facts))
+    sku_raw = str(facts.get("sku") or "").strip()
+    price_s = _format_price_label(payload, facts).strip()
+    meta_parts: list[str] = []
+    if sku_raw:
+        meta_parts.append(f"SKU: <code>{escape_html(sku_raw)}</code>")
+    if price_s and price_s != "—":
+        meta_parts.append(escape_html(price_s))
+    meta_line = " · ".join(meta_parts) if meta_parts else "SKU: —"
     # Правки пишутся в fields; facts — исходник. Превью показывает актуальное.
     description = str(fields.get("description") or facts.get("description") or "").strip()
     if len(description) > 280:
         description = description[:279].rstrip() + "…"
     desc_html = escape_html(description) if description else "<i>без описания</i>"
-    status = escape_html(card.approval_status)
-    short_id = str(card.card_id).replace("-", "")[:8]
-    body = (
-        f"<b>{title}</b>\n"
-        f"SKU: <code>{sku}</code> · {price_s}\n"
-        f"Статус: <code>{status}</code>\n"
-        f"\n{desc_html}\n"
-        f"\n<code>{short_id}</code> · v{card.version}"
-    )
+    status = escape_html(human_approval_label(card.approval_status))
+    # Без технического хвоста «f4173850 · v1» — id/версия не нужны в чате.
+    body = f"<b>{title}</b>\n{meta_line}\nСтатус: {status}\n\n{desc_html}"
     if notice:
         notice_html = escape_html(notice.strip())
         body = f"{notice_html}\n\n{body}"
@@ -240,6 +245,53 @@ def list_export_artifacts(session: Session, job_id: UUID) -> list[ExportArtifact
             .order_by(ExportArtifact.created_at.desc())
         ).scalars()
     )
+
+
+@dataclass(frozen=True, slots=True)
+class TelegramExportFile:
+    """Файл экспорта для отправки в чат (не localhost URL)."""
+
+    format: str
+    filename: str
+    data: bytes
+    content_type: str
+
+
+def pack_export_files_for_telegram(
+    session: Session,
+    settings: Settings,
+    job: ProcessingJob,
+) -> list[TelegramExportFile]:
+    """Создаёт артефакты и читает байты из S3 — для send_document в Telegram."""
+    artifacts = export_job(session, settings, job)
+    if not artifacts:
+        artifacts = list_export_artifacts(session, job.id)
+    # По одному свежему файлу на формат (list_export_artifacts — новые сверху).
+    picked: dict[str, ExportArtifact] = {}
+    for art in artifacts:
+        fmt = str(art.format or "").strip().upper()
+        if fmt and fmt not in picked:
+            picked[fmt] = art
+    s3 = S3StorageService(settings)
+    bucket = settings.s3_storage_bucket
+    files: list[TelegramExportFile] = []
+    job_short = str(job.id).replace("-", "")[:8]
+    for fmt, art in picked.items():
+        data = s3.get_object_bytes(bucket=bucket, key=art.storage_key)
+        ext = fmt.lower() if fmt in {"JSON", "CSV"} else "bin"
+        content_type = {
+            "JSON": "application/json",
+            "CSV": "text/csv",
+        }.get(fmt, "application/octet-stream")
+        files.append(
+            TelegramExportFile(
+                format=fmt,
+                filename=f"export-{job_short}.{ext}",
+                data=data,
+                content_type=content_type,
+            )
+        )
+    return files
 
 
 def publish_one(session: Session, settings: Settings, card_id: UUID) -> Any:

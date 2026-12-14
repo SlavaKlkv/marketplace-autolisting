@@ -6,18 +6,18 @@ import asyncio
 from typing import Any
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery
+from aiogram.types import BufferedInputFile, CallbackQuery
 from sqlalchemy.orm import Session
 
 from app.channels.chat_card_ops import (
+    TelegramExportFile,
     approve_or_reject,
-    export_job,
-    list_export_artifacts,
+    pack_export_files_for_telegram,
     publish_one,
 )
 from app.channels.chat_ingest import get_owned_job
 from app.channels.telegram._db import run_db
-from app.channels.telegram._helpers import callback_message, user_id
+from app.channels.telegram._helpers import callback_message, require_bot, user_id
 from app.channels.telegram.constants import logger
 from app.channels.telegram.messaging import TelegramMessaging
 from app.channels.telegram_format import escape_html
@@ -27,9 +27,7 @@ from app.channels.telegram_send import send_html
 from app.channels.telegram_session import session_store
 from app.config import Settings
 from app.errors import AppError
-from app.export.service import ExportService, S3ExportStorage
 from app.schemas.enums import ApprovalStatus
-from app.services.s3 import S3StorageService
 
 
 def register_callback_handlers(router: Router, *, settings: Settings, messaging: TelegramMessaging) -> None:
@@ -91,31 +89,29 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
             return
         if action == "export":
 
-            def work(session: Session) -> list[str]:
+            def work(session: Session) -> list[TelegramExportFile]:
                 job = get_owned_job(session, job_id, user_id(query))
                 if job is None:
                     return []
-                artifacts = export_job(session, settings, job)
-                storage = S3ExportStorage(S3StorageService(settings), settings.s3_storage_bucket)
-                service = ExportService(storage)
-                urls: list[str] = []
-                for art in artifacts:
-                    try:
-                        urls.append(f"{art.format}: {service.download_url(art)}")
-                    except Exception:
-                        urls.append(f"{art.format}: {art.id}")
-                if not urls:
-                    for art in list_export_artifacts(session, job_id):
-                        urls.append(f"{art.format}: {art.id}")
-                return urls
+                return pack_export_files_for_telegram(session, settings, job)
 
             try:
-                urls = await asyncio.to_thread(run_db, settings, work)
-                if not urls:
+                files = await asyncio.to_thread(run_db, settings, work)
+                if not files:
                     await send_html(message, "Экспорт не удался или нет карточек.")
                 else:
-                    body = "<b>Экспорт</b>\n" + "\n".join(escape_html(u) for u in urls)
-                    await send_html(message, body)
+                    formats = ", ".join(f.format for f in files)
+                    await send_html(
+                        message,
+                        f"<b>Экспорт готов</b>\nФайлы: {escape_html(formats)}",
+                    )
+                    bot = require_bot(message)
+                    for item in files:
+                        await bot.send_document(
+                            chat_id=message.chat.id,
+                            document=BufferedInputFile(item.data, filename=item.filename),
+                            caption=item.format,
+                        )
             except Exception:
                 logger.exception("export failed")
                 await send_html(message, "Не удалось выполнить экспорт.")
