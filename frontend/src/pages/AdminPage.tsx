@@ -4,6 +4,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { StatusBanner } from '../components/StatusBanner';
 
 import { AdminAuthSection } from '../components/sections/AdminAuthSection';
+import { AdminDiagnosticsSection } from '../components/sections/AdminDiagnosticsSection';
 import { AdminJobDetailSection } from '../components/sections/AdminJobDetailSection';
 import { AdminJobsListSection } from '../components/sections/AdminJobsListSection';
 import { useAdminWorkspace } from '../hooks/useAdminWorkspace';
@@ -20,6 +21,7 @@ export function AdminPage() {
   return (
     <Stack gap="md">
       <AdminAuthSection actor={admin.actor} onActorChange={admin.setActor} />
+      <AdminDiagnosticsSection />
 
       <div className="mp-admin-workspace" data-has-detail={showSideDetail ? 'true' : 'false'}>
         <AdminJobsListSection

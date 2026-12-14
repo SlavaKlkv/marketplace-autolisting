@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { ListPagination } from '../ListPagination';
+import { BulkEditModal } from './BulkEditModal';
 import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
 import { JobProgressHeader } from './JobProgressHeader';
 import { JobToolsPanel } from './JobToolsPanel';
@@ -99,6 +100,7 @@ export function JobReviewSection({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const cardsRegionId = useId();
   const currentJobId = progress?.job_id ?? null;
   const isTerminal = progress?.is_terminal ?? false;
@@ -177,6 +179,14 @@ export function JobReviewSection({
                   onClick={() => onBulkReview('REJECTED')}
                 >
                   {t('bulkReject')}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="default"
+                  disabled={selectedIds.length === 0 || busy}
+                  onClick={() => setBulkEditOpen(true)}
+                >
+                  Массово изменить
                 </Button>
                 {onBulkPublish ? (
                   <Tooltip label={t('marketDisconnectedHint')} disabled={!marketDisconnected}>
@@ -391,6 +401,12 @@ export function JobReviewSection({
           />
         ) : null}
       </Stack>
+      <BulkEditModal
+        opened={bulkEditOpen}
+        selectedIds={selectedIds}
+        onClose={() => setBulkEditOpen(false)}
+        onApplied={() => onJobUpdated?.()}
+      />
     </div>
   );
 }
