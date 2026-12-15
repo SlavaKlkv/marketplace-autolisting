@@ -33,9 +33,9 @@ export const cardMediaKeys = {
     'zh-CN': '点击选择照片',
   },
   mediaTapHint: {
-    ru: 'Можно выбрать одно или несколько фото (JPEG, PNG, WEBP)',
-    en: 'Select one or multiple photos (JPEG, PNG, WEBP)',
-    'zh-CN': '可选择一张或多张照片（JPEG、PNG、WEBP）',
+    ru: 'Можно выбрать одно или несколько фото (JPEG, PNG, WEBP). Карточка — 3:4',
+    en: 'Select one or multiple photos (JPEG, PNG, WEBP). Frame ratio — 3:4',
+    'zh-CN': '可选择一张或多张照片（JPEG、PNG、WEBP）。卡片比例 3:4',
   },
   mediaAddMore: {
     ru: 'Добавить фото',
