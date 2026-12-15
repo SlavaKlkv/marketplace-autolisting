@@ -55,14 +55,17 @@ def test_vlm_extract_stops_when_cancel_flag_set(
         provider_name = "stub"
         last_usage = None
 
-        def extract_products_from_image(self, *_a, **_k):
+        def extract_products_from_image(self, *_a: object, **_k: object) -> list[dict[str, str]]:
             registry.request_cancel(str(job.id))
             return [{"title": "Chair"}]
 
         def close(self) -> None:
             return None
 
-    monkeypatch.setattr(vlm_extract, "_build_vlm_provider", lambda _settings: (_StubVlm(), True))
+    def _stub_provider(_settings: Settings) -> tuple[_StubVlm, bool]:
+        return _StubVlm(), True
+
+    monkeypatch.setattr(vlm_extract, "_build_vlm_provider", _stub_provider)
 
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
