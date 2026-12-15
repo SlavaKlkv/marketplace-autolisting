@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as client from '../../api/client';
 import { renderWithProviders } from '../../test-utils';
-import { JobToolsPanel } from './JobToolsPanel';
+import { JobToolsPanel, QUALITY_REFRESH_FEEDBACK_MS } from './JobToolsPanel';
 
 vi.mock('../../api/client', () => ({
   createExport: vi.fn(),
@@ -33,6 +33,10 @@ const makeArtifact = (id: string, format: string, createdAt: string) => ({
 describe('JobToolsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('показывает «Экспортировать» без файлов и «Обновить экспорт» после создания, подгружая новые файлы', async () => {
@@ -165,23 +169,24 @@ describe('JobToolsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Загрузить' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
-      expect(screen.queryByText('Данные актуальны')).not.toBeInTheDocument();
       expect(screen.getByText('Токены: 1200 / 800')).toBeInTheDocument();
       expect(screen.getByText('Стоимость ИИ: —')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Данные обновлены' })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Данные обновлены' }));
 
     await waitFor(() => {
       expect(screen.getByText('Одобрено карточек: 1')).toBeInTheDocument();
       expect(screen.getByText('Токены: 3400 / 1500')).toBeInTheDocument();
       expect(screen.getByText('Стоимость ИИ: 0.00120 USD')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Данные обновлены' })).toBeInTheDocument();
     });
     expect(client.fetchQualityReport).toHaveBeenCalledTimes(2);
   });
 
-  it('после завершения показывает «Данные актуальны», а при изменении данных сразу активирует «Обновить»', async () => {
+  it('после ручного обновления кратко показывает статус и возвращает «Обновить»', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(client.fetchExports).mockResolvedValue([]);
     vi.mocked(client.fetchQualityReport)
       .mockResolvedValueOnce({
@@ -221,29 +226,61 @@ describe('JobToolsPanel', () => {
             cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
           },
         },
+      })
+      .mockResolvedValueOnce({
+        job_id: 'job-1',
+        persisted: true,
+        approved_cards_count: 4,
+        ai_cost_actual: null,
+        ai_cost_estimated: null,
+        ai_cost_unknown: true,
+        ai_cost_currency: 'USD',
+        metrics: {
+          coverage: {},
+          conflicts: {},
+          cards: { total: 5, approved: 4, rejected: 1, pending: 0 },
+          ai: {
+            input_tokens: 1200,
+            output_tokens: 800,
+            cost_per_approved_card: { value: null, basis: 'unknown', currency: 'USD' },
+          },
+        },
       });
 
-    const { rerender } = renderWithProviders(
+    renderWithProviders(
       <JobToolsPanel jobId="job-1" isTerminal={true} busy={false} dataSignature="v1" />,
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Данные актуальны')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
       expect(screen.getByText('Одобрено карточек: 3')).toBeInTheDocument();
       expect(screen.getByText('Отклонено: 2')).toBeInTheDocument();
     });
 
-    rerender(<JobToolsPanel jobId="job-1" isTerminal={true} busy={false} dataSignature="v2" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Данные обновлены' })).toBeInTheDocument();
+      expect(screen.getByText('Одобрено карточек: 4')).toBeInTheDocument();
+      expect(screen.getByText('Отклонено: 1')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(QUALITY_REFRESH_FEEDBACK_MS + 50);
+    });
 
     expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
-    expect(screen.queryByText('Данные актуальны')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Данные актуальны')).toBeInTheDocument();
-      expect(screen.getByText('Одобрено карточек: 4')).toBeInTheDocument();
-      expect(screen.getByText('Отклонено: 1')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Данные актуальны' })).toBeInTheDocument();
     });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(QUALITY_REFRESH_FEEDBACK_MS + 50);
+    });
+
+    expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
   });
 });

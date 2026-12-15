@@ -1,12 +1,6 @@
 import { Badge, Button, Divider, Group, Stack, Text, Textarea } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-import { ListPagination } from '../ListPagination';
-import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
-import { useListPagination } from '../../hooks/useListPagination';
-
-const EXPORTS_PER_PAGE = 5;
 
 import {
   createExport,
@@ -18,6 +12,13 @@ import {
   type ExportArtifact,
   type QualityReport,
 } from '../../api/client';
+import { useListPagination } from '../../hooks/useListPagination';
+import { ListPagination } from '../ListPagination';
+import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
+
+const EXPORTS_PER_PAGE = 5;
+/** Сколько держать краткий статус на кнопке сводки после ручного обновления. */
+export const QUALITY_REFRESH_FEEDBACK_MS = 1800;
 
 interface JobToolsPanelProps {
   jobId: string;
@@ -27,17 +28,26 @@ interface JobToolsPanelProps {
   onJobUpdated?: () => void;
 }
 
-export function JobToolsPanel({
-  jobId,
-  isTerminal,
-  busy,
-  dataSignature = '',
-  onJobUpdated,
-}: JobToolsPanelProps) {
+type QualityButtonFeedback = 'upToDate' | 'updated';
+
+/** Компактный отпечаток метрик — чтобы отличить «актуально» от «обновлено». */
+function qualityReportFingerprint(report: QualityReport): string {
+  return JSON.stringify({
+    approved: report.approved_cards_count,
+    rejected: report.metrics.cards?.rejected ?? 0,
+    tokensIn: report.metrics.ai.input_tokens,
+    tokensOut: report.metrics.ai.output_tokens,
+    cost: report.ai_cost_actual ?? report.ai_cost_estimated ?? null,
+    currency: report.ai_cost_currency,
+  });
+}
+
+export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobToolsPanelProps) {
   const { t } = useTranslation();
   const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
-  const [qualityReportSignature, setQualityReportSignature] = useState<string | null>(null);
   const [loadingQuality, setLoadingQuality] = useState(false);
+  const [qualityFeedback, setQualityFeedback] = useState<QualityButtonFeedback | null>(null);
+  const qualityFeedbackTimerRef = useRef<number | null>(null);
   const [exportsList, setExportsList] = useState<ExportArtifact[]>([]);
   const exportsPagination = useListPagination(exportsList, EXPORTS_PER_PAGE, jobId);
   const [exporting, setExporting] = useState(false);
@@ -51,11 +61,34 @@ export function JobToolsPanel({
     durationMs?: number;
   } | null>(null);
 
+  const clearQualityFeedbackTimer = () => {
+    if (qualityFeedbackTimerRef.current !== null) {
+      window.clearTimeout(qualityFeedbackTimerRef.current);
+      qualityFeedbackTimerRef.current = null;
+    }
+  };
+
+  const showQualityFeedback = (feedback: QualityButtonFeedback) => {
+    clearQualityFeedbackTimer();
+    setQualityFeedback(feedback);
+    qualityFeedbackTimerRef.current = window.setTimeout(() => {
+      setQualityFeedback(null);
+      qualityFeedbackTimerRef.current = null;
+    }, QUALITY_REFRESH_FEEDBACK_MS);
+  };
+
+  useEffect(() => {
+    return () => {
+      clearQualityFeedbackTimer();
+    };
+  }, []);
+
   useEffect(() => {
     setQualityReport(null);
-    setQualityReportSignature(null);
     setExportsList([]);
     setToolNotice(null);
+    setQualityFeedback(null);
+    clearQualityFeedbackTimer();
     let cancelled = false;
     void fetchExports(jobId)
       .then((items) => {
@@ -65,13 +98,11 @@ export function JobToolsPanel({
       })
       .catch(() => undefined);
     if (isTerminal) {
-      const requestedSignature = dataSignature;
       setLoadingQuality(true);
       void fetchQualityReport(jobId)
         .then((report) => {
           if (!cancelled) {
             setQualityReport(report);
-            setQualityReportSignature(requestedSignature);
           }
         })
         .catch(() => undefined)
@@ -84,27 +115,34 @@ export function JobToolsPanel({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, isTerminal]);
 
   const handleLoadQualityReport = () => {
     if (loadingQuality) return;
-    const requestedSignature = dataSignature;
+    const previousFingerprint = qualityReport ? qualityReportFingerprint(qualityReport) : null;
     setLoadingQuality(true);
+    setQualityFeedback(null);
+    clearQualityFeedbackTimer();
     void fetchQualityReport(jobId)
       .then((report) => {
         setQualityReport(report);
-        setQualityReportSignature(requestedSignature);
+        const nextFingerprint = qualityReportFingerprint(report);
+        const changed = previousFingerprint === null || previousFingerprint !== nextFingerprint;
+        showQualityFeedback(changed ? 'updated' : 'upToDate');
       })
       .catch(() => undefined)
       .finally(() => setLoadingQuality(false));
   };
 
-  const isQualityReportUpToDate =
-    Boolean(qualityReport) &&
-    !loadingQuality &&
-    isTerminal &&
-    qualityReportSignature === dataSignature;
+  const qualityButtonLabel = (() => {
+    if (qualityFeedback === 'updated') {
+      return t('qualityReportUpdated');
+    }
+    if (qualityFeedback === 'upToDate') {
+      return t('qualityReportUpToDate');
+    }
+    return qualityReport ? t('qualityReportRefresh') : t('qualityReportLoad');
+  })();
 
   const handleCreateExport = () => {
     if (exporting) return;
@@ -192,20 +230,18 @@ export function JobToolsPanel({
           <Text fw={600} size="sm">
             {t('qualityReportHeading')}
           </Text>
-          {isQualityReportUpToDate ? (
-            <Text size="xs" c="dimmed">
-              {t('qualityReportUpToDate')}
-            </Text>
-          ) : (
-            <Button
-              size="xs"
-              variant="default"
-              loading={loadingQuality}
-              onClick={handleLoadQualityReport}
-            >
-              {qualityReport ? t('qualityReportRefresh') : t('qualityReportLoad')}
-            </Button>
-          )}
+          <Button
+            size="xs"
+            variant="default"
+            className="mp-quality-refresh-btn"
+            data-busy={loadingQuality ? 'true' : undefined}
+            data-feedback={qualityFeedback ?? undefined}
+            disabled={loadingQuality}
+            aria-busy={loadingQuality}
+            onClick={handleLoadQualityReport}
+          >
+            {qualityButtonLabel}
+          </Button>
         </Group>
         {qualityReport ? (
           <Stack gap="xs">

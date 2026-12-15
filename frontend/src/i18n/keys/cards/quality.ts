@@ -22,6 +22,11 @@ export const cardQualityKeys = {
     en: 'Up to date',
     'zh-CN': '数据已是最新',
   },
+  qualityReportUpdated: {
+    ru: 'Данные обновлены',
+    en: 'Data updated',
+    'zh-CN': '数据已更新',
+  },
   qualityReportApproved: {
     ru: 'Одобрено карточек',
     en: 'Approved cards',
