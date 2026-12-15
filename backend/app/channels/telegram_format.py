@@ -357,10 +357,7 @@ def format_telegram_job_progress_html(
         label = human_stage_label("GENERATING_CARDS")
         if cards_expected > 0:
             pct = min(100, max(0, round(100 * cards_total / cards_expected)))
-            return (
-                f"{pct}% · {escape_html(label)}\n"
-                f"<code>{cards_total}/{cards_expected}</code>"
-            )
+            return f"{pct}% · {escape_html(label)}\n<code>{cards_total}/{cards_expected}</code>"
         return f"… · {escape_html(label)}"
 
     if status in _INDETERMINATE_WORKFLOWS:

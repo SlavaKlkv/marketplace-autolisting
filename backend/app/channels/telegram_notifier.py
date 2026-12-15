@@ -109,17 +109,19 @@ async def notify_job_progress(
 
     body = (
         f"<i>{escape_html(telegram_status_heading(job.workflow_status))}</i>\n"
-        f"{format_telegram_job_progress_html(
-            workflow_status=job.workflow_status,
-            percent=progress.percent,
-            current_stage=progress.current_stage,
-            cards_total=progress.cards_total,
-            cards_expected=progress.cards_expected,
-            files_done=progress.files_done,
-            files_total=progress.files_total,
-            retry_files_done=progress.retry_files_done,
-            retry_files_total=progress.retry_files_total,
-        )}"
+        f"{
+            format_telegram_job_progress_html(
+                workflow_status=job.workflow_status,
+                percent=progress.percent,
+                current_stage=progress.current_stage,
+                cards_total=progress.cards_total,
+                cards_expected=progress.cards_expected,
+                files_done=progress.files_done,
+                files_total=progress.files_total,
+                retry_files_done=progress.retry_files_done,
+                retry_files_total=progress.retry_files_total,
+            )
+        }"
     )
     markup = status_cancel_keyboard(short)
     if message_id:

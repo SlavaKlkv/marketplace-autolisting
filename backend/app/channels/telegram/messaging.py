@@ -239,17 +239,19 @@ class TelegramMessaging:
                     message_id=int(msg_id),
                     text=(
                         f"<i>{escape_html(telegram_status_heading(str(state['workflow'])))}</i>\n"
-                        f"{format_telegram_job_progress_html(
-                            workflow_status=str(state['workflow']),
-                            percent=state['percent'],
-                            current_stage=state.get('stage'),
-                            cards_total=int(state.get('cards_total') or 0),
-                            cards_expected=int(state.get('cards_expected') or 0),
-                            files_done=int(state.get('files_done') or 0),
-                            files_total=int(state.get('files_total') or 0),
-                            retry_files_done=int(state.get('retry_files_done') or 0),
-                            retry_files_total=int(state.get('retry_files_total') or 0),
-                        )}"
+                        f"{
+                            format_telegram_job_progress_html(
+                                workflow_status=str(state['workflow']),
+                                percent=state['percent'],
+                                current_stage=state.get('stage'),
+                                cards_total=int(state.get('cards_total') or 0),
+                                cards_expected=int(state.get('cards_expected') or 0),
+                                files_done=int(state.get('files_done') or 0),
+                                files_total=int(state.get('files_total') or 0),
+                                retry_files_done=int(state.get('retry_files_done') or 0),
+                                retry_files_total=int(state.get('retry_files_total') or 0),
+                            )
+                        }"
                     ),
                     reply_markup=status_cancel_keyboard(short_job_id(job_id)),
                 )
