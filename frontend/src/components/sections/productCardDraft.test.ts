@@ -23,7 +23,13 @@ function baseDetail(attributes: Record<string, string>): CardDetail {
     locales: [],
     review_items: [],
     media: [],
-  } as CardDetail;
+    clarifications: [],
+    readiness: {
+      ready: false,
+      checks: [],
+    },
+    approval_current: false,
+  };
 }
 
 describe('buildInitialDraft', () => {
