@@ -1,6 +1,6 @@
 .PHONY: help \
 	env-init compose-config sync-env-prod \
-	dev tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
+	dev dev-tunnel dev-tunnel-rebuild tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
 	test test-backend test-frontend lint lint-host lint-host-backend lint-host-frontend clamav-smoke check \
 	migrate-dev migration-dev migrate-prod \
 	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
@@ -57,6 +57,14 @@ compose-config: ## Проверить слияние compose-конфигов д
 dev: ## Локальный DEV-стек (браузер http://localhost:5173; без туннеля и Mini App)
 	@test -f environments/docker/dev/.env || $(MAKE) env-init
 	$(COMPOSE_DEV) up --build --watch
+
+dev-tunnel: ## Локальный DEV-стек с постоянным Cloudflare-туннелем (нужен CLOUDFLARE_TUNNEL_TOKEN)
+	@test -f environments/docker/dev/.env || $(MAKE) env-init
+	$(COMPOSE_DEV) --profile tunnel up --build --watch
+
+dev-tunnel-rebuild: ## Пересобрать DEV-образы и перезапустить с постоянным Cloudflare-туннелем
+	@test -f environments/docker/dev/.env || $(MAKE) env-init
+	$(COMPOSE_DEV) --profile tunnel up -d --build --force-recreate
 
 tunnel-url: ## HTTPS-адрес после деплоя (PROD / VPS), не для локальной отладки
 	@set -a && . ./environments/docker/prod/.env 2>/dev/null; set +a; \
