@@ -14,7 +14,7 @@ from app.channels.chat_ingest import get_owned_job
 from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import user_id
 from app.channels.telegram.bootstrap import configure_bot_menu_button
-from app.channels.telegram.constants import HELP_TEXT
+from app.channels.telegram.constants import HELP_TEXT, START_TEXT
 from app.channels.telegram.messaging import TelegramMessaging
 from app.channels.telegram_keyboards import BTN_NEW_JOB, BTN_STATUS
 from app.channels.telegram_send import send_html
@@ -34,7 +34,7 @@ def register_command_handlers(
         # Default menu button в Bot API иногда не обновляет текст; для чата — стабильно.
         if message.bot is not None:
             await configure_bot_menu_button(message.bot, settings, chat_id=message.chat.id)
-        await send_html(message, HELP_TEXT, reply_markup=reply_kb)
+        await send_html(message, START_TEXT, reply_markup=reply_kb)
 
     @router.message(Command("help"))
     async def handle_help(message: Message) -> None:
