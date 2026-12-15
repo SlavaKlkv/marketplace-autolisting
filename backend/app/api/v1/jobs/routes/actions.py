@@ -12,6 +12,7 @@ from app.api.v1.jobs.schemas import AIDecisionRequest, JobResponse, job_response
 from app.deps import get_sync_session
 from app.models import ProcessingJob
 from app.schemas.enums import WorkflowStatus
+from app.services.job_finalize import enqueue_job_finalize_products
 from app.services.outbox import enqueue_outbox_event
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -38,13 +39,7 @@ def skip_file_retries(job_id: UUID, session: Session = Depends(get_sync_session)
     snapshot["skip_file_retries"] = True
     job.settings_snapshot = snapshot
     job.workflow_status = WorkflowStatus.MATCHING.value
-    enqueue_outbox_event(
-        session,
-        event_type="job.finalize_products",
-        idempotency_key=f"job.finalize_products:{job_id}",
-        payload={"processing_job_id": str(job_id)},
-        processing_job_id=job_id,
-    )
+    enqueue_job_finalize_products(session, job)
     session.commit()
     return job_response(job)
 

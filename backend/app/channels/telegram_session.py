@@ -11,6 +11,17 @@ from uuid import UUID
 from app.channels.chat_clarify import ClarificationKind, PendingClarification
 
 
+@dataclass(frozen=True, slots=True)
+class PipelineClarifyPending:
+    """Pipeline-уточнение (media/merge), показанное в чате."""
+
+    token: str
+    job_id: UUID
+    question_id: str
+    question_version: int
+    answers: tuple[str, ...]
+
+
 @dataclass
 class ChatContext:
     """Состояние диалога одного chat_id."""
@@ -26,6 +37,8 @@ class ChatContext:
     more_parts: dict[str, list[str]] = field(default_factory=dict)
     job_id_by_short: dict[str, UUID] = field(default_factory=dict)
     card_id_by_short: dict[str, UUID] = field(default_factory=dict)
+    pipeline_clarify_by_token: dict[str, PipelineClarifyPending] = field(default_factory=dict)
+    prompted_pipeline_question_ids: set[str] = field(default_factory=set)
     lock_until: float = 0.0
 
 
@@ -167,6 +180,35 @@ class ChatSessionStore:
         hints = ctx.pending_field_hints
         ctx.pending_field_hints = None
         return hints
+
+    def stash_pipeline_clarify(
+        self,
+        chat_id: int,
+        *,
+        job_id: UUID,
+        question_id: str,
+        question_version: int,
+        answers: list[str],
+    ) -> str | None:
+        """Кладёт варианты ответа; None если этот question_id уже показывали в чате."""
+        ctx = self.get(chat_id)
+        if question_id in ctx.prompted_pipeline_question_ids:
+            return None
+        token = secrets.token_hex(4)
+        ctx.pipeline_clarify_by_token[token] = PipelineClarifyPending(
+            token=token,
+            job_id=job_id,
+            question_id=question_id,
+            question_version=question_version,
+            answers=tuple(answers),
+        )
+        ctx.prompted_pipeline_question_ids.add(question_id)
+        return token
+
+    def take_pipeline_clarify(self, chat_id: int, token: str) -> PipelineClarifyPending | None:
+        ctx = self.get(chat_id)
+        pending = ctx.pipeline_clarify_by_token.pop(token, None)
+        return pending
 
 
 def short_job_matches(full_id: UUID, short: str) -> bool:

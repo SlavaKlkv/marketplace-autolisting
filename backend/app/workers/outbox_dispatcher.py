@@ -108,21 +108,23 @@ def _publish_outbox_event(
     body: bytes,
     headers: dict[str, str],
 ) -> None:
-    """Публикует событие как Celery-задачу либо как сырой envelope в очередь/DLQ."""
+    """Публикует событие как Celery-задачу; без маппинга — только audit (без сырого AMQP).
+
+    Сырой envelope в Celery-очередь давал `Received and deleted unknown message`
+    (например `clarification.answered`): воркер глотал сообщение и ничего не делал.
+    """
     celery_call = _celery_call_for_event(event)
-    if celery_call is not None:
-        task_name, args = celery_call
-        celery_app.send_task(
-            task_name,
-            args=args,
-            queue=event.queue_name,
-            headers=headers,
+    if celery_call is None:
+        logger.info(
+            "outbox_event_without_celery_mapping",
+            extra={"event_type": event.event_type, "event_id": str(event.id)},
         )
         return
-    _publish_amqp(
-        settings,
-        queue_name=event.queue_name,
-        body=body,
+    task_name, args = celery_call
+    celery_app.send_task(
+        task_name,
+        args=args,
+        queue=event.queue_name,
         headers=headers,
     )
 

@@ -14,7 +14,7 @@ from app.api.v1.cards.schemas import AnswerRequest, ClarificationOut
 from app.api.v1.stage5_deps import get_media_storage
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
-from app.models import ProductMedia
+from app.models import ProcessingJob, ProductMedia
 from app.schemas.enums import ClarificationStatus
 from app.services.clarification import (
     answer_clarification,
@@ -22,6 +22,7 @@ from app.services.clarification import (
     list_clarifications,
     resolve_clarification,
 )
+from app.services.job_finalize import maybe_enqueue_finalize_if_matching
 from app.services.outbox import enqueue_outbox_event
 from app.services.s3 import S3StorageService
 
@@ -90,5 +91,8 @@ def answer_question(
         payload={"question_id": item.question_id, "target_field": item.target_field},
         processing_job_id=item.processing_job_id,
     )
+    job = session.get(ProcessingJob, item.processing_job_id)
+    if job is not None:
+        maybe_enqueue_finalize_if_matching(session, job)
     session.commit()
     return mappers.clarification_out(item)

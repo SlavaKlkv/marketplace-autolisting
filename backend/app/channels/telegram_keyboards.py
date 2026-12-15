@@ -121,6 +121,15 @@ def field_role_keyboard(token: str) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def pipeline_clarify_keyboard(token: str, labels: list[str]) -> InlineKeyboardMarkup:
+    """Кнопки ответа на pipeline-уточнение (индекс варианта в callback)."""
+    builder = InlineKeyboardBuilder()
+    for idx, label in enumerate(labels[:8]):
+        builder.button(text=truncate_label(label, max_len=48), callback_data=f"pcq:{token}:{idx}")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
 def miniapp_upload_keyboard(base_url: str, job_id: UUID | str) -> InlineKeyboardMarkup:
     """Кнопка Web App: загрузка файлов в конкретный job."""
     builder = InlineKeyboardBuilder()

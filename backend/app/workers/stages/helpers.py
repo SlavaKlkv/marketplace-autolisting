@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ProcessingJob, ProcessingStageRun, ProductCard, SourceDocument
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
+from app.services.job_finalize import enqueue_job_finalize_products
 from app.services.job_progress import completed_file_document_ids
 from app.services.outbox import enqueue_outbox_event
 from app.services.stage_runs import load_latest_stage_attempts
@@ -177,13 +178,7 @@ def _finish_document(session: Session, *, job_id: UUID, document_id: UUID, faile
                 )
         else:
             job.workflow_status = WorkflowStatus.MATCHING.value
-            enqueue_outbox_event(
-                session,
-                event_type="job.finalize_products",
-                idempotency_key=f"job.finalize_products:{job_id}",
-                payload={"processing_job_id": str(job_id)},
-                processing_job_id=job_id,
-            )
+            enqueue_job_finalize_products(session, job)
     session.commit()
 
 

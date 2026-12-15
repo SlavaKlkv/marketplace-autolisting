@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
+from app.services.job_finalize import enqueue_job_finalize_products
 from app.services.outbox import enqueue_outbox_event
 from app.workers.stages.helpers import (
     STALE_GENERATION_MINUTES,
@@ -175,13 +176,7 @@ def run_reconcile_stale_stage_runs() -> dict[str, str | int]:
                 job.settings_snapshot = current
                 if documents:
                     job.workflow_status = WorkflowStatus.MATCHING.value
-                    enqueue_outbox_event(
-                        session,
-                        event_type="job.finalize_products",
-                        idempotency_key=f"job.finalize_products:{job.id}",
-                        payload={"processing_job_id": str(job.id)},
-                        processing_job_id=job.id,
-                    )
+                    enqueue_job_finalize_products(session, job)
                 else:
                     job.workflow_status = WorkflowStatus.FAILED.value
                     job.processing_outcome = ProcessingOutcome.FAILED.value
