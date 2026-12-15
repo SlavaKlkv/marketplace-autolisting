@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.agents.catalog_extraction import _as_dict, _cell_position
+from app.agents.catalog_extraction import _as_dict, _cell_position, _looks_like_key_value_headers
 from app.logging_config import get_logger
 from app.providers.contracts import ModelProvider
 
@@ -92,16 +92,6 @@ def extract_table_preview(
                 sample_rows.append(row_dict)
 
     return headers, sample_rows
-
-
-def _looks_like_key_value_headers(headers: list[str]) -> bool:
-    """Шапка «поле / значение» для pivot-листов — LLM не нужен."""
-    if len(headers) != 2:
-        return False
-    left, right = (header.strip().lower() for header in headers)
-    field_tokens = ("field", "поле", "attribute", "property", "ключ", "key", "label", "name")
-    value_tokens = ("value", "значение", "source value", "val", "data")
-    return any(token in left for token in field_tokens) or any(token in right for token in value_tokens)
 
 
 def _blocks_for_product_sheets(blocks: list[Any]) -> list[Any]:

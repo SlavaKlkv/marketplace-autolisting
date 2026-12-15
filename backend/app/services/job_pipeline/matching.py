@@ -15,7 +15,11 @@ from app.models import ProcessingJob, Product, ProductMatchCandidate, ProductMed
 from app.providers.usage import drain_provider_usage
 from app.services.ai_budget import AIBudgetService
 from app.services.clarification import create_clarification
-from app.services.job_pipeline.matching_constants import AUTO_MERGE_THRESHOLD, CONFLICT_THRESHOLD
+from app.services.job_pipeline.matching_constants import (
+    AUTO_MERGE_THRESHOLD,
+    CONFLICT_THRESHOLD,
+    PHOTO_CATALOG_AUTO_MERGE_THRESHOLD,
+)
 from app.services.job_pipeline.matching_media import _sync_target_cards_media, choose_primary_media_id
 from app.services.job_pipeline.matching_merge import merge_products
 from app.services.job_pipeline.matching_scores import (
@@ -24,6 +28,9 @@ from app.services.job_pipeline.matching_scores import (
     _exact_sku_match,
     _filename_match_score,
     _has_conflicting_exact_identity,
+    _is_catalog_anchor,
+    _is_photo_catalog_pair,
+    _is_photo_invented_product,
     _is_synthetic_sku,
     _llm_match_candidate,
     _normalize_key,
@@ -180,21 +187,29 @@ def match_and_merge_job_products(
             existing_products.append(new_prod)
             continue
 
-        if best_score >= AUTO_MERGE_THRESHOLD:
+        merge_threshold = AUTO_MERGE_THRESHOLD
+        if _is_photo_catalog_pair(best_match, new_prod):
+            merge_threshold = PHOTO_CATALOG_AUTO_MERGE_THRESHOLD
+
+        if best_score >= merge_threshold:
+            target, duplicate = best_match, new_prod
+            # Каталог остаётся каноном: не схлопывать прайс/SKU в photo-stub.
+            if _is_photo_invented_product(best_match) and _is_catalog_anchor(new_prod):
+                target, duplicate = new_prod, best_match
             session.add(
                 ProductMatchCandidate(
                     processing_job_id=job_id,
                     left_entity_type="product",
-                    left_entity_id=best_match.id,
+                    left_entity_id=target.id,
                     right_entity_type="product",
-                    right_entity_id=new_prod.id,
+                    right_entity_id=duplicate.id,
                     status="AUTO_MERGED",
                     score=best_score,
                     rationale=best_rationale,
                 )
             )
-            merge_products(session, target=best_match, duplicate=new_prod)
-            existing_products.append(best_match)
+            merge_products(session, target=target, duplicate=duplicate)
+            existing_products.append(target)
             summary.auto_merged += 1
         else:
             session.add(

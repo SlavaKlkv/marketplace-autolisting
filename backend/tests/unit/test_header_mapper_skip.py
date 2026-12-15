@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agents.catalog_extraction import _looks_like_key_value_headers
 from app.agents.header_mapper import (
     _blocks_for_product_sheets,
-    _looks_like_key_value_headers,
     infer_header_mapping,
 )
 
@@ -22,7 +22,11 @@ class _BoomProvider:
 
 def test_key_value_headers_detected() -> None:
     assert _looks_like_key_value_headers(["Field", "Source value"])
+    assert _looks_like_key_value_headers(["Поле", "Значение"])
     assert not _looks_like_key_value_headers(["sku", "price", "title"])
+    # Строка данных, не шапка KV (иначе pivot ломается на XLSX без is_header_row).
+    assert not _looks_like_key_value_headers(["Название", "Oppo K1"])
+    assert not _looks_like_key_value_headers(["Name", "Oppo K1"])
 
 
 def test_infer_header_mapping_skips_key_value_without_llm() -> None:

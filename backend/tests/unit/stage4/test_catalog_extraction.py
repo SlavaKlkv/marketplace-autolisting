@@ -232,6 +232,50 @@ def test_docx_key_value_sheet_becomes_one_product() -> None:
     assert extraction.locators[0]["title"].endswith(":row=2:col=1")
 
 
+def _xlsx_cell(sheet: str, row: int, col_letter: str, text: str) -> dict[str, object]:
+    """Ячейка как у XlsxParser: без is_header_row, только coordinate."""
+    return {
+        "block_family": "table",
+        "block_type": "cell",
+        "source_locator": f"характеристики.xlsx:sheet={sheet}:cell={col_letter}{row}",
+        "raw_content": text,
+        "metadata": {
+            "sheet": sheet,
+            "coordinate": f"{col_letter}{row}",
+            "extraction_route": "DETERMINISTIC",
+        },
+    }
+
+
+def test_xlsx_pole_znachenie_sheet_pivots_without_header_metadata() -> None:
+    """XLSX «Поле|Значение»: без is_header_row не брать «Название|товар» как шапку."""
+    rows = [
+        (1, "Поле", "Значение"),
+        (2, "Название", "Oppo K1"),
+        (3, "Артикул", "SMA-OPP-OPP-127"),
+        (4, "Бренд", "Oppo"),
+        (5, "Цена", "299.99 USD"),
+        (6, "Цвет", "нет в источнике"),
+        (7, "Гарантия", "1 month warranty"),
+    ]
+    blocks = [
+        cell
+        for row_no, left, right in rows
+        for cell in (_xlsx_cell("Список", row_no, "A", left), _xlsx_cell("Список", row_no, "B", right))
+    ]
+    extraction, issues = CatalogExtractionAgent().extract_rows(blocks)
+    assert issues == []
+    assert len(extraction.rows) == 1
+    row = extraction.rows[0]
+    assert row["title"] == "Oppo K1"
+    assert row["source_product_code"] == "SMA-OPP-OPP-127"
+    assert row["brand"] == "Oppo"
+    assert row["price"] == "299.99"
+    assert row["currency"] == "USD"
+    assert row["color"] == "нет в источнике"
+    assert row.get("Гарантия") == "1 month warranty"
+
+
 def test_labeled_slide_and_text_become_product_rows() -> None:
     blocks = [
         {
