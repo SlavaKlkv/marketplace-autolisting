@@ -83,32 +83,34 @@ def update_instructions(
 @router.post("/{job_id}/pause", response_model=JobResponse)
 def pause_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
     """Ставит активную обработку задачи на паузу с возможностью возобновления."""
-    job = get_processing_job_or_404(session, job_id)
-    if job.workflow_status != WorkflowStatus.PAUSED.value:
-        if job.workflow_status not in PAUSABLE_PROCESS_STATUSES:
-            from app.errors import AppError, ErrorCategory
+    from app.config import get_settings
+    from app.services.cancellation import get_cancellation_registry
 
-            raise AppError(
-                code="JOB_NOT_PAUSABLE",
-                message="Задачу нельзя поставить на паузу в текущем статусе.",
-                category=ErrorCategory.BUSINESS_VALIDATION,
-                http_status=409,
-                retryable=False,
-            )
-        snapshot = dict(job.settings_snapshot or {})
-        snapshot["paused_from_status"] = job.workflow_status
-        job.settings_snapshot = snapshot
-        job.workflow_status = WorkflowStatus.PAUSED.value
-        job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
-        session.commit()
-        session.refresh(job)
     try:
-        from app.config import get_settings
-        from app.services.cancellation import get_cancellation_registry
-
         get_cancellation_registry(get_settings().redis_url).request_pause(str(job_id))
     except Exception:  # noqa: BLE001
         pass
+
+    job = get_processing_job_or_404(session, job_id)
+    if job.workflow_status == WorkflowStatus.PAUSED.value:
+        return job_response(job)
+    if job.workflow_status not in PAUSABLE_PROCESS_STATUSES:
+        from app.errors import AppError, ErrorCategory
+
+        raise AppError(
+            code="JOB_NOT_PAUSABLE",
+            message="Задачу нельзя поставить на паузу в текущем статусе.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
+    snapshot = dict(job.settings_snapshot or {})
+    snapshot["paused_from_status"] = job.workflow_status
+    job.settings_snapshot = snapshot
+    job.workflow_status = WorkflowStatus.PAUSED.value
+    job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
+    session.commit()
+    session.refresh(job)
     return job_response(job)
 
 
@@ -165,6 +167,14 @@ def resume_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
 @router.post("/{job_id}/stop", response_model=JobResponse)
 def stop_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
     """Полностью останавливает процесс обработки, сохраняя уже созданные карточки для проверки."""
+    from app.config import get_settings
+    from app.services.cancellation import get_cancellation_registry
+
+    try:
+        get_cancellation_registry(get_settings().redis_url).request_stop(str(job_id))
+    except Exception:  # noqa: BLE001
+        pass
+
     job = get_processing_job_or_404(session, job_id)
     if job.workflow_status not in ACTIVE_PROCESS_STATUSES:
         from app.errors import AppError, ErrorCategory
@@ -176,13 +186,6 @@ def stop_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobR
             http_status=409,
             retryable=False,
         )
-    try:
-        from app.config import get_settings
-        from app.services.cancellation import get_cancellation_registry
-
-        get_cancellation_registry(get_settings().redis_url).request_stop(str(job_id))
-    except Exception:  # noqa: BLE001
-        pass
     cards_count = int(
         session.execute(select(func.count(ProductCard.id)).where(ProductCard.processing_job_id == job_id)).scalar_one()
         or 0
@@ -200,9 +203,32 @@ def stop_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobR
 
 @router.post("/{job_id}/cancel", response_model=JobResponse)
 def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
-    """Отменяет обработку задачи и останавливает дальнейшее выполнение."""
+    """Отменяет обработку задачи и останавливает дальнейшее выполнение.
+
+    Redis-флаг выставляется до UPDATE в БД: воркер может остановиться кооперативно,
+    даже если строка задачи временно заблокирована длинным этапом (VLM/LLM).
+    """
+    from app.config import get_settings
+    from app.services.cancellation import get_cancellation_registry
+
+    try:
+        get_cancellation_registry(get_settings().redis_url).request_cancel(str(job_id))
+    except Exception:  # noqa: BLE001
+        pass
+
     job = get_processing_job_or_404(session, job_id)
-    if job.workflow_status != WorkflowStatus.CANCELLED.value:
+    if job.workflow_status == WorkflowStatus.CANCELLED.value:
+        return job_response(job)
+
+    bind = session.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        from sqlalchemy import text
+
+        session.execute(text("SET LOCAL lock_timeout = '1500ms'"))
+
+    from sqlalchemy.exc import OperationalError
+
+    try:
         result = session.execute(
             update(ProcessingJob)
             .where(
@@ -215,6 +241,10 @@ def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
             .returning(ProcessingJob.id)
         )
         if result.scalar_one_or_none() is None:
+            session.rollback()
+            session.refresh(job)
+            if job.workflow_status == WorkflowStatus.CANCELLED.value:
+                return job_response(job)
             from app.errors import AppError, ErrorCategory
 
             raise AppError(
@@ -226,11 +256,15 @@ def cancel_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
             )
         session.commit()
         session.refresh(job)
-    try:
-        from app.config import get_settings
-        from app.services.cancellation import get_cancellation_registry
-
-        get_cancellation_registry(get_settings().redis_url).request_cancel(str(job_id))
-    except Exception:  # noqa: BLE001
-        pass
-    return job_response(job)
+        return job_response(job)
+    except OperationalError:
+        # Строка занята воркером — Redis уже выставлен; воркер допишет CANCELLED при выходе.
+        # Отдаём CANCELLED в ответе, чтобы UI сразу разблокировался.
+        session.rollback()
+        return JobResponse(
+            id=job.id,
+            workflow_status=WorkflowStatus.CANCELLED.value,
+            processing_outcome=ProcessingOutcome.CANCELLED.value,
+            task_description=job.task_description,
+            task_instructions=job.task_instructions,
+        )
