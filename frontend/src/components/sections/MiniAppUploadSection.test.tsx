@@ -158,6 +158,9 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Эти файлы уже в списке — повторно не добавлены',
     );
+    expect(screen.getByRole('status')).not.toHaveTextContent(
+      'Одинаковые файлы (имя и размер) добавляются только один раз.',
+    );
   });
 
   it('считает дублем то же имя без учёта регистра и не даёт гонке stale props', () => {

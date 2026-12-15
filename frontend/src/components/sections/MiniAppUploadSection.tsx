@@ -20,7 +20,7 @@ import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
 import { ListPagination } from '../ListPagination';
-import { StatusBanner } from '../StatusBanner';
+import { STATUS_BANNER_EXTENDED_MS, StatusBanner } from '../StatusBanner';
 
 const FILES_PER_PAGE = 5;
 const RECENT_UPLOADS_PER_PAGE = 5;
@@ -262,7 +262,7 @@ export function MiniAppUploadSection({
               <StatusBanner
                 tone="warning"
                 title={t('uploadDuplicateTitle')}
-                durationMs={null}
+                durationMs={STATUS_BANNER_EXTENDED_MS}
                 onDismiss={() => setDuplicateFiles([])}
               >
                 <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
@@ -272,9 +272,6 @@ export function MiniAppUploadSection({
                     </Text>
                   ))}
                 </Stack>
-                <Text size="sm" mt="xs">
-                  {t('uploadDuplicateHint')}
-                </Text>
               </StatusBanner>
             ) : null}
 

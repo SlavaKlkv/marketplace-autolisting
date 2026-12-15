@@ -78,11 +78,7 @@ export const navigationKeys = {
     en: 'These files are already in the list — not added again',
     'zh-CN': '以下文件已在列表中，未再次添加',
   },
-  uploadDuplicateHint: {
-    ru: 'Одинаковые файлы (имя и размер) добавляются только один раз.',
-    en: 'Identical files (same name and size) are added only once.',
-    'zh-CN': '相同文件（名称和大小）只会添加一次。',
-  },
+
   taskInstructionsLabel: {
     ru: 'Пожелания к карточкам',
     en: 'Notes for cards',
