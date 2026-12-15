@@ -175,6 +175,35 @@ describe('useJobWorkspace', () => {
     expect(result.current.selectedIds).toEqual(['c2']);
   });
 
+  it('считает READY_FOR_REVIEW терминальным статусом после applyWorkflowStatus', async () => {
+    fetchJobProgress.mockResolvedValue({
+      job_id: 'job-1',
+      workflow_status: 'GENERATING_CARDS',
+      processing_outcome: 'IN_PROGRESS',
+      stages_total: 3,
+      stages_succeeded: 2,
+      stages_failed: 0,
+      stages_running: 1,
+      percent: 50,
+      cards_total: 1,
+      cards_approved: 0,
+      open_clarifications: 0,
+      current_clarification_id: null,
+      is_terminal: false,
+    });
+    fetchCards.mockResolvedValue([]);
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
+
+    await act(async () => {
+      await result.current.loadJob('job-1');
+    });
+    act(() => {
+      result.current.applyWorkflowStatus('READY_FOR_REVIEW', 'COMPLETED');
+    });
+
+    expect(result.current.progress?.is_terminal).toBe(true);
+  });
+
   it('поллит прогресс по таймеру', async () => {
     fetchJobProgress.mockResolvedValue({ percent: 10 });
     fetchCards.mockResolvedValue([]);

@@ -47,6 +47,13 @@ function createJobProgressStore(): JobProgressStore {
   };
 }
 
+const TERMINAL_WORKFLOW_STATUSES: ReadonlySet<string> = new Set([
+  'DONE',
+  'FAILED',
+  'CANCELLED',
+  'READY_FOR_REVIEW',
+]);
+
 function progressStructuralKey(progress: JobProgress | null): string {
   if (!progress) {
     return 'null';
@@ -168,7 +175,7 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
         if (!previous) {
           return previous;
         }
-        const isTerminal = ['DONE', 'FAILED', 'CANCELLED'].includes(workflowStatus);
+        const isTerminal = TERMINAL_WORKFLOW_STATUSES.has(workflowStatus);
         const next: JobProgress = {
           ...previous,
           workflow_status: workflowStatus,
