@@ -69,9 +69,7 @@ def _make_job_and_card(session: Session, *, facts: dict[str, Any] | None = None)
         "description": "Беспроводные наушники.",
         **(facts or {}),
     }
-    result = agent.run(
-        CardContentInput(processing_job_id=job.id, product_id=uuid4(), confirmed_facts=base_facts)
-    )
+    result = agent.run(CardContentInput(processing_job_id=job.id, product_id=uuid4(), confirmed_facts=base_facts))
     locales = build_locales(result.card.payload, profile=profile)
     card = create_card(session, processing_job_id=job.id, contract=result.card, locales=locales)
     session.commit()
