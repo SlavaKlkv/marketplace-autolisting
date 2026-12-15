@@ -300,6 +300,10 @@ def test_field_review_reject_and_validation(session: Session, make_card: Callabl
     with pytest.raises(AppError) as no_card:
         cv.decide_field_review(session, orphan.id, decision="ACCEPT", version=1, fingerprint=card.fingerprint)
     assert no_card.value.code == "FIELD_REVIEW_NO_CARD"
+    empty = _candidate(session, card, "price", None)
+    with pytest.raises(AppError) as no_value:
+        cv.decide_field_review(session, empty.id, decision="ACCEPT", version=1, fingerprint=card.fingerprint)
+    assert no_value.value.code == "FIELD_REVIEW_NO_CANDIDATE"
 
 
 def test_accept_suitable_applies_only_non_conflicting_candidates_in_one_version(

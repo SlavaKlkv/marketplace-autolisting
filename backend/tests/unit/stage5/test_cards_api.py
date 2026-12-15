@@ -198,8 +198,10 @@ def test_field_review_endpoints(client: TestClient, session: Session, make_card:
     card = make_card()
     weight = _candidate(session, card, "weight", "12 кг")
     warranty = _candidate(session, card, "warranty", "2 года")
+    _candidate(session, card, "price", "")  # пустая заглушка missing-field — не в review_items
     detail = client.get(f"/api/v1/cards/{card.card_id}").json()
     items = {i["target_field"]: i for i in detail["review_items"]}
+    assert "price" not in items
     assert items["weight"]["publisher_domain"] == "example.com" and items["weight"]["source_type"] == "EXTERNAL_WEB"
 
     accepted = client.post(
