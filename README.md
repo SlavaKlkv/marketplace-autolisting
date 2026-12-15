@@ -3,7 +3,7 @@
 # Marketplace AutoListing
 
 **AI-платформа для подготовки и авторазмещения товарных карточек для маркетплейсов
-из загруженных файлов.**
+из сообщений и загруженных файлов.**
 
 [![CI](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml/badge.svg)](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
