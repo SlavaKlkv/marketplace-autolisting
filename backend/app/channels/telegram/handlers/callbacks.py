@@ -142,6 +142,8 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
             return
         label = "Цену" if role == "price" else "Артикул"
         await send_html(message, f"{label} учту в карточке после обработки.")
+        if job_id is not None:
+            await messaging.bump_status_to_tail(require_bot(message), chat_id, job_id)
 
     @router.callback_query(F.data.startswith("pcq:"))
     async def handle_pipeline_clarify_cb(query: CallbackQuery) -> None:
@@ -195,8 +197,10 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
         if status != "ok":
             await send_html(message, "Задача не найдена.")
             return
+        bot = require_bot(message)
         await send_html(message, "Ответ принят, продолжаю обработку…")
-        asyncio.create_task(messaging.poll_until_ready(require_bot(message), chat_id, job_id))
+        await messaging.bump_status_to_tail(bot, chat_id, job_id)
+        asyncio.create_task(messaging.poll_until_ready(bot, chat_id, job_id))
 
     @router.callback_query(F.data.startswith("nav:more:"))
     async def handle_more(query: CallbackQuery) -> None:

@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.channels.telegram_keyboards import pipeline_clarify_keyboard
+from app.channels.telegram_media import load_card_primary_image, load_clarification_image
 from app.channels.telegram_pipeline_clarify import (
     answer_pipeline_clarification,
     clarification_options,
     open_clarifications_for_chat,
 )
 from app.channels.telegram_session import ChatSessionStore
-from app.models import OutboxEvent, ProcessingJob, SourceDocument, UserClarification
+from app.config import Settings
+from app.models import OutboxEvent, ProcessingJob, ProductCard, ProductMedia, SourceDocument, UserClarification
 from app.services.clarification import create_clarification
 from app.services.job_finalize import enqueue_job_finalize_products, maybe_enqueue_finalize_if_matching
 from app.workers.stages.helpers import _finish_document
@@ -141,6 +146,78 @@ def test_open_clarifications_for_chat_and_answer(
     ).scalar_one()
     assert refreshed.status == "RESOLVED"
     assert session.query(OutboxEvent).filter_by(event_type="job.finalize_products").count() == 1
+
+
+def test_open_clarifications_loads_image_bytes(
+    session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
+) -> None:
+    job, document = make_job_and_doc(filename="kettle.jpg")
+    media = ProductMedia(
+        processing_job_id=job.id,
+        source_document_id=document.id,
+        storage_key="storage/kettle.jpg",
+        content_sha256="d" * 64,
+        mime_type="image/jpeg",
+        metadata_json={},
+    )
+    session.add(media)
+    create_clarification(
+        session,
+        processing_job_id=job.id,
+        question_id="media-assign:kettle",
+        scope_type="document",
+        scope_entity_ids=[str(document.id)],
+        target_field="media",
+        reason="AMBIGUOUS_MEDIA_ASSOCIATION",
+        question_text="К какому товару относится фото?",
+        is_blocking=False,
+        answer_options=[{"product_id": "11111111-1111-1111-1111-111111111111", "label": "Чайник"}],
+    )
+    session.commit()
+
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    fake_storage = SimpleNamespace(get_object_bytes=lambda **_kwargs: b"fake-jpeg")
+    with patch("app.channels.telegram_media.S3StorageService", return_value=fake_storage):
+        views = open_clarifications_for_chat(session, job.id, settings=settings, with_images=True)
+    assert len(views) == 1
+    assert views[0].image_bytes == b"fake-jpeg"
+    assert views[0].image_filename == "kettle.jpg"
+
+    loaded = load_clarification_image(
+        session,
+        settings,
+        session.execute(select(UserClarification)).scalar_one(),
+        storage=fake_storage,
+    )
+    assert loaded == (b"fake-jpeg", "kettle.jpg")
+
+
+def test_load_card_primary_image(
+    session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
+) -> None:
+    job, _document = make_job_and_doc()
+    media = ProductMedia(
+        processing_job_id=job.id,
+        storage_key="storage/card.jpg",
+        content_sha256="e" * 64,
+        mime_type="image/jpeg",
+        metadata_json={},
+    )
+    session.add(media)
+    session.flush()
+    card = ProductCard(
+        card_id=uuid4(),
+        version=1,
+        fingerprint="fp",
+        processing_job_id=job.id,
+        payload={"media": {"primary": str(media.id)}, "title": "Чайник"},
+    )
+    session.add(card)
+    session.commit()
+
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    fake_storage = SimpleNamespace(get_object_bytes=lambda **_kwargs: b"card-jpeg")
+    assert load_card_primary_image(session, settings, card, storage=fake_storage) == (b"card-jpeg", "card.jpg")
 
 
 def test_pipeline_clarify_keyboard_and_session_token() -> None:

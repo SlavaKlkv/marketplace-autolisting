@@ -42,7 +42,7 @@ from app.channels.telegram_keyboards import (
     webapp_url,
 )
 from app.channels.telegram_notifier import bind_telegram_status, extract_listing_links, maybe_notify_from_worker
-from app.channels.telegram_send import safe_edit_html, send_html
+from app.channels.telegram_send import delete_message_quiet, safe_edit_html, send_html, send_photo_html
 from app.channels.telegram_session import ChatSessionStore, short_job_matches
 from app.config import Settings
 from app.errors import AppError
@@ -181,6 +181,48 @@ async def test_send_html_and_safe_edit_fallbacks() -> None:
     assert msg.message_id == 7
     assert await safe_edit_html(bot, chat_id=1, message_id=2, text="<b>x</b>") is None  # type: ignore[arg-type]
     assert await safe_edit_html(bot, chat_id=1, message_id=2, text="same") is None  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_send_photo_html_short_caption_and_overflow() -> None:
+    class FakeBot:
+        def __init__(self) -> None:
+            self.photos: list[dict[str, object]] = []
+            self.messages: list[dict[str, object]] = []
+
+        async def send_photo(self, **kwargs: object) -> SimpleNamespace:
+            self.photos.append(kwargs)
+            return SimpleNamespace(message_id=11)
+
+        async def send_message(self, **kwargs: object) -> SimpleNamespace:
+            self.messages.append(kwargs)
+            return SimpleNamespace(message_id=12)
+
+        async def delete_message(self, **kwargs: object) -> bool:
+            raise TelegramBadRequest(method=cast(Any, "deleteMessage"), message="message to delete not found")
+
+    bot = FakeBot()
+    short = await send_photo_html(
+        bot,  # type: ignore[arg-type]
+        photo=b"jpeg-bytes",
+        caption_html="<b>фото</b>",
+        chat_id=1,
+    )
+    assert short.message_id == 11
+    assert bot.photos[0]["caption"] == "<b>фото</b>"
+    assert not bot.messages
+
+    long_caption = "<b>" + ("x" * 1100) + "</b>"
+    overflow = await send_photo_html(
+        bot,  # type: ignore[arg-type]
+        photo=b"jpeg-bytes",
+        caption_html=long_caption,
+        chat_id=1,
+    )
+    assert overflow.message_id == 11
+    assert bot.photos[1].get("caption") is None
+    assert bot.messages and "xxxx" in str(bot.messages[0]["text"])
+    await delete_message_quiet(bot, chat_id=1, message_id=99)  # type: ignore[arg-type]
 
 
 def test_session_store_lock_and_more_parts() -> None:
