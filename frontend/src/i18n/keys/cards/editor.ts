@@ -77,10 +77,20 @@ export const cardEditorKeys = {
     en: 'Manual',
     'zh-CN': '手动填写',
   },
-  categorySuggestionsLabel: {
-    ru: 'Варианты:',
-    en: 'Suggestions:',
-    'zh-CN': '建议类目：',
+  categorySuggestionsShow: {
+    ru: 'Варианты ({{count}})',
+    en: 'Suggestions ({{count}})',
+    'zh-CN': '建议类目 ({{count}})',
+  },
+  categorySuggestionsHide: {
+    ru: 'Скрыть варианты',
+    en: 'Hide suggestions',
+    'zh-CN': '隐藏建议类目',
+  },
+  categorySuggestionSourceDomain: {
+    ru: 'источник: {{domain}}',
+    en: 'source: {{domain}}',
+    'zh-CN': '来源：{{domain}}',
   },
   factLabelTitle: {
     ru: 'Название',
