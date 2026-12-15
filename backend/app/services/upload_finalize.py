@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -75,6 +76,44 @@ def put_bytes_to_quarantine(
     return session_info.object_key, resolved_mime
 
 
+def _existing_source_by_sha(
+    session: Session,
+    *,
+    job_id: UUID,
+    content_sha256: str,
+) -> SourceDocument | None:
+    """Ищет уже принятый SourceDocument с тем же SHA в задаче (version=1)."""
+    return session.execute(
+        select(SourceDocument).where(
+            SourceDocument.processing_job_id == job_id,
+            SourceDocument.content_sha256 == content_sha256,
+            SourceDocument.version == 1,
+        )
+    ).scalar_one_or_none()
+
+
+def _reuse_existing_source_document(
+    session: Session,
+    job: ProcessingJob,
+    existing: SourceDocument,
+    *,
+    scan_status: ScanStatus,
+) -> SourceDocument:
+    """Идемпотентный повтор той же загрузки: возвращает уже известный документ."""
+    if scan_status != ScanStatus.CLEAN and existing.scan_status != ScanStatus.CLEAN.value:
+        raise AppError(
+            code=scan_status.value,
+            message=rejection_message_for_scan(scan_status),
+            category=ErrorCategory.UPLOAD_VALIDATION,
+            http_status=422,
+            retryable=False,
+        )
+    job.workflow_status = WorkflowStatus.PROCESSING.value
+    session.commit()
+    session.refresh(existing)
+    return existing
+
+
 def finalize_quarantine_object(
     session: Session,
     settings: Settings,
@@ -88,7 +127,14 @@ def finalize_quarantine_object(
     scanner: ClamAVScanner | None = None,
 ) -> SourceDocument:
     """Валидирует объект, сканирует ClamAV, создаёт SourceDocument и outbox-событие."""
-    ensure_job_accepts_upload(session, job, settings)
+    if job.workflow_status == WorkflowStatus.CANCELLED.value:
+        raise AppError(
+            code="JOB_CANCELLED",
+            message="Обработка отменена.",
+            category=ErrorCategory.BUSINESS_VALIDATION,
+            http_status=409,
+            retryable=False,
+        )
     storage = storage or S3StorageService(settings)
     scanner = scanner or ClamAVScanner(settings)
     _, resolved_mime = resolve_upload_mime(filename=filename, declared_mime=declared_mime_type)
@@ -105,6 +151,17 @@ def finalize_quarantine_object(
     )
     scan_status = scanner.scan_bytes(payload)
     verified_version = stored.version_id if scan_status == ScanStatus.CLEAN else None
+
+    existing = _existing_source_by_sha(
+        session,
+        job_id=job.id,
+        content_sha256=stored.content_sha256,
+    )
+    if existing is not None:
+        # Повтор Telegram-отправки / HTTP retry того же содержимого — без UniqueViolation.
+        return _reuse_existing_source_document(session, job, existing, scan_status=scan_status)
+
+    ensure_job_accepts_upload(session, job, settings)
 
     document = SourceDocument(
         processing_job_id=job.id,
@@ -124,8 +181,19 @@ def finalize_quarantine_object(
         scan_status=scan_status.value,
         scan_completed_at=datetime.now(UTC),
     )
-    session.add(document)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(document)
+            session.flush()
+    except IntegrityError:
+        raced = _existing_source_by_sha(
+            session,
+            job_id=job.id,
+            content_sha256=stored.content_sha256,
+        )
+        if raced is None:
+            raise
+        return _reuse_existing_source_document(session, job, raced, scan_status=scan_status)
 
     if scan_status != ScanStatus.CLEAN:
         session.commit()
