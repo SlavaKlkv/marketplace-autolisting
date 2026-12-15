@@ -120,6 +120,8 @@ def test_attributes_from_facts_keeps_arbitrary_fields() -> None:
         "Мощность": "36W",
         "IP": "IP65",
         "empty": "   ",
+        "_sheet_role": "unknown",
+        "sheet_role_hint": "catalog",
     }
     attrs = attributes_from_facts(facts)
     assert attrs == {"brand": "QIXIN", "Мощность": "36W", "IP": "IP65"}
