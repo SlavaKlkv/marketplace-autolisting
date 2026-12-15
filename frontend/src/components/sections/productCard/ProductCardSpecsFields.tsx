@@ -1,9 +1,10 @@
-import { Button, Group, Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardDetail } from '../../../api/client';
 import { formatAttributeLabel, type CardDraft } from '../productCardDraft';
 import { readCategorySuggestions } from './categorySuggestions';
+import { CategorySuggestionsToggle } from './CategorySuggestionsToggle';
 import { renderFieldLabel } from './fieldOriginLabel';
 
 interface ProductCardSpecsFieldsProps {
@@ -55,42 +56,12 @@ export function ProductCardSpecsFields({
               setDraft((current) => ({ ...current, category: value }));
             }}
           />
-          {(() => {
-            const suggestions = readCategorySuggestions(cardDetail.payload);
-            if (suggestions.length <= 1) return null;
-            return (
-              <Group gap={4} wrap="wrap">
-                <Text size="xs" c="dimmed">
-                  {t('categorySuggestionsLabel')}
-                </Text>
-                {suggestions.map((item) => (
-                  <Button
-                    key={`${item.origin}-${item.path}`}
-                    type="button"
-                    variant={draft.category.trim() === item.path ? 'filled' : 'default'}
-                    size="compact-xs"
-                    disabled={busy}
-                    styles={{
-                      root: {
-                        maxWidth: '100%',
-                        height: 'auto',
-                        minHeight: 24,
-                        paddingBlock: 3,
-                      },
-                      label: {
-                        whiteSpace: 'normal',
-                        textAlign: 'left',
-                        overflowWrap: 'anywhere',
-                      },
-                    }}
-                    onClick={() => setDraft((current) => ({ ...current, category: item.path }))}
-                  >
-                    {item.source_domain ? `${item.path} (${item.source_domain})` : item.path}
-                  </Button>
-                ))}
-              </Group>
-            );
-          })()}
+          <CategorySuggestionsToggle
+            suggestions={readCategorySuggestions(cardDetail.payload)}
+            selectedPath={draft.category}
+            busy={busy}
+            onSelect={(path) => setDraft((current) => ({ ...current, category: path }))}
+          />
         </Stack>
         <TextInput
           label={renderFieldLabel(
