@@ -150,11 +150,7 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
       setStructuralProgress((previous) => {
         // После /cancel Redis уже выставлен, а БД может ещё быть PROCESSING —
         // не откатываем CANCELLED опросом, пока воркер не допишет терминальный статус.
-        if (
-          previous?.workflow_status === 'CANCELLED' &&
-          next != null &&
-          !next.is_terminal
-        ) {
+        if (previous?.workflow_status === 'CANCELLED' && next != null && !next.is_terminal) {
           return previous;
         }
         if (progressStructuralKey(previous) === progressStructuralKey(next)) {
