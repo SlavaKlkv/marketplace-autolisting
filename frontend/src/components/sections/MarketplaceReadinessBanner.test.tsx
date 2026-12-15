@@ -52,7 +52,7 @@ describe('MarketplaceReadinessBanner', () => {
     const banner = screen.getByRole('status');
     expect(banner).toHaveAttribute('data-tone', 'warning');
     expect(banner).toHaveTextContent('См. замечания в блоке «Готовность к публикации» выше.');
-    expect(banner).not.toHaveTextContent('Перед публикацией нужно устранить замечания');
+    expect(banner).not.toHaveTextContent('Перед публикацией нужно исправить замечания');
     expect(banner).not.toHaveTextContent('fingerprint');
     expect(banner).not.toHaveTextContent('FINGERPRINT_MISSING');
     expect(banner).not.toHaveTextContent('PRICE_MISSING');
