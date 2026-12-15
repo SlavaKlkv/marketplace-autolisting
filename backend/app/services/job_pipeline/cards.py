@@ -364,6 +364,12 @@ def generate_cards_for_job(
         stage_name="card_content",
         input_fp=input_fp,
     )
+    # AI-resume / pause раньше мог оставить PROCESSING — UI тогда рисует этап 1.
+    if job.workflow_status in {
+        WorkflowStatus.PROCESSING.value,
+        WorkflowStatus.MATCHING.value,
+    }:
+        job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
     # Сразу публикуем RUNNING, чтобы параллельный resume увидел занятость до LLM.
     commit_if_enabled(session, commit_progress)
     profile = resolve_content_profile_for_settings(settings)

@@ -56,7 +56,7 @@ def run_resume_card_generation_stage(
                 or (job.settings_snapshot or {}).get("card_generation_mode") == "deterministic"
             ):
                 return {"status": "superseded", "job_id": job_id, "document_id": document_id}
-            job.workflow_status = WorkflowStatus.PROCESSING.value
+            job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
             session.commit()
         try:
             cards = generate_cards_for_job(
