@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Box, Button, Group, Loader, Progress, Stack, Text, Title } from '@mantine/core';
+import {
+  Badge,
+  Box,
+  Button,
+  Group,
+  Loader,
+  Progress,
+  Stack,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { type JobProgress } from '../../api/client';
@@ -240,9 +251,19 @@ export function JobProgressHeader({
             'WEB_ENRICHMENT',
             'GENERATING_CARDS',
           ].includes(progress.workflow_status) ? (
-            <Button variant="default" size="xs" onClick={onPauseProcessing} disabled={busy}>
-              {t('pauseProcessing')}
-            </Button>
+            <Tooltip label={t('pauseProcessingHint')} withArrow multiline maw={280} openDelay={200}>
+              <span>
+                <Button
+                  variant="default"
+                  size="xs"
+                  onClick={onPauseProcessing}
+                  disabled={busy}
+                  title={t('pauseProcessingHint')}
+                >
+                  {t('pauseProcessing')}
+                </Button>
+              </span>
+            </Tooltip>
           ) : null}
           {onResumeProcessing && progress?.workflow_status === 'PAUSED' ? (
             <Button
@@ -267,26 +288,42 @@ export function JobProgressHeader({
             'GENERATING_CARDS',
             'PAUSED',
           ].includes(progress.workflow_status) ? (
-            <Button
-              variant="light"
-              color="orange"
-              size="xs"
-              onClick={onStopProcessing}
-              disabled={busy}
-            >
-              {t('stopProcessing')}
-            </Button>
+            <Tooltip label={t('stopProcessingHint')} withArrow multiline maw={280} openDelay={200}>
+              <span>
+                <Button
+                  variant="light"
+                  color="orange"
+                  size="xs"
+                  onClick={onStopProcessing}
+                  disabled={busy}
+                  title={t('stopProcessingHint')}
+                >
+                  {t('stopProcessing')}
+                </Button>
+              </span>
+            </Tooltip>
           ) : null}
           {onCancelProcessing && progress && !progress.is_terminal ? (
-            <Button
-              variant="light"
-              color="red"
-              size="xs"
-              onClick={onCancelProcessing}
-              disabled={busy}
+            <Tooltip
+              label={t('cancelProcessingHint')}
+              withArrow
+              multiline
+              maw={280}
+              openDelay={200}
             >
-              {t('cancelProcessing')}
-            </Button>
+              <span>
+                <Button
+                  variant="light"
+                  color="red"
+                  size="xs"
+                  onClick={onCancelProcessing}
+                  disabled={busy}
+                  title={t('cancelProcessingHint')}
+                >
+                  {t('cancelProcessing')}
+                </Button>
+              </span>
+            </Tooltip>
           ) : null}
         </Group>
       </Group>
