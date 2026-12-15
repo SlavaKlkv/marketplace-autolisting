@@ -6,9 +6,9 @@
       .lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #0f172a; }
       .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; fill: #0f172a; }
       .dim { fill: #475569; }
-      .cap { font-size: 12px; font-weight: 750; letter-spacing: 1.2px; }
-      .h { font-size: 15px; font-weight: 700; }
-      .s { font-size: 12px; }
+      .cap { font-size: 15px; font-weight: 750; letter-spacing: 1.2px; }
+      .h { font-size: 18px; font-weight: 700; }
+      .s { font-size: 15px; }
       .flow { fill: none; stroke: #64748b; stroke-width: 1.8; stroke-linecap: round; }
       .fb { fill: none; stroke: #d97706; stroke-width: 1.8; stroke-dasharray: 5 4; stroke-linecap: round; }
       .out { fill: none; stroke: #2563eb; stroke-width: 1.8; stroke-linecap: round; }
@@ -18,21 +18,21 @@
     <marker id="a-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2563eb"/></marker>
   </defs>
 
-  <text class="lbl cap" x="24" y="28">OCR / LAYOUT — OcrRouter</text>
+  <text class="lbl cap" x="24" y="28">OCR: РАСПОЗНАВАНИЕ ТЕКСТА</text>
 
   <rect x="24" y="48" width="160" height="70" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
   <text class="lbl h" x="104" y="78" text-anchor="middle">Native</text>
   <text class="lbl s dim" x="104" y="98" text-anchor="middle">текст из PDF</text>
 
   <path class="flow" d="M184 83 H230" marker-end="url(#a-flow)"/>
-  <text class="lbl s dim" x="207" y="72" text-anchor="middle">мало</text>
+  
 
   <rect x="230" y="48" width="200" height="70" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8"/>
   <text class="lbl h" x="330" y="74" text-anchor="middle">Paddle primary</text>
-  <text class="mono s dim" x="330" y="96" text-anchor="middle">PP-StructureV3 ONNX</text>
+  <text class="mono s dim" x="330" y="96" text-anchor="middle">распознавание</text>
 
   <path class="fb" d="M430 83 H476" marker-end="url(#a-fb)"/>
-  <text class="lbl s dim" x="453" y="72" text-anchor="middle">fail</text>
+  
 
   <rect x="476" y="48" width="200" height="70" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
   <text class="lbl h" x="576" y="74" text-anchor="middle">Docling fallback</text>
@@ -41,36 +41,36 @@
   <path class="out" d="M676 83 H722" marker-end="url(#a-out)"/>
   <rect x="722" y="48" width="160" height="70" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
   <text class="lbl h" x="802" y="78" text-anchor="middle">Blocks</text>
-  <text class="lbl s dim" x="802" y="98" text-anchor="middle">+ FieldEvidence</text>
+  <text class="lbl s dim" x="802" y="98" text-anchor="middle">+ доказательства</text>
 
-  <text class="lbl s dim" x="24" y="148">Не dual-default и не cascade Docling→Paddle. Режим: OCR_ENGINE_MODE=auto, OCR_PRIMARY=paddle, OCR_FALLBACK=docling.</text>
+  <text class="lbl s dim" x="24" y="148">Обычно: Paddle. Если он не сработал — Docling.</text>
 
   <path d="M24 172 H1076" fill="none" stroke="#e2e8f0" stroke-width="1.4"/>
 
-  <text class="lbl cap" x="24" y="204">LLM / VLM — VLM_MODEL_PRIORITY &amp; TEXT_MODEL_PRIORITY (standard / heavy)</text>
+  <text class="lbl cap" x="24" y="204">LLM / VLM: ВЫБОР МОДЕЛИ</text>
 
   <rect x="24" y="224" width="236" height="70" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.8"/>
   <text class="lbl h" x="142" y="250" text-anchor="middle">OpenRouter :free</text>
-  <text class="mono s dim" x="142" y="272" text-anchor="middle">nemotron · gemma-4 · muse</text>
+  <text class="mono s dim" x="142" y="272" text-anchor="middle">бесплатные модели</text>
 
   <path class="fb" d="M260 259 H312" marker-end="url(#a-fb)"/>
-  <text class="lbl s dim" x="286" y="248" text-anchor="middle">heavy</text>
+  
 
   <rect x="312" y="224" width="244" height="70" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
   <text class="lbl h" x="434" y="250" text-anchor="middle">OpenRouter Paid</text>
-  <text class="mono s dim" x="434" y="272" text-anchor="middle">qwen3 · claude-haiku · gpt-5.6</text>
+  <text class="mono s dim" x="434" y="272" text-anchor="middle">платные модели</text>
 
   <path class="fb" d="M556 259 H604" marker-end="url(#a-fb)"/>
-  <text class="lbl s dim" x="580" y="248" text-anchor="middle">fail</text>
+  
 
   <rect x="604" y="224" width="212" height="70" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="5 4"/>
   <text class="lbl h" x="710" y="250" text-anchor="middle">Gemini API</text>
-  <text class="mono s dim" x="710" y="272" text-anchor="middle">3.8-flash · 4-hydrogen</text>
+  <text class="mono s dim" x="710" y="272" text-anchor="middle">резервная модель</text>
 
   <path class="out" d="M816 259 H864" marker-end="url(#a-out)"/>
   <rect x="864" y="224" width="212" height="70" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
   <text class="lbl h" x="970" y="250" text-anchor="middle">Structured JSON</text>
-  <text class="lbl s dim" x="970" y="272" text-anchor="middle">без ключей → deterministic</text>
+  <text class="lbl s dim" x="970" y="272" text-anchor="middle">резерв без AI</text>
 
-  <text class="lbl s dim" x="24" y="322">Реактивная эскалация (:free fail/empty → heavy), проактивный heavy (регенерация / resume), OPENROUTER_DISCOVER_FREE &amp; OPENROUTER_AUTO_FREE_FALLBACK.</text>
+  <text class="lbl s dim" x="24" y="322">При сбое бесплатной модели — платная; при сбое платной — резервная.</text>
 </svg>
