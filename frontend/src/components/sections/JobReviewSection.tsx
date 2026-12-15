@@ -89,6 +89,7 @@ export function JobReviewSection({
   const [pageSize, setPageSize] = useState(CARDS_PER_PAGE);
   const [cardsCollapsed, setCardsCollapsed] = useState(false);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkEditStatus, setBulkEditStatus] = useState<string | null>(null);
   const cardsRegionId = useId();
   const currentJobId = structuralProgress?.job_id ?? null;
   const isTerminal = structuralProgress?.is_terminal ?? false;
@@ -194,7 +195,7 @@ export function JobReviewSection({
                 <Button
                   size="xs"
                   variant="default"
-                  disabled={selectedIds.length === 0 || busy}
+                  disabled={selectedIds.length < 2 || busy}
                   onClick={() => setBulkEditOpen(true)}
                 >
                   {t('bulkEdit')}
@@ -424,8 +425,15 @@ export function JobReviewSection({
         selectedIds={selectedIds}
         cardTitles={Object.fromEntries(cards.map((c) => [c.card_id, c.title ?? '']))}
         onClose={() => setBulkEditOpen(false)}
-        onApplied={() => onJobUpdated?.()}
+        onApplied={(count) => {
+          setBulkEditStatus(t('bulkEditApplied', { count }));
+          onJobUpdated?.();
+        }}
+        onCancelled={() => setBulkEditStatus(t('bulkEditCancelled'))}
       />
+      {bulkEditStatus ? (
+        <StatusBanner message={bulkEditStatus} floating onDismiss={() => setBulkEditStatus(null)} />
+      ) : null}
     </div>
   );
 }

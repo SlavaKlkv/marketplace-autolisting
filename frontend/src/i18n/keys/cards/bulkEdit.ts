@@ -97,4 +97,14 @@ export const cardBulkEditKeys = {
     en: 'Could not apply changes. Refresh the preview and try again.',
     'zh-CN': '无法应用更改，请刷新预览后重试。',
   },
+  bulkEditApplied: {
+    ru: 'Массовые изменения применены (карточек: {{count}})',
+    en: 'Bulk changes applied ({{count}} cards)',
+    'zh-CN': '已应用批量更改（{{count}} 张商品卡）',
+  },
+  bulkEditCancelled: {
+    ru: 'Массовое редактирование отменено',
+    en: 'Bulk edit cancelled',
+    'zh-CN': '已取消批量编辑',
+  },
 } satisfies LocaleDictionary;
