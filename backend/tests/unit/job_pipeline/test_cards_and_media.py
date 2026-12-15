@@ -176,7 +176,10 @@ def test_generate_cards_for_job_limits_parallel_model_requests(
                 return {"title": payload["facts"]["title"], "used_facts": ["title"]}
             return {"path": "Other", "alternatives": []}
 
-    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", lambda _settings: _Provider())
+    monkeypatch.setattr(
+        "app.services.job_pipeline.cards.build_text_provider",
+        lambda _settings, **_kwargs: _Provider(),
+    )
     monkeypatch.setattr("app.services.job_pipeline.cards.build_locales", lambda *_args, **_kwargs: [])
     settings = Settings(_env_file=None, openrouter_text_model="test", pipeline_max_cards=2)  # type: ignore[call-arg]
     count = generate_cards_for_job(
@@ -215,7 +218,10 @@ def test_generate_cards_for_job_pauses_instead_of_using_template(
             del prompt, schema_name, payload
             raise ProviderCycleExhausted("models unavailable")
 
-    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", lambda _settings: _UnavailableProvider())
+    monkeypatch.setattr(
+        "app.services.job_pipeline.cards.build_text_provider",
+        lambda _settings, **_kwargs: _UnavailableProvider(),
+    )
     settings = Settings(_env_file=None, openrouter_text_model="test", pipeline_max_cards=1)  # type: ignore[call-arg]
     with pytest.raises(ProviderCycleExhausted):
         generate_cards_for_job(

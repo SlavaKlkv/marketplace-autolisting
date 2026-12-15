@@ -170,7 +170,7 @@ def test_continue_after_parse_extracts_products_from_plain_text(monkeypatch: pyt
                 return {"text": f"[{payload['target_language']}] {payload['text']}"}
             raise AssertionError(f"Unexpected schema: {schema_name}")
 
-    def _fake_provider(_settings: object, *, tier: str = "standard") -> _FakeOpenRouter:
+    def _fake_provider(_settings: object, *, tier: str = "standard", **_kwargs: object) -> _FakeOpenRouter:
         del tier
         return _FakeOpenRouter()
 
