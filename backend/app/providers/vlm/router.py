@@ -271,7 +271,8 @@ class ResilientVisionRouter:
         for candidate in candidates:
             if escalate_to_paid and candidate.is_free:
                 continue
-            if not self.cooldowns.try_acquire_probe(candidate.key):
+            # Free после сбоя не half-open: не возвращаем их в цикл, пока живёт роутер.
+            if not self.cooldowns.try_acquire_probe(candidate.key, allow_half_open=not candidate.is_free):
                 continue
             tried_any = True
             settled = False

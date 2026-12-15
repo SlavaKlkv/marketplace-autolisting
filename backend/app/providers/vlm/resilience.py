@@ -193,12 +193,14 @@ class ModelCooldownTracker:
             self._fail_counts.pop(key, None)
             self._probing.discard(key)
 
-    def try_acquire_probe(self, key: str) -> bool:
-        """Разрешает обращение к модели: всегда для здоровой, и 1 поток (half-open) после cooldown."""
+    def try_acquire_probe(self, key: str, *, allow_half_open: bool = True) -> bool:
+        """Разрешает обращение: здоровой — всегда; после сбоя — 1 half-open поток (если разрешён)."""
         now = time.monotonic()
         with self._lock:
             if self._fail_counts.get(key, 0) == 0:
                 return True
+            if not allow_half_open:
+                return False
             deadline = self._until.get(key, 0.0)
             if now < deadline:
                 return False
