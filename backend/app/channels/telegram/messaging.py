@@ -275,9 +275,7 @@ class TelegramMessaging:
                     session.refresh(job)
                 progress = build_job_progress(session, job)
                 snap = dict(job.settings_snapshot or {})
-                open_views = open_clarifications_for_chat(
-                    session, job_id, settings=self.settings, with_images=True
-                )
+                open_views = open_clarifications_for_chat(session, job_id, settings=self.settings, with_images=True)
                 return {
                     "workflow": job.workflow_status,
                     "percent": progress.percent,
