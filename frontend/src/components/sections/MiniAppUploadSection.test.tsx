@@ -127,6 +127,72 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
   });
 
+  it('не добавляет дубликаты по имени и размеру и показывает предупреждение', () => {
+    const onFilesChange = vi.fn();
+    const existing = new File(['same'], 'rbfgbvsrg.webp', { type: 'image/webp' });
+    const duplicate = new File(['same'], 'rbfgbvsrg.webp', { type: 'image/webp' });
+    const fresh = new File(['other'], 'oppo-k1-photo-01.jpg', { type: 'image/jpeg' });
+    const props = {
+      formats: ['WEBP', 'JPEG'],
+      limits,
+      files: [existing] as File[],
+      onFilesChange,
+      instructions: '',
+      onInstructionsChange: vi.fn(),
+      busy: false,
+      onSubmit: vi.fn(),
+      recentUploads: [],
+      onOpenRecent: vi.fn(),
+      jobInput: '',
+      onJobInputChange: vi.fn(),
+      onLoadJob: vi.fn(),
+    };
+    renderWithProviders(<MiniAppUploadSection {...props} />);
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [duplicate, fresh] },
+    });
+
+    expect(onFilesChange).toHaveBeenCalledWith([existing, fresh]);
+    expect(screen.getByRole('status')).toHaveTextContent('rbfgbvsrg.webp');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Эти файлы уже в списке — повторно не добавлены',
+    );
+  });
+
+  it('внутри одной порции оставляет только первый файл-дубликат', () => {
+    const onFilesChange = vi.fn();
+    const first = new File(['same'], 'dup.webp', { type: 'image/webp' });
+    const second = new File(['same'], 'dup.webp', { type: 'image/webp' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['WEBP']}
+        limits={limits}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.drop(
+      screen.getByText('Перетащите каталог или прайс-лист сюда').closest('[role="button"]')!,
+      {
+        dataTransfer: { files: [first, second] },
+      },
+    );
+
+    expect(onFilesChange).toHaveBeenCalledWith([first]);
+    expect(screen.getByRole('status')).toHaveTextContent('dup.webp');
+  });
+
   it('при перетаскивании добавляет только поддерживаемые форматы и не блокирует отправку', () => {
     const onFilesChange = vi.fn();
     const jpeg = new File(['image'], 'photo.JPG', { type: 'image/jpeg' });

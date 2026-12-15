@@ -73,6 +73,16 @@ export const navigationKeys = {
     en: 'You can upload the remaining files.',
     'zh-CN': '其余文件仍可上传。',
   },
+  uploadDuplicateTitle: {
+    ru: 'Эти файлы уже в списке — повторно не добавлены',
+    en: 'These files are already in the list — not added again',
+    'zh-CN': '以下文件已在列表中，未再次添加',
+  },
+  uploadDuplicateHint: {
+    ru: 'Одинаковые файлы (имя и размер) добавляются только один раз.',
+    en: 'Identical files (same name and size) are added only once.',
+    'zh-CN': '相同文件（名称和大小）只会添加一次。',
+  },
   taskInstructionsLabel: {
     ru: 'Пожелания к карточкам',
     en: 'Notes for cards',

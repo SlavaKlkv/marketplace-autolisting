@@ -175,3 +175,37 @@ test('неподдерживаемые файлы отмечаются сраз�
   await expect(page.getByText('catalog.pdf')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
 });
+
+test('повтор того же файла не добавляет дубль и показывает предупреждение', async ({
+  page,
+}, testInfo) => {
+  const pdfBuffer = Buffer.from('%PDF-1.4\n%%EOF');
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer },
+  ]);
+  await expect(page.getByText('Каталог или прайс-лист (1)')).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer },
+    { name: 'extra.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nextra\n%%EOF') },
+  ]);
+
+  const status = page.getByRole('status');
+  await expect(status).toContainText('catalog.pdf');
+  await expect(status).toContainText('уже в списке');
+  await expect(page.getByText('Каталог или прайс-лист (2)')).toBeVisible();
+  await expect(page.getByText('extra.pdf')).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: testInfo.outputPath('upload-dedupe-desktop.png'), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({
+    path: testInfo.outputPath('upload-dedupe-desktop-dark.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: testInfo.outputPath('upload-dedupe-mobile-dark.png'),
+    fullPage: true,
+  });
+});

@@ -60,6 +60,11 @@ function fileKey(file: File, index: number): string {
   return `${file.name}-${file.size}-${file.lastModified}-${index}`;
 }
 
+/** Идентичность для защиты от дублей в списке: имя + размер (как в UI). */
+function fileIdentity(file: File): string {
+  return `${file.name}\0${file.size}`;
+}
+
 export function MiniAppUploadSection({
   formats,
   limits,
@@ -77,6 +82,7 @@ export function MiniAppUploadSection({
 }: MiniAppUploadSectionProps) {
   const { t } = useTranslation();
   const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
+  const [duplicateFiles, setDuplicateFiles] = useState<string[]>([]);
   const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
   const [showOpenByCode, setShowOpenByCode] = useState(false);
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
@@ -94,8 +100,24 @@ export function MiniAppUploadSection({
       if (rejected.length > 0) {
         setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
       }
-      if (accepted.length > 0) {
-        onFilesChange([...files, ...accepted]);
+
+      const known = new Set(files.map(fileIdentity));
+      const uniqueAccepted: File[] = [];
+      const duplicates: string[] = [];
+      for (const file of accepted) {
+        const identity = fileIdentity(file);
+        if (known.has(identity)) {
+          duplicates.push(file.name);
+          continue;
+        }
+        known.add(identity);
+        uniqueAccepted.push(file);
+      }
+      if (duplicates.length > 0) {
+        setDuplicateFiles((current) => [...current, ...duplicates]);
+      }
+      if (uniqueAccepted.length > 0) {
+        onFilesChange([...files, ...uniqueAccepted]);
       }
     },
     [files, formats, onFilesChange],
@@ -119,6 +141,7 @@ export function MiniAppUploadSection({
   const clearFiles = () => {
     onFilesChange([]);
     setRejectedFiles([]);
+    setDuplicateFiles([]);
   };
 
   return (
@@ -225,6 +248,26 @@ export function MiniAppUploadSection({
                 </Stack>
                 <Text size="sm" mt="xs">
                   {t('uploadUnsupportedHint')}
+                </Text>
+              </StatusBanner>
+            ) : null}
+
+            {duplicateFiles.length > 0 ? (
+              <StatusBanner
+                tone="warning"
+                title={t('uploadDuplicateTitle')}
+                durationMs={null}
+                onDismiss={() => setDuplicateFiles([])}
+              >
+                <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
+                  {duplicateFiles.map((name, index) => (
+                    <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                      {name}
+                    </Text>
+                  ))}
+                </Stack>
+                <Text size="sm" mt="xs">
+                  {t('uploadDuplicateHint')}
                 </Text>
               </StatusBanner>
             ) : null}
