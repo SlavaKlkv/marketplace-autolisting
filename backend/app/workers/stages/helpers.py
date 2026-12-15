@@ -218,5 +218,4 @@ def _pause_for_ai_decision(session: Session, *, job_id: UUID, document_id: UUID)
     resume_card_generation_stage.apply_async(
         args=[str(job_id), str(document_id)],
         kwargs={"expected_ai_round": snapshot["ai_provider_rounds"]},
-        countdown=90,
     )

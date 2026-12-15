@@ -173,7 +173,7 @@ def test_pause_records_round_and_latest_stage(
     with patch("app.workers.tasks.resume_card_generation_stage.apply_async") as schedule:
         _pause_for_ai_decision(session, job_id=job.id, document_id=document.id)
     schedule.assert_called_once_with(
-        args=[str(job.id), str(document.id)], kwargs={"expected_ai_round": 1}, countdown=90
+        args=[str(job.id), str(document.id)], kwargs={"expected_ai_round": 1}
     )
     session.refresh(job)
     session.refresh(first)
