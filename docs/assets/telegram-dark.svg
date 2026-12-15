@@ -1,66 +1,66 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 710" width="1280" height="710" role="img" aria-labelledby="title description"><title id="title">Telegram-бот: путь от сообщения до готовой карточки</title><desc id="description">Сообщение или файл поступает в чат, бот определяет задачу, проверяет файл, создаёт карточки и показывает понятные действия в чате.</desc>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;fill:#f0f3f8}.title{font-size:34px;font-weight:750}.step{font-size:19px;font-weight:750}.body{font-size:17px}.muted{fill:#bec9d7}.label{font-size:15px;font-weight:750;letter-spacing:1px}.button{font-size:17px;font-weight:700}</style>
 <text x="36" y="58" class="title" text-anchor="start">Telegram-бот: от сообщения до карточки</text>
-<path d="M36 78 H1244" stroke="#8190a3" opacity=".55"/>
+<path d="M36 78 H1244" stroke="#8e9db0" opacity=".55"/>
 <text x="36" y="118" class="label" text-anchor="start">1. ОТПРАВЬТЕ</text>
 <text x="350" y="118" class="label" text-anchor="start">2. БОТ РАЗБЕРЁТ</text>
 <text x="664" y="118" class="label" text-anchor="start">3. ОБРАБОТАЕТ</text>
 <text x="978" y="118" class="label" text-anchor="start">4. ОТВЕТИТ В ЧАТ</text>
-<rect x="36" y="142" width="266" height="110" rx="14" fill="#1c2a3b" stroke="#76a3d8" stroke-width="2"/>
+<rect x="36" y="142" width="266" height="110" rx="14" fill="#1c2a3b" stroke="#83ade0" stroke-width="2"/>
 <text x="54" y="179" class="step" text-anchor="start">Текст товара</text>
 <text x="54" y="208" class="body muted" text-anchor="start">Сообщение или подпись</text>
 <text x="54" y="231" class="body muted" text-anchor="start">к файлу / фото</text>
-<rect x="36" y="270" width="266" height="110" rx="14" fill="#222b35" stroke="#8190a3" stroke-width="2"/>
-<text x="54" y="307" class="step" text-anchor="start">Файл или фото</text>
-<text x="54" y="336" class="body muted" text-anchor="start">До 20 МиБ прямо в чат</text>
-<rect x="36" y="398" width="266" height="110" rx="14" fill="#222b35" stroke="#8190a3" stroke-width="2"/>
+<rect x="36" y="270" width="266" height="110" rx="14" fill="#222b35" stroke="#8e9db0" stroke-width="2"/>
+<text x="54" y="317" class="step" text-anchor="start">Файл или фото</text>
+<text x="54" y="346" class="body muted" text-anchor="start">До 20 МиБ прямо в чат</text>
+<rect x="36" y="398" width="266" height="110" rx="14" fill="#222b35" stroke="#8e9db0" stroke-width="2"/>
 <text x="54" y="435" class="step" text-anchor="start">Команды</text>
 <text x="54" y="464" class="body muted" text-anchor="start">/start · /help · /new</text>
 <text x="54" y="487" class="body muted" text-anchor="start">/status · /cancel</text>
-<rect x="350" y="142" width="266" height="110" rx="14" fill="#1c2a3b" stroke="#76a3d8" stroke-width="2"/>
-<text x="368" y="179" class="step" text-anchor="start">Это товар</text>
-<text x="368" y="208" class="body muted" text-anchor="start">Добавит данные в задачу</text>
-<rect x="350" y="270" width="266" height="110" rx="14" fill="#302a23" stroke="#d6aa59" stroke-width="2"/>
+<rect x="350" y="142" width="266" height="110" rx="14" fill="#1c2a3b" stroke="#83ade0" stroke-width="2"/>
+<text x="368" y="189" class="step" text-anchor="start">Это товар</text>
+<text x="368" y="218" class="body muted" text-anchor="start">Добавит данные в задачу</text>
+<rect x="350" y="270" width="266" height="110" rx="14" fill="#302a23" stroke="#e0b461" stroke-width="2"/>
 <text x="368" y="307" class="step" text-anchor="start">Нужна ясность</text>
 <text x="368" y="336" class="body muted" text-anchor="start">Спросит про цену, артикул</text>
 <text x="368" y="359" class="body muted" text-anchor="start">или другое поле</text>
-<rect x="350" y="398" width="266" height="110" rx="14" fill="#222b35" stroke="#8190a3" stroke-width="2"/>
+<rect x="350" y="398" width="266" height="110" rx="14" fill="#222b35" stroke="#8e9db0" stroke-width="2"/>
 <text x="368" y="435" class="step" text-anchor="start">Помощь или правка</text>
 <text x="368" y="464" class="body muted" text-anchor="start">Ответит в чате или</text>
 <text x="368" y="487" class="body muted" text-anchor="start">исправит карточку</text>
-<rect x="664" y="142" width="266" height="110" rx="14" fill="#302a23" stroke="#d6aa59" stroke-width="2"/>
+<rect x="664" y="142" width="266" height="110" rx="14" fill="#302a23" stroke="#e0b461" stroke-width="2"/>
 <text x="682" y="179" class="step" text-anchor="start">Проверка файла</text>
 <text x="682" y="208" class="body muted" text-anchor="start">Изоляция и проверка</text>
 <text x="682" y="231" class="body muted" text-anchor="start">на вирусы</text>
-<rect x="664" y="270" width="266" height="110" rx="14" fill="#1c2a3b" stroke="#76a3d8" stroke-width="2"/>
+<rect x="664" y="270" width="266" height="110" rx="14" fill="#1c2a3b" stroke="#83ade0" stroke-width="2"/>
 <text x="682" y="307" class="step" text-anchor="start">Создание карточек</text>
 <text x="682" y="336" class="body muted" text-anchor="start">Обработка задачи</text>
 <text x="682" y="359" class="body muted" text-anchor="start">и отслеживание статуса</text>
-<rect x="978" y="142" width="266" height="110" rx="14" fill="#222b35" stroke="#8190a3" stroke-width="2"/>
+<rect x="978" y="142" width="266" height="110" rx="14" fill="#222b35" stroke="#8e9db0" stroke-width="2"/>
 <text x="996" y="179" class="step" text-anchor="start">Статус задачи</text>
-<text x="996" y="208" class="body muted" text-anchor="start">Всегда последнее сообщение</text>
-<text x="996" y="231" class="body muted" text-anchor="start">во время обработки</text>
-<rect x="978" y="270" width="266" height="110" rx="14" fill="#302a23" stroke="#d6aa59" stroke-width="2"/>
-<text x="996" y="307" class="step" text-anchor="start">Вопросы</text>
-<text x="996" y="336" class="body muted" text-anchor="start">Фото и кнопки для ответа</text>
-<rect x="978" y="398" width="266" height="110" rx="14" fill="#1b332a" stroke="#5cb99b" stroke-width="2"/>
-<text x="996" y="435" class="step" text-anchor="start">Готовые карточки</text>
-<text x="996" y="464" class="body muted" text-anchor="start">Фото, действия и экспорт</text>
-<path d="M302 326 H339" stroke="#8190a3" stroke-width="3" fill="none"/><path d="M338 319 L350 326 L338 333Z" fill="#8190a3"/>
-<path d="M616 326 H653" stroke="#8190a3" stroke-width="3" fill="none"/><path d="M652 319 L664 326 L652 333Z" fill="#8190a3"/>
-<path d="M930 326 H967" stroke="#8190a3" stroke-width="3" fill="none"/><path d="M966 319 L978 326 L966 333Z" fill="#8190a3"/>
-<path d="M36 540 H1244" stroke="#8190a3" stroke-width="2" stroke-dasharray="7 7" opacity=".8"/><text x="36" y="563" class="label" text-anchor="start">ЧТО МОЖНО СДЕЛАТЬ В ЧАТЕ</text>
-<rect x="36" y="583" width="266" height="82" rx="14" fill="#302a23" stroke="#d6aa59" stroke-width="2"/>
-<text x="52" y="614" class="button" text-anchor="start">Ответить на вопрос</text>
-<text x="52" y="641" class="body muted" text-anchor="start">Обработка продолжится</text>
-<rect x="350" y="583" width="266" height="82" rx="14" fill="#1c2a3b" stroke="#76a3d8" stroke-width="2"/>
-<text x="366" y="614" class="button" text-anchor="start">Одобрить или отклонить</text>
-<text x="366" y="641" class="body muted" text-anchor="start">Открыть или опубликовать</text>
-<rect x="664" y="583" width="266" height="82" rx="14" fill="#222b35" stroke="#8190a3" stroke-width="2"/>
-<text x="680" y="614" class="button" text-anchor="start">Исправить карточку</text>
-<text x="680" y="641" class="body muted" text-anchor="start">Название, цена, описание</text>
-<rect x="978" y="583" width="266" height="82" rx="14" fill="#1b332a" stroke="#5cb99b" stroke-width="2"/>
-<text x="994" y="614" class="button" text-anchor="start">Экспортировать</text>
-<text x="994" y="641" class="body muted" text-anchor="start">Скачать JSON или CSV</text>
+<text x="996" y="208" class="body muted" text-anchor="start">Последнее сообщение чата</text>
+<text x="996" y="231" class="body muted" text-anchor="start">пока идёт обработка</text>
+<rect x="978" y="270" width="266" height="110" rx="14" fill="#302a23" stroke="#e0b461" stroke-width="2"/>
+<text x="996" y="317" class="step" text-anchor="start">Вопросы</text>
+<text x="996" y="346" class="body muted" text-anchor="start">Фото и кнопки для ответа</text>
+<rect x="978" y="398" width="266" height="110" rx="14" fill="#1b332a" stroke="#69c4a4" stroke-width="2"/>
+<text x="996" y="445" class="step" text-anchor="start">Готовые карточки</text>
+<text x="996" y="474" class="body muted" text-anchor="start">Фото, действия и экспорт</text>
+<path d="M302 326 H339" stroke="#8e9db0" stroke-width="3" fill="none"/><path d="M338 319 L350 326 L338 333Z" fill="#8e9db0"/>
+<path d="M616 326 H653" stroke="#8e9db0" stroke-width="3" fill="none"/><path d="M652 319 L664 326 L652 333Z" fill="#8e9db0"/>
+<path d="M930 326 H967" stroke="#8e9db0" stroke-width="3" fill="none"/><path d="M966 319 L978 326 L966 333Z" fill="#8e9db0"/>
+<path d="M36 540 H1244" stroke="#8e9db0" stroke-width="2" stroke-dasharray="7 7" opacity=".8"/><text x="36" y="563" class="label" text-anchor="start">ЧТО МОЖНО СДЕЛАТЬ В ЧАТЕ</text>
+<rect x="36" y="583" width="266" height="82" rx="14" fill="#302a23" stroke="#e0b461" stroke-width="2"/>
+<text x="52" y="616" class="button" text-anchor="start">Ответить на вопрос</text>
+<text x="52" y="643" class="body muted" text-anchor="start">Обработка продолжится</text>
+<rect x="350" y="583" width="266" height="82" rx="14" fill="#1c2a3b" stroke="#83ade0" stroke-width="2"/>
+<text x="366" y="616" class="button" text-anchor="start">Одобрить или отклонить</text>
+<text x="366" y="643" class="body muted" text-anchor="start">Открыть или опубликовать</text>
+<rect x="664" y="583" width="266" height="82" rx="14" fill="#222b35" stroke="#8e9db0" stroke-width="2"/>
+<text x="680" y="616" class="button" text-anchor="start">Исправить карточку</text>
+<text x="680" y="643" class="body muted" text-anchor="start">Название, цена, описание</text>
+<rect x="978" y="583" width="266" height="82" rx="14" fill="#1b332a" stroke="#69c4a4" stroke-width="2"/>
+<text x="994" y="616" class="button" text-anchor="start">Экспортировать</text>
+<text x="994" y="643" class="body muted" text-anchor="start">Скачать JSON или CSV</text>
 <text x="36" y="694" class="body muted" text-anchor="start">Большой файл: загрузите через Mini App. Готовую карточку можно открыть в приложении или магазине.</text>
 </svg>
