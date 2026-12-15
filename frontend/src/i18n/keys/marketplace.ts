@@ -97,7 +97,7 @@ export const marketplaceKeys = {
     'zh-CN': '商品卡片已准备好发布到商店',
   },
   marketReadinessBlocked: {
-    ru: 'Перед публикацией нужно исправить замечания',
+    ru: 'Перед публикацией нужно исправить',
     en: 'Resolve issues before publishing',
     'zh-CN': '发布前请先解决以下问题',
   },
