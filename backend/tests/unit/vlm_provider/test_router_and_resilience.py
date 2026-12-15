@@ -207,7 +207,7 @@ def test_resilient_vision_router_priority_fallback_cooldown_and_auto_free() -> N
             "openrouter:vendor/free-vision:free",
             "openrouter:openrouter/free",
         ]
-        # На следующем вызове упавшие модели в cooldown, поэтому роутер сразу бьёт в openrouter/free
+        # Упавшие free не half-open; успешный openrouter/free остаётся доступным.
         call_sequence.clear()
         items_second = router.extract_products_from_image(b"\xff\xd8\xff\xe0")
         assert items_second == [{"title": "Auto Sofa"}]

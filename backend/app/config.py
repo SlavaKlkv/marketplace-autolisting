@@ -132,8 +132,11 @@ class Settings(BaseSettings):
         "gemini:gemini-4-hydrogen"
     )
     openrouter_discover_free: bool = True
+    openrouter_discover_free_limit: int = Field(default=3, ge=0)
     openrouter_models_cache_seconds: int = Field(default=900, ge=60)
     openrouter_auto_free_fallback: bool = True
+    openrouter_auto_free_attempts: int = Field(default=1, ge=0)
+    openrouter_free_timeout_seconds: float = Field(default=30.0, gt=0)
     llm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
     llm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
     llm_request_timeout_seconds: float = Field(default=60.0, gt=0)
