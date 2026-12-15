@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { MarketplaceReadinessIssue, MarketplaceReadinessReport } from '../../api/marketplace';
 import { marketplaceUniqueIssues, readinessBannerTone } from '../../utils/marketplaceReadiness';
-import { STATUS_BANNER_SHORT_MS, StatusBanner } from '../StatusBanner';
+import { STATUS_BANNER_SHORT_MS, StatusBanner, type StatusBannerTone } from '../StatusBanner';
 
 interface MarketplaceReadinessBannerProps {
   report: MarketplaceReadinessReport;
@@ -45,7 +45,9 @@ export function MarketplaceReadinessIssueList({
 
 /**
  * Баннер готовности карточки к публикации в магазин.
- * Блокирующие замечания остаются на экране; успех скрывается сам.
+ * Результат проверки автоскрывается (включая блокирующие замечания магазина),
+ * чтобы баннер не «залипал» на экране; красный error закрывается только вручную,
+ * поэтому blocked-отчёт показываем как warning.
  * Дубли общей готовности карточки не перечисляем — только уникальное для магазина.
  */
 export function MarketplaceReadinessBanner({ report }: MarketplaceReadinessBannerProps) {
@@ -54,8 +56,9 @@ export function MarketplaceReadinessBanner({ report }: MarketplaceReadinessBanne
   const blocked = !report.ready;
   const uniqueIssues = marketplaceUniqueIssues(report.issues);
   const duplicatesOnly = blocked && uniqueIssues.length === 0;
-  // Дубли общей готовности — короткий warning (error не автоскрывается).
-  const bannerTone = duplicatesOnly ? 'warning' : tone;
+  const hasUniqueIssues = blocked && uniqueIssues.length > 0;
+  // error не автоскрывается — blocked-отчёт с замечаниями показываем как warning.
+  const bannerTone: StatusBannerTone = tone === 'error' ? 'warning' : tone;
 
   return (
     <StatusBanner
@@ -67,12 +70,10 @@ export function MarketplaceReadinessBanner({ report }: MarketplaceReadinessBanne
             ? t('marketReadinessBlocked')
             : t('marketReadinessReady')
       }
-      durationMs={blocked && !duplicatesOnly ? null : STATUS_BANNER_SHORT_MS}
+      durationMs={STATUS_BANNER_SHORT_MS}
       resetKey={`${report.ready}-${report.issues.map((i) => i.code).join('|')}`}
     >
-      {blocked && uniqueIssues.length > 0 ? (
-        <MarketplaceReadinessIssueList issues={uniqueIssues} />
-      ) : null}
+      {hasUniqueIssues ? <MarketplaceReadinessIssueList issues={uniqueIssues} /> : null}
     </StatusBanner>
   );
 }
