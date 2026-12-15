@@ -22,7 +22,7 @@
   /* Размеры контролов шапки: роли — главный акцент, утилиты и этапы — чуть компактнее */
   --mp-shell-ctrl-border: 1px;
   --mp-shell-ctrl-pad: calc(3px * var(--mantine-scale, 1));
-  --mp-shell-ctrl-inner: calc(22px * var(--mantine-scale, 1));
+  --mp-shell-ctrl-inner: calc(26px * var(--mantine-scale, 1));
   --mp-shell-ctrl-h: calc(
     var(--mp-shell-ctrl-pad) * 2 + var(--mp-shell-ctrl-inner) + var(--mp-shell-ctrl-border) * 2
   );
