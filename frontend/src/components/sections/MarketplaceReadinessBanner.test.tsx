@@ -1,8 +1,9 @@
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MarketplaceReadinessReport } from '../../api/marketplace';
 import { renderWithProviders } from '../../test-utils';
+import { STATUS_BANNER_SHORT_MS } from '../StatusBanner';
 import { MarketplaceReadinessBanner } from './MarketplaceReadinessBanner';
 
 const blockedDuplicatesOnly: MarketplaceReadinessReport = {
@@ -46,6 +47,14 @@ const blockedWithUnique: MarketplaceReadinessReport = {
 };
 
 describe('MarketplaceReadinessBanner', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('при дублях общей готовности — короткий текст без кодов и списка', () => {
     renderWithProviders(<MarketplaceReadinessBanner report={blockedDuplicatesOnly} />);
 
@@ -63,7 +72,8 @@ describe('MarketplaceReadinessBanner', () => {
   it('показывает только marketplace-уникальные замечания без кодов', () => {
     renderWithProviders(<MarketplaceReadinessBanner report={blockedWithUnique} />);
 
-    const banner = screen.getByRole('alert');
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveAttribute('data-tone', 'warning');
     expect(banner).toHaveTextContent('Валюта карточки USD не совпадает с валютой магазина RUB.');
     expect(banner).not.toHaveTextContent('Карточка ещё не одобрена.');
     expect(banner).not.toHaveTextContent('CURRENCY_MISMATCH');
@@ -86,5 +96,22 @@ describe('MarketplaceReadinessBanner', () => {
     expect(banner).toHaveAttribute('data-tone', 'success');
     expect(banner).toHaveTextContent('Карточка готова к публикации в магазин');
     expect(banner.querySelector('.mp-readiness-issue')).toBeNull();
+  });
+
+  it('автоскрывает результат проверки (ready, дубли и блокирующие замечания)', () => {
+    const cases: MarketplaceReadinessReport[] = [
+      { ready: true, issues: [], computed_fingerprint: 'abc', checked_remote: true },
+      blockedDuplicatesOnly,
+      blockedWithUnique,
+    ];
+    for (const report of cases) {
+      const { unmount } = renderWithProviders(<MarketplaceReadinessBanner report={report} />);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(STATUS_BANNER_SHORT_MS);
+      });
+      expect(screen.queryByRole('status')).toBeNull();
+      unmount();
+    }
   });
 });
