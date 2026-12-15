@@ -72,3 +72,42 @@ def test_standalone_photo_prompt_forbids_scene_caption() -> None:
     assert "marketplace product copy" in prompt
     assert "white backdrop" in prompt
     assert "letter b" in prompt
+
+
+def test_short_caption_becomes_description_hint() -> None:
+    plan = plan_caption_text("Наушники Beats Studio")
+    assert plan.disposition == CaptionDisposition.APPLY_HINTS
+    assert plan.hints.description == "Наушники Beats Studio"
+
+
+def test_ignore_tiny_noise_caption() -> None:
+    plan = plan_caption_text("ок")
+    assert plan.disposition == CaptionDisposition.IGNORE
+
+
+def test_product_listing_disposition_for_rich_caption() -> None:
+    text = (
+        "Продаём партию светильников настольных.\n"
+        "Материал металл, цвет чёрный.\n"
+        "Габариты 20x20x40, бренд LocalBrand, наличие по запросу."
+    )
+    plan = plan_caption_text(text)
+    assert plan.disposition in {
+        CaptionDisposition.PRODUCT_LISTING,
+        CaptionDisposition.CLARIFY_PRODUCT_LISTING,
+    }
+
+
+def test_hints_snapshot_roundtrip_and_merge() -> None:
+    from app.channels.chat_field_hints import ChatFieldHints, hints_from_snapshot, merge_hint_snapshots
+
+    hints = ChatFieldHints(price_amount="100", currency="USD", sku="A-1")
+    snap = hints.to_snapshot()
+    restored = hints_from_snapshot(snap)
+    assert restored is not None
+    assert restored.price_amount == "100"
+    assert restored.sku == "A-1"
+    merged = merge_hint_snapshots({"price_amount": "1"}, {"sku": "Z"}, None)
+    assert merged == {"price_amount": "1", "sku": "Z"}
+    assert hints_from_snapshot({}) is None
+    assert hints_from_snapshot("bad") is None
