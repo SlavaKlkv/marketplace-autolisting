@@ -212,6 +212,8 @@ def extract_rows_via_vlm(
             commit_progress=commit_progress,
         )
 
+    # Контроль cancel до старта таймера: Redis/сокеты тоже читают time.monotonic.
+    _check_vlm_controls(settings, job_id)
     started_at = time.monotonic()
     consecutive_failures = 0
     vlm_incomplete = False
@@ -219,7 +221,6 @@ def extract_rows_via_vlm(
 
     try:
         while True:
-            _check_vlm_controls(settings, job_id)
             batch_limit = effective_batch_limit(vlm, settings, sequential_only=sequential_only)
             batch: list[VlmTarget] = []
             for item in target_iter:
