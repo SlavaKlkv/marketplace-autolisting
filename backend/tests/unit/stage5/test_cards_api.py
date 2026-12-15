@@ -244,9 +244,26 @@ def test_clarification_endpoints(
         target_field="color",
         answer_options=["чёрный", "белый"],
     )
+    foreign_product = uuid4()
+    create_clarification(
+        session,
+        processing_job_id=job.id,
+        question_id="q-foreign-merge",
+        scope_type="product",
+        scope_entity_ids=[str(foreign_product), str(uuid4())],
+        question_text="Чужой merge?",
+        target_field="product_merge",
+        is_blocking=False,
+        answer_options=[
+            {"action": "merge", "label": "merge"},
+            {"action": "keep_separate", "label": "keep"},
+        ],
+    )
     session.commit()
     open_items = client.get("/api/v1/cards/clarifications", params={"job_id": str(job.id)}).json()
-    assert open_items[0]["question_id"] == "q-color" and open_items[0]["answer_options"] == ["чёрный", "белый"]
+    by_id = {item["question_id"]: item for item in open_items}
+    assert set(by_id) == {"q-color", "q-foreign-merge"}
+    assert by_id["q-color"]["answer_options"] == ["чёрный", "белый"]
     detail = client.get(f"/api/v1/cards/{card.card_id}").json()
     assert [c["question_id"] for c in detail["clarifications"]] == ["q-color"]
     assert {c["code"]: c["ok"] for c in detail["readiness"]["checks"]}["clarifications"] is False
