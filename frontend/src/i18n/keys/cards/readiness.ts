@@ -13,7 +13,7 @@ export const cardReadinessKeys = {
     'zh-CN': '可发布',
   },
   readinessBlocked: {
-    ru: 'Нужно доработать',
+    ru: 'Почти готово',
     en: 'Needs attention',
     'zh-CN': '需要完善',
   },
