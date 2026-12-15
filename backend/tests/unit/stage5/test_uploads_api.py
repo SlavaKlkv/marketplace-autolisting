@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 import pytest
@@ -107,6 +107,43 @@ def test_create_upload_session_and_complete(
     docs = session.query(SourceDocument).filter_by(processing_job_id=job.id).all()
     assert len(docs) == 1
     assert docs[0].content_sha256 == "a" * 64
+
+
+def test_complete_upload_idempotent_same_sha(
+    client: TestClient,
+    job: ProcessingJob,
+    session: Session,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Повтор complete с тем же content_sha256 возвращает существующий документ, без 500."""
+    first = client.post(
+        "/api/v1/uploads/complete",
+        json={
+            "job_id": str(job.id),
+            "object_key": "quarantine/job/sess-1/a.pdf",
+            "filename": "a.pdf",
+            "declared_mime_type": "application/pdf",
+            "expected_size_bytes": 12,
+        },
+    )
+    assert first.status_code == 200
+    first_id = first.json()["source_document_id"]
+
+    second = client.post(
+        "/api/v1/uploads/complete",
+        json={
+            "job_id": str(job.id),
+            "object_key": "quarantine/job/sess-2/a.pdf",
+            "filename": "a.pdf",
+            "declared_mime_type": "application/pdf",
+            "expected_size_bytes": 12,
+        },
+    )
+    assert second.status_code == 200
+    assert second.json()["source_document_id"] == first_id
+    docs = session.query(SourceDocument).filter_by(processing_job_id=job.id).all()
+    assert len(docs) == 1
+    assert docs[0].id == UUID(first_id)
 
 
 def test_create_upload_session_too_many_files(
