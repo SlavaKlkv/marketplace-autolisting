@@ -367,7 +367,6 @@ def generate_cards_for_job(
     # AI-resume / pause раньше мог оставить PROCESSING — UI тогда рисует этап 1.
     if job.workflow_status in {
         WorkflowStatus.PROCESSING.value,
-        WorkflowStatus.RUNNING.value,
         WorkflowStatus.MATCHING.value,
     }:
         job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
