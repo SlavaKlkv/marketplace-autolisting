@@ -303,3 +303,77 @@ def format_progress_status_html(*, percent: int | float | str, stage: str | None
         pct = 0
     label = human_stage_label(stage)
     return f"{pct}% · {escape_html(label)}"
+
+
+_INDETERMINATE_WORKFLOWS = frozenset({"MATCHING", "WEB_ENRICHMENT"})
+_CARD_PROGRESS_WORKFLOWS = frozenset({"GENERATING_CARDS", "AWAITING_AI_DECISION"})
+
+
+def telegram_status_heading(workflow_status: str | None) -> str:
+    """Заголовок status-сообщения по этапу пайплайна (как шапка Mini App)."""
+    status = (workflow_status or "").strip().upper()
+    if status in _CARD_PROGRESS_WORKFLOWS:
+        return "Собираю карточку…"
+    if status == "MATCHING":
+        return "Сопоставляю товары…"
+    if status == "WEB_ENRICHMENT":
+        return "Обогащаю данные…"
+    if status == "RETRYING_FILES":
+        return "Повторяю файлы…"
+    if status in {"SCANNING", "PROCESSING", "PENDING", "RUNNING"}:
+        return "Обрабатываю файлы…"
+    if status == "AWAITING_CLARIFICATION":
+        return "Нужно уточнение…"
+    if status == "PAUSED":
+        return "Пауза…"
+    return "Собираю карточку…"
+
+
+def format_telegram_job_progress_html(
+    *,
+    workflow_status: str,
+    percent: int | float | str,
+    current_stage: str | None,
+    cards_total: int = 0,
+    cards_expected: int = 0,
+    files_done: int = 0,
+    files_total: int = 0,
+    retry_files_done: int = 0,
+    retry_files_total: int = 0,
+) -> str:
+    """Прогресс для чата: та же семантика, что у Mini App JobProgressHeader.
+
+    Backend для MATCHING/GENERATING_CARDS отдаёт percent=100 (файловый пайплайн
+    завершён). Mini App пересчитывает создание карточек по cards_total/expected и
+    прячет бар на MATCHING — здесь зеркалим это в текст статус-сообщения.
+    """
+    status = (workflow_status or "").strip().upper()
+    try:
+        raw_percent = int(percent)
+    except TypeError, ValueError:
+        raw_percent = 0
+
+    if status in _CARD_PROGRESS_WORKFLOWS:
+        label = human_stage_label("GENERATING_CARDS")
+        if cards_expected > 0:
+            pct = min(100, max(0, round(100 * cards_total / cards_expected)))
+            return (
+                f"{pct}% · {escape_html(label)}\n"
+                f"<code>{cards_total}/{cards_expected}</code>"
+            )
+        return f"… · {escape_html(label)}"
+
+    if status in _INDETERMINATE_WORKFLOWS:
+        return f"… · {escape_html(human_stage_label(status))}"
+
+    if status == "RETRYING_FILES":
+        line = f"{raw_percent}% · {escape_html(human_stage_label(status))}"
+        if retry_files_total > 0:
+            line += f"\nфайлы {retry_files_done}/{retry_files_total}"
+        return line
+
+    stage_key = current_stage or status
+    line = f"{raw_percent}% · {escape_html(human_stage_label(stage_key))}"
+    if status in {"PROCESSING", "SCANNING"} and files_total > 0:
+        line += f"\nфайлы {files_done}/{files_total}"
+    return line

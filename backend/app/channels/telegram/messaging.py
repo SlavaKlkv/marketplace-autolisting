@@ -17,7 +17,11 @@ from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import callback_message, require_bot, update_id, user_id
 from app.channels.telegram._helpers import typing as send_typing
 from app.channels.telegram.constants import logger
-from app.channels.telegram_format import escape_html, format_progress_status_html
+from app.channels.telegram_format import (
+    escape_html,
+    format_telegram_job_progress_html,
+    telegram_status_heading,
+)
 from app.channels.telegram_keyboards import (
     card_actions_keyboard,
     cards_list_keyboard,
@@ -182,7 +186,13 @@ class TelegramMessaging:
                 return {
                     "workflow": job.workflow_status,
                     "percent": progress.percent,
-                    "stage": progress.current_stage or job.workflow_status,
+                    "stage": progress.current_stage,
+                    "cards_total": progress.cards_total,
+                    "cards_expected": progress.cards_expected,
+                    "files_done": progress.files_done,
+                    "files_total": progress.files_total,
+                    "retry_files_done": progress.retry_files_done,
+                    "retry_files_total": progress.retry_files_total,
                     "message_id": snap.get("telegram_status_message_id"),
                     "is_ready": job.workflow_status in terminal,
                 }
@@ -228,8 +238,18 @@ class TelegramMessaging:
                     chat_id=chat_id,
                     message_id=int(msg_id),
                     text=(
-                        f"<i>Собираю карточку…</i>\n"
-                        f"{format_progress_status_html(percent=state['percent'], stage=state['stage'])}"
+                        f"<i>{escape_html(telegram_status_heading(str(state['workflow'])))}</i>\n"
+                        f"{format_telegram_job_progress_html(
+                            workflow_status=str(state['workflow']),
+                            percent=state['percent'],
+                            current_stage=state.get('stage'),
+                            cards_total=int(state.get('cards_total') or 0),
+                            cards_expected=int(state.get('cards_expected') or 0),
+                            files_done=int(state.get('files_done') or 0),
+                            files_total=int(state.get('files_total') or 0),
+                            retry_files_done=int(state.get('retry_files_done') or 0),
+                            retry_files_total=int(state.get('retry_files_total') or 0),
+                        )}"
                     ),
                     reply_markup=status_cancel_keyboard(short_job_id(job_id)),
                 )
