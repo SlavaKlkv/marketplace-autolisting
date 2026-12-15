@@ -263,7 +263,7 @@ def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
         return None
     try:
         coords = [int(round(float(v))) for v in raw_box]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     ymin, xmin, ymax, xmax = (max(0, min(1000, c)) for c in coords)
     if ymax <= ymin or xmax <= xmin:

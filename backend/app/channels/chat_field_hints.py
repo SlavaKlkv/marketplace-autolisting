@@ -16,6 +16,8 @@ def is_bare_number_token(text: str | None) -> bool:
     """True для короткого числа вроде «23000» без подписи цены/артикула."""
     cleaned = " ".join((text or "").split()).strip()
     return bool(cleaned) and _BARE_NUMBER_RE.fullmatch(cleaned) is not None
+
+
 _PRICE_LABELED_RE = re.compile(
     r"(?:^|\b)(?:цена|price|стоимость|cost)\s*[:#\-]?\s*"
     r"(?P<amount>\d[\d\s.,]*)"

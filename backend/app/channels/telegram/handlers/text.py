@@ -101,8 +101,7 @@ def register_text_handlers(
             )
             await send_html(
                 message,
-                f"<code>{escape_html(plan.ambiguous_token or text)}</code>\n"
-                "Это цена, артикул или не учитывать?",
+                f"<code>{escape_html(plan.ambiguous_token or text)}</code>\nЭто цена, артикул или не учитывать?",
                 reply_markup=field_role_keyboard(token),
             )
             return
@@ -124,9 +123,7 @@ def register_text_handlers(
         if intent == TextIntent.AMBIGUOUS:
             # Короткая явная цена/SKU без фото — тоже уточняем роль, а не «это описание товара?».
             plan = plan_caption_text(text, default_currency=settings.woocommerce_currency or "RUB")
-            if plan.disposition.value == "apply_hints" and (
-                plan.hints.price_amount or plan.hints.sku
-            ):
+            if plan.disposition.value == "apply_hints" and (plan.hints.price_amount or plan.hints.sku):
                 # Явная цена/SKU: без вопроса «описание товара?»; в карточку или в pending.
                 if ctx.active_card_id:
                     card_id = ctx.active_card_id
