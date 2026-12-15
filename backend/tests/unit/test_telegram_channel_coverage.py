@@ -126,13 +126,24 @@ def test_keyboards_and_webapp_url() -> None:
 def test_ensure_telegram_width_pads_short_html() -> None:
     short = "<b>111111</b>\nSKU: <code>111111</code>\nСтатус: На проверке\n\n<i>без описания</i>"
     padded = ensure_telegram_width(short)
-    assert padded.startswith(short)
-    # Подложка в той же последней строке — без отдельной пустой строки под контентом.
+    # Подложка на самой длинной строке — без отдельной пустой строки и без pad на коротком хвосте.
     assert "\n\u2007" not in padded
     assert "\u2007" in padded
+    assert "Статус: На проверке\u200b" in padded
+    assert padded.endswith("<i>без описания</i>")
     assert ensure_telegram_width(padded) == padded
     long_line = "<b>" + ("Товар " * 12).strip() + "</b>"
     assert ensure_telegram_width(long_line) == long_line
+
+
+def test_ensure_telegram_width_pads_longest_line_not_short_tail() -> None:
+    """Короткий хвост «0/1» не должен получать pad — иначе перенос даёт пустой низ."""
+    status = "<i>Собираю карточку…</i>\n0% · Создание карточек\n<code>0/1</code>"
+    padded = ensure_telegram_width(status)
+    assert padded.endswith("</code>")
+    assert "\u2007" in padded
+    assert "Создание карточек\u200b" in padded
+    assert "\u2007" not in padded.split("\n")[-1]
 
 
 def test_pagination_clamp_and_many_pages() -> None:

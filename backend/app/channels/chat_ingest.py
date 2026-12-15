@@ -60,9 +60,10 @@ def ingest_text_as_document(
         data=data,
         content_type="text/plain",
     )
-    # Снимок статуса для notifier
+    # Снимок статуса для notifier: вид входа влияет на подписи в чате.
     snap = dict(job.settings_snapshot or {})
     snap["telegram_chat_ingest"] = True
+    snap["telegram_ingest_kind"] = "text"
     job.settings_snapshot = snap
     session.flush()
     return finalize_quarantine_object(
@@ -97,6 +98,11 @@ def ingest_file_bytes(
         data=data,
         content_type=content_type or "application/octet-stream",
     )
+    snap = dict(job.settings_snapshot or {})
+    snap["telegram_chat_ingest"] = True
+    snap["telegram_ingest_kind"] = "file"
+    job.settings_snapshot = snap
+    session.flush()
     return finalize_quarantine_object(
         session,
         settings,
