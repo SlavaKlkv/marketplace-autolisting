@@ -37,4 +37,19 @@ export const cardClarificationKeys = {
     en: 'Request applied — card updated',
     'zh-CN': '修改已应用 — 商品卡已更新',
   },
+  clarificationAnswerSent: {
+    ru: 'Ответ принят',
+    en: 'Answer saved',
+    'zh-CN': '回答已保存',
+  },
+  clarificationMerged: {
+    ru: 'Товары объединены',
+    en: 'Products merged',
+    'zh-CN': '商品已合并',
+  },
+  clarificationKeptSeparate: {
+    ru: 'Товары оставлены разными',
+    en: 'Products kept separate',
+    'zh-CN': '商品保持独立',
+  },
 } satisfies LocaleDictionary;

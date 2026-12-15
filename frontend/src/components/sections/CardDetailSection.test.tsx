@@ -740,6 +740,7 @@ describe('CardDetailSection', () => {
         question_version: 1,
       }),
     );
+    expect(onCardAction).toHaveBeenCalledWith(expect.any(Function), 'Товары объединены');
   });
 
   it('ставит регенерацию текста и историю сразу после описания, до характеристик', () => {

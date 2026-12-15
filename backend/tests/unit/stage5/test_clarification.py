@@ -9,10 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
-from app.models import FieldEvidence, ProcessingJob, UserClarification
-from app.schemas.enums import ClarificationStatus
+from app.models import FieldEvidence, ProcessingJob, Product, UserClarification
+from app.schemas.enums import ClarificationStatus, ProductEntityRole
 from app.services.clarification import (
     answer_clarification,
+    clarifications_relevant_to_card,
     create_clarification,
     get_clarification,
     list_clarifications,
@@ -121,3 +122,138 @@ def test_non_blocking_and_multiple_questions(session: Session, job: ProcessingJo
     assert resolve_clarification(session, "opt").id == optional.id
     open_items = list_clarifications(session, job.id, ClarificationStatus.RESOLVED)
     assert {item.question_id for item in open_items} == {"b1", "b2", "opt"}
+
+
+def test_clarifications_relevant_to_card_filters_foreign_merges(session: Session, job: ProcessingJob) -> None:
+    card_id = uuid4()
+    product_a = uuid4()
+    product_b = uuid4()
+    product_c = uuid4()
+    own = _create(
+        session,
+        job,
+        "merge-own",
+        target_field="product_merge",
+        scope_type="product",
+        scope_entity_ids=[str(product_a), str(product_b)],
+        is_blocking=False,
+        question_text="Свои товары?",
+        answer_options=[{"action": "merge", "label": "merge"}, {"action": "keep_separate", "label": "keep"}],
+    )
+    foreign = _create(
+        session,
+        job,
+        "merge-foreign",
+        target_field="product_merge",
+        scope_type="product",
+        scope_entity_ids=[str(product_b), str(product_c)],
+        is_blocking=False,
+        question_text="Чужие товары?",
+        answer_options=[{"action": "merge", "label": "merge"}, {"action": "keep_separate", "label": "keep"}],
+    )
+    unscoped = _create(session, job, "color", target_field="color", is_blocking=False)
+    media = _create(
+        session,
+        job,
+        "media-q",
+        scope_type="media",
+        scope_entity_ids=[str(uuid4())],
+        target_field="media",
+        is_blocking=False,
+        question_text="Куда фото?",
+    )
+    relevant = clarifications_relevant_to_card(
+        [own, foreign, unscoped, media],
+        card_id=card_id,
+        product_id=product_a,
+    )
+    assert {item.question_id for item in relevant} == {"merge-own", "color", "media-q"}
+
+
+def test_resolve_missing_merge_products_closes_without_error(session: Session, job: ProcessingJob) -> None:
+    left_id = uuid4()
+    right_id = uuid4()
+    _create(
+        session,
+        job,
+        "merge-gone",
+        target_field="product_merge",
+        scope_type="product",
+        scope_entity_ids=[str(left_id), str(right_id)],
+        is_blocking=False,
+        question_text="Слить?",
+        answer_options=[
+            {"action": "merge", "label": "merge"},
+            {"action": "keep_separate", "label": "keep"},
+        ],
+    )
+    answer_clarification(session, "merge-gone", answer_text="merge")
+    resolved = resolve_clarification(session, "merge-gone")
+    assert resolved.status == "RESOLVED"
+
+
+def test_resolve_merge_obsoletes_related_open_questions(session: Session, job: ProcessingJob) -> None:
+    left = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="A",
+        title_normalized="a",
+        attributes={},
+        source_metadata_raw={},
+    )
+    mid = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="B",
+        title_normalized="b",
+        attributes={},
+        source_metadata_raw={},
+    )
+    right = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        title_raw="C",
+        title_normalized="c",
+        attributes={},
+        source_metadata_raw={},
+    )
+    session.add_all([left, mid, right])
+    session.flush()
+    _create(
+        session,
+        job,
+        "merge-ab",
+        target_field="product_merge",
+        scope_type="product",
+        scope_entity_ids=[str(left.id), str(mid.id)],
+        is_blocking=False,
+        question_text="A+B?",
+        answer_options=[
+            {
+                "action": "merge",
+                "label": "merge",
+                "target_product_id": str(left.id),
+                "duplicate_product_id": str(mid.id),
+            },
+            {"action": "keep_separate", "label": "keep"},
+        ],
+    )
+    _create(
+        session,
+        job,
+        "merge-bc",
+        target_field="product_merge",
+        scope_type="product",
+        scope_entity_ids=[str(mid.id), str(right.id)],
+        is_blocking=False,
+        question_text="B+C?",
+        answer_options=[
+            {"action": "merge", "label": "merge"},
+            {"action": "keep_separate", "label": "keep"},
+        ],
+    )
+    answer_clarification(session, "merge-ab", answer_text="merge")
+    resolve_clarification(session, "merge-ab")
+    assert get_clarification(session, "merge-ab").status == "RESOLVED"
+    assert get_clarification(session, "merge-bc").status == "RESOLVED"
+    assert session.get(Product, mid.id) is None
