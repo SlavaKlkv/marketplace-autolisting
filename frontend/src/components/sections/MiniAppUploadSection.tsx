@@ -11,7 +11,7 @@ import {
   Textarea,
   Title,
 } from '@mantine/core';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
@@ -60,9 +60,9 @@ function fileKey(file: File, index: number): string {
   return `${file.name}-${file.size}-${file.lastModified}-${index}`;
 }
 
-/** Идентичность для защиты от дублей в списке: имя + размер (как в UI). */
+/** Идентичность для защиты от дублей в списке: имя (без регистра) + размер. */
 function fileIdentity(file: File): string {
-  return `${file.name}\0${file.size}`;
+  return `${file.name.toLowerCase()}\0${file.size}`;
 }
 
 export function MiniAppUploadSection({
@@ -88,6 +88,9 @@ export function MiniAppUploadSection({
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
   const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
   const acceptAttr = sourceFormatsAcceptAttribute(formats);
+  // Актуальный список без stale closure: быстрые повторные add не видят устаревший `files`.
+  const filesRef = useRef(files);
+  filesRef.current = files;
 
   const appendFiles = useCallback(
     (incoming: File[]) => {
@@ -101,7 +104,8 @@ export function MiniAppUploadSection({
         setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
       }
 
-      const known = new Set(files.map(fileIdentity));
+      const current = filesRef.current;
+      const known = new Set(current.map(fileIdentity));
       const uniqueAccepted: File[] = [];
       const duplicates: string[] = [];
       for (const file of accepted) {
@@ -114,13 +118,15 @@ export function MiniAppUploadSection({
         uniqueAccepted.push(file);
       }
       if (duplicates.length > 0) {
-        setDuplicateFiles((current) => [...current, ...duplicates]);
+        setDuplicateFiles((currentDuplicates) => [...currentDuplicates, ...duplicates]);
       }
       if (uniqueAccepted.length > 0) {
-        onFilesChange([...files, ...uniqueAccepted]);
+        const next = [...current, ...uniqueAccepted];
+        filesRef.current = next;
+        onFilesChange(next);
       }
     },
-    [files, formats, onFilesChange],
+    [formats, onFilesChange],
   );
 
   const {

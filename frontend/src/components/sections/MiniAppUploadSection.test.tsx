@@ -160,6 +160,38 @@ describe('MiniAppUploadSection', () => {
     );
   });
 
+  it('считает дублем то же имя без учёта регистра и не даёт гонке stale props', () => {
+    const onFilesChange = vi.fn();
+    const first = new File(['a'], 'Photo.JPG', { type: 'image/jpeg' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['JPEG']}
+        limits={limits}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText('Каталог или прайс-лист');
+    fireEvent.change(input, { target: { files: [first] } });
+    expect(onFilesChange).toHaveBeenCalledWith([first]);
+
+    // Второй вызов до rerender с обновлённым props.files — ref уже знает первый файл.
+    const again = new File(['a'], 'photo.jpg', { type: 'image/jpeg' });
+    fireEvent.change(input, { target: { files: [again] } });
+    expect(onFilesChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('photo.jpg');
+  });
+
   it('внутри одной порции оставляет только первый файл-дубликат', () => {
     const onFilesChange = vi.fn();
     const first = new File(['same'], 'dup.webp', { type: 'image/webp' });
