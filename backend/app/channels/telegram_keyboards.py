@@ -52,7 +52,7 @@ def webapp_url(
 def main_reply_keyboard() -> ReplyKeyboardMarkup:
     """Постоянная Reply-клавиатура: новая задача и статус (без Mini App).
 
-    Вход в Mini App — через Menu Button «Открыть» и контекстные inline-кнопки
+    Вход в Mini App — через Menu Button «App» и контекстные inline-кнопки
     в сообщениях (карточка / загрузка), а не дублем в нижнем меню.
     """
     rows: list[list[KeyboardButton]] = [
