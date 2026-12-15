@@ -551,6 +551,8 @@ describe('CardDetailSection', () => {
       'data-active',
       'true',
     );
+    // Выбор миниатюры сохраняется, но фокус с большой превью снимается.
+    expect(screen.getByRole('button', { name: 'Открыть увеличенный просмотр' })).not.toHaveFocus();
   });
   it('пагинирует review_items и clarifications по 5 элементов', () => {
     const richCard: CardDetail = {

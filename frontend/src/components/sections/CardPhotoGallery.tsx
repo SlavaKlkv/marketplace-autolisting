@@ -153,8 +153,16 @@ export function CardPhotoGallery({
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown, true);
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      // Не возвращаем фокус на большую превью: после закрытия lightbox
+      // иначе остаётся видимый outline на зоне фото.
+      if (
+        previousFocus instanceof HTMLElement &&
+        previousFocus.isConnected &&
+        !previousFocus.classList.contains('mp-photo-zone')
+      ) {
         previousFocus.focus();
+      } else if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
       }
     };
   }, [lightboxOpen, selectByOffset]);
