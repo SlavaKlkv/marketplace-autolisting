@@ -7,7 +7,10 @@ import {
   type MarketplaceStatus,
 } from '../../api/client';
 import { getPublicationStatusMeta } from '../../utils/statusLabels';
-import { STATUS_BANNER_EXTENDED_MS, STATUS_BANNER_SHORT_MS, StatusBanner } from '../StatusBanner';
+import {
+  MarketplaceReadinessBanner,
+  MarketplaceReadinessIssueList,
+} from './MarketplaceReadinessBanner';
 
 interface CardMarketplacePanelProps {
   isApproved: boolean;
@@ -117,28 +120,7 @@ export function CardMarketplacePanel({
         ) : null}
       </Group>
 
-      {marketplaceReadiness ? (
-        <StatusBanner
-          tone={marketplaceReadiness.ready ? 'success' : 'warning'}
-          title={
-            marketplaceReadiness.ready ? t('marketReadinessReady') : t('marketReadinessBlocked')
-          }
-          durationMs={
-            marketplaceReadiness.ready ? STATUS_BANNER_SHORT_MS : STATUS_BANNER_EXTENDED_MS
-          }
-          resetKey={`${marketplaceReadiness.ready}-${marketplaceReadiness.issues.length}`}
-        >
-          {marketplaceReadiness.issues.length > 0 ? (
-            <Stack gap={4} mah={160} style={{ overflowY: 'auto' }}>
-              {marketplaceReadiness.issues.map((issue, idx) => (
-                <Text key={`${issue.code}-${idx}`} size="xs">
-                  [{issue.code}] {issue.message}
-                </Text>
-              ))}
-            </Stack>
-          ) : null}
-        </StatusBanner>
-      ) : null}
+      {marketplaceReadiness ? <MarketplaceReadinessBanner report={marketplaceReadiness} /> : null}
 
       {marketplacePublication ? (
         <Stack gap={4}>
@@ -179,15 +161,7 @@ export function CardMarketplacePanel({
               {marketplacePublication.error_message}
             </Text>
           ) : null}
-          {marketplacePublication.issues.length > 0 ? (
-            <Stack gap={2} mah={160} style={{ overflowY: 'auto' }}>
-              {marketplacePublication.issues.map((issue, idx) => (
-                <Text key={`${issue.code}-${idx}`} size="xs" c="red">
-                  [{issue.code}] {issue.message}
-                </Text>
-              ))}
-            </Stack>
-          ) : null}
+          <MarketplaceReadinessIssueList issues={marketplacePublication.issues} />
         </Stack>
       ) : null}
     </Stack>
