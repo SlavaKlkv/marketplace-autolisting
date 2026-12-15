@@ -28,12 +28,29 @@ DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "manufacturer model code",
         "артикул производителя",
     ),
-    "source_product_code": ("артикул", "код", "код товара", "sku", "supplier sku", "vendor sku", "product code"),
+    "source_product_code": (
+        "артикул",
+        "код",
+        "код товара",
+        "sku",
+        "supplier sku",
+        "vendor sku",
+        "product code",
+        "variant_sku",
+        "variant sku",
+    ),
+    "parent_sku": ("parent_sku", "parent sku", "parent", "родитель", "parent product", "bundle_sku", "bundle sku"),
     "gtin": ("gtin", "ean", "штрихкод", "штрих-код", "barcode"),
-    "price": ("цена", "стоимость", "price"),
+    "price": ("цена", "стоимость", "price", "price usd", "price_usd", "price eur", "amount"),
     "currency": ("валюта", "currency"),
     "brand": ("бренд", "марка", "brand"),
     "unit": ("ед", "ед. изм.", "единица", "unit", "uom"),
+    "color": ("цвет", "color", "colour"),
+    "dimensions": ("размер", "размеры", "dimensions", "size", "габариты", "case size"),
+    "material": ("материал", "material"),
+    "relation_type": ("relation", "relation_type", "связь", "тип связи"),
+    "quantity": ("quantity", "qty", "кол-во", "количество"),
+    "description": ("description", "note", "notes", "описание", "примечание", "комментарий"),
 }
 _COORDINATE_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
 _LOCATOR_ROW_COL_RE = re.compile(r"^(?P<table>.+):row=(?P<row>\d+):col=(?P<col>\d+)$")
@@ -120,11 +137,19 @@ class CatalogExtractionAgent:
         return self._lookup
 
     def map_header(self, header: str, header_mapping: dict[str, str] | None = None) -> str | None:
-        """Каноническое поле для заголовка: сначала подтверждённый mapping, затем синонимы."""
+        """Каноническое поле для заголовка: сначала подтверждённый mapping, затем синонимы.
+
+        `supplier_sku` / `price_usd` нормализуются так же, как `supplier sku` / `price usd`,
+        чтобы детерминированный путь не зависел от LLM-маппинга шапки.
+        """
         key = header.strip().lower()
-        if header_mapping and key in header_mapping:
-            return header_mapping[key]
-        return self._lookup.get(key)
+        key_spaced = key.replace("_", " ").replace("-", " ")
+        if header_mapping:
+            if key in header_mapping:
+                return header_mapping[key]
+            if key_spaced in header_mapping:
+                return header_mapping[key_spaced]
+        return self._lookup.get(key) or self._lookup.get(key_spaced)
 
     def extract_rows(
         self, blocks: list[Any], header_mapping: dict[str, str] | None = None
@@ -152,13 +177,34 @@ class CatalogExtractionAgent:
         result = TableExtraction()
         for table in sorted(cells):
             grid = cells[table]
-            header_row = header_rows.get(table, min(grid))
+            header_row = header_rows[table] if table in header_rows else self._detect_header_row(grid, header_mapping)
             headers = {col: str(block.get("raw_content", "")).strip() for col, block in grid[header_row].items()}
             if self._pivot_key_value_sheet(result, grid, header_row, headers, header_mapping, issues):
                 continue
             for row_no in sorted(r for r in grid if r != header_row and r > header_row):
                 self._add_row(result, grid[row_no], headers, header_mapping, issues)
         return result, issues
+
+    def _detect_header_row(
+        self,
+        grid: dict[int, dict[int, dict[str, Any]]],
+        header_mapping: dict[str, str] | None,
+    ) -> int:
+        """Ищет строку шапки по синонимам; пропускает баннер вроде «Supplier catalog | Version»."""
+        best_row = min(grid)
+        best_score = -1
+        for row_no in sorted(grid)[:12]:
+            mapped = 0
+            for block in grid[row_no].values():
+                text = str(block.get("raw_content") or "").strip()
+                if text and self.map_header(text, header_mapping):
+                    mapped += 1
+            if mapped > best_score:
+                best_score = mapped
+                best_row = row_no
+            if mapped >= 3:
+                break
+        return best_row
 
     def _pivot_key_value_sheet(
         self,
@@ -179,9 +225,23 @@ class CatalogExtractionAgent:
         left, right = columns
         if self.map_header(headers[left], header_mapping) or self.map_header(headers[right], header_mapping):
             return False
+        # Баннер «Supplier catalog | Version» даёт ровно 2 колонки в первой строке,
+        # но ниже обычная широкая таблица — такой лист нельзя сворачивать в pivot.
+        data_rows = [row for row in grid if row != header_row and row > header_row]
+        wide_rows = 0
+        for row_no in data_rows:
+            filled = 0
+            for block in grid[row_no].values():
+                if str(block.get("raw_content") or "").strip():
+                    filled += 1
+                    if filled > 2:
+                        wide_rows += 1
+                        break
+        if wide_rows >= 2:
+            return False
         pairs: list[tuple[str, str, str]] = []
         known_labels = 0
-        for row_no in sorted(row for row in grid if row != header_row and row > header_row):
+        for row_no in sorted(data_rows):
             left_block = grid[row_no].get(left)
             right_block = grid[row_no].get(right)
             if left_block is None or right_block is None:
@@ -289,8 +349,28 @@ class CatalogExtractionAgent:
         result.locators.append(locators)
 
     def _is_repeated_header(self, row: dict[str, Any], header_mapping: dict[str, str] | None) -> bool:
-        """Повтор шапки: каждое значение само является заголовком своей колонки."""
-        return all(self.map_header(str(value), header_mapping) == field for field, value in row.items())
+        """Повтор шапки: значения снова выглядят как названия колонок (supplier_sku/name/…)."""
+        if not row:
+            return False
+        matches = 0
+        for field, value in row.items():
+            text = str(value).strip()
+            if not text:
+                continue
+            mapped = self.map_header(text, header_mapping)
+            if (
+                mapped == field
+                or mapped is not None
+                and text.casefold().replace(" ", "_")
+                in {
+                    field.casefold(),
+                    str(mapped).casefold(),
+                }
+            ):
+                matches += 1
+            elif text.casefold() in {field.casefold(), "supplier_sku", "model_code", "name", "title", "price"}:
+                matches += 1
+        return matches >= max(2, (len(row) + 1) // 2)
 
     def run(
         self,

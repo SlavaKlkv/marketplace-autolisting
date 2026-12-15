@@ -189,12 +189,7 @@ def _build_merge_map(sheet: object) -> dict[str, str]:
 
 
 def _guess_sheet_role(sheet_name: str) -> str:
-    """Грубая эвристика роли листа для CatalogProfile / последующей сегментации."""
-    lowered = sheet_name.strip().lower()
-    price_tokens = ("price", "прайс", "цен", "prices", "price_list", "прайс-лист")
-    catalog_tokens = ("catalog", "каталог", "products", "товар", "sku", "items")
-    if any(token in lowered for token in price_tokens):
-        return "price_list"
-    if any(token in lowered for token in catalog_tokens):
-        return "catalog"
-    return "unknown"
+    """Роль листа для сегментации строк (каталог / прайс / варианты / компоненты)."""
+    from app.services.job_pipeline.sheet_roles import guess_sheet_role
+
+    return guess_sheet_role(sheet_name).value

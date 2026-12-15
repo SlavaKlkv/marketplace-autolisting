@@ -14,7 +14,9 @@ from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, WorkflowStatus
 from app.services.cancellation import OperationCancelledError, OperationPausedError, OperationStoppedError
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
+from app.services.job_pipeline.field_governance import analyze_job_anomalies
 from app.services.job_pipeline.matching import match_and_merge_job_products
+from app.services.job_pipeline.media_reconcile import reconcile_sku_named_media
 from app.workers.stages.helpers import _finalize_interrupted_job, _pause_for_ai_decision, _pause_job_for_user
 from app.workers.worker_db import get_worker_sync_session_factory
 
@@ -45,6 +47,21 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
                 new_product_ids=product_ids[1:],
                 provider=build_text_provider(settings),
             )
+        reconcile = reconcile_sku_named_media(session, job_id=job_uuid)
+        if reconcile.media_relinked or reconcile.products_suppressed:
+            logger.info(
+                "finalize_media_reconcile",
+                job_id=job_id,
+                media_relinked=reconcile.media_relinked,
+                products_suppressed=reconcile.products_suppressed,
+            )
+            session.commit()
+        document_id = session.execute(
+            select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
+        ).scalar_one_or_none()
+        if document_id is not None:
+            analyze_job_anomalies(session, job_id=job_uuid, document_id=document_id, stage_run_id=None, conflicts=[])
+            session.commit()
         job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
         session.commit()
         if not product_ids:
@@ -52,9 +69,10 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
             job.processing_outcome = ProcessingOutcome.COMPLETED_WITH_ERRORS.value
             session.commit()
             return {"status": "empty", "job_id": job_id}
-        document_id = session.execute(
-            select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
-        ).scalar_one()
+        if document_id is None:
+            document_id = session.execute(
+                select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
+            ).scalar_one()
         try:
             cards = generate_cards_for_job(
                 session,

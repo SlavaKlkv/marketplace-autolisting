@@ -25,6 +25,7 @@ from app.services.job_pipeline.field_governance import (
     persist_price_observations,
 )
 from app.services.job_pipeline.matching import match_and_merge_job_products
+from app.services.job_pipeline.media_reconcile import find_catalog_product_for_image_filename
 from app.services.job_pipeline.persistence import (
     attach_source_image_media,
     blocks_as_dicts,
@@ -34,6 +35,7 @@ from app.services.job_pipeline.persistence import (
     should_skip_filename_synthetic,
     synthetic_rows_from_pages,
 )
+from app.services.job_pipeline.row_segmentation import segment_table_rows
 from app.services.job_pipeline.stages import PipelineResult, commit_if_enabled, finish_stage, start_stage
 from app.services.job_pipeline.vlm_extract import extract_rows_via_vlm
 from app.services.job_pipeline.web_enrichment import run_web_enrichment_for_job
@@ -98,8 +100,23 @@ def continue_after_parse(
         session, job_id=job_id, document_id=document_id, stage_run_id=extract_run.id, agent_result=extraction
     )
 
-    rows = list(table_extraction.rows)
-    table_rows_count = len(rows)
+    segmented = segment_table_rows(
+        table_extraction.rows,
+        table_extraction.locators,
+        blocks=block_dicts,
+    )
+    rows = list(segmented.product_rows)
+    table_rows_count = len(table_extraction.rows)
+    if segmented.skipped_by_role:
+        logger.info(
+            "pipeline_sheet_rows_segmented",
+            job_id=str(job_id),
+            document_id=str(document_id),
+            product_rows=len(rows),
+            skipped_by_role=segmented.skipped_by_role,
+            variant_rows=len(segmented.variant_rows),
+            component_rows=len(segmented.component_rows),
+        )
     if rows:
         if not document.source_language:
             sample_text = " ".join(str(r.get("title") or r.get("description") or "") for r in rows[:10]).strip()
@@ -131,7 +148,24 @@ def continue_after_parse(
         except ProviderCycleExhausted as exc:
             text_failure = exc
             rows = []
-    if not rows:
+    sku_media_target = None
+    doc_mime = document.detected_mime_type or document.declared_mime_type or ""
+    if not rows and doc_mime.lower().startswith("image/"):
+        sku_media_target = find_catalog_product_for_image_filename(
+            session,
+            job_id=job_id,
+            filename=document.original_filename,
+        )
+        if sku_media_target is not None:
+            logger.info(
+                "pipeline_skip_image_product_sku_filename",
+                job_id=str(job_id),
+                document_id=str(document_id),
+                filename=document.original_filename,
+                target_product_id=str(sku_media_target.id),
+                target_sku=sku_media_target.source_product_code,
+            )
+    if not rows and sku_media_target is None:
         vlm_rows = extract_rows_via_vlm(
             session,
             settings,
@@ -154,8 +188,9 @@ def continue_after_parse(
         raise text_failure
     skipped_filename_synthetic = False
     if not rows:
-        doc_mime = document.detected_mime_type or document.declared_mime_type or ""
-        if should_skip_filename_synthetic(
+        if sku_media_target is not None:
+            skipped_filename_synthetic = True
+        elif should_skip_filename_synthetic(
             mime_type=doc_mime,
             blocks=block_dicts,
             filename=document.original_filename,
@@ -269,12 +304,15 @@ def continue_after_parse(
         conflicts=unresolved,
     )
 
+    media_target_ids = created_product_ids or None
+    if not media_target_ids and sku_media_target is not None:
+        media_target_ids = [sku_media_target.id]
     attach_source_image_media(
         session,
         job_id=job_id,
         document=document,
         blocks=block_dicts,
-        target_product_ids=created_product_ids or None,
+        target_product_ids=media_target_ids,
     )
     vlm_image_regions = (
         dict(extract_run.checkpoint.get("vlm_image_regions") or {}) if isinstance(extract_run.checkpoint, dict) else {}
