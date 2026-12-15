@@ -124,10 +124,7 @@ def test_keyboards_and_webapp_url() -> None:
 
 
 def test_ensure_telegram_width_pads_short_html() -> None:
-    short = (
-        "<b>111111</b>\nSKU: <code>111111</code> · Цена: —\nСтатус: На проверке\n\n"
-        "<i>без описания</i>"
-    )
+    short = "<b>111111</b>\nSKU: <code>111111</code> · Цена: —\nСтатус: На проверке\n\n<i>без описания</i>"
     padded = ensure_telegram_width(short)
     # Подложка на самой длинной строке — без отдельной пустой строки и без pad на коротком хвосте.
     assert "\n\u2007" not in padded
