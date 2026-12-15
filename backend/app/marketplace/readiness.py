@@ -90,12 +90,12 @@ def check_readiness(
             )
         )
     if not draft.approved_fingerprint:
-        issues.append(_issue("FINGERPRINT_MISSING", "Нет согласованного fingerprint карточки.", "approved_fingerprint"))
+        issues.append(_issue("FINGERPRINT_MISSING", "Карточка ещё не одобрена.", "approved_fingerprint"))
     elif draft.approved_fingerprint != fingerprint:
         issues.append(
             _issue(
                 MarketplaceErrorCode.FINGERPRINT_CONFLICT.value,
-                "Содержимое карточки изменилось после согласования (fingerprint не совпадает).",
+                "Карточка изменилась после одобрения.",
                 "approved_fingerprint",
             )
         )

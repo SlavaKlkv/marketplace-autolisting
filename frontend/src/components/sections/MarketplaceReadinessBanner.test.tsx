@@ -5,7 +5,7 @@ import type { MarketplaceReadinessReport } from '../../api/marketplace';
 import { renderWithProviders } from '../../test-utils';
 import { MarketplaceReadinessBanner } from './MarketplaceReadinessBanner';
 
-const blockedReport: MarketplaceReadinessReport = {
+const blockedDuplicatesOnly: MarketplaceReadinessReport = {
   ready: false,
   computed_fingerprint: null,
   checked_remote: false,
@@ -13,14 +13,28 @@ const blockedReport: MarketplaceReadinessReport = {
     {
       code: 'FINGERPRINT_MISSING',
       severity: 'BLOCKING',
-      message: 'Нет согласованного fingerprint карточки.',
+      message: 'Карточка ещё не одобрена.',
       field: 'approved_fingerprint',
     },
     {
-      code: 'PRICE_NOT_CONFIRMED',
+      code: 'PRICE_MISSING',
       severity: 'BLOCKING',
-      message: 'Цена продажи должна быть подтверждена.',
+      message: 'Не задана цена продажи.',
       field: 'price',
+    },
+  ],
+};
+
+const blockedWithUnique: MarketplaceReadinessReport = {
+  ready: false,
+  computed_fingerprint: null,
+  checked_remote: false,
+  issues: [
+    {
+      code: 'FINGERPRINT_MISSING',
+      severity: 'BLOCKING',
+      message: 'Карточка ещё не одобрена.',
+      field: 'approved_fingerprint',
     },
     {
       code: 'CURRENCY_MISMATCH',
@@ -32,21 +46,28 @@ const blockedReport: MarketplaceReadinessReport = {
 };
 
 describe('MarketplaceReadinessBanner', () => {
-  it('показывает заголовок, тексты замечаний, подсказки и коды без сырого [CODE]', () => {
-    renderWithProviders(<MarketplaceReadinessBanner report={blockedReport} />);
+  it('при дублях общей готовности — короткий текст без кодов и списка', () => {
+    renderWithProviders(<MarketplaceReadinessBanner report={blockedDuplicatesOnly} />);
+
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveAttribute('data-tone', 'warning');
+    expect(banner).toHaveTextContent('См. замечания в блоке «Готовность к публикации» выше.');
+    expect(banner).not.toHaveTextContent('Перед публикацией нужно устранить замечания');
+    expect(banner).not.toHaveTextContent('fingerprint');
+    expect(banner).not.toHaveTextContent('FINGERPRINT_MISSING');
+    expect(banner).not.toHaveTextContent('PRICE_MISSING');
+    expect(banner).not.toHaveTextContent('Не задана цена продажи.');
+    expect(banner.querySelector('.mp-readiness-issue')).toBeNull();
+  });
+
+  it('показывает только marketplace-уникальные замечания без кодов', () => {
+    renderWithProviders(<MarketplaceReadinessBanner report={blockedWithUnique} />);
 
     const banner = screen.getByRole('alert');
-    expect(banner).toHaveAttribute('data-tone', 'error');
-    expect(banner).toHaveTextContent('Перед публикацией нужно устранить замечания');
-    expect(banner).toHaveTextContent('Нет согласованного fingerprint карточки.');
-    expect(banner).toHaveTextContent('Цена продажи должна быть подтверждена.');
     expect(banner).toHaveTextContent('Валюта карточки USD не совпадает с валютой магазина RUB.');
-    expect(banner).toHaveTextContent('Одобрите карточку');
-    expect(banner).toHaveTextContent('подтвердите');
-    expect(banner).toHaveTextContent('FINGERPRINT_MISSING');
-    expect(banner).toHaveTextContent('PRICE_NOT_CONFIRMED');
-    expect(banner).toHaveTextContent('CURRENCY_MISMATCH');
-    expect(banner.textContent).not.toMatch(/\[FINGERPRINT_MISSING\]/);
+    expect(banner).not.toHaveTextContent('Карточка ещё не одобрена.');
+    expect(banner).not.toHaveTextContent('CURRENCY_MISMATCH');
+    expect(banner).not.toHaveTextContent('FINGERPRINT_MISSING');
   });
 
   it('для ready показывает success без списка замечаний', () => {
