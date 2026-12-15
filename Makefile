@@ -47,10 +47,12 @@ sync-env-prod: ## Залить environments/docker/prod/.env на VPS по SSH (
 compose-config: ## Проверить слияние compose-конфигов для DEV / TEST / PROD / vps
 	@test -f environments/docker/dev/.env || $(MAKE) env-init
 	$(COMPOSE_DEV) config --quiet
+	$(COMPOSE_DEV) --profile tunnel config --quiet
+	$(COMPOSE_DEV) --profile quick-tunnel config --quiet
 	$(COMPOSE_TEST) config --quiet
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile vps config --quiet
-	@echo "compose config: OK (dev, test, prod, prod+vps)"
+	@echo "compose config: OK (dev, tunnel, quick-tunnel, test, prod, prod+vps)"
 
 # ─── DEV ─────────────────────────────────────────────────────────────────────
 

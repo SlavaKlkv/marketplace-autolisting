@@ -334,11 +334,46 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # Remotely-managed named tunnel в CF dashboard проксирует на 127.0.0.1:5173 и :9000.
+  # В отдельном контейнере это не frontend/s3 — поднимаем localhost-forwarder и шарим netns.
+  tunnel-origins:
+    profiles: ["tunnel"]
+    build:
+      context: ./deploy/tunnel-origins
+    image: ${IMAGE_REGISTRY:-}marketplace-autolisting-tunnel-origins:${IMAGE_TAG:-dev}
+    environment:
+      TUNNEL_APP_ORIGIN: ${TUNNEL_APP_ORIGIN:-frontend:5173}
+      TUNNEL_S3_ORIGIN: ${TUNNEL_S3_ORIGIN:-s3:9000}
+    depends_on:
+      frontend:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "nc -z 127.0.0.1 5173 && nc -z 127.0.0.1 9000",
+        ]
+      interval: 5s
+      timeout: 3s
+      start_period: 3s
+      retries: 10
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
   cloudflared:
     profiles: ["tunnel"]
     # Pin: latest на Docker Desktop/Mac часто рвёт edge (PQ/http2) → 502/520 у Vite-модулей.
     image: cloudflare/cloudflared:2025.2.1
     # http2: на Docker Desktop QUIC часто регистрируется и сразу падает → CF 503.
+    # netns с tunnel-origins: remote ingress 127.0.0.1:{5173,9000} доходит до Vite/S3.
+    network_mode: "service:tunnel-origins"
     command:
       [
         "tunnel",
@@ -352,10 +387,10 @@ services:
         "${CLOUDFLARE_TUNNEL_TOKEN}",
       ]
     depends_on:
+      tunnel-origins:
+        condition: service_healthy
       frontend:
         condition: service_healthy
-    networks:
-      - app_net
     logging: *default-logging
     restart: unless-stopped
 
