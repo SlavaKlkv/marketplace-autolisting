@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { MarketplaceReadinessIssue } from '../api/marketplace';
 
-import { readinessBannerTone, readinessIssueHint } from './marketplaceReadiness';
+import { marketplaceUniqueIssues, readinessBannerTone } from './marketplaceReadiness';
 
 describe('marketplaceReadiness helpers', () => {
   it('выбирает tone по ready и severity', () => {
@@ -25,14 +25,31 @@ describe('marketplaceReadiness helpers', () => {
     expect(readinessBannerTone(false, [warning, blocking])).toBe('error');
   });
 
-  it('возвращает подсказку для известного кода и null для неизвестного', () => {
-    const t = vi.fn((key: string) =>
-      key === 'marketIssueHintFingerprintMissing'
-        ? 'Одобрите карточку — так зафиксируется согласованный fingerprint.'
-        : key,
-    );
+  it('отфильтровывает дубли общей готовности карточки', () => {
+    const issues: MarketplaceReadinessIssue[] = [
+      {
+        code: 'FINGERPRINT_MISSING',
+        severity: 'BLOCKING',
+        message: 'Карточка ещё не одобрена.',
+        field: 'approved_fingerprint',
+      },
+      {
+        code: 'CURRENCY_MISMATCH',
+        severity: 'BLOCKING',
+        message: 'Валюта не совпадает.',
+        field: 'currency',
+      },
+      {
+        code: 'SKU_INVALID',
+        severity: 'BLOCKING',
+        message: 'SKU некорректен.',
+        field: 'sku',
+      },
+    ];
 
-    expect(readinessIssueHint('FINGERPRINT_MISSING', t as never)).toContain('Одобрите');
-    expect(readinessIssueHint('UNKNOWN_CODE', t as never)).toBeNull();
+    expect(marketplaceUniqueIssues(issues).map((i) => i.code)).toEqual([
+      'CURRENCY_MISMATCH',
+      'SKU_INVALID',
+    ]);
   });
 });
