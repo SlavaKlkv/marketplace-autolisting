@@ -101,10 +101,25 @@ def test_format_telegram_job_progress_keeps_file_percent() -> None:
     assert "файлы 0/1" in line
 
 
+def test_format_telegram_job_progress_hides_files_line_for_text_ingest() -> None:
+    line = format_telegram_job_progress_html(
+        workflow_status="PROCESSING",
+        percent=42,
+        current_stage="catalog_extract",
+        files_done=0,
+        files_total=1,
+        ingest_kind="text",
+    )
+    assert line.startswith("42% · Поиск товаров")
+    assert "файлы" not in line
+
+
 def test_telegram_status_heading_by_workflow() -> None:
     assert telegram_status_heading("MATCHING") == "Сопоставляю товары…"
     assert telegram_status_heading("GENERATING_CARDS") == "Собираю карточку…"
     assert telegram_status_heading("PROCESSING") == "Обрабатываю файлы…"
+    assert telegram_status_heading("PROCESSING", ingest_kind="text") == "Обрабатываю текст…"
+    assert telegram_status_heading("PROCESSING", ingest_kind="file") == "Обрабатываю файлы…"
 
 
 def test_human_approval_label_maps_pending() -> None:

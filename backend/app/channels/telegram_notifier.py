@@ -107,8 +107,9 @@ async def notify_job_progress(
         await send_html(bot, page.header_html, chat_id=chat_id_i, reply_markup=markup)
         return
 
+    ingest_kind = snap.get("telegram_ingest_kind")
     body = (
-        f"<i>{escape_html(telegram_status_heading(job.workflow_status))}</i>\n"
+        f"<i>{escape_html(telegram_status_heading(job.workflow_status, ingest_kind=ingest_kind))}</i>\n"
         f"{
             format_telegram_job_progress_html(
                 workflow_status=job.workflow_status,
@@ -120,6 +121,7 @@ async def notify_job_progress(
                 files_total=progress.files_total,
                 retry_files_done=progress.retry_files_done,
                 retry_files_total=progress.retry_files_total,
+                ingest_kind=ingest_kind,
             )
         }"
     )

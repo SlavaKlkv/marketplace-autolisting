@@ -205,6 +205,7 @@ def job_status_html(session: Session, job: ProcessingJob) -> str:
 
     progress = build_job_progress(session, job)
     workflow_label = human_stage_label(job.workflow_status)
+    ingest_kind = (job.settings_snapshot or {}).get("telegram_ingest_kind")
     progress_line = format_telegram_job_progress_html(
         workflow_status=job.workflow_status,
         percent=progress.percent,
@@ -215,6 +216,7 @@ def job_status_html(session: Session, job: ProcessingJob) -> str:
         files_total=progress.files_total,
         retry_files_done=progress.retry_files_done,
         retry_files_total=progress.retry_files_total,
+        ingest_kind=ingest_kind,
     )
     return (
         f"<b>Статус задачи</b>\n"

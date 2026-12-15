@@ -36,8 +36,9 @@ def ensure_telegram_width(html_text: str, min_width: int = TELEGRAM_MIN_BUBBLE_W
 
     Клиент считает ширину по контенту: короткий title вроде «111111» и
     «без описания» оставляют карточку и кнопки нестандартно узкими. Подложка из
-    figure space дописывается в конец последней строки — без отдельной пустой
-    строки, иначе пузырь получает высокий «пустой» низ.
+    figure space дописывается в конец самой длинной строки — не в хвост всего
+    сообщения: короткая последняя строка («0/1») + длинный pad переносятся и
+    дают высокий «пустой» низ над inline-кнопкой.
     """
     cleaned = html_text.rstrip()
     if not cleaned or min_width <= 0:
@@ -47,12 +48,17 @@ def ensure_telegram_width(html_text: str, min_width: int = TELEGRAM_MIN_BUBBLE_W
     longest = max((len(line) for line in plain_lines), default=0)
     if longest >= min_width:
         return cleaned
-    last_len = len(plain_lines[-1])
-    pad_len = max(0, min_width - last_len)
+    pad_len = min_width - longest
     if pad_len <= 0:
         return cleaned
-    # ZWSP по краям — страховка от trim trailing whitespace на стороне клиента.
-    return f"{cleaned}{_ZWSP}{_FIGURE_SPACE * pad_len}{_ZWSP}"
+    pad = f"{_ZWSP}{_FIGURE_SPACE * pad_len}{_ZWSP}"
+    html_lines = cleaned.split("\n")
+    # Индекс самой длинной plain-строки совпадает с HTML-строкой для наших статусов.
+    target_idx = max(range(len(plain_lines)), key=lambda i: len(plain_lines[i]))
+    if target_idx >= len(html_lines):
+        return f"{cleaned}{pad}"
+    html_lines[target_idx] = f"{html_lines[target_idx]}{pad}"
+    return "\n".join(html_lines)
 
 
 def format_answer_text(text: str) -> str:
@@ -309,9 +315,24 @@ _INDETERMINATE_WORKFLOWS = frozenset({"MATCHING", "WEB_ENRICHMENT"})
 _CARD_PROGRESS_WORKFLOWS = frozenset({"GENERATING_CARDS", "AWAITING_AI_DECISION"})
 
 
-def telegram_status_heading(workflow_status: str | None) -> str:
+def normalize_telegram_ingest_kind(value: object | None) -> str | None:
+    """Нормализует вид входа из чата: text | file."""
+    if value is None:
+        return None
+    kind = str(value).strip().lower()
+    if kind in {"text", "file"}:
+        return kind
+    return None
+
+
+def telegram_status_heading(
+    workflow_status: str | None,
+    *,
+    ingest_kind: object | None = None,
+) -> str:
     """Заголовок status-сообщения по этапу пайплайна (как шапка Mini App)."""
     status = (workflow_status or "").strip().upper()
+    kind = normalize_telegram_ingest_kind(ingest_kind)
     if status in _CARD_PROGRESS_WORKFLOWS:
         return "Собираю карточку…"
     if status == "MATCHING":
@@ -321,6 +342,8 @@ def telegram_status_heading(workflow_status: str | None) -> str:
     if status == "RETRYING_FILES":
         return "Повторяю файлы…"
     if status in {"SCANNING", "PROCESSING", "PENDING", "RUNNING"}:
+        if kind == "text":
+            return "Обрабатываю текст…"
         return "Обрабатываю файлы…"
     if status == "AWAITING_CLARIFICATION":
         return "Нужно уточнение…"
@@ -340,6 +363,7 @@ def format_telegram_job_progress_html(
     files_total: int = 0,
     retry_files_done: int = 0,
     retry_files_total: int = 0,
+    ingest_kind: object | None = None,
 ) -> str:
     """Прогресс для чата: та же семантика, что у Mini App JobProgressHeader.
 
@@ -348,6 +372,7 @@ def format_telegram_job_progress_html(
     прячет бар на MATCHING — здесь зеркалим это в текст статус-сообщения.
     """
     status = (workflow_status or "").strip().upper()
+    kind = normalize_telegram_ingest_kind(ingest_kind)
     try:
         raw_percent = int(percent)
     except TypeError, ValueError:
@@ -371,6 +396,7 @@ def format_telegram_job_progress_html(
 
     stage_key = current_stage or status
     line = f"{raw_percent}% · {escape_html(human_stage_label(stage_key))}"
-    if status in {"PROCESSING", "SCANNING"} and files_total > 0:
+    # Текст из чата кладётся как один .txt — не пишем «файлы N/M».
+    if status in {"PROCESSING", "SCANNING"} and files_total > 0 and kind != "text":
         line += f"\nфайлы {files_done}/{files_total}"
     return line
