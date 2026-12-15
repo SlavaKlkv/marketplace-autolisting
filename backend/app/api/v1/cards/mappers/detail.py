@@ -20,7 +20,7 @@ from app.api.v1.cards.schemas import CardDetail, CardSummary, EditResponse, Loca
 from app.models import ProductCard
 from app.schemas.enums import ClarificationStatus
 from app.services import card_versioning as versioning
-from app.services.clarification import list_clarifications
+from app.services.clarification import clarifications_relevant_to_card, list_clarifications
 from app.services.content_profile import ContentProfileContract
 from app.services.localization import ORIGINAL_LABELS
 
@@ -85,8 +85,13 @@ def detail(session: Session, card: ProductCard, profile: ContentProfileContract)
     media = media_for_card(session, card)
     sources_list = sources_for_card(session, card)
     job_clarifications = list_clarifications(session, card.processing_job_id)
+    card_clarifications = clarifications_relevant_to_card(
+        job_clarifications,
+        card_id=card.card_id,
+        product_id=card.product_id,
+    )
     open_items = [
-        clarification_out(item) for item in job_clarifications if item.status != ClarificationStatus.RESOLVED.value
+        clarification_out(item) for item in card_clarifications if item.status != ClarificationStatus.RESOLVED.value
     ]
     is_approval_current = approval_current(session, card)
     payload, field_origins = presented_card_payload(card, profile)

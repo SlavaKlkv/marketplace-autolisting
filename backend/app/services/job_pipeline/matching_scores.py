@@ -135,15 +135,49 @@ def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] |
     return None
 
 
+def _is_photo_invented_product(product: Product) -> bool:
+    """Товар, похожий на изобретённый из одиночного фото (без каталожного SKU/цены)."""
+    meta = product.source_metadata_raw or {}
+    if meta.get("origin_image_document_id") or meta.get("filename_sku"):
+        return True
+    code = (product.source_product_code or "").strip()
+    if code and _is_synthetic_sku(code):
+        return True
+    if not code and product.manufacturer_model_code and product.source_price_amount is None:
+        return True
+    return False
+
+
+def _is_catalog_anchor(product: Product) -> bool:
+    """Каталожный якорь: коммерческий SKU и/или цена из таблицы."""
+    if product.source_price_amount is not None:
+        return True
+    code = (product.source_product_code or "").strip()
+    return bool(code and not _is_synthetic_sku(code))
+
+
+def _is_photo_catalog_pair(left: Product, right: Product) -> bool:
+    """Одна сторона — photo-stub, другая — каталог с SKU/ценой."""
+    return (_is_photo_invented_product(left) and _is_catalog_anchor(right)) or (
+        _is_photo_invented_product(right) and _is_catalog_anchor(left)
+    )
+
+
 def _filename_match_score(product: Product, filenames: list[str]) -> tuple[Decimal, str] | None:
-    """Сопоставляет явный артикул товара с именем фотографии."""
+    """Сопоставляет явный артикул/модель товара с именем фотографии."""
     code = _normalize_key(product.source_product_code)
-    if len(code) < 4 or re.fullmatch(r"(?:img|p)\d{4,}", code):
-        return None
+    model = _normalize_key(product.manufacturer_model_code)
+    brand = _normalize_key(product.brand_name)
     for filename in filenames:
         stem = _normalize_key(filename.rsplit(".", 1)[0])
-        if code in stem:
+        if not stem:
+            continue
+        if code and len(code) >= 4 and not re.fullmatch(r"(?:img|p)\d{4,}", code) and code in stem:
             return Decimal("0.95"), "SKU in image filename"
+        # Короткий model (K1) только вместе с брендом в имени: oppo-k1-photo-01.
+        if model and model in stem:
+            if len(model) >= 4 or (brand and brand in stem):
+                return Decimal("0.90"), "Model code in image filename"
     return None
 
 
@@ -182,8 +216,10 @@ def _llm_match_candidate(
         "Compare `new_product` against `candidates` from the same processing job. "
         "Return JSON with keys: `matched_product_id` (string UUID or null), "
         "`confidence` (float 0..1), and `rationale` (short explanation). "
-        "Use confidence >= 0.85 only if it is clearly the same product (e.g. another angle or matching spec/text). "
-        "Use 0.55..0.84 when products look similar and need user confirmation."
+        "Use confidence >= 0.85 only if it is clearly the same catalog product. "
+        "Use confidence >= 0.80 when one side is a photo/alternate view of the other "
+        "(same brand/model, different angle, empty or synthetic SKU on the photo side). "
+        "Use 0.55..0.79 when products look similar and need user confirmation."
     )
     try:
         response = provider.generate_structured(

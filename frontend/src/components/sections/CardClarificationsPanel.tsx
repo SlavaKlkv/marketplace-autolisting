@@ -119,15 +119,21 @@ export function CardClarificationsPanel({
                           variant={option.action === 'skip' ? 'subtle' : 'default'}
                           color={option.action === 'skip' ? 'gray' : undefined}
                           disabled={busy || !value || item.status === 'RESOLVED'}
-                          onClick={() =>
+                          onClick={() => {
+                            const successMessage =
+                              option.action === 'merge'
+                                ? t('clarificationMerged')
+                                : option.action === 'keep_separate'
+                                  ? t('clarificationKeptSeparate')
+                                  : t('clarificationAnswerSent');
                             void onCardAction(async () => {
                               await answerClarification(item.question_id, {
                                 answer_text: value,
                                 question_version: item.question_version,
                               });
                               onClarificationAnswerClear(item.question_id);
-                            })
-                          }
+                            }, successMessage);
+                          }}
                         >
                           {option.label}
                         </Button>
@@ -153,7 +159,7 @@ export function CardClarificationsPanel({
                               [item.question_id]: [],
                             }));
                             onClarificationAnswerClear(item.question_id);
-                          });
+                          }, t('clarificationAnswerSent'));
                         }}
                       >
                         Привязать к выбранным (
@@ -183,7 +189,7 @@ export function CardClarificationsPanel({
                         question_version: item.question_version,
                       });
                       onClarificationAnswerClear(item.question_id);
-                    })
+                    }, t('clarificationAnswerSent'))
                   }
                 >
                   {t('sendAnswer')}

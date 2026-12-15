@@ -363,7 +363,11 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
       ) : null}
 
       {actions.status ? (
-        <StatusBanner message={actions.status} onDismiss={() => actions.setStatus(null)} />
+        <StatusBanner
+          message={actions.status}
+          tone={actions.statusTone}
+          onDismiss={() => actions.setStatus()}
+        />
       ) : null}
 
       {currentStep === 1 ? (
