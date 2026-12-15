@@ -471,9 +471,7 @@ def test_text_uploaded_after_photo_matches_filename_sku(
     assert session.get(Product, photo_product.id) is None
     assert session.get(Product, text_product.id) is not None
     assert text_product.source_product_code == "LAMP-12"
-    media = session.execute(
-        select(ProductMedia).where(ProductMedia.processing_job_id == job.id)
-    ).scalar_one()
+    media = session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalar_one()
     assert media.product_id == text_product.id
 
 
