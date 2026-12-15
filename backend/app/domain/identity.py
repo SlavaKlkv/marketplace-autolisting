@@ -19,6 +19,7 @@ _LEADING_PRODUCT_CODE_RE = re.compile(
     r")\b",
 )
 
+
 def _blank(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 

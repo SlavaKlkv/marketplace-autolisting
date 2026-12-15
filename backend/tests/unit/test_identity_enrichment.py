@@ -26,9 +26,7 @@ def test_enrich_row_identity_from_model_and_title() -> None:
 
 
 def test_grouping_promotes_title_code_to_sku() -> None:
-    products = group_table_rows_into_products(
-        [{"title": "620-80 浴室柜 Cabinet", "price": "1200", "currency": "CNY"}]
-    )
+    products = group_table_rows_into_products([{"title": "620-80 浴室柜 Cabinet", "price": "1200", "currency": "CNY"}])
     assert len(products) == 1
     assert products[0]["source_product_code"] == "620-80"
     assert products[0]["variants"][0]["source_product_code"] == "620-80"
