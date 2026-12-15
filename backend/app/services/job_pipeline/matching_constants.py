@@ -6,8 +6,9 @@ from decimal import Decimal
 import re
 
 AUTO_MERGE_THRESHOLD = Decimal("0.85")
-# Фото ↔ каталог: LLM/токены часто дают 0.80–0.84 (другой ракурс), этого достаточно для автослияния.
+# Фото ↔ каталог / фото ↔ фото (ракурсы): LLM часто 0.80–0.84 — достаточно для автослияния.
 PHOTO_CATALOG_AUTO_MERGE_THRESHOLD = Decimal("0.80")
+PHOTO_AUTO_MERGE_THRESHOLD = PHOTO_CATALOG_AUTO_MERGE_THRESHOLD
 CONFLICT_THRESHOLD = Decimal("0.55")
 MEDIA_ROLE_PRIORITY: dict[str, int] = {
     "hero": 5,

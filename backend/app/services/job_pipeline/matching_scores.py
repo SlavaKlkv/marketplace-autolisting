@@ -163,6 +163,51 @@ def _is_photo_catalog_pair(left: Product, right: Product) -> bool:
     )
 
 
+def _is_photo_angle_pair(left: Product, right: Product) -> bool:
+    """Оба — photo-stub без каталожного якоря (разные ракурсы одного товара)."""
+    return (
+        _is_photo_invented_product(left)
+        and _is_photo_invented_product(right)
+        and not _is_catalog_anchor(left)
+        and not _is_catalog_anchor(right)
+    )
+
+
+_IMAGE_FILENAME_EXTS = frozenset({"jpg", "jpeg", "png", "webp", "tif", "tiff", "gif", "heic", "bmp"})
+
+
+def _photo_series_parts(filename: str | None) -> tuple[str, str] | None:
+    """База серии + stem, только для нумерованных image-кадров: oppo-k1-photo-01 → (oppok1, …)."""
+    if not filename:
+        return None
+    name = filename.rsplit("/", 1)[-1].strip()
+    if "." not in name:
+        return None
+    stem, ext = name.rsplit(".", 1)
+    if ext.lower() not in _IMAGE_FILENAME_EXTS:
+        return None
+    stem = stem.strip()
+    if not stem:
+        return None
+    # Снимаем хвост нумерации кадра (-01, _2, photo3); без снятого суффикса — не серия.
+    stripped = re.sub(r"(?:[-_]?(?:photo|img|image|pic|view))?[-_]?\d{1,3}$", "", stem, flags=re.IGNORECASE)
+    stripped = stripped.rstrip("-_")
+    if not stripped or stripped == stem:
+        return None
+    return _normalize_key(stripped), stem
+
+
+def _filename_series_match_score(left_names: list[str], right_names: list[str]) -> tuple[Decimal, str] | None:
+    """Одинаковая серия имён файлов (ракурсы): oppo-k1-photo-01 ↔ oppo-k1-photo-02."""
+    left_parts = [parts for name in left_names if (parts := _photo_series_parts(name)) is not None]
+    right_parts = [parts for name in right_names if (parts := _photo_series_parts(name)) is not None]
+    for left_base, left_stem in left_parts:
+        for right_base, right_stem in right_parts:
+            if left_base == right_base and left_stem != right_stem:
+                return Decimal("0.92"), f"Same photo filename series ({left_base})"
+    return None
+
+
 def _filename_match_score(product: Product, filenames: list[str]) -> tuple[Decimal, str] | None:
     """Сопоставляет явный артикул/модель товара с именем фотографии."""
     code = _normalize_key(product.source_product_code)
@@ -217,8 +262,8 @@ def _llm_match_candidate(
         "Return JSON with keys: `matched_product_id` (string UUID or null), "
         "`confidence` (float 0..1), and `rationale` (short explanation). "
         "Use confidence >= 0.85 only if it is clearly the same catalog product. "
-        "Use confidence >= 0.80 when one side is a photo/alternate view of the other "
-        "(same brand/model, different angle, empty or synthetic SKU on the photo side). "
+        "Use confidence >= 0.80 when both sides are photos/alternate views of the same product "
+        "(different angles, empty or synthetic SKU) or photo vs catalog of the same item. "
         "Use 0.55..0.79 when products look similar and need user confirmation."
     )
     try:

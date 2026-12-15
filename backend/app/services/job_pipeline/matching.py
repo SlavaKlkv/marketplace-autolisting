@@ -18,7 +18,7 @@ from app.services.clarification import create_clarification
 from app.services.job_pipeline.matching_constants import (
     AUTO_MERGE_THRESHOLD,
     CONFLICT_THRESHOLD,
-    PHOTO_CATALOG_AUTO_MERGE_THRESHOLD,
+    PHOTO_AUTO_MERGE_THRESHOLD,
 )
 from app.services.job_pipeline.matching_media import _sync_target_cards_media, choose_primary_media_id
 from app.services.job_pipeline.matching_merge import merge_products
@@ -27,8 +27,10 @@ from app.services.job_pipeline.matching_scores import (
     _exact_gtin_match,
     _exact_sku_match,
     _filename_match_score,
+    _filename_series_match_score,
     _has_conflicting_exact_identity,
     _is_catalog_anchor,
+    _is_photo_angle_pair,
     _is_photo_catalog_pair,
     _is_photo_invented_product,
     _is_synthetic_sku,
@@ -161,6 +163,11 @@ def match_and_merge_job_products(
             if det is None:
                 det = _filename_match_score(new_prod, media_by_product.get(existing.id, []))
             if det is None:
+                det = _filename_series_match_score(
+                    media_by_product.get(existing.id, []),
+                    media_by_product.get(new_prod.id, []),
+                )
+            if det is None:
                 continue
             score, rationale = det
             if score > best_score:
@@ -188,8 +195,8 @@ def match_and_merge_job_products(
             continue
 
         merge_threshold = AUTO_MERGE_THRESHOLD
-        if _is_photo_catalog_pair(best_match, new_prod):
-            merge_threshold = PHOTO_CATALOG_AUTO_MERGE_THRESHOLD
+        if _is_photo_catalog_pair(best_match, new_prod) or _is_photo_angle_pair(best_match, new_prod):
+            merge_threshold = PHOTO_AUTO_MERGE_THRESHOLD
 
         if best_score >= merge_threshold:
             target, duplicate = best_match, new_prod
