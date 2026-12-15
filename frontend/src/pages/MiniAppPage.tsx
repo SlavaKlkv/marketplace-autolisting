@@ -224,7 +224,10 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
     void pauseJob(workspace.jobId)
-      .then(() => workspace.refreshJobData())
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
+        return workspace.refreshJobData();
+      })
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
@@ -235,7 +238,10 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
     void resumeJob(workspace.jobId)
-      .then(() => workspace.refreshJobData())
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
+        return workspace.refreshJobData();
+      })
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
@@ -246,7 +252,10 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
     void stopJob(workspace.jobId)
-      .then(() => workspace.refreshJobData())
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
+        return workspace.refreshJobData();
+      })
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
@@ -257,10 +266,15 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
     void cancelJob(workspace.jobId)
-      .then(() => workspace.refreshJobData())
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome || 'CANCELLED');
+        return workspace.refreshJobData();
+      })
+      .catch((error: unknown) => {
+        // Таймаут / сеть: всё равно пробуем обновить статус — Redis-флаг мог успеть встать.
+        void workspace.refreshJobData();
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+      })
       .finally(() => setCancelling(false));
   };
 

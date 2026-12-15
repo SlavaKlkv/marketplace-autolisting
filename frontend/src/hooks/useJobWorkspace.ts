@@ -120,6 +120,8 @@ export interface JobWorkspaceValue {
   toggleCardSelection: (cardId: string, checked: boolean) => void;
   toggleAllSelection: (checked: boolean) => void;
   refreshJobData: () => Promise<void>;
+  /** Оптимистично применяет статус после pause/stop/cancel, пока poll догоняет БД. */
+  applyWorkflowStatus: (workflowStatus: string, processingOutcome: string) => void;
   rememberUpload: (id: string, files: File[]) => void;
   rememberJob: (id: string, label?: string) => void;
   resetWorkspace: () => void;
@@ -146,9 +148,34 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
     (next: JobProgress | null) => {
       progressStore.setSnapshot(next);
       setStructuralProgress((previous) => {
+        // После /cancel Redis уже выставлен, а БД может ещё быть PROCESSING —
+        // не откатываем CANCELLED опросом, пока воркер не допишет терминальный статус.
+        if (previous?.workflow_status === 'CANCELLED' && next != null && !next.is_terminal) {
+          return previous;
+        }
         if (progressStructuralKey(previous) === progressStructuralKey(next)) {
           return previous;
         }
+        return next;
+      });
+    },
+    [progressStore],
+  );
+
+  const applyWorkflowStatus = useCallback(
+    (workflowStatus: string, processingOutcome: string) => {
+      setStructuralProgress((previous) => {
+        if (!previous) {
+          return previous;
+        }
+        const isTerminal = ['DONE', 'FAILED', 'CANCELLED'].includes(workflowStatus);
+        const next: JobProgress = {
+          ...previous,
+          workflow_status: workflowStatus,
+          processing_outcome: processingOutcome,
+          is_terminal: isTerminal,
+        };
+        progressStore.setSnapshot(next);
         return next;
       });
     },
@@ -278,6 +305,7 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
       toggleCardSelection,
       toggleAllSelection,
       refreshJobData,
+      applyWorkflowStatus,
       rememberUpload,
       rememberJob,
       resetWorkspace,
@@ -295,6 +323,7 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
       toggleCardSelection,
       toggleAllSelection,
       refreshJobData,
+      applyWorkflowStatus,
       rememberUpload,
       rememberJob,
       resetWorkspace,

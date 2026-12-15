@@ -88,6 +88,12 @@ def run_process_document_stage(
             )
             check_job_cancelled(session, UUID(job_id))
             try:
+                from app.services.cancellation import (
+                    OperationCancelledError,
+                    OperationPausedError,
+                    OperationStoppedError,
+                )
+
                 pipeline = continue_after_parse(
                     session,
                     settings,
@@ -103,6 +109,39 @@ def run_process_document_stage(
                     session, job_id=UUID(job_id), document_id=UUID(document_id), failed=True, round_number=round_number
                 )
                 return {"status": "partial", "job_id": job_id, "document_id": document_id}
+            except OperationCancelledError:
+                from app.schemas.enums import ProcessingOutcome, WorkflowStatus
+
+                session.rollback()
+                job = session.get(ProcessingJob, UUID(job_id))
+                if job is not None and job.workflow_status != WorkflowStatus.CANCELLED.value:
+                    job.workflow_status = WorkflowStatus.CANCELLED.value
+                    job.processing_outcome = ProcessingOutcome.CANCELLED.value
+                    session.commit()
+                logger.info("process_document_stage_cancelled", object_key=object_key, source="redis_flag")
+                return {"status": "cancelled", "job_id": job_id, "document_id": document_id, "object_key": object_key}
+            except OperationPausedError:
+                from app.workers.stages.helpers import _pause_job_for_user
+
+                session.rollback()
+                job = session.get(ProcessingJob, UUID(job_id))
+                if job is None:
+                    return {"status": "paused", "job_id": job_id, "document_id": document_id}
+                return _pause_job_for_user(session, job=job, document_id=UUID(document_id))
+            except OperationStoppedError:
+                from app.workers.stages.helpers import _finalize_interrupted_job
+
+                session.rollback()
+                job = session.get(ProcessingJob, UUID(job_id))
+                if job is None:
+                    return {"status": "stopped", "job_id": job_id, "document_id": document_id}
+                return _finalize_interrupted_job(
+                    session,
+                    job=job,
+                    reason_code="STOPPED_BY_USER",
+                    reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+                    cancel_if_empty=True,
+                )
             check_job_cancelled(session, UUID(job_id))
             session.commit()
             _finish_document(

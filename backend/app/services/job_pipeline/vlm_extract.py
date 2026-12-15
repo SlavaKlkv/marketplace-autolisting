@@ -15,6 +15,7 @@ from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.vlm import OpenRouterVisionProvider, ResilientVisionRouter, iter_pdf_pages_jpeg
 from app.services.ai_budget import AIBudgetService
+from app.services.cancellation import get_cancellation_registry
 from app.services.job_pipeline.stages import record_pipeline_issue
 from app.services.job_pipeline.vlm_batch import VlmTarget, effective_batch_limit, execute_vlm_batch
 from app.services.job_pipeline.vlm_checkpoint import (
@@ -27,6 +28,11 @@ from app.services.job_pipeline.vlm_checkpoint import (
 from app.services.job_pipeline.vlm_office import non_pdf_vlm_targets
 
 _REAL_OPENROUTER_PROVIDER = OpenRouterVisionProvider
+
+
+def _check_vlm_controls(settings: Settings, job_id: UUID) -> None:
+    """Прерывает VLM по Redis-флагам cancel/stop/pause между батчами."""
+    get_cancellation_registry(settings.redis_url).check_control_flags(str(job_id), "vlm_catalog_extract")
 
 
 def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
@@ -206,6 +212,8 @@ def extract_rows_via_vlm(
             commit_progress=commit_progress,
         )
 
+    # Контроль cancel до старта таймера: Redis/сокеты тоже читают time.monotonic.
+    _check_vlm_controls(settings, job_id)
     started_at = time.monotonic()
     consecutive_failures = 0
     vlm_incomplete = False
@@ -300,6 +308,11 @@ def extract_rows_via_vlm(
                     commit_progress=commit_progress,
                 )
                 break
+
+            # Не держим открытую транзакцию на время HTTP к VLM — иначе /cancel ждёт lock.
+            if commit_progress:
+                session.commit()
+            _check_vlm_controls(settings, job_id)
 
             batch_regions: dict[str, list[dict[str, Any]]] = {}
             batch_outcomes = execute_vlm_batch(
