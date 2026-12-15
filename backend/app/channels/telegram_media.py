@@ -114,7 +114,8 @@ def load_card_primary_image(
     """Главное фото карточки: payload.media.primary или первое media товара."""
     storage = storage or S3StorageService(settings)
     payload = card.payload if isinstance(card.payload, dict) else {}
-    media_cfg = payload.get("media") if isinstance(payload.get("media"), dict) else {}
+    raw_media = payload.get("media")
+    media_cfg: dict[str, object] = raw_media if isinstance(raw_media, dict) else {}
     primary_raw = media_cfg.get("primary")
     media: ProductMedia | None = None
     if primary_raw:
