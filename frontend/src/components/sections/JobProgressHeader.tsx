@@ -440,15 +440,7 @@ export function JobProgressHeader({
             <Text size="sm">
               {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
             </Text>
-            <Group gap="xs">
-              <Button
-                size="xs"
-                variant="default"
-                disabled={busy}
-                onClick={() => onAIDecision?.('retry_ai')}
-              >
-                {t('aiDecisionRetry')}
-              </Button>
+            <Group justify="center">
               <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
                 {t('aiDecisionDeterministic')}
               </Button>
