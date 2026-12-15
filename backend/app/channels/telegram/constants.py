@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 HELP_TEXT = (
     "<b>Marketplace AutoListing</b>\n\n"
-    "Пришлите описание товара текстом или файл (до лимита Telegram).\n"
-    "Большие файлы — через Mini App.\n\n"
+    "Пришлите описание товара сообщением и/или файлом до 20 МБ.\n"
+    "Файлы большего размера — через Mini App.\n\n"
     "Команды: /new · /status · /cancel · /help"
 )
