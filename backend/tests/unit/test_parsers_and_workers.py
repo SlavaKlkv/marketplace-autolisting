@@ -106,6 +106,22 @@ async def test_configure_bot_menu_button_sets_webapp_for_https() -> None:
     assert kwargs["menu_button"].web_app.url == "https://example.trycloudflare.com"
 
 
+async def test_configure_bot_menu_button_sets_per_chat_when_chat_id_given() -> None:
+    """С chat_id бот ставит и default, и чатовую кнопку Open."""
+    bot = AsyncMock()
+    settings = Settings(
+        telegram_bot_token="123:ABC",
+        telegram_webapp_url="https://example.trycloudflare.com",
+        telegram_mode="polling",
+    )
+    await configure_bot_menu_button(bot, settings, chat_id=42)
+    assert bot.set_chat_menu_button.await_count == 2
+    default_call, chat_call = bot.set_chat_menu_button.await_args_list
+    assert "chat_id" not in default_call.kwargs
+    assert chat_call.kwargs["chat_id"] == 42
+    assert chat_call.kwargs["menu_button"].text == "Open"
+
+
 async def test_configure_bot_menu_button_skips_non_https() -> None:
     """Для локального HTTP URL установка кнопки меню пропускается."""
     bot = AsyncMock()
