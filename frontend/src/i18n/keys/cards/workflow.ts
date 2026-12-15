@@ -12,9 +12,4 @@ export const cardWorkflowKeys = {
     en: 'Merge cards',
     'zh-CN': '合并商品卡',
   },
-  aiDecisionRetry: {
-    ru: 'Повторить с ИИ',
-    en: 'Retry with AI',
-    'zh-CN': '使用 AI 重试',
-  },
 } satisfies LocaleDictionary;

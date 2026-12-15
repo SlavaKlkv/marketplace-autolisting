@@ -93,7 +93,7 @@ test('ожидание карточек поясняет внутренний п
   await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
 });
 
-test('при сбое AI предлагает решение и продолжает только после выбора', async ({
+test('при сбое AI показывает одну кнопку «Создать без AI» и продолжает после выбора', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -139,6 +139,8 @@ test('при сбое AI предлагает решение и продолжа
   await expect(page.getByText(/AI: 2/)).toBeVisible();
   await expect(page.getByText('Создание карточек: 2%')).toBeVisible();
   await expect(page.getByText('Создано карточек: 2 из 113')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить с ИИ' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Создать без AI' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile.png') });
   await page.getByRole('button', { name: 'Тёмная тема' }).click();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile-dark.png') });
