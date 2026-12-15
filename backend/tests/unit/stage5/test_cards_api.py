@@ -276,6 +276,8 @@ def test_clarification_endpoints(
     assert answered["status"] == "RESOLVED" and answered["answer_text"] == "чёрный"
     assert client.post("/api/v1/cards/clarifications/q-color/answer", json={"answer_text": "чёрный"}).status_code == 200
     assert client.post("/api/v1/cards/clarifications/none/answer", json={"answer_text": "x"}).status_code == 404
+    # После ответа вопрос больше не показывается в карточке.
+    assert client.get(f"/api/v1/cards/{card.card_id}").json()["clarifications"] == []
     events = session.query(OutboxEvent).filter(OutboxEvent.event_type == "clarification.answered").all()
     assert len(events) == 1  # идемпотентный ключ
     resolved = client.get("/api/v1/cards/clarifications", params={"job_id": str(job.id), "status": "RESOLVED"}).json()

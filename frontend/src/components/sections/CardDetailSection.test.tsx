@@ -266,6 +266,9 @@ describe('CardDetailSection', () => {
       });
       expect(onClarificationAnswerClear).toHaveBeenCalledWith('q-1');
     });
+    await waitFor(() => {
+      expect(screen.queryByText('Какой бренд?')).not.toBeInTheDocument();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Отправить правку' }));
     await waitFor(() => {
@@ -697,7 +700,7 @@ describe('CardDetailSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
     expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
   });
-  it('показывает действия уточнения как кнопки', async () => {
+  it('показывает действия уточнения как кнопки и убирает вопрос после ответа', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
       return true;
@@ -733,6 +736,7 @@ describe('CardDetailSection', () => {
       />,
     );
 
+    expect(screen.getByText('Это один товар?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Объединить в один товар' }));
     await waitFor(() =>
       expect(answerClarification).toHaveBeenCalledWith('merge-q', {
@@ -741,6 +745,12 @@ describe('CardDetailSection', () => {
       }),
     );
     expect(onCardAction).toHaveBeenCalledWith(expect.any(Function), 'Товары объединены');
+    await waitFor(() => {
+      expect(screen.queryByText('Это один товар?')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Объединить в один товар' }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('ставит регенерацию текста и историю сразу после описания, до характеристик', () => {

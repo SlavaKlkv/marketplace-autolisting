@@ -90,8 +90,9 @@ def detail(session: Session, card: ProductCard, profile: ContentProfileContract)
         card_id=card.card_id,
         product_id=card.product_id,
     )
+    # В карточке только открытые вопросы: ANSWERED/RESOLVED после ответа сразу скрываем.
     open_items = [
-        clarification_out(item) for item in card_clarifications if item.status != ClarificationStatus.RESOLVED.value
+        clarification_out(item) for item in card_clarifications if item.status == ClarificationStatus.OPEN.value
     ]
     is_approval_current = approval_current(session, card)
     payload, field_origins = presented_card_payload(card, profile)

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, Group, Image, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
@@ -36,8 +36,34 @@ export function CardClarificationsPanel({
   onCardAction,
 }: CardClarificationsPanelProps) {
   const { t } = useTranslation();
-  const pagination = useListPagination(clarifications, CLARIFICATIONS_PER_PAGE, cardId);
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [selectedMediaProducts, setSelectedMediaProducts] = useState<Record<string, string[]>>({});
+
+  useEffect(() => {
+    setDismissedIds(new Set());
+    setSelectedMediaProducts({});
+  }, [cardId]);
+
+  const visibleClarifications = useMemo(
+    () =>
+      clarifications.filter(
+        (item) => item.status === 'OPEN' && !dismissedIds.has(item.question_id),
+      ),
+    [clarifications, dismissedIds],
+  );
+
+  const pagination = useListPagination(visibleClarifications, CLARIFICATIONS_PER_PAGE, cardId);
+
+  const dismissQuestion = (questionId: string) => {
+    setDismissedIds((prev) => {
+      if (prev.has(questionId)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(questionId);
+      return next;
+    });
+  };
 
   const toggleMediaProduct = (questionId: string, productId: string) => {
     setSelectedMediaProducts((prev) => {
@@ -108,7 +134,7 @@ export function CardClarificationsPanel({
                             size="xs"
                             aria-label={option.label}
                             checked={checked}
-                            disabled={busy || item.status === 'RESOLVED'}
+                            disabled={busy}
                             onChange={() =>
                               toggleMediaProduct(item.question_id, option.product_id ?? '')
                             }
@@ -118,7 +144,7 @@ export function CardClarificationsPanel({
                           size="xs"
                           variant={option.action === 'skip' ? 'subtle' : 'default'}
                           color={option.action === 'skip' ? 'gray' : undefined}
-                          disabled={busy || !value || item.status === 'RESOLVED'}
+                          disabled={busy || !value}
                           onClick={() => {
                             const successMessage =
                               option.action === 'merge'
@@ -131,6 +157,7 @@ export function CardClarificationsPanel({
                                 answer_text: value,
                                 question_version: item.question_version,
                               });
+                              dismissQuestion(item.question_id);
                               onClarificationAnswerClear(item.question_id);
                             }, successMessage);
                           }}
@@ -146,7 +173,7 @@ export function CardClarificationsPanel({
                     <Group>
                       <Button
                         size="xs"
-                        disabled={busy || item.status === 'RESOLVED'}
+                        disabled={busy}
                         onClick={() => {
                           const ids = selectedMediaProducts[item.question_id] ?? [];
                           void onCardAction(async () => {
@@ -158,6 +185,7 @@ export function CardClarificationsPanel({
                               ...prev,
                               [item.question_id]: [],
                             }));
+                            dismissQuestion(item.question_id);
                             onClarificationAnswerClear(item.question_id);
                           }, t('clarificationAnswerSent'));
                         }}
@@ -188,6 +216,7 @@ export function CardClarificationsPanel({
                         answer_text: answer,
                         question_version: item.question_version,
                       });
+                      dismissQuestion(item.question_id);
                       onClarificationAnswerClear(item.question_id);
                     }, t('clarificationAnswerSent'))
                   }
@@ -199,15 +228,17 @@ export function CardClarificationsPanel({
           </Stack>
         );
       })}
-      <ListPagination
-        page={pagination.page}
-        totalPages={pagination.totalPages}
-        pageSize={pagination.pageSize}
-        totalItems={pagination.totalItems}
-        onChange={pagination.setPage}
-        onPageSizeChange={pagination.setPageSize}
-        ariaLabel={t('clarificationHeading')}
-      />
+      {visibleClarifications.length > 0 && (
+        <ListPagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          onChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          ariaLabel={t('clarificationHeading')}
+        />
+      )}
       <Textarea
         label={t('freeRequestLabel')}
         placeholder={t('freeRequestPlaceholder')}
