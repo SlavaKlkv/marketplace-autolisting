@@ -217,6 +217,16 @@ def finalize_quarantine_object(
         },
         processing_job_id=job.id,
     )
+    # Telegram/Mini App могут докладывать файлы в уже идущую задачу — ждём все SourceDocument.
+    files_count = int(
+        session.execute(
+            select(func.count()).select_from(SourceDocument).where(SourceDocument.processing_job_id == job.id)
+        ).scalar_one()
+        or 0
+    )
+    snap = dict(job.settings_snapshot or {})
+    snap["expected_files"] = max(int(snap.get("expected_files") or 0), files_count)
+    job.settings_snapshot = snap
     job.workflow_status = WorkflowStatus.PROCESSING.value
     session.commit()
     session.refresh(document)

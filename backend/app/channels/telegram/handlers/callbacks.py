@@ -143,6 +143,61 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
         label = "Цену" if role == "price" else "Артикул"
         await send_html(message, f"{label} учту в карточке после обработки.")
 
+    @router.callback_query(F.data.startswith("pcq:"))
+    async def handle_pipeline_clarify_cb(query: CallbackQuery) -> None:
+        await query.answer()
+        message = callback_message(query)
+        parts = (query.data or "").split(":")
+        # pcq:{token}:{option_index}
+        if message is None or len(parts) < 3:
+            return
+        token, idx_raw = parts[1], parts[2]
+        if not idx_raw.isdigit():
+            return
+        chat_id = message.chat.id
+        pending = session_store.take_pipeline_clarify(chat_id, token)
+        if pending is None:
+            await send_html(message, "Уточнение устарело — откройте вопрос в Mini App или пришлите файл снова.")
+            return
+        idx = int(idx_raw)
+        if idx < 0 or idx >= len(pending.answers):
+            await send_html(message, "Неизвестный вариант ответа.")
+            return
+        answer = pending.answers[idx]
+        job_id = pending.job_id
+        question_id = pending.question_id
+        question_version = pending.question_version
+
+        def work(session: Session) -> str:
+            from app.channels.telegram_pipeline_clarify import answer_pipeline_clarification
+
+            owned = get_owned_job(session, job_id, user_id(query))
+            if owned is None:
+                return "missing"
+            answer_pipeline_clarification(
+                session,
+                job_id=job_id,
+                question_id=question_id,
+                answer_text=answer,
+                question_version=question_version,
+            )
+            return "ok"
+
+        try:
+            status = await asyncio.to_thread(run_db, settings, work)
+        except AppError as exc:
+            await send_html(message, escape_html(exc.message))
+            return
+        except Exception:
+            logger.exception("pipeline clarify answer failed")
+            await send_html(message, "Не удалось сохранить ответ. Попробуйте в Mini App.")
+            return
+        if status != "ok":
+            await send_html(message, "Задача не найдена.")
+            return
+        await send_html(message, "Ответ принят, продолжаю обработку…")
+        asyncio.create_task(messaging.poll_until_ready(require_bot(message), chat_id, job_id))
+
     @router.callback_query(F.data.startswith("nav:more:"))
     async def handle_more(query: CallbackQuery) -> None:
         await query.answer()
