@@ -15,7 +15,10 @@ from app.schemas.enums import ProcessingOutcome, WorkflowStatus
 from app.services.cancellation import OperationCancelledError, OperationPausedError, OperationStoppedError
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.field_governance import analyze_job_anomalies
-from app.services.job_pipeline.matching import match_and_merge_job_products
+from app.services.job_pipeline.matching import (
+    collapse_exact_identity_duplicates,
+    match_and_merge_job_products,
+)
 from app.services.job_pipeline.media_reconcile import reconcile_sku_named_media
 from app.workers.stages.helpers import _finalize_interrupted_job, _pause_for_ai_decision, _pause_job_for_user
 from app.workers.worker_db import get_worker_sync_session_factory
@@ -35,18 +38,27 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
             return {"status": "cancelled", "job_id": job_id}
         if job.workflow_status != WorkflowStatus.MATCHING.value:
             return {"status": "superseded", "job_id": job_id}
+        # 1) Жёсткая идентичность (SKU/GTIN) — независимо от порядка файлов и шума model_code.
+        identity_collapsed = collapse_exact_identity_duplicates(session, job_id=job_uuid)
+        if identity_collapsed:
+            logger.info("finalize_identity_collapse", job_id=job_id, merged=identity_collapsed)
+            session.commit()
         product_ids = list(
             session.execute(
                 select(Product.id).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
             ).scalars()
         )
+        # 2) Fuzzy / filename / LLM — для оставшихся пар без точного SKU.
         if len(product_ids) > 1:
-            match_and_merge_job_products(
+            match_summary = match_and_merge_job_products(
                 session,
                 job_id=job_uuid,
                 new_product_ids=product_ids[1:],
                 provider=build_text_provider(settings),
             )
+            match_summary.identity_collapsed = identity_collapsed
+            session.commit()
+        # 3) Фото с SKU в имени → media каталожного товара, ложные photo-карточки suppress.
         reconcile = reconcile_sku_named_media(session, job_id=job_uuid)
         if reconcile.media_relinked or reconcile.products_suppressed:
             logger.info(

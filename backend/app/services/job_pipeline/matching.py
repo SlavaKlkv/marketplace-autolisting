@@ -20,14 +20,19 @@ from app.services.job_pipeline.matching_media import _sync_target_cards_media, c
 from app.services.job_pipeline.matching_merge import merge_products
 from app.services.job_pipeline.matching_scores import (
     _deterministic_score,
+    _exact_gtin_match,
+    _exact_sku_match,
     _filename_match_score,
     _has_conflicting_exact_identity,
+    _is_synthetic_sku,
     _llm_match_candidate,
+    _normalize_key,
 )
 
 __all__ = [
     "MatchSummary",
     "choose_primary_media_id",
+    "collapse_exact_identity_duplicates",
     "match_and_merge_job_products",
     "merge_products",
     "_sync_target_cards_media",
@@ -40,6 +45,65 @@ class MatchSummary:
 
     auto_merged: int = 0
     conflicts: int = 0
+    identity_collapsed: int = 0
+
+
+def _prefer_merge_target(products: list[Product]) -> Product:
+    """Выбирает канонический товар: с ценой, затем более ранний."""
+
+    def sort_key(product: Product) -> tuple[int, Any]:
+        return (0 if product.source_price_amount is not None else 1, product.created_at)
+
+    return sorted(products, key=sort_key)[0]
+
+
+def collapse_exact_identity_duplicates(session: Session, *, job_id: UUID) -> int:
+    """Схлопывает дубли с одинаковым GTIN или несинтетическим SKU до fuzzy-matching.
+
+    Попарный match зависит от порядка `new_product_ids` и легко ломается на шумных
+    model_code. Job-level collapse по сильной идентичности — обязательный предохранитель
+    перед генерацией карточек.
+    """
+    products = list(
+        session.execute(
+            select(Product).where(Product.processing_job_id == job_id).order_by(Product.created_at)
+        ).scalars()
+    )
+    groups: dict[str, list[Product]] = {}
+    for product in products:
+        key: str | None = None
+        if product.gtin and _normalize_key(product.gtin):
+            key = f"gtin:{_normalize_key(product.gtin)}"
+        elif product.source_product_code and not _is_synthetic_sku(product.source_product_code):
+            sku_key = _normalize_key(product.source_product_code)
+            if sku_key:
+                key = f"sku:{sku_key}"
+        if key is None:
+            continue
+        groups.setdefault(key, []).append(product)
+
+    merged = 0
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        # Перечитываем: предыдущие merge могли удалить участников другой группы.
+        alive = [item for item in group if session.get(Product, item.id) is not None]
+        if len(alive) < 2:
+            continue
+        target = _prefer_merge_target(alive)
+        for duplicate in alive:
+            if duplicate.id == target.id:
+                continue
+            if session.get(Product, duplicate.id) is None:
+                continue
+            # Защита от случайного слияния разных SKU при коллизии нормализации GTIN/SKU.
+            if not (_exact_sku_match(target, duplicate) or _exact_gtin_match(target, duplicate)):
+                continue
+            merge_products(session, target=target, duplicate=duplicate)
+            merged += 1
+    if merged:
+        session.flush()
+    return merged
 
 
 def match_and_merge_job_products(
@@ -174,9 +238,6 @@ def match_and_merge_job_products(
                 ],
             )
             summary.conflicts += 1
-            existing_products.append(new_prod)
-
-        if best_match is None or best_score < CONFLICT_THRESHOLD:
             existing_products.append(new_prod)
 
     session.flush()

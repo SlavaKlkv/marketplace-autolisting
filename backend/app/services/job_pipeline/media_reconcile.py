@@ -3,6 +3,9 @@
 Порядок обработки файлов не гарантирован: фото AUD-001.jpg может создать карточку
 раньше прайса. После всех документов сверяем stem имени с source_product_code /
 manufacturer_model_code и переносим media на каталожный товар.
+
+Identity enrichment (model→SKU) не должен оставлять VLM-изобретения вроде HD 590
+как отдельную карточку, если файл назван артикулом каталога.
 """
 
 from __future__ import annotations
@@ -56,17 +59,32 @@ def _stem_sku_candidates(filename: str | None) -> list[str]:
     return list(dict.fromkeys(candidates))
 
 
+def filename_sku_from_original_name(filename: str | None) -> str | None:
+    """Возвращает коммерческий SKU из имени файла, если stem похож на артикул."""
+    for stem in _stem_sku_candidates(filename):
+        if _SKU_STEM_RE.match(stem):
+            return stem
+    return None
+
+
 def _product_identity_keys(product: Product) -> set[str]:
     keys: set[str] = set()
     for value in (product.source_product_code, product.manufacturer_model_code):
         normalized = _normalize_key(value)
         if normalized:
             keys.add(normalized)
+    meta = product.source_metadata_raw or {}
+    filename_sku = meta.get("filename_sku")
+    if isinstance(filename_sku, str) and filename_sku.strip():
+        keys.add(_normalize_key(filename_sku))
     return keys
 
 
 def _is_photo_invented_product(product: Product) -> bool:
     """Товар, похожий на изобретённый из одиночного фото (без SKU каталога)."""
+    meta = product.source_metadata_raw or {}
+    if meta.get("origin_image_document_id") or meta.get("filename_sku"):
+        return True
     code = (product.source_product_code or "").strip()
     if code and _SYNTHETIC_CODE_RE.match(code):
         return True
@@ -74,6 +92,16 @@ def _is_photo_invented_product(product: Product) -> bool:
         # VLM часто пишет model с фото, SKU пустой
         return True
     return False
+
+
+def _suppress_product(product: Product, *, target: Product, reason: str, matched_stem: str | None) -> None:
+    meta = dict(product.source_metadata_raw or {})
+    meta["card_suppressed"] = True
+    meta["card_suppress_reason"] = reason
+    meta["merged_into_product_id"] = str(target.id)
+    if matched_stem:
+        meta["matched_filename_stem"] = matched_stem
+    product.source_metadata_raw = meta
 
 
 def reconcile_sku_named_media(session: Session, *, job_id: UUID) -> MediaReconcileResult:
@@ -92,27 +120,39 @@ def reconcile_sku_named_media(session: Session, *, job_id: UUID) -> MediaReconci
     }
     media_rows = list(session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job_id)).scalars())
     media_by_product: dict[UUID, list[ProductMedia]] = {}
+    media_by_document: dict[UUID, list[ProductMedia]] = {}
     for media in media_rows:
         if media.product_id is not None:
             media_by_product.setdefault(media.product_id, []).append(media)
+        if media.source_document_id is not None:
+            media_by_document.setdefault(media.source_document_id, []).append(media)
 
     catalog_index: dict[str, Product] = {}
     for product in products:
-        if _is_photo_invented_product(product):
+        if _is_photo_invented_product(product) and product.source_price_amount is None:
             continue
         for key in _product_identity_keys(product):
             catalog_index.setdefault(key, product)
 
     result = MediaReconcileResult()
+
+    # Путь A: photo-товары с media → каталог по stem файла.
     for product in products:
         if not _is_photo_invented_product(product):
             continue
-        # Ищем документ-источник через media.source_document_id
         source_doc: SourceDocument | None = None
-        for media in media_by_product.get(product.id, []):
-            if media.source_document_id and media.source_document_id in documents:
-                source_doc = documents[media.source_document_id]
-                break
+        meta = product.source_metadata_raw or {}
+        origin_id = meta.get("origin_image_document_id")
+        if isinstance(origin_id, str) and origin_id:
+            try:
+                source_doc = documents.get(UUID(origin_id))
+            except ValueError:
+                source_doc = None
+        if source_doc is None:
+            for media in media_by_product.get(product.id, []):
+                if media.source_document_id and media.source_document_id in documents:
+                    source_doc = documents[media.source_document_id]
+                    break
         if source_doc is None:
             continue
         mime = (source_doc.detected_mime_type or source_doc.declared_mime_type or "").lower()
@@ -133,12 +173,12 @@ def reconcile_sku_named_media(session: Session, *, job_id: UUID) -> MediaReconci
             media.product_id = target.id
             result.media_relinked += 1
 
-        meta = dict(product.source_metadata_raw or {})
-        meta["card_suppressed"] = True
-        meta["card_suppress_reason"] = "sku_filename_media_only"
-        meta["merged_into_product_id"] = str(target.id)
-        meta["matched_filename_stem"] = matched_stem
-        product.source_metadata_raw = meta
+        _suppress_product(
+            product,
+            target=target,
+            reason="sku_filename_media_only",
+            matched_stem=matched_stem,
+        )
         result.products_suppressed += 1
         result.details.append(
             {
@@ -155,6 +195,59 @@ def reconcile_sku_named_media(session: Session, *, job_id: UUID) -> MediaReconci
             to_product_id=str(target.id),
             filename=source_doc.original_filename,
         )
+
+    # Путь B: image-документ с SKU в имени → media на каталог, даже если VLM создал другой SKU.
+    for doc in documents.values():
+        mime = (doc.detected_mime_type or doc.declared_mime_type or "").lower()
+        if not mime.startswith("image/"):
+            continue
+        matched_stem = None
+        target = None
+        for stem in _stem_sku_candidates(doc.original_filename):
+            key = _normalize_key(stem)
+            if key and key in catalog_index:
+                target = catalog_index[key]
+                matched_stem = stem
+                break
+        if target is None or matched_stem is None:
+            continue
+
+        for media in media_by_document.get(doc.id, []):
+            if media.product_id != target.id:
+                media.product_id = target.id
+                result.media_relinked += 1
+
+        # Если media ещё нет — создаём связь не здесь (storage уже в document); media
+        # обычно появляется в attach_source_image_media. Подавляем чужие photo-товары.
+        for product in products:
+            if product.id == target.id:
+                continue
+            meta = product.source_metadata_raw or {}
+            origin = str(meta.get("origin_image_document_id") or "")
+            from_this_doc = origin == str(doc.id)
+            if not from_this_doc:
+                linked = any(m.source_document_id == doc.id for m in media_by_product.get(product.id, []))
+                from_this_doc = linked
+            if not from_this_doc:
+                continue
+            if is_card_suppressed(product):
+                continue
+            _suppress_product(
+                product,
+                target=target,
+                reason="image_filename_sku_overrides_vlm_identity",
+                matched_stem=matched_stem,
+            )
+            result.products_suppressed += 1
+            result.details.append(
+                {
+                    "from_product_id": str(product.id),
+                    "to_product_id": str(target.id),
+                    "filename": doc.original_filename,
+                    "stem": matched_stem,
+                    "path": "document_sku",
+                }
+            )
 
     return result
 
@@ -179,7 +272,7 @@ def find_catalog_product_for_image_filename(
     if not wanted:
         return None
     for product in session.execute(select(Product).where(Product.processing_job_id == job_id)).scalars():
-        if _is_photo_invented_product(product):
+        if _is_photo_invented_product(product) and product.source_price_amount is None:
             continue
         if _product_identity_keys(product) & wanted:
             return product

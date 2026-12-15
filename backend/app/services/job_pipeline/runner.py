@@ -25,7 +25,10 @@ from app.services.job_pipeline.field_governance import (
     persist_price_observations,
 )
 from app.services.job_pipeline.matching import match_and_merge_job_products
-from app.services.job_pipeline.media_reconcile import find_catalog_product_for_image_filename
+from app.services.job_pipeline.media_reconcile import (
+    filename_sku_from_original_name,
+    find_catalog_product_for_image_filename,
+)
 from app.services.job_pipeline.persistence import (
     attach_source_image_media,
     blocks_as_dicts,
@@ -149,14 +152,18 @@ def continue_after_parse(
             text_failure = exc
             rows = []
     sku_media_target = None
+    filename_sku: str | None = None
     doc_mime = document.detected_mime_type or document.declared_mime_type or ""
-    if not rows and doc_mime.lower().startswith("image/"):
+    if doc_mime.lower().startswith("image/"):
+        filename_sku = filename_sku_from_original_name(document.original_filename)
         sku_media_target = find_catalog_product_for_image_filename(
             session,
             job_id=job_id,
             filename=document.original_filename,
         )
         if sku_media_target is not None:
+            # Каталог уже знает этот SKU — фото только media, без отдельного товара/VLM-карточки.
+            rows = []
             logger.info(
                 "pipeline_skip_image_product_sku_filename",
                 job_id=str(job_id),
@@ -177,6 +184,14 @@ def continue_after_parse(
             commit_progress=commit_progress,
         )
         rows = list(vlm_rows)
+        # Имя файла с артикулом — канонический SKU; VLM title/описание сохраняем.
+        if filename_sku and rows:
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                row["source_product_code"] = filename_sku
+                row["_filename_sku"] = filename_sku
+                row["_origin_image_document_id"] = str(document_id)
     if not rows and text_failure is not None and blocks_have_readable_text(block_dicts):
         finish_stage(
             extract_run,
@@ -277,6 +292,14 @@ def continue_after_parse(
             if created_product_ids
             else []
         )
+        if filename_sku and created_products:
+            for product in created_products:
+                product.source_product_code = filename_sku
+                meta = dict(product.source_metadata_raw or {})
+                meta["filename_sku"] = filename_sku
+                meta["origin_image_document_id"] = str(document_id)
+                product.source_metadata_raw = meta
+            session.flush()
         persist_price_observations(
             session,
             job_id=job_id,

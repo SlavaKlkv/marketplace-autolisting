@@ -44,13 +44,22 @@ def process_document_stage(
     )
 
 
-@celery_app.task(name="app.workers.tasks.finalize_job_products", soft_time_limit=None, time_limit=None)
+@celery_app.task(
+    name="app.workers.tasks.finalize_job_products",
+    # Card LLM на десятки SKU: дефолт 300s режет job раньше конца.
+    soft_time_limit=1200,
+    time_limit=1320,
+)
 def finalize_job_products(job_id: str) -> dict[str, str]:
     """После всех файлов сопоставляет товары и только затем создаёт карточки."""
     return run_finalize_job_products(job_id)
 
 
-@celery_app.task(name="app.workers.tasks.resume_card_generation_stage", soft_time_limit=None, time_limit=None)
+@celery_app.task(
+    name="app.workers.tasks.resume_card_generation_stage",
+    soft_time_limit=1200,
+    time_limit=1320,
+)
 def resume_card_generation_stage(
     job_id: str, document_id: str, *, expected_ai_round: int | None = None
 ) -> dict[str, str]:

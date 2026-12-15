@@ -12,12 +12,19 @@ from app.services.job_pipeline.matching_constants import TOKEN_RE
 
 logger = get_logger(__name__)
 
+_SYNTHETIC_SKU_RE = re.compile(r"(?:IMG|P)\d{4,}", re.IGNORECASE)
+
 
 def _normalize_key(value: str | None) -> str:
     """Нормализует строковый идентификатор для точного сопоставления."""
     if not value:
         return ""
     return re.sub(r"[^a-zа-яё0-9]+", "", value.strip().lower())
+
+
+def _is_synthetic_sku(value: str | None) -> bool:
+    """Синтетический код фото/страницы (IMG0001, P0001) — не коммерческий артикул."""
+    return bool(value and _SYNTHETIC_SKU_RE.fullmatch(value.strip()))
 
 
 def _tokenize(value: str | None) -> set[str]:
@@ -27,55 +34,85 @@ def _tokenize(value: str | None) -> set[str]:
     return {match.group(0).lower() for match in TOKEN_RE.finditer(value)}
 
 
-def _has_conflicting_exact_identity(left: Product, right: Product) -> bool:
-    """Возвращает True, если у двух товаров заполнены и различаются точные идентификаторы."""
-    if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
+def _exact_sku_match(left: Product, right: Product) -> bool:
+    """Одинаковый несинтетический source_product_code."""
+    if not left.source_product_code or not right.source_product_code:
+        return False
+    if _is_synthetic_sku(left.source_product_code) or _is_synthetic_sku(right.source_product_code):
+        return False
+    return _normalize_key(left.source_product_code) == _normalize_key(right.source_product_code)
+
+
+def _exact_gtin_match(left: Product, right: Product) -> bool:
+    """Одинаковый GTIN у обоих товаров."""
+    return bool(left.gtin and right.gtin and _normalize_key(left.gtin) == _normalize_key(right.gtin))
+
+
+def _model_codes_compatible(left: str | None, right: str | None) -> bool:
+    """Модельные коды совместимы: равны или один — префикс/суффикс другого (NV-AUD-001 vs AUD-001)."""
+    left_key = _normalize_key(left)
+    right_key = _normalize_key(right)
+    if not left_key or not right_key:
         return True
-    if (
-        left.manufacturer_model_code
-        and right.manufacturer_model_code
-        and _normalize_key(left.manufacturer_model_code) != _normalize_key(right.manufacturer_model_code)
-    ):
+    if left_key == right_key:
+        return True
+    return left_key.endswith(right_key) or right_key.endswith(left_key)
+
+
+def _has_conflicting_exact_identity(left: Product, right: Product) -> bool:
+    """True, если жёсткие идентификаторы противоречат и нет общего сильного ключа.
+
+    Общий SKU/GTIN важнее шумных manufacturer_model_code из разных источников
+    (каталог пишет NV-AUD-001, прайс — AUD-001).
+    """
+    if _exact_sku_match(left, right) or _exact_gtin_match(left, right):
+        return False
+    if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
         return True
     if (
         left.source_product_code
         and right.source_product_code
-        and not re.fullmatch(r"(?:IMG|P)\d{4,}", left.source_product_code, re.IGNORECASE)
-        and not re.fullmatch(r"(?:IMG|P)\d{4,}", right.source_product_code, re.IGNORECASE)
+        and not _is_synthetic_sku(left.source_product_code)
+        and not _is_synthetic_sku(right.source_product_code)
         and _normalize_key(left.source_product_code) != _normalize_key(right.source_product_code)
+    ):
+        return True
+    if (
+        left.manufacturer_model_code
+        and right.manufacturer_model_code
+        and not _model_codes_compatible(left.manufacturer_model_code, right.manufacturer_model_code)
     ):
         return True
     return False
 
 
 def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] | None:
-    """Детерминированная оценка совпадения двух товаров без вызова LLM."""
+    """Детерминированная оценка совпадения: сильная идентичность раньше мягких veto."""
+    # Жёсткий veto только по конфликтующему GTIN.
     if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
         return None
+
+    if _exact_gtin_match(left, right):
+        return Decimal("0.99"), "Exact GTIN match"
+    if _exact_sku_match(left, right):
+        return Decimal("0.98"), "Exact source_product_code match"
+
+    # Ниже — слабые сигналы; brand/model veto не должны убивать exact SKU выше.
     if left.brand_name and right.brand_name and _normalize_key(left.brand_name) != _normalize_key(right.brand_name):
         return None
     if (
         left.manufacturer_model_code
         and right.manufacturer_model_code
-        and _normalize_key(left.manufacturer_model_code) != _normalize_key(right.manufacturer_model_code)
+        and not _model_codes_compatible(left.manufacturer_model_code, right.manufacturer_model_code)
     ):
         return None
-    if left.gtin and right.gtin and _normalize_key(left.gtin) == _normalize_key(right.gtin):
-        return Decimal("0.99"), "Exact GTIN match"
-    if (
-        left.source_product_code
-        and right.source_product_code
-        and not re.fullmatch(r"(?:IMG|P)\d{4,}", left.source_product_code, re.IGNORECASE)
-        and _normalize_key(left.source_product_code) == _normalize_key(right.source_product_code)
-    ):
-        return Decimal("0.98"), "Exact source_product_code match"
     if (
         left.brand_name
         and right.brand_name
         and left.manufacturer_model_code
         and right.manufacturer_model_code
         and _normalize_key(left.brand_name) == _normalize_key(right.brand_name)
-        and _normalize_key(left.manufacturer_model_code) == _normalize_key(right.manufacturer_model_code)
+        and _model_codes_compatible(left.manufacturer_model_code, right.manufacturer_model_code)
     ):
         return Decimal("0.96"), "Exact brand + model_code match"
 
@@ -172,11 +209,8 @@ def _llm_match_candidate(
         return None
     if not any(
         (
-            new_product.gtin and matched.gtin and _normalize_key(new_product.gtin) == _normalize_key(matched.gtin),
-            new_product.source_product_code
-            and matched.source_product_code
-            and not re.fullmatch(r"(?:IMG|P)\d{4,}", new_product.source_product_code, re.IGNORECASE)
-            and _normalize_key(new_product.source_product_code) == _normalize_key(matched.source_product_code),
+            _exact_gtin_match(new_product, matched),
+            _exact_sku_match(new_product, matched),
         )
     ):
         confidence = min(confidence, Decimal("0.84"))
