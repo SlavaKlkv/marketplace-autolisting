@@ -12,6 +12,10 @@ from app.agents.header_mapper import (
 
 
 class _BoomProvider:
+    """Заглушка ModelProvider: любой LLM-вызов = провал теста."""
+
+    provider_name = "boom"
+
     def generate_structured(self, **kwargs: Any) -> dict[str, Any]:
         raise AssertionError(f"LLM must not be called: {kwargs}")
 
