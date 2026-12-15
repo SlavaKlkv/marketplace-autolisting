@@ -45,9 +45,23 @@ _CARDABLE_ROLES = frozenset(
 )
 
 
-def _is_synthetic_placeholder_sku(sku: str | None) -> bool:
-    """IMG0001 / P0001 — заглушки парсера, не коммерческие артикулы каталога."""
-    return bool(sku and re.fullmatch(r"(?:IMG|P)\d{4,}", sku.strip(), flags=re.IGNORECASE))
+def _is_thin_image_stub(*, sku: str, title: str, has_price: bool) -> bool:
+    """IMG#### без цены и без осмысленного названия — провал VLM, не карточка.
+
+    P#### (скан страницы) и фото с человекочитаемым stem (`modern_chair`) оставляем
+    на review: это осознанные заглушки пайплайна, а не мусор после пустого VLM.
+    """
+    if has_price:
+        return False
+    if not re.fullmatch(r"IMG\d{4,}", sku.strip(), flags=re.IGNORECASE):
+        return False
+    cleaned = " ".join(title.replace("_", " ").replace("-", " ").split())
+    if not cleaned or cleaned.casefold() == sku.casefold():
+        return True
+    # «ru ar» / «ab cd» — короткий OCR-мусор имени файла, не товарный заголовок.
+    if sum(len(token) for token in cleaned.split()) <= 4:
+        return True
+    return False
 
 
 def _is_card_eligible(product: Product, facts: dict[str, Any]) -> bool:
@@ -60,8 +74,7 @@ def _is_card_eligible(product: Product, facts: dict[str, Any]) -> bool:
     title = str(facts.get("title") or "").strip()
     sku = str(facts.get("sku") or product.source_product_code or "").strip()
     has_price = product.source_price_amount is not None or facts.get("price") not in (None, "")
-    # Синтетический SKU без цены — не карточка маркетплейса (типичный провал VLM → IMG0001).
-    if _is_synthetic_placeholder_sku(sku) and not has_price:
+    if sku and _is_thin_image_stub(sku=sku, title=title, has_price=has_price):
         return False
     # Нет названия из источника и нет цены — нечего продавать (типичный orphan variant/accessory).
     if not product.title_raw and not product.title_normalized and not has_price:

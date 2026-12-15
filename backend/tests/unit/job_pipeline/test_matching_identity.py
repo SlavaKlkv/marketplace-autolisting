@@ -75,10 +75,10 @@ def test_collapse_merges_same_sku_across_docs(
     assert session.get(Product, catalog.id) is not None
 
 
-def test_synthetic_img_sku_not_card_eligible() -> None:
+def test_thin_img_stub_not_card_eligible_but_meaningful_photo_is() -> None:
     from app.services.job_pipeline.cards import _is_card_eligible
 
-    product = SimpleNamespace(
+    thin = SimpleNamespace(
         entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
         source_product_code="IMG0001",
         title_raw="ru ar",
@@ -86,7 +86,25 @@ def test_synthetic_img_sku_not_card_eligible() -> None:
         source_price_amount=None,
         source_metadata_raw={},
     )
-    assert _is_card_eligible(product, {"title": "ru ar", "sku": "IMG0001"}) is False  # type: ignore[arg-type]
+    meaningful = SimpleNamespace(
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="IMG0001",
+        title_raw="modern chair",
+        title_normalized="modern chair",
+        source_price_amount=None,
+        source_metadata_raw={},
+    )
+    page = SimpleNamespace(
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="P0001",
+        title_raw="scan — page 1",
+        title_normalized=None,
+        source_price_amount=None,
+        source_metadata_raw={},
+    )
+    assert _is_card_eligible(thin, {"title": "ru ar", "sku": "IMG0001"}) is False  # type: ignore[arg-type]
+    assert _is_card_eligible(meaningful, {"title": "modern chair", "sku": "IMG0001"}) is True  # type: ignore[arg-type]
+    assert _is_card_eligible(page, {"title": "scan — page 1", "sku": "P0001"}) is True  # type: ignore[arg-type]
 
 
 def test_match_and_merge_auto_merges_conflicting_models(

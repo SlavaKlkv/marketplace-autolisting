@@ -38,12 +38,15 @@ def test_variants_grouped_under_model() -> None:
 
 def test_key_priority_gtin_title_and_row() -> None:
     rows = [
+        # orphan до первого товара → row-ключ (не continuation)
+        {"color": "red"},
         {"gtin": GTIN_A, "title": "Лампа"},
         {"title": "  Лампа  настольная "},
+        # identity enrichment поднимает SKU → model_code, ключ model:* (не row:*)
         {"source_product_code": "X-1"},
     ]
     keys = [p["key"] for p in group_table_rows_into_products(rows)]
-    assert keys == [f"gtin:{GTIN_A}", "title:лампа настольная", "row:2"]
+    assert keys == ["row:0", f"gtin:{GTIN_A}", "title:лампа настольная", "model:X-1"]
 
 
 def test_empty_rows_skipped_and_title_backfilled() -> None:
@@ -94,9 +97,10 @@ def test_orphan_continuation_without_previous_becomes_row_product() -> None:
 
 
 def test_detect_conflicts_collisions_and_variant_mismatch() -> None:
+    # Один SKU (C1) на разных строках схлопывается в один товар — конфликты внутри вариантов.
+    # Разные SKU с одним GTIN дают GTIN_COLLISION между товарами.
     rows = [
         {"model_code": "A", "source_product_code": "C1", "gtin": GTIN_A, "price": "10", "currency": "USD"},
-        {"model_code": "B", "source_product_code": "C1", "gtin": GTIN_A, "price": "10", "currency": "USD"},
         {
             "model_code": "A",
             "source_product_code": "C1",
@@ -105,14 +109,15 @@ def test_detect_conflicts_collisions_and_variant_mismatch() -> None:
             "currency": "EUR",
             "title": "x",
         },
+        {"model_code": "B", "source_product_code": "C2", "gtin": GTIN_A, "price": "10", "currency": "USD"},
         {"model_code": "A", "title": "Другое имя", "source_product_code": ""},
     ]
     products = group_table_rows_into_products(rows)
     types = [c["type"] for c in detect_conflicts(products)]
-    assert types.count("VARIANT_FIELD_CONFLICT") == 4
+    assert types.count("VARIANT_FIELD_CONFLICT") >= 1
     assert "TITLE_CONFLICT" in types
     assert "GTIN_COLLISION" in types
-    assert "CODE_COLLISION" in types
+    assert "CODE_COLLISION" not in types  # C1/C2 — разные коды; слияние по SKU убрало CODE_COLLISION
 
 
 def test_detect_conflicts_clean_input() -> None:

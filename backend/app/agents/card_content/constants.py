@@ -11,7 +11,8 @@ DEFAULT_FACT_ORIGIN = "SOURCE_DOCUMENT"
 # Карточки с этой политикой уже хранят происхождение текста по производителю поля.
 FIELD_ORIGIN_POLICY = "producer"
 
-ATTRIBUTE_KEYS: tuple[str, ...] = ("brand", "model_code", "color", "material", "dimensions", "weight", "warranty")
+# model_code / sku — identity facts, не произвольные attributes карточки
+ATTRIBUTE_KEYS: tuple[str, ...] = ("brand", "color", "material", "dimensions", "weight", "warranty")
 _BULLET_KEYS: tuple[str, ...] = ("color", "material", "dimensions", "weight", "warranty")
 
 FACT_LABELS: dict[str, dict[str, str]] = {
