@@ -22,11 +22,18 @@ _VARIANT_FIELDS = (
     "price_qualifier",
     "price_basis",
 )
+# Служебные ключи пайплайна (роли листов и т.п.) — не товарные характеристики.
+_INTERNAL_ROW_KEYS: frozenset[str] = frozenset({"sheet_role_hint"})
 
 
 def _blank(value: Any) -> bool:
     """Пустое значение: None или строка из пробелов."""
     return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _is_product_attribute_key(key: str) -> bool:
+    """True для ключей, которые можно показывать/хранить как атрибуты товара."""
+    return not key.startswith("_") and key not in _INTERNAL_ROW_KEYS
 
 
 def _product_key(
@@ -56,8 +63,8 @@ def _row_attributes(row: dict[str, Any]) -> dict[str, Any]:
     attrs: dict[str, Any] = {}
     explicit = row.get("attributes")
     if isinstance(explicit, dict):
-        attrs.update({k: v for k, v in explicit.items() if not _blank(v)})
-    attrs.update({k: v for k, v in row.items() if k not in known and not _blank(v)})
+        attrs.update({k: v for k, v in explicit.items() if _is_product_attribute_key(k) and not _blank(v)})
+    attrs.update({k: v for k, v in row.items() if k not in known and _is_product_attribute_key(k) and not _blank(v)})
     return attrs
 
 

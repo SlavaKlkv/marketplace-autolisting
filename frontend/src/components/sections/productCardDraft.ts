@@ -20,6 +20,11 @@ const ATTRIBUTE_LABEL_KEYS: Record<string, string> = {
   warranty: 'factLabelWarranty',
 };
 
+/** Служебные ключи пайплайна не показываем в форме характеристик товара. */
+function isVisibleAttributeKey(key: string): boolean {
+  return !key.startsWith('_') && key !== 'sheet_role_hint';
+}
+
 export interface CardEditPatch {
   fields?: Record<string, unknown>;
   locale_edits?: Partial<Record<CardLocaleCode, { title?: string; description?: string }>>;
@@ -156,7 +161,7 @@ export function buildInitialDraft(
     }
   }
   for (const [key, value] of Object.entries(mergedAttributes)) {
-    if (key === 'brand' || key === 'sku' || key in extraAttributes) {
+    if (key === 'brand' || key === 'sku' || key in extraAttributes || !isVisibleAttributeKey(key)) {
       continue;
     }
     extraAttributes[key] = value;

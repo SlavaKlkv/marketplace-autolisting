@@ -190,7 +190,8 @@ def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[
         if not isinstance(attr_source, dict):
             continue
         for key, value in attr_source.items():
-            if key in facts or value is None:
+            # Служебные ключи пайплайна (`_sheet_role`) не должны попадать в факты карточки.
+            if key.startswith("_") or key == "sheet_role_hint" or key in facts or value is None:
                 continue
             if isinstance(value, str):
                 cleaned = value.strip()

@@ -76,6 +76,20 @@ def test_explicit_attributes_merged() -> None:
     assert product["variants"][0]["attributes"] == {"w": "5", "color": "red"}
 
 
+def test_internal_pipeline_keys_excluded_from_attributes() -> None:
+    rows = [
+        {
+            "model_code": "M",
+            "color": "red",
+            "_sheet_role": "unknown",
+            "sheet_role_hint": "catalog",
+            "attributes": {"_internal": "x", "material": "steel"},
+        }
+    ]
+    (product,) = group_table_rows_into_products(rows)
+    assert product["variants"][0]["attributes"] == {"color": "red", "material": "steel"}
+
+
 def test_continuation_rows_merge_and_record_conflicts() -> None:
     rows = [
         {"model_code": "M", "title": "T", "color": "red"},

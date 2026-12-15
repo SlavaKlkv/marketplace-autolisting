@@ -112,8 +112,14 @@ _NON_ATTRIBUTE_FACT_KEYS: frozenset[str] = frozenset(
         "gtin",
         "category",
         "language",
+        "sheet_role_hint",
     }
 )
+
+
+def _is_card_attribute_key(key: str) -> bool:
+    """Отсекает служебные ключи пайплайна (`_sheet_role` и т.п.) от атрибутов карточки."""
+    return not key.startswith("_") and key not in _NON_ATTRIBUTE_FACT_KEYS
 
 
 def attributes_from_facts(facts: Mapping[str, Any]) -> dict[str, str]:
@@ -123,7 +129,7 @@ def attributes_from_facts(facts: Mapping[str, Any]) -> dict[str, str]:
         if key in facts and str(facts[key]).strip():
             result[key] = str(facts[key])
     for key, value in facts.items():
-        if key in result or key in _NON_ATTRIBUTE_FACT_KEYS or value is None:
+        if key in result or not _is_card_attribute_key(key) or value is None:
             continue
         text = str(value).strip()
         if text:
