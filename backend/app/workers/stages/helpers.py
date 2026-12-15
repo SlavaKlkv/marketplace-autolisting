@@ -26,6 +26,34 @@ def _count_job_cards(session: Session, job_id: UUID) -> int:
     )
 
 
+def _running_card_content(session: Session, job_id: UUID) -> ProcessingStageRun | None:
+    """Возвращает живой `card_content` RUNNING, если finalize/resume уже генерирует карточки."""
+    return session.execute(
+        select(ProcessingStageRun)
+        .where(
+            ProcessingStageRun.processing_job_id == job_id,
+            ProcessingStageRun.stage_name == "card_content",
+            ProcessingStageRun.status == StageRunStatus.RUNNING.value,
+        )
+        .order_by(ProcessingStageRun.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _running_card_content(session: Session, job_id: UUID) -> ProcessingStageRun | None:
+    """Возвращает живой `card_content` RUNNING, если finalize/resume уже генерирует карточки."""
+    return session.execute(
+        select(ProcessingStageRun)
+        .where(
+            ProcessingStageRun.processing_job_id == job_id,
+            ProcessingStageRun.stage_name == "card_content",
+            ProcessingStageRun.status == StageRunStatus.RUNNING.value,
+        )
+        .order_by(ProcessingStageRun.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 def _finalize_interrupted_job(
     session: Session,
     *,

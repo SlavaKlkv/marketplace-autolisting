@@ -17,7 +17,15 @@ from app.config import Settings
 from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.enrichment.url_policy import UrlPolicy
 from app.logging_config import get_logger
-from app.models import FieldReviewItem, ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
+from app.models import (
+    FieldReviewItem,
+    ProcessingJob,
+    ProcessingStageRun,
+    Product,
+    ProductCard,
+    ProductMedia,
+    ProductVariant,
+)
 from app.providers.contracts import ModelProvider
 from app.providers.openrouter import OpenRouterChatProvider
 from app.providers.page_fetcher import PolicyPageFetcher
@@ -317,6 +325,25 @@ def generate_cards_for_job(
 ) -> int:
     """Выполняет этап `card_content`: генерирует карточки и обновляет статус ревью задачи."""
     job_id = job.id
+    # Блокируем строку job, чтобы pause/resume не стартовал второй card_content параллельно.
+    session.refresh(job, with_for_update=True)
+    existing_running = session.execute(
+        select(ProcessingStageRun)
+        .where(
+            ProcessingStageRun.processing_job_id == job_id,
+            ProcessingStageRun.stage_name == "card_content",
+            ProcessingStageRun.status == StageRunStatus.RUNNING.value,
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+    if existing_running is not None:
+        logger.warning(
+            "card_generation_skipped_already_running",
+            job_id=str(job_id),
+            stage_run_id=str(existing_running.id),
+        )
+        checkpoint = existing_running.checkpoint if isinstance(existing_running.checkpoint, dict) else {}
+        return int(checkpoint.get("cards") or 0)
     card_run = start_stage(
         session,
         job_id=job_id,
@@ -324,6 +351,8 @@ def generate_cards_for_job(
         stage_name="card_content",
         input_fp=input_fp,
     )
+    # Сразу публикуем RUNNING, чтобы параллельный resume увидел занятость до LLM.
+    commit_if_enabled(session, commit_progress)
     profile = resolve_content_profile_for_settings(settings)
     deterministic = (job.settings_snapshot or {}).get("card_generation_mode") == "deterministic"
     provider = None if deterministic else build_text_provider(settings)

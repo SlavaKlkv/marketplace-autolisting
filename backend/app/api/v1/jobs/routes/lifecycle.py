@@ -17,6 +17,7 @@ from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.models import ProcessingJob, ProductCard, SourceDocument
 from app.schemas.enums import ProcessingOutcome, WorkflowStatus
+from app.workers.stages.helpers import _running_card_content
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -140,7 +141,11 @@ def resume_job(job_id: UUID, session: Session = Depends(get_sync_session)) -> Jo
     job.processing_outcome = ProcessingOutcome.IN_PROGRESS.value
     session.commit()
     session.refresh(job)
+    # Если finalize ещё держит RUNNING card_content (пауза не успела прервать LLM),
+    # только снимаем флаги — второй generate даст дубль карточек и вечный RUNNING.
     if target_status in {WorkflowStatus.GENERATING_CARDS.value, WorkflowStatus.MATCHING.value}:
+        if _running_card_content(session, job_id) is not None:
+            return job_response(job)
         doc_id = paused_doc_id
         if not doc_id:
             first_doc = session.execute(

@@ -295,3 +295,49 @@ def test_ai_decision_requires_pause_and_schedules_remaining_cards(
     event = session.query(OutboxEvent).filter_by(event_type="job.resume_card_generation").one()
     assert event.payload == {"processing_job_id": str(job.id), "source_document_id": document_id}
     assert client.post(url, json={"decision": "retry_ai"}).status_code == 409
+
+
+def test_resume_skips_celery_when_card_content_already_running(
+    client: TestClient, session: Session, job: ProcessingJob
+) -> None:
+    """Pause→resume при живом finalize не ставит вторую Celery-задачу генерации карточек."""
+    from datetime import UTC, datetime
+    from unittest.mock import patch
+
+    from app.schemas.enums import StageRunStatus, WorkflowStatus
+
+    document = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="photo.jpg",
+        content_sha256="a" * 64,
+        storage_key="quarantine/photo.jpg",
+        size_bytes=64,
+        scan_status="CLEAN",
+        source_metadata_raw={},
+    )
+    session.add(document)
+    session.flush()
+    job.workflow_status = WorkflowStatus.PAUSED.value
+    job.settings_snapshot = {
+        "paused_from_status": WorkflowStatus.GENERATING_CARDS.value,
+        "paused_document_id": str(document.id),
+    }
+    session.add(
+        ProcessingStageRun(
+            processing_job_id=job.id,
+            source_document_id=document.id,
+            stage_name="card_content",
+            status=StageRunStatus.RUNNING.value,
+            attempt=1,
+            checkpoint={"items_done": 0, "items_total": 1, "cards": 0},
+            started_at=datetime.now(UTC),
+        )
+    )
+    session.commit()
+
+    with patch("app.workers.tasks.resume_card_generation_stage.apply_async") as schedule:
+        response = client.post(f"/api/v1/jobs/{job.id}/resume")
+
+    assert response.status_code == 200
+    assert response.json()["workflow_status"] == WorkflowStatus.GENERATING_CARDS.value
+    schedule.assert_not_called()
