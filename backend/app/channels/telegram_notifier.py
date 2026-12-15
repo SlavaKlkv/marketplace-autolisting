@@ -9,7 +9,12 @@ from uuid import UUID
 from aiogram import Bot
 from sqlalchemy.orm import Session
 
-from app.channels.telegram_format import escape_html, format_progress_status_html, human_stage_label
+from app.channels.telegram_format import (
+    escape_html,
+    format_telegram_job_progress_html,
+    human_stage_label,
+    telegram_status_heading,
+)
 from app.channels.telegram_keyboards import cards_list_keyboard, short_job_id, status_cancel_keyboard
 from app.channels.telegram_send import safe_edit_html, send_html
 from app.channels.telegram_session import session_store
@@ -103,8 +108,20 @@ async def notify_job_progress(
         return
 
     body = (
-        f"<i>Собираю карточку…</i>\n"
-        f"{format_progress_status_html(percent=progress.percent, stage=progress.current_stage or job.workflow_status)}"
+        f"<i>{escape_html(telegram_status_heading(job.workflow_status))}</i>\n"
+        f"{
+            format_telegram_job_progress_html(
+                workflow_status=job.workflow_status,
+                percent=progress.percent,
+                current_stage=progress.current_stage,
+                cards_total=progress.cards_total,
+                cards_expected=progress.cards_expected,
+                files_done=progress.files_done,
+                files_total=progress.files_total,
+                retry_files_done=progress.retry_files_done,
+                retry_files_total=progress.retry_files_total,
+            )
+        }"
     )
     markup = status_cancel_keyboard(short)
     if message_id:

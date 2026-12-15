@@ -201,16 +201,26 @@ def apply_freeform_edit(
 
 def job_status_html(session: Session, job: ProcessingJob) -> str:
     """Краткая картина прогресса задачи."""
-    from app.channels.telegram_format import human_stage_label
+    from app.channels.telegram_format import format_telegram_job_progress_html, human_stage_label
 
     progress = build_job_progress(session, job)
     workflow_label = human_stage_label(job.workflow_status)
-    stage_label = human_stage_label(progress.current_stage)
+    progress_line = format_telegram_job_progress_html(
+        workflow_status=job.workflow_status,
+        percent=progress.percent,
+        current_stage=progress.current_stage,
+        cards_total=progress.cards_total,
+        cards_expected=progress.cards_expected,
+        files_done=progress.files_done,
+        files_total=progress.files_total,
+        retry_files_done=progress.retry_files_done,
+        retry_files_total=progress.retry_files_total,
+    )
     return (
         f"<b>Статус задачи</b>\n"
         f"<code>{escape_html(str(job.id))}</code>\n"
         f"Статус: {escape_html(workflow_label)}\n"
-        f"Прогресс: {progress.percent}% · этап: {escape_html(stage_label)}\n"
+        f"Прогресс: {progress_line}\n"
         f"Карточек: {progress.cards_total} · уточнений: {progress.open_clarifications}"
     )
 

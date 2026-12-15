@@ -4,9 +4,11 @@ from app.channels.telegram_format import (
     escape_html,
     format_answer_text,
     format_progress_status_html,
+    format_telegram_job_progress_html,
     html_to_plain,
     human_stage_label,
     split_telegram_html,
+    telegram_status_heading,
 )
 from app.channels.telegram_keyboards import build_pagination_rows
 
@@ -63,6 +65,46 @@ def test_format_progress_status_html_uses_human_label() -> None:
     line = format_progress_status_html(percent=100, stage="card_content")
     assert line == "100% · Создание карточек"
     assert "card_content" not in line
+
+
+def test_format_telegram_job_progress_mirrors_miniapp_card_ratio() -> None:
+    line = format_telegram_job_progress_html(
+        workflow_status="GENERATING_CARDS",
+        percent=100,
+        current_stage="card_content",
+        cards_total=1,
+        cards_expected=4,
+    )
+    assert line.startswith("25% · Создание карточек")
+    assert "1/4" in line
+
+
+def test_format_telegram_job_progress_hides_fake_matching_percent() -> None:
+    line = format_telegram_job_progress_html(
+        workflow_status="MATCHING",
+        percent=100,
+        current_stage=None,
+    )
+    assert line == "… · Сопоставление товаров"
+    assert "100%" not in line
+
+
+def test_format_telegram_job_progress_keeps_file_percent() -> None:
+    line = format_telegram_job_progress_html(
+        workflow_status="PROCESSING",
+        percent=42,
+        current_stage="catalog_extract",
+        files_done=0,
+        files_total=1,
+    )
+    assert line.startswith("42% · Поиск товаров")
+    assert "файлы 0/1" in line
+
+
+def test_telegram_status_heading_by_workflow() -> None:
+    assert telegram_status_heading("MATCHING") == "Сопоставляю товары…"
+    assert telegram_status_heading("GENERATING_CARDS") == "Собираю карточку…"
+    assert telegram_status_heading("PROCESSING") == "Обрабатываю файлы…"
 
 
 def test_human_approval_label_maps_pending() -> None:
