@@ -55,8 +55,11 @@ _PRODUCT_PHOTO_PROMPT = (
     "title MUST name the product itself (e.g. 'Black over-ear headphones'), never the media "
     "container (JPEG/PNG/file/photograph/image). "
     "NEVER invent a product from filename, file format, MIME type, or that the input is a digital photo. "
-    "If a single clear product is shown, return exactly one products[] entry; fill description from "
-    "what you see. Put a short English visual_summary on the main image_regions entry."
+    "If a single clear product is shown, return exactly one products[] entry. "
+    "description MUST be marketplace product copy for a buyer (type, brand, use, key visible traits) — "
+    "NOT a photo caption. Do NOT mention background/backdrop/studio/white surface, camera framing, "
+    "file/format, or spell out logo letters (never 'letter b' / 'logo in the shape of…'). "
+    "Put scene-only notes in visual_summary on the main image_regions entry, never in description."
 )
 
 _VALID_IMAGE_ROLES: frozenset[str] = frozenset(
@@ -87,6 +90,8 @@ _EXTRACTION_PROMPT = (
     '1) Include only real products actually shown on the page (if none, return {"products": [], "image_regions": []}). '
     '2) Leave any missing or unreadable field as empty string "" — NEVER invent prices, SKUs, or codes. '
     "3) Use concise descriptive titles in the source or English language. "
+    "Product description must be buyer-facing product copy, not a scene/file caption: "
+    "do not mention photo background, white backdrop, studio setup, file type, or spell out logo letters. "
     "4) For each distinct product photo on the page, add an entry to image_regions with normalized box_2d "
     "[ymin, xmin, ymax, xmax] in 0..1000 tightly framing the photo without page margins or text tables. "
     "5) Set role to one of: main (full product/kit view), angle (other view), detail (close-up), "
@@ -183,6 +188,26 @@ def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
     return cleaned[:_MAX_AMBIGUITIES_PER_PRODUCT]
 
 
+_SCENE_CAPTION_SENTENCE_RE = re.compile(
+    r"(?is)(?:^|[.!?]\s+)("
+    r"[^.!?]*(?:белый|белом|white)\s+(?:фон|фоне|background|backdrop)[^.!?]*"
+    r"|[^.?]*(?:представлен|показан|снят|лежит)\s+на\s+[^.!?]*фон[^.!?]*"
+    r"|[^.?]*(?:studio|студийн)[^.!?]*"
+    r"|[^.?]*(?:jpeg|png|photograph|digital\s+photo|цифров\w*\s+фото)[^.!?]*"
+    r"|[^.?]*(?:логотип\w*\s+в\s+виде\s+букв|letter\s+[\"'«]?[a-zа-я]|"
+    r"букв\w*\s+[«\"']?[a-zа-яё])[^.!?]*"
+    r")(?=[.!?]|$)"
+)
+
+
+def _strip_scene_caption_noise(text: str) -> str:
+    """Убирает из description сценовые/файловые фразы («белый фон», «буква b»)."""
+    cleaned = _SCENE_CAPTION_SENTENCE_RE.sub(".", text)
+    cleaned = re.sub(r"\s*\.\s*\.", ".", cleaned)
+    cleaned = " ".join(cleaned.replace("..", ".").split()).strip(" .")
+    return cleaned
+
+
 def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
     """Нормализует одну запись товара из VLM; без title запись отбрасывается."""
     if not isinstance(raw, dict):
@@ -195,6 +220,10 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
         text = " ".join(str(val).split()).strip()
         if not text or text.lower() in {"null", "none", "n/a", "na", "-"}:
             continue
+        if field == "description":
+            text = _strip_scene_caption_noise(text)
+            if not text:
+                continue
         item[field] = text
 
     if "title" not in item:

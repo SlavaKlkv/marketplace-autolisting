@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.channels.chat_card_ops import cards_page, preview_card
+from app.channels.chat_card_ops import apply_job_chat_field_hints, cards_page, preview_card
 from app.channels.chat_ingest import create_or_reuse_job, get_owned_job, ingest_text_as_document
 from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import callback_message, require_bot, update_id, user_id
@@ -265,6 +265,8 @@ class TelegramMessaging:
             if job is None:
                 load._err = "missing"  # type: ignore[attr-defined]
                 return
+            apply_job_chat_field_hints(session, job)
+            session.commit()
             load._job = job  # type: ignore[attr-defined]
             load._page = cards_page(session, job.id, 0)  # type: ignore[attr-defined]
 
