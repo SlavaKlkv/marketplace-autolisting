@@ -287,9 +287,7 @@ class ResilientTextRouter:
             if candidate.key not in self._burned_free:
                 return False
             burned = set(self._burned_free)
-        return any(
-            other.key != candidate.key and not (other.is_free and other.key in burned) for other in candidates
-        )
+        return any(other.key != candidate.key and not (other.is_free and other.key in burned) for other in candidates)
 
     def close(self) -> None:
         """Закрывает discovery-клиент при наличии."""

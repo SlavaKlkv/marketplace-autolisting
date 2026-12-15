@@ -393,11 +393,7 @@ def generate_cards_for_job(
     commit_if_enabled(session, commit_progress)
     profile = resolve_content_profile_for_settings(settings)
     deterministic = (job.settings_snapshot or {}).get("card_generation_mode") == "deterministic"
-    provider = (
-        None
-        if deterministic
-        else build_text_provider(settings, burned_free=_burned_free_from_job(job))
-    )
+    provider = None if deterministic else build_text_provider(settings, burned_free=_burned_free_from_job(job))
     job_instructions = job.task_instructions
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
