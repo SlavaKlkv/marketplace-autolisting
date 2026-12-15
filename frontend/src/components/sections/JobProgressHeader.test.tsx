@@ -49,4 +49,24 @@ describe('JobProgressHeader', () => {
       'Полностью отменить задачу. Уже созданные карточки не перейдут к проверке.',
     );
   });
+
+  it('не показывает управление обработкой в готовом к проверке статусе', () => {
+    renderWithProviders(
+      <JobProgressHeader
+        progress={{ ...generatingProgress, workflow_status: 'READY_FOR_REVIEW', is_terminal: true }}
+        cardsCount={1}
+        isCancelled={false}
+        isWaitingCards={false}
+        busy={false}
+        onPauseProcessing={vi.fn()}
+        onStopProcessing={vi.fn()}
+        onCancelProcessing={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отменить обработку' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Остановить' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Пауза' })).not.toBeInTheDocument();
+  });
 });

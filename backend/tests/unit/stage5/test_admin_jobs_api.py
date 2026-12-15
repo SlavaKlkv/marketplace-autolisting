@@ -204,6 +204,9 @@ def test_progress_polling_endpoint(
     assert progress["stages_total"] == 4 and progress["stages_succeeded"] == 2
     assert (progress["stages_failed"], progress["stages_running"], progress["percent"]) == (1, 1, 50)
     assert progress["cards_total"] == 1 and progress["is_terminal"] is False
+    job.workflow_status = "READY_FOR_REVIEW"
+    session.commit()
+    assert client.get(f"/api/v1/jobs/{job.id}/progress").json()["is_terminal"] is True
     job.workflow_status = "DONE"
     session.commit()
     assert client.get(f"/api/v1/jobs/{job.id}/progress").json()["is_terminal"] is True

@@ -12,7 +12,14 @@ from app.models import ProcessingJob, ProcessingStageRun, ProductCard, SourceDoc
 from app.schemas.enums import StageRunStatus, WorkflowStatus
 from app.services.stage_runs import load_latest_stage_attempts
 
-_TERMINAL_WORKFLOW = frozenset({WorkflowStatus.DONE.value, WorkflowStatus.FAILED.value, WorkflowStatus.CANCELLED.value})
+_TERMINAL_WORKFLOW = frozenset(
+    {
+        WorkflowStatus.DONE.value,
+        WorkflowStatus.FAILED.value,
+        WorkflowStatus.CANCELLED.value,
+        WorkflowStatus.READY_FOR_REVIEW.value,
+    }
+)
 _STAGE_DONE = frozenset({StageRunStatus.SUCCEEDED.value, StageRunStatus.SKIPPED.value})
 _STAGE_ACTIVE = frozenset({StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value})
 _CANONICAL_STAGE_WEIGHTS: dict[str, int] = {
