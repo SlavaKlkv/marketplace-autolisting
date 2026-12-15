@@ -160,6 +160,7 @@ class ResilientTextRouter:
         client: httpx.Client | None = None,
         openrouter_cls: type[Any] | None = None,
         request_limit_redis_url: str | None = None,
+        initial_burned_free: set[str] | frozenset[str] | list[str] | None = None,
     ) -> None:
         self._gemini_key = gemini_api_key.strip()
         self._gemini_base_url = gemini_base_url
@@ -210,6 +211,8 @@ class ResilientTextRouter:
             max_cooldown_seconds=max_cooldown_seconds,
         )
         self._state_lock = threading.Lock()
+        # Сгоревшие free не пробуем снова, пока в списке остаются другие модели (в т.ч. paid).
+        self._burned_free: set[str] = {key for key in (initial_burned_free or []) if key}
         self.last_provider_used: str | None = None
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
@@ -223,6 +226,19 @@ class ResilientTextRouter:
             return items
 
     @property
+    def burned_free_keys(self) -> set[str]:
+        """Ключи free-моделей, уже исчерпанных в текущей джобе/роутере."""
+        with self._state_lock:
+            return set(self._burned_free)
+
+    def seed_burned_free(self, keys: set[str] | frozenset[str] | list[str] | None) -> None:
+        """Подмешивает ранее сгоревшие free из snapshot джобы перед новым циклом генерации."""
+        if not keys:
+            return
+        with self._state_lock:
+            self._burned_free.update(key for key in keys if key)
+
+    @property
     def has_candidates(self) -> bool:
         """Есть ли хотя бы один доступный кандидат с настроенным API-ключом."""
         return bool(self._candidates) or (
@@ -230,27 +246,48 @@ class ResilientTextRouter:
         )
 
     def build_candidates(self, *, tier: Literal["standard", "heavy"] | None = None) -> list[ModelCandidate]:
-        """Возвращает упорядоченный список кандидатов маршрутизации (с учётом tier, free discovery и fallback)."""
+        """Возвращает упорядоченный список кандидатов: free (priority + discovery), затем paid."""
         effective_tier = tier or self._default_tier
-        candidates = list(self._candidates)
-        seen = {item.key for item in candidates}
+        base = list(self._candidates)
+        seen = {item.key for item in base}
+        extras: list[ModelCandidate] = []
         if self._discovery is not None:
             for model_id in self._discovery.list_free_vision_models():
                 item = ModelCandidate(provider="openrouter", model=model_id)
                 if item.key not in seen:
                     seen.add(item.key)
-                    candidates.append(item)
+                    extras.append(item)
         if self._openrouter_key and self._auto_free_fallback:
             auto_item = ModelCandidate(provider="openrouter", model="openrouter/free")
             if auto_item.key not in seen:
                 seen.add(auto_item.key)
-                candidates.append(auto_item)
+                extras.append(auto_item)
+        # Discovery/auto-free — до первой платной, чтобы после free не возвращаться к free.
+        candidates: list[ModelCandidate] = []
+        extras_inserted = False
+        for item in base:
+            if not item.is_free and not extras_inserted:
+                candidates.extend(extras)
+                extras_inserted = True
+            candidates.append(item)
+        if not extras_inserted:
+            candidates.extend(extras)
         if effective_tier == "heavy":
             paid = [item for item in candidates if not item.is_free]
             if paid:
                 free = [item for item in candidates if item.is_free]
                 return [*paid, *free]
         return candidates
+
+    def _should_skip_burned_free(self, candidate: ModelCandidate, candidates: list[ModelCandidate]) -> bool:
+        """Пропускает уже сгоревшую free, пока в списке есть другие несожжённые модели."""
+        if not candidate.is_free:
+            return False
+        with self._state_lock:
+            if candidate.key not in self._burned_free:
+                return False
+            burned = set(self._burned_free)
+        return any(other.key != candidate.key and not (other.is_free and other.key in burned) for other in candidates)
 
     def close(self) -> None:
         """Закрывает discovery-клиент при наличии."""
@@ -299,6 +336,9 @@ class ResilientTextRouter:
         is_timeout = isinstance(exc, httpx.TimeoutException)
         retry_after = _parse_retry_after(exc.response) if isinstance(exc, httpx.HTTPStatusError) else None
         self.cooldowns.mark_failed(candidate.key, is_timeout=is_timeout, retry_after=retry_after)
+        if candidate.is_free:
+            with self._state_lock:
+                self._burned_free.add(candidate.key)
 
     def _try_candidate(
         self,
@@ -337,8 +377,19 @@ class ResilientTextRouter:
         last_exc: Exception | None = None
         tried_any = False
 
+        with self._state_lock:
+            # Если в джобе уже горели free и есть paid — не тратим цикл на оставшиеся/discovery free.
+            if self._burned_free and has_paid:
+                escalate_to_paid = True
+                logger.info(
+                    "LLM: free уже сгорали в этой джобе (%s), сразу перехожу к платным",
+                    len(self._burned_free),
+                )
+
         for candidate in candidates:
             if escalate_to_paid and candidate.is_free:
+                continue
+            if self._should_skip_burned_free(candidate, candidates):
                 continue
             if not self.cooldowns.try_acquire_probe(candidate.key):
                 continue

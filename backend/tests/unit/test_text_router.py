@@ -269,3 +269,78 @@ def test_text_router_heavy_tier_skips_free_models_and_reactive_escalation() -> N
     assert router_std.generate_structured(prompt="p", schema_name="S", payload={}) == {"ok": True}
     # free-b:free пропущена: после сломанного JSON от free-a:free сразу эскалировали в paid-a.
     assert calls == ["free-a:free", "paid-a"]
+
+
+def test_text_router_skips_burned_free_on_next_call_and_goes_to_paid() -> None:
+    """Сгоревшую free не повторяем в следующем вызове той же джобы — сразу следующие / paid."""
+    calls: list[str] = []
+
+    class _FakeOR:
+        def __init__(self, *, model: str, **_kwargs: Any) -> None:
+            self._model = model
+
+        def generate_structured(self, **_kwargs: Any) -> dict[str, Any]:
+            calls.append(self._model)
+            if self._model.endswith(":free"):
+                raise httpx.HTTPStatusError(
+                    "429",
+                    request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+                    response=httpx.Response(429, request=httpx.Request("POST", "https://example.test")),
+                )
+            return {"title": "ok"}
+
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
+        openrouter_cls=_FakeOR,
+        request_limit_redis_url=None,
+        cooldown_seconds=1.0,
+    )
+    first = router.generate_structured(prompt="p", schema_name="S", payload={})
+    assert first == {"title": "ok"}
+    assert calls == ["free-a:free", "free-b:free", "paid-a"]
+    assert router.burned_free_keys == {
+        "openrouter:free-a:free",
+        "openrouter:free-b:free",
+    }
+
+    calls.clear()
+    second = router.generate_structured(prompt="p", schema_name="S", payload={})
+    assert second == {"title": "ok"}
+    assert calls == ["paid-a"]
+
+
+def test_text_router_inserts_discovered_free_before_paid() -> None:
+    """Discovery/auto-free вставляются перед первой платной, а не после всего списка."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/models")
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "vendor/extra:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    }
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:explicit:free,openrouter:paid-a",
+        discover_free=True,
+        auto_free_fallback=True,
+        client=client,
+    )
+    assert [(c.provider, c.model) for c in router.build_candidates()] == [
+        ("openrouter", "explicit:free"),
+        ("openrouter", "vendor/extra:free"),
+        ("openrouter", "openrouter/free"),
+        ("openrouter", "paid-a"),
+    ]
+    router.close()
+    client.close()
