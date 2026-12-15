@@ -218,6 +218,19 @@ def continue_after_parse(
                 filename=document.original_filename,
                 mime_type=doc_mime,
             )
+        elif (
+            doc_mime.lower().startswith("image/")
+            and filename_sku is None
+            and "vlm_rows" in dict(extract_run.checkpoint or {})
+        ):
+            # VLM отработал и ничего не нашёл — не изобретаем IMG0001 из stem вроде ru_ar.png.
+            skipped_filename_synthetic = True
+            logger.info(
+                "pipeline_skip_synthetic_after_empty_vlm",
+                job_id=str(job_id),
+                document_id=str(document_id),
+                filename=document.original_filename,
+            )
         else:
             rows = synthetic_rows_from_pages(
                 block_dicts,

@@ -75,6 +75,20 @@ def test_collapse_merges_same_sku_across_docs(
     assert session.get(Product, catalog.id) is not None
 
 
+def test_synthetic_img_sku_not_card_eligible() -> None:
+    from app.services.job_pipeline.cards import _is_card_eligible
+
+    product = SimpleNamespace(
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="IMG0001",
+        title_raw="ru ar",
+        title_normalized=None,
+        source_price_amount=None,
+        source_metadata_raw={},
+    )
+    assert _is_card_eligible(product, {"title": "ru ar", "sku": "IMG0001"}) is False  # type: ignore[arg-type]
+
+
 def test_match_and_merge_auto_merges_conflicting_models(
     session: Session,
     make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
