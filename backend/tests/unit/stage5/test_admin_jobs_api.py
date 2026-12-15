@@ -288,7 +288,7 @@ def test_ai_decision_requires_pause_and_schedules_remaining_cards(
     url = f"/api/v1/jobs/{job.id}/ai-decision"
     response = client.post(url, json={"decision": "deterministic"})
     assert response.status_code == 200
-    assert response.json()["workflow_status"] == "PROCESSING"
+    assert response.json()["workflow_status"] == "GENERATING_CARDS"
     session.refresh(job)
     assert job.settings_snapshot["card_generation_mode"] == "deterministic"
     assert job.settings_snapshot["ai_pending_documents"] == []

@@ -73,7 +73,8 @@ def decide_ai_fallback(
     snapshot["card_generation_mode"] = "deterministic" if body.decision == "deterministic" else "ai"
     snapshot["ai_pending_documents"] = []
     job.settings_snapshot = snapshot
-    job.workflow_status = WorkflowStatus.PROCESSING.value
+    # Не PROCESSING: UI мапит его на этап 1 («извлечение»), хотя идёт card_content.
+    job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
     for document_id in pending:
         enqueue_outbox_event(
             session,

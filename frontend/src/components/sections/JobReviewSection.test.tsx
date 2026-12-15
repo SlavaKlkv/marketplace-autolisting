@@ -225,6 +225,37 @@ describe('JobReviewSection', () => {
     );
   });
 
+  it('при PROCESSING + card_content показывает этап 3 и «Создание карточек»', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'PROCESSING',
+          current_stage: 'card_content',
+          percent: 100,
+          cards_total: 10,
+          cards_expected: 22,
+        }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('listitem', { name: /3\./ })).toHaveAttribute(
+      'data-stage-state',
+      'active',
+    );
+    expect(screen.getByRole('heading', { name: 'Создание карточек' })).toBeInTheDocument();
+    expect(screen.getByText('Создание карточек: 45%')).toBeInTheDocument();
+    expect(screen.queryByText('Извлекаем товары, фотографии и характеристики из каталога')).not.toBeInTheDocument();
+  });
+
   it('скрывает прогресс-бар при достижении 100%', () => {
     renderWithProviders(
       <JobReviewSection

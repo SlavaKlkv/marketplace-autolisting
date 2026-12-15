@@ -36,6 +36,10 @@ function getActivePipelineStage(progress: JobProgress | null): 1 | 2 | 3 | null 
   if (!progress || progress.is_terminal) {
     return null;
   }
+  // current_stage надёжнее workflow_status: AI-resume мог оставить PROCESSING.
+  if (progress.current_stage === 'card_content') {
+    return 3;
+  }
   const status = progress.workflow_status;
   if (
     [
@@ -75,9 +79,9 @@ export function JobProgressHeader({
 }: JobProgressHeaderProps) {
   const { t } = useTranslation();
   const cardsExpected = progress?.cards_expected ?? 0;
-  const creatingCards = ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(
-    progress?.workflow_status ?? '',
-  );
+  const creatingCards =
+    ['GENERATING_CARDS', 'AWAITING_AI_DECISION'].includes(progress?.workflow_status ?? '') ||
+    progress?.current_stage === 'card_content';
   const isMatching = progress?.workflow_status === 'MATCHING';
   const targetPercent =
     creatingCards && cardsExpected > 0
@@ -85,6 +89,12 @@ export function JobProgressHeader({
       : Math.max(0, Math.min(100, progress?.percent ?? 0));
   const hasProgress = progress !== null;
   const isTerminal = progress?.is_terminal ?? false;
+  const displayWorkflowStatus =
+    creatingCards &&
+    progress &&
+    !['GENERATING_CARDS', 'AWAITING_AI_DECISION', 'PAUSED'].includes(progress.workflow_status)
+      ? 'GENERATING_CARDS'
+      : (progress?.workflow_status ?? '');
 
   const [displayedPercent, setDisplayedPercent] = useState(targetPercent);
   const displayedPercentRef = useRef(displayedPercent);
@@ -116,7 +126,7 @@ export function JobProgressHeader({
     return () => window.clearInterval(timer);
   }, [progress?.job_id, isTerminal, hasProgress, targetPercent]);
 
-  const statusMeta = progress ? getWorkflowStatusMeta(progress.workflow_status, t) : null;
+  const statusMeta = progress ? getWorkflowStatusMeta(displayWorkflowStatus, t) : null;
   const activeStage = getActivePipelineStage(progress);
   const headingText =
     progress?.workflow_status === 'RETRYING_FILES'
