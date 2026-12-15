@@ -149,11 +149,14 @@ class ResilientTextRouter:
         model_priority: str = "",
         openrouter_fallback_model: str = "",
         discover_free: bool = False,
+        discover_free_limit: int = 3,
         auto_free_fallback: bool = False,
+        auto_free_attempts: int = 1,
         models_cache_seconds: int = 900,
         models_redis_url: str | None = None,
         default_tier: Literal["standard", "heavy"] = "standard",
         timeout_seconds: float = 60.0,
+        free_timeout_seconds: float | None = None,
         cooldown_seconds: float = 30.0,
         timeout_cooldown_seconds: float = 90.0,
         max_cooldown_seconds: float = 300.0,
@@ -166,9 +169,12 @@ class ResilientTextRouter:
         self._openrouter_key = openrouter_api_key.strip()
         self._openrouter_url = openrouter_url
         self._discover_free = discover_free
+        self._discover_free_limit = max(0, discover_free_limit)
         self._auto_free_fallback = auto_free_fallback
+        self._auto_free_attempts = max(0, auto_free_attempts)
         self._default_tier: Literal["standard", "heavy"] = default_tier
         self._timeout_seconds = timeout_seconds
+        self._free_timeout_seconds = free_timeout_seconds if free_timeout_seconds is not None else timeout_seconds
         self._external_client = client
         self._request_limit_redis_url = request_limit_redis_url
         self._openrouter_cls = openrouter_cls or openrouter_mod.OpenRouterChatProvider
@@ -210,6 +216,8 @@ class ResilientTextRouter:
             max_cooldown_seconds=max_cooldown_seconds,
         )
         self._state_lock = threading.Lock()
+        self._auto_free_used = 0
+        self._cycle_exhausted = False
         self.last_provider_used: str | None = None
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
@@ -230,17 +238,24 @@ class ResilientTextRouter:
         )
 
     def build_candidates(self, *, tier: Literal["standard", "heavy"] | None = None) -> list[ModelCandidate]:
-        """Возвращает кандидатов: TEXT/VLM_MODEL_PRIORITY, затем discovery, затем auto-free."""
+        """Возвращает кандидатов: TEXT/VLM_MODEL_PRIORITY, затем discovery (cap), затем auto-free."""
         effective_tier = tier or self._default_tier
         candidates = list(self._candidates)
         seen = {item.key for item in candidates}
         if self._discovery is not None:
+            added = 0
             for model_id in self._discovery.list_free_vision_models():
+                if self._discover_free_limit and added >= self._discover_free_limit:
+                    break
                 item = ModelCandidate(provider="openrouter", model=model_id)
-                if item.key not in seen:
-                    seen.add(item.key)
-                    candidates.append(item)
-        if self._openrouter_key and self._auto_free_fallback:
+                if item.key in seen:
+                    continue
+                seen.add(item.key)
+                candidates.append(item)
+                added += 1
+        with self._state_lock:
+            auto_left = self._auto_free_attempts - self._auto_free_used
+        if self._openrouter_key and self._auto_free_fallback and auto_left > 0:
             auto_item = ModelCandidate(provider="openrouter", model="openrouter/free")
             if auto_item.key not in seen:
                 candidates.append(auto_item)
@@ -265,12 +280,13 @@ class ResilientTextRouter:
         schema_name: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
+        timeout = self._free_timeout_seconds if candidate.is_free else self._timeout_seconds
         if candidate.provider == "gemini":
             provider = GeminiChatProvider(
                 api_key=self._gemini_key,
                 model=candidate.model,
                 base_url=self._gemini_base_url,
-                timeout_seconds=self._timeout_seconds,
+                timeout_seconds=timeout,
                 client=client,
             )
             result = provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
@@ -283,7 +299,7 @@ class ResilientTextRouter:
             api_key=self._openrouter_key,
             model=candidate.model,
             url=self._openrouter_url,
-            timeout_seconds=self._timeout_seconds,
+            timeout_seconds=timeout,
             client=client,
         )
         result = or_provider.generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
@@ -298,6 +314,9 @@ class ResilientTextRouter:
         is_timeout = isinstance(exc, httpx.TimeoutException)
         retry_after = _parse_retry_after(exc.response) if isinstance(exc, httpx.HTTPStatusError) else None
         self.cooldowns.mark_failed(candidate.key, is_timeout=is_timeout, retry_after=retry_after)
+        if candidate.model == "openrouter/free":
+            with self._state_lock:
+                self._auto_free_used += 1
 
     def _try_candidate(
         self,
@@ -330,6 +349,12 @@ class ResilientTextRouter:
         schema_name: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
+        with self._state_lock:
+            if self._cycle_exhausted:
+                raise ProviderCycleExhausted(
+                    "Все модели уже исчерпаны в этом роутере; повторный запрос требует решения пользователя"
+                )
+
         candidates = self.build_candidates()
         has_paid = any(not c.is_free for c in candidates)
         escalate_to_paid = False
@@ -375,6 +400,9 @@ class ResilientTextRouter:
             raise ProviderCycleExhausted(
                 "Все модели временно недоступны; повторный запрос требует решения пользователя"
             )
+        with self._state_lock:
+            # Полный проход с ошибками — не начинаем тот же цикл заново на следующем вызове.
+            self._cycle_exhausted = True
         raise ProviderCycleExhausted("Все модели завершились ошибкой в текущем цикле") from last_exc
 
     def generate_structured(

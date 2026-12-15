@@ -64,7 +64,7 @@ def parse_vlm_model_priority(raw: str) -> list[ModelCandidate]:
 
 
 class ResilientVisionRouter:
-    """Мультипровайдерный VLM-роутер (Gemini + OpenRouter + динамический free-подбор + half-open пробы)."""
+    """Мультипровайдерный VLM-роутер (Gemini + OpenRouter + discovery free + cooldown)."""
 
     def __init__(
         self,
@@ -75,10 +75,13 @@ class ResilientVisionRouter:
         openrouter_url: str = "https://openrouter.ai/api/v1/chat/completions",
         model_priority: str = "",
         discover_free: bool = True,
+        discover_free_limit: int = 3,
         auto_free_fallback: bool = True,
+        auto_free_attempts: int = 1,
         models_cache_seconds: int = 900,
         models_redis_url: str | None = None,
         timeout_seconds: float = 60.0,
+        free_timeout_seconds: float | None = None,
         cooldown_seconds: float = 30.0,
         timeout_cooldown_seconds: float = 90.0,
         max_cooldown_seconds: float = 300.0,
@@ -91,7 +94,11 @@ class ResilientVisionRouter:
         self._openrouter_key = openrouter_api_key.strip()
         self._priority_candidates = parse_vlm_model_priority(model_priority)
         self._discover_free = discover_free
+        self._discover_free_limit = max(0, discover_free_limit)
         self._auto_free_fallback = auto_free_fallback
+        self._auto_free_attempts = max(0, auto_free_attempts)
+        self._timeout_seconds = timeout_seconds
+        self._free_timeout_seconds = free_timeout_seconds if free_timeout_seconds is not None else timeout_seconds
         self._owns_gemini = gemini_provider is None and bool(self._gemini_key)
         self._owns_openrouter = openrouter_provider is None and bool(self._openrouter_key)
         self._owns_discovery = discovery is None and bool(self._openrouter_key) and discover_free
@@ -135,6 +142,8 @@ class ResilientVisionRouter:
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
         self._state_lock = threading.Lock()
+        self._auto_free_used = 0
+        self._cycle_exhausted = False
         self._thread_local = threading.local()
 
     @property
@@ -191,10 +200,18 @@ class ResilientVisionRouter:
             _append(item.provider, item.model)
 
         if self._discovery is not None:
+            added = 0
             for model_id in self._discovery.list_free_vision_models():
+                if self._discover_free_limit and added >= self._discover_free_limit:
+                    break
+                before = len(candidates)
                 _append("openrouter", model_id)
+                if len(candidates) > before:
+                    added += 1
 
-        if self._auto_free_fallback:
+        with self._state_lock:
+            auto_left = self._auto_free_attempts - self._auto_free_used
+        if self._auto_free_fallback and auto_left > 0:
             _append("openrouter", "openrouter/free")
 
         if tier == "heavy":
@@ -214,6 +231,7 @@ class ResilientVisionRouter:
         filename: str | None,
         page_number: int | None,
     ) -> list[dict[str, Any]]:
+        timeout = self._free_timeout_seconds if candidate.is_free else self._timeout_seconds
         if candidate.provider == "gemini":
             assert self._gemini is not None
             products = self._gemini.extract_products_from_image(
@@ -222,6 +240,7 @@ class ResilientVisionRouter:
                 filename=filename,
                 page_number=page_number,
                 model_override=candidate.model,
+                timeout_seconds=timeout,
             )
             with self._state_lock:
                 self.last_usage = getattr(self._gemini, "last_usage", None)
@@ -234,6 +253,7 @@ class ResilientVisionRouter:
             filename=filename,
             page_number=page_number,
             model_override=candidate.model,
+            timeout_seconds=timeout,
         )
         with self._state_lock:
             self.last_usage = getattr(self._openrouter, "last_usage", None)
@@ -248,6 +268,9 @@ class ResilientVisionRouter:
                 self.throttle.record_rate_limited()
             retry_after = _parse_retry_after(exc.response)
         self.cooldowns.mark_failed(candidate.key, is_timeout=is_timeout, retry_after=retry_after)
+        if candidate.model == "openrouter/free":
+            with self._state_lock:
+                self._auto_free_used += 1
 
     def extract_products_from_image(
         self,
@@ -259,6 +282,12 @@ class ResilientVisionRouter:
         tier: Literal["standard", "heavy"] = "standard",
     ) -> list[dict[str, Any]]:
         """Пробует модели по приоритету; при пустом/невалидном ответе free-модели эскалирует в heavy."""
+        with self._state_lock:
+            if self._cycle_exhausted:
+                raise ValueError(
+                    "Все VLM-модели уже исчерпаны в этом роутере; повторный запрос требует решения пользователя"
+                )
+
         candidates = self.build_candidates(tier=tier)
         if not candidates:
             raise ValueError("Нет доступных VLM-провайдеров для обработки изображения")
@@ -316,25 +345,12 @@ class ResilientVisionRouter:
                     self.cooldowns.release_probe(candidate.key)
 
         if not tried_any:
-            fallback = min(candidates, key=lambda c: self.cooldowns.remaining(c.key))
-            try:
-                products = self._call_candidate(
-                    fallback,
-                    image_bytes=image_bytes,
-                    mime_type=mime_type,
-                    filename=filename,
-                    page_number=page_number,
-                )
-                self.cooldowns.mark_success(fallback.key)
-                self.throttle.record_success()
-                with self._state_lock:
-                    self.last_provider_used = fallback.provider
-                    self.last_model_used = fallback.model
-                return products
-            except Exception as exc:  # noqa: BLE001
-                last_exc = exc
-                self._record_failure(fallback, exc)
-
+            if last_exc is None:
+                return []
+            raise last_exc
+        with self._state_lock:
+            # Полный проход с ошибками — не форсируем повторный обход на следующем вызове.
+            self._cycle_exhausted = True
         if last_exc is None:
             return []
         raise last_exc

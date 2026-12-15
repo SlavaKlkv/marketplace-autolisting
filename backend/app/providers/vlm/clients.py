@@ -69,6 +69,7 @@ class OpenRouterVisionProvider:
         data_url: str,
         filename: str | None,
         page_number: int | None,
+        timeout_seconds: float | None = None,
     ) -> list[dict[str, Any]]:
         prompt = _build_extraction_prompt(filename, page_number)
         body = {
@@ -84,14 +85,16 @@ class OpenRouterVisionProvider:
                 }
             ],
         }
-        response = self._client.post(
-            self._url,
-            headers={
+        post_kwargs: dict[str, Any] = {
+            "headers": {
                 "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
             },
-            json=body,
-        )
+            "json": body,
+        }
+        if timeout_seconds is not None:
+            post_kwargs["timeout"] = timeout_seconds
+        response = self._client.post(self._url, **post_kwargs)
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
@@ -120,6 +123,7 @@ class OpenRouterVisionProvider:
         filename: str | None = None,
         page_number: int | None = None,
         model_override: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> list[dict[str, Any]]:
         """Распознаёт товары на изображении; без model_override при сбое primary пробует fallback_model."""
         encoded = base64.b64encode(image_bytes).decode("ascii")
@@ -139,6 +143,7 @@ class OpenRouterVisionProvider:
                     data_url=data_url,
                     filename=filename,
                     page_number=page_number,
+                    timeout_seconds=timeout_seconds,
                 )
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
@@ -200,6 +205,7 @@ class GeminiVisionProvider:
         filename: str | None = None,
         page_number: int | None = None,
         model_override: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> list[dict[str, Any]]:
         """Распознаёт товары на изображении через прямой вызов Gemini API."""
         model = model_override or self._model
@@ -219,13 +225,18 @@ class GeminiVisionProvider:
                 "responseMimeType": "application/json",
             },
         }
-        response = self._client.post(
-            f"{self._base_url}/models/{model}:generateContent",
-            headers={
+        post_kwargs: dict[str, Any] = {
+            "headers": {
                 "x-goog-api-key": self._api_key,
                 "Content-Type": "application/json",
             },
-            json=body,
+            "json": body,
+        }
+        if timeout_seconds is not None:
+            post_kwargs["timeout"] = timeout_seconds
+        response = self._client.post(
+            f"{self._base_url}/models/{model}:generateContent",
+            **post_kwargs,
         )
         response.raise_for_status()
         data = response.json()
