@@ -102,6 +102,7 @@ async def test_configure_bot_menu_button_sets_webapp_for_https() -> None:
     bot.set_chat_menu_button.assert_awaited_once()
     kwargs = bot.set_chat_menu_button.await_args.kwargs
     assert isinstance(kwargs["menu_button"], MenuButtonWebApp)
+    assert kwargs["menu_button"].text == "Open"
     assert kwargs["menu_button"].web_app.url == "https://example.trycloudflare.com"
 
 
