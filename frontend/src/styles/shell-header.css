@@ -193,7 +193,7 @@
   }
 
   .mp-shell-role .mantine-SegmentedControl-label {
-    padding-inline: 16px;
+    padding-inline: 18px;
   }
 
   .mp-shell-locale .mantine-SegmentedControl-label {
@@ -296,7 +296,7 @@
 
 .mp-shell-role .mantine-SegmentedControl-label {
   height: 100%;
-  font-size: calc(12.5px * var(--mantine-scale, 1));
+  font-size: calc(14px * var(--mantine-scale, 1));
   font-weight: 600;
 }
 
