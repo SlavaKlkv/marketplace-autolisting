@@ -136,3 +136,69 @@ def test_match_and_merge_auto_merges_conflicting_models(
     summary = match_and_merge_job_products(session, job_id=job.id, new_product_ids=[second.id])
     assert summary.auto_merged == 1
     assert session.get(Product, second.id) is None
+
+
+def test_photo_catalog_pair_auto_merges_below_default_threshold(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Фото↔каталог с LLM confidence 0.84 сливается (порог 0.80), без clarification."""
+    from app.services.job_pipeline.matching_scores import _is_photo_catalog_pair
+
+    job, _ = make_job_and_doc("oppo.xlsx", sha_char="e", size_bytes=96)
+    catalog = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="SMA-OPP-OPP-127",
+        brand_name="Oppo",
+        title_raw="Listing row from spreadsheet",
+        source_price_amount=Decimal("299.99"),
+        source_price_currency="USD",
+        attributes={},
+        source_metadata_raw={},
+    )
+    photo = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code=None,
+        brand_name=None,
+        title_raw="Rear view gradient smartphone",
+        attributes={},
+        source_metadata_raw={"origin_image_document_id": "11111111-1111-1111-1111-111111111111"},
+    )
+    session.add_all([catalog, photo])
+    session.flush()
+
+    class _SoftPhotoMatchProvider:
+        provider_name = "test-photo-match"
+
+        def generate_structured(self, **kwargs: object) -> dict[str, object]:
+            return {
+                "matched_product_id": str(catalog.id),
+                "confidence": 0.84,
+                "rationale": "Photo is another angle of the catalog Oppo K1",
+            }
+
+    assert _is_photo_catalog_pair(catalog, photo) is True
+    summary = match_and_merge_job_products(
+        session,
+        job_id=job.id,
+        new_product_ids=[photo.id],
+        provider=_SoftPhotoMatchProvider(),
+    )
+    assert summary.auto_merged == 1
+    assert session.get(Product, photo.id) is None
+    assert session.get(Product, catalog.id) is not None
+
+
+def test_filename_model_with_brand_scores_photo() -> None:
+    from app.services.job_pipeline.matching_scores import _filename_match_score
+
+    catalog = SimpleNamespace(
+        source_product_code="SMA-OPP-OPP-127",
+        manufacturer_model_code="K1",
+        brand_name="Oppo",
+    )
+    score = _filename_match_score(catalog, ["oppo-k1-photo-01.jpg"])  # type: ignore[arg-type]
+    assert score is not None
+    assert score[0] == Decimal("0.90")
