@@ -3,6 +3,7 @@
 from collections import defaultdict
 from typing import Any
 
+from app.domain.identity import enrich_row_identity
 from app.domain.normalization import (
     normalize_currency,
     normalize_gtin,
@@ -97,6 +98,7 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
     for index, row in enumerate(rows):
         if all(_blank(v) for v in row.values()):
             continue
+        enrich_row_identity(row)
         model = normalize_model_code(row.get("model_code"))
         gtin = normalize_gtin(row.get("gtin"))
         title_norm = normalize_title(row.get("title"))

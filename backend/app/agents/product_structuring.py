@@ -91,6 +91,9 @@ class ProductStructuringAgent:
                 if attr_key not in merged_attrs and attr_val is not None and str(attr_val).strip():
                     merged_attrs[attr_key] = attr_val
         first_code = next((v["source_product_code"] for v in variants if v.get("source_product_code")), None)
+        # model_code группы — запасной коммерческий идентификатор (PPTX/VLM без отдельного SKU).
+        if first_code is None and group.get("model_code"):
+            first_code = str(group["model_code"]).strip() or None
         first_gtin = next((v["gtin"] for v in variants if v.get("gtin")), None)
         first_price_variant = next((v for v in variants if v.get("price_amount") is not None), None)
         first_currency = (

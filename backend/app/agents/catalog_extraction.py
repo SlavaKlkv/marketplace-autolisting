@@ -111,6 +111,12 @@ def _attach_currency(row: dict[str, Any]) -> None:
     row["price"] = format(amount, "f")
 
 
+def _sync_derived_currency_locator(row: dict[str, Any], locators: dict[str, str]) -> None:
+    """Если currency выведен из price — локатор тот же, иначе evidence падает с KeyError."""
+    if "currency" in row and "currency" not in locators and "price" in locators:
+        locators["currency"] = locators["price"]
+
+
 def _cell_value(block: dict[str, Any], issues: list[dict[str, Any]]) -> str | None:
     """Значение ячейки с учётом формул: берётся кэш, без него — проблема и пропуск."""
     meta = block.get("metadata") or {}
@@ -262,6 +268,7 @@ class CatalogExtractionAgent:
             row[field] = value
             locators[field] = locator
         _attach_currency(row)
+        _sync_derived_currency_locator(row, locators)
         if row:
             result.rows.append(row)
             result.locators.append(locators)
@@ -345,6 +352,8 @@ class CatalogExtractionAgent:
                     row["description"] = raw_desc
                     if desc_key in locators:
                         locators["description"] = locators[desc_key]
+        _attach_currency(row)
+        _sync_derived_currency_locator(row, locators)
         result.rows.append(row)
         result.locators.append(locators)
 
@@ -384,8 +393,10 @@ class CatalogExtractionAgent:
         known_fields = set(DEFAULT_HEADER_SYNONYMS) | set((header_mapping or {}).values())
         for row, locators in zip(extraction.rows, extraction.locators, strict=True):
             for field, value in row.items():
-                if field in known_fields:
-                    self._add_evidence(result, field, value, locators[field])
+                if field not in known_fields:
+                    continue
+                locator = locators.get(field) or next(iter(locators.values()), "")
+                self._add_evidence(result, field, value, locator)
         for raw in blocks:
             block = _as_dict(raw)
             family = block.get("block_family")
