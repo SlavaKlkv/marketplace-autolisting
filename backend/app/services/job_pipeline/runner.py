@@ -184,14 +184,15 @@ def continue_after_parse(
             commit_progress=commit_progress,
         )
         rows = list(vlm_rows)
-        # Имя файла с артикулом — канонический SKU; VLM title/описание сохраняем.
-        if filename_sku and rows:
+        # Image-документ: помечаем origin; имя с артикулом — канонический SKU.
+        if doc_mime.lower().startswith("image/") and rows:
             for row in rows:
                 if not isinstance(row, dict):
                     continue
-                row["source_product_code"] = filename_sku
-                row["_filename_sku"] = filename_sku
                 row["_origin_image_document_id"] = str(document_id)
+                if filename_sku:
+                    row["source_product_code"] = filename_sku
+                    row["_filename_sku"] = filename_sku
     if not rows and text_failure is not None and blocks_have_readable_text(block_dicts):
         finish_stage(
             extract_run,
@@ -305,12 +306,13 @@ def continue_after_parse(
             if created_product_ids
             else []
         )
-        if filename_sku and created_products:
+        if doc_mime.lower().startswith("image/") and created_products:
             for product in created_products:
-                product.source_product_code = filename_sku
                 meta = dict(product.source_metadata_raw or {})
-                meta["filename_sku"] = filename_sku
                 meta["origin_image_document_id"] = str(document_id)
+                if filename_sku:
+                    product.source_product_code = filename_sku
+                    meta["filename_sku"] = filename_sku
                 product.source_metadata_raw = meta
             session.flush()
         persist_price_observations(

@@ -143,12 +143,9 @@ def _is_photo_invented_product(product: Product) -> bool:
     code = (product.source_product_code or "").strip()
     if code and _is_synthetic_sku(code):
         return True
-    # VLM-stub без origin_meta: нет коммерческого SKU и нет цены.
-    if product.source_price_amount is not None:
-        return False
-    if code and not _is_synthetic_sku(code):
-        return False
-    return True
+    if not code and product.manufacturer_model_code and product.source_price_amount is None:
+        return True
+    return False
 
 
 def _is_catalog_anchor(product: Product) -> bool:
@@ -176,29 +173,39 @@ def _is_photo_angle_pair(left: Product, right: Product) -> bool:
     )
 
 
-def _photo_series_base(filename: str | None) -> str:
-    """База серии имён: oppo-k1-photo-01 / oppo-k1-photo-02 → oppok1."""
+_IMAGE_FILENAME_EXTS = frozenset({"jpg", "jpeg", "png", "webp", "tif", "tiff", "gif", "heic", "bmp"})
+
+
+def _photo_series_parts(filename: str | None) -> tuple[str, str] | None:
+    """База серии + stem, только для нумерованных image-кадров: oppo-k1-photo-01 → (oppok1, …)."""
     if not filename:
-        return ""
-    stem = filename.rsplit("/", 1)[-1].rsplit(".", 1)[0].strip()
+        return None
+    name = filename.rsplit("/", 1)[-1].strip()
+    if "." not in name:
+        return None
+    stem, ext = name.rsplit(".", 1)
+    if ext.lower() not in _IMAGE_FILENAME_EXTS:
+        return None
+    stem = stem.strip()
     if not stem:
-        return ""
-    # Снимаем хвост нумерации кадра (-01, _2, photo3).
-    base = re.sub(r"(?:[-_]?(?:photo|img|image|pic|view))?[-_]?\d{1,3}$", "", stem, flags=re.IGNORECASE)
-    base = base.rstrip("-_") or stem
-    return _normalize_key(base)
+        return None
+    # Снимаем хвост нумерации кадра (-01, _2, photo3); без снятого суффикса — не серия.
+    stripped = re.sub(r"(?:[-_]?(?:photo|img|image|pic|view))?[-_]?\d{1,3}$", "", stem, flags=re.IGNORECASE)
+    stripped = stripped.rstrip("-_")
+    if not stripped or stripped == stem:
+        return None
+    return _normalize_key(stripped), stem
 
 
 def _filename_series_match_score(left_names: list[str], right_names: list[str]) -> tuple[Decimal, str] | None:
     """Одинаковая серия имён файлов (ракурсы): oppo-k1-photo-01 ↔ oppo-k1-photo-02."""
-    left_bases = {_photo_series_base(name) for name in left_names}
-    right_bases = {_photo_series_base(name) for name in right_names}
-    left_bases.discard("")
-    right_bases.discard("")
-    shared = left_bases & right_bases
-    if not shared:
-        return None
-    return Decimal("0.92"), f"Same photo filename series ({next(iter(shared))})"
+    left_parts = [parts for name in left_names if (parts := _photo_series_parts(name)) is not None]
+    right_parts = [parts for name in right_names if (parts := _photo_series_parts(name)) is not None]
+    for left_base, left_stem in left_parts:
+        for right_base, right_stem in right_parts:
+            if left_base == right_base and left_stem != right_stem:
+                return Decimal("0.92"), f"Same photo filename series ({left_base})"
+    return None
 
 
 def _filename_match_score(product: Product, filenames: list[str]) -> tuple[Decimal, str] | None:

@@ -212,6 +212,8 @@ def test_filename_series_merges_photo_angles(
     from app.services.job_pipeline.matching_scores import _filename_series_match_score
 
     assert _filename_series_match_score(["oppo-k1-photo-01.jpg"], ["oppo-k1-photo-04.tiff"]) is not None
+    assert _filename_series_match_score(["catalog.pdf"], ["catalog.pdf"]) is None
+    assert _filename_series_match_score(["oppo-k1.jpg"], ["oppo-k1.png"]) is None
 
     job, doc1 = make_job_and_doc("oppo-k1-photo-01.jpg", sha_char="f", mime_type="image/jpeg", size_bytes=64)
     doc2 = SourceDocument(
@@ -286,14 +288,14 @@ def test_photo_angle_pair_uses_soft_threshold(
         brand_name="OPPO",
         title_raw="OPPO smartphone rear gradient",
         attributes={},
-        source_metadata_raw={},
+        source_metadata_raw={"origin_image_document_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},
     )
     right = Product(
         processing_job_id=job.id,
         entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
         title_raw="Front waterdrop notch smartphone",
         attributes={},
-        source_metadata_raw={},
+        source_metadata_raw={"origin_image_document_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"},
     )
     session.add_all([left, right])
     session.flush()
