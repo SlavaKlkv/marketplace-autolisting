@@ -143,9 +143,12 @@ def _is_photo_invented_product(product: Product) -> bool:
     code = (product.source_product_code or "").strip()
     if code and _is_synthetic_sku(code):
         return True
-    if not code and product.manufacturer_model_code and product.source_price_amount is None:
-        return True
-    return False
+    # VLM-stub без origin_meta: нет коммерческого SKU и нет цены.
+    if product.source_price_amount is not None:
+        return False
+    if code and not _is_synthetic_sku(code):
+        return False
+    return True
 
 
 def _is_catalog_anchor(product: Product) -> bool:
@@ -161,6 +164,41 @@ def _is_photo_catalog_pair(left: Product, right: Product) -> bool:
     return (_is_photo_invented_product(left) and _is_catalog_anchor(right)) or (
         _is_photo_invented_product(right) and _is_catalog_anchor(left)
     )
+
+
+def _is_photo_angle_pair(left: Product, right: Product) -> bool:
+    """Оба — photo-stub без каталожного якоря (разные ракурсы одного товара)."""
+    return (
+        _is_photo_invented_product(left)
+        and _is_photo_invented_product(right)
+        and not _is_catalog_anchor(left)
+        and not _is_catalog_anchor(right)
+    )
+
+
+def _photo_series_base(filename: str | None) -> str:
+    """База серии имён: oppo-k1-photo-01 / oppo-k1-photo-02 → oppok1."""
+    if not filename:
+        return ""
+    stem = filename.rsplit("/", 1)[-1].rsplit(".", 1)[0].strip()
+    if not stem:
+        return ""
+    # Снимаем хвост нумерации кадра (-01, _2, photo3).
+    base = re.sub(r"(?:[-_]?(?:photo|img|image|pic|view))?[-_]?\d{1,3}$", "", stem, flags=re.IGNORECASE)
+    base = base.rstrip("-_") or stem
+    return _normalize_key(base)
+
+
+def _filename_series_match_score(left_names: list[str], right_names: list[str]) -> tuple[Decimal, str] | None:
+    """Одинаковая серия имён файлов (ракурсы): oppo-k1-photo-01 ↔ oppo-k1-photo-02."""
+    left_bases = {_photo_series_base(name) for name in left_names}
+    right_bases = {_photo_series_base(name) for name in right_names}
+    left_bases.discard("")
+    right_bases.discard("")
+    shared = left_bases & right_bases
+    if not shared:
+        return None
+    return Decimal("0.92"), f"Same photo filename series ({next(iter(shared))})"
 
 
 def _filename_match_score(product: Product, filenames: list[str]) -> tuple[Decimal, str] | None:
@@ -217,8 +255,8 @@ def _llm_match_candidate(
         "Return JSON with keys: `matched_product_id` (string UUID or null), "
         "`confidence` (float 0..1), and `rationale` (short explanation). "
         "Use confidence >= 0.85 only if it is clearly the same catalog product. "
-        "Use confidence >= 0.80 when one side is a photo/alternate view of the other "
-        "(same brand/model, different angle, empty or synthetic SKU on the photo side). "
+        "Use confidence >= 0.80 when both sides are photos/alternate views of the same product "
+        "(different angles, empty or synthetic SKU) or photo vs catalog of the same item. "
         "Use 0.55..0.79 when products look similar and need user confirmation."
     )
     try:
