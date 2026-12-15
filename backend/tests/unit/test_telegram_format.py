@@ -1,5 +1,6 @@
 """Unit-тесты форматирования и пагинации Telegram."""
 
+from app.channels.telegram.constants import HELP_TEXT, START_TEXT
 from app.channels.telegram_format import (
     escape_html,
     format_answer_text,
@@ -11,6 +12,18 @@ from app.channels.telegram_format import (
     telegram_status_heading,
 )
 from app.channels.telegram_keyboards import build_pagination_rows
+
+
+def test_start_and_help_texts_split() -> None:
+    assert "Marketplace AutoListing" not in START_TEXT
+    assert START_TEXT.startswith("Пришлите описание товара сообщением и/или файлом до 20 МБ.")
+    assert "Команды: /new · /status · /cancel · /help" in START_TEXT
+
+    assert HELP_TEXT.startswith("<b>Marketplace AutoListing</b>")
+    assert "Автоматизация обработки сообщений и файлов" in HELP_TEXT
+    assert HELP_TEXT.index("/start — начать") < HELP_TEXT.index("/new — новая задача")
+    assert "Команды:" not in HELP_TEXT
+    assert "до 20 МБ" not in HELP_TEXT
 
 
 def test_escape_html_keeps_quotes() -> None:
