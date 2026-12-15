@@ -268,6 +268,8 @@ describe('JobReviewSection', () => {
     await waitFor(() => expect(screen.getByText(/50%/)).toBeInTheDocument(), { timeout: 2000 });
     expect(screen.queryByRole('button', { name: 'Проверить' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Открыта' })).not.toBeInTheDocument();
+    // Пустая цена — обязательное поле, не скрываем.
+    expect(screen.getByText('Цена: Не указана')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Камера'));
     expect(onOpenCard).toHaveBeenCalledWith('card-1');
