@@ -14,6 +14,7 @@ from app.schemas.enums import ClarificationStatus
 from app.services import card_versioning as versioning
 from app.services.clarification import list_clarifications
 from app.services.content_profile import ContentProfileContract
+from app.services.job_pipeline.matching_media import choose_primary_media_id
 from app.services.job_pipeline.media_gallery import gallery_visible_media
 from app.services.readiness import ReadinessReport, compute_readiness
 
@@ -32,9 +33,9 @@ def media_for_card(session: Session, card: ProductCard) -> list[MediaOut]:
     excluded = set(media.get("excluded") or [])
     primary = media.get("primary")
     visible_ids = {str(row.id) for row in visible}
-    # Primary мог указывать на скрытый архив — тогда главным считаем первый видимый кадр.
+    # Primary мог указывать на скрытый архив — переназначаем среди видимых кадров.
     if primary is not None and str(primary) not in visible_ids and visible:
-        primary = str(visible[0].id)
+        primary = str(choose_primary_media_id(visible) or visible[0].id)
     return [
         MediaOut(
             id=row.id,

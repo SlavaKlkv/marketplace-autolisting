@@ -59,8 +59,8 @@ def gallery_visible_media(rows: list[ProductMedia]) -> list[ProductMedia]:
         else:
             visible.extend(group)
 
-    # В unit-тестах created_at иногда ещё None до flush/refresh.
-    visible.sort(key=lambda row: (row.created_at is None, row.created_at or 0, str(row.id)))
+    # None нельзя сравнивать с datetime; равные ключи оставляем в исходном порядке (stable).
+    visible.sort(key=lambda row: (row.created_at is None, row.created_at))
     return visible
 
 
