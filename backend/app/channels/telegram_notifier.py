@@ -64,8 +64,10 @@ async def notify_job_progress(
     session_store.remember_job(chat_id_i, job.id)
 
     if job.workflow_status in _READY_STATUSES or progress.is_terminal:
-        from app.channels.chat_card_ops import cards_page
+        from app.channels.chat_card_ops import apply_job_chat_field_hints, cards_page
 
+        apply_job_chat_field_hints(session, job)
+        session.flush()
         page = cards_page(session, job.id, 0)
         text = (
             f"<b>Готово к проверке</b>\n"

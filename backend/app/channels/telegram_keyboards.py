@@ -111,6 +111,16 @@ def product_confirm_keyboard(token: str) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def field_role_keyboard(token: str) -> InlineKeyboardMarkup:
+    """Уточнение роли числа: цена, артикул или не учитывать."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text="Цена", callback_data=f"clarify:field:price:{token}")
+    builder.button(text="Артикул", callback_data=f"clarify:field:sku:{token}")
+    builder.button(text="Не учитывать", callback_data=f"clarify:field:skip:{token}")
+    builder.adjust(2, 1)
+    return builder.as_markup()
+
+
 def miniapp_upload_keyboard(base_url: str, job_id: UUID | str) -> InlineKeyboardMarkup:
     """Кнопка Web App: загрузка файлов в конкретный job."""
     builder = InlineKeyboardBuilder()

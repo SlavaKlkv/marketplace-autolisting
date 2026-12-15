@@ -11,10 +11,15 @@ from sqlalchemy.orm import Session
 
 from app.channels.chat_card_ops import (
     TelegramExportFile,
+    apply_hints_to_card,
+    apply_job_chat_field_hints,
     approve_or_reject,
     pack_export_files_for_telegram,
     publish_one,
+    store_job_chat_field_hints,
 )
+from app.channels.chat_clarify import ClarificationKind
+from app.channels.chat_field_hints import ChatFieldHints, hints_for_field_role
 from app.channels.chat_ingest import get_owned_job
 from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import callback_message, require_bot, user_id
@@ -27,6 +32,7 @@ from app.channels.telegram_send import send_html
 from app.channels.telegram_session import session_store
 from app.config import Settings
 from app.errors import AppError
+from app.models import ProcessingJob
 from app.schemas.enums import ApprovalStatus
 
 
@@ -40,15 +46,102 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
             return
         action, token = parts[1], parts[2]
         chat_id = message.chat.id
-        if action == "no":
-            session_store.take_product_confirm(chat_id, token)
-            await send_html(message, "Ок, карточку не создаю.")
-            return
-        text = session_store.take_product_confirm(chat_id, token)
-        if not text:
+        pending = session_store.take_clarification(chat_id, token)
+        if pending is None:
             await send_html(message, "Запрос устарел — пришлите текст снова.")
             return
-        await messaging.start_text_ingest(message, text)
+        if action == "no":
+            await send_html(
+                message,
+                "Ок, подпись не учитываю." if pending.job_id else "Ок, карточку не создаю.",
+            )
+            return
+        if pending.kind != ClarificationKind.PRODUCT_LISTING:
+            await send_html(message, "Запрос устарел — пришлите текст снова.")
+            return
+        if pending.job_id is not None:
+            job_id = pending.job_id
+            text = pending.text
+
+            def attach(session: Session) -> None:
+                job = get_owned_job(session, job_id, user_id(query))
+                if job is None:
+                    return
+                store_job_chat_field_hints(job, ChatFieldHints(description=text))
+                apply_job_chat_field_hints(session, job)
+                session.commit()
+
+            await asyncio.to_thread(run_db, settings, attach)
+            await send_html(message, "Учёл подпись в карточке.")
+            return
+        await messaging.start_text_ingest(message, pending.text)
+
+    @router.callback_query(F.data.startswith("clarify:field:"))
+    async def handle_field_role_cb(query: CallbackQuery) -> None:
+        await query.answer()
+        parts = (query.data or "").split(":")
+        message = callback_message(query)
+        # clarify:field:{price|sku|skip}:{token}
+        if len(parts) < 4 or message is None:
+            return
+        role, token = parts[2], parts[3]
+        chat_id = message.chat.id
+        pending = session_store.take_clarification(chat_id, token)
+        if pending is None or pending.kind != ClarificationKind.FIELD_ROLE:
+            await send_html(message, "Запрос устарел — пришлите число снова.")
+            return
+        if role == "skip":
+            await send_html(message, "Ок, число не учитываю.")
+            return
+        token_value = pending.ambiguous_token or pending.text
+        hints = hints_for_field_role(
+            role=role,
+            token=token_value,
+            default_currency=settings.woocommerce_currency or "RUB",
+        )
+        if hints is None:
+            await send_html(message, "Не удалось разобрать значение.")
+            return
+
+        job_id = pending.job_id
+        card_id = session_store.get(chat_id).active_card_id
+
+        def apply(session: Session) -> str:
+            if job_id is not None:
+                job = session.get(ProcessingJob, job_id)
+                if job is None:
+                    return "missing_job"
+                store_job_chat_field_hints(job, hints)
+                apply_job_chat_field_hints(session, job)
+                session.commit()
+                return "job"
+            if card_id is not None:
+                apply_hints_to_card(session, card_id, hints)
+                session.commit()
+                return "card"
+            # Нет задачи/карточки — держим до следующего файла.
+            session_store.store_pending_field_hints(chat_id, hints.to_snapshot())
+            return "pending"
+
+        try:
+            mode = await asyncio.to_thread(run_db, settings, apply)
+        except AppError as exc:
+            await send_html(message, escape_html(exc.message))
+            return
+        except Exception:
+            logger.exception("field role apply failed")
+            await send_html(message, "Не удалось применить значение.")
+            return
+
+        if mode == "card" and card_id is not None:
+            label = "цену" if role == "price" else "артикул"
+            await messaging.show_card(message, chat_id, card_id, notice=f"Записал {label}.")
+            return
+        if mode == "pending":
+            await send_html(message, "Запомнил. Пришлите фото или файл товара — подставлю в карточку.")
+            return
+        label = "Цену" if role == "price" else "Артикул"
+        await send_html(message, f"{label} учту в карточке после обработки.")
 
     @router.callback_query(F.data.startswith("nav:more:"))
     async def handle_more(query: CallbackQuery) -> None:

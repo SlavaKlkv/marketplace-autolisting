@@ -9,6 +9,9 @@ from aiogram import F, Router
 from aiogram.types import Message
 from sqlalchemy.orm import Session
 
+from app.channels.chat_card_ops import store_job_chat_field_hints
+from app.channels.chat_clarify import ClarificationKind
+from app.channels.chat_field_hints import CaptionDisposition, plan_caption_text
 from app.channels.chat_ingest import create_or_reuse_job, file_too_large_for_bot, get_owned_job, ingest_file_bytes
 from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import require_bot, update_id, user_id
@@ -16,7 +19,13 @@ from app.channels.telegram._helpers import typing as send_typing
 from app.channels.telegram.constants import logger
 from app.channels.telegram.messaging import TelegramMessaging
 from app.channels.telegram_format import escape_html
-from app.channels.telegram_keyboards import miniapp_upload_keyboard, short_job_id, status_cancel_keyboard
+from app.channels.telegram_keyboards import (
+    field_role_keyboard,
+    miniapp_upload_keyboard,
+    product_confirm_keyboard,
+    short_job_id,
+    status_cancel_keyboard,
+)
 from app.channels.telegram_notifier import bind_telegram_status
 from app.channels.telegram_send import send_html
 from app.channels.telegram_session import session_store
@@ -91,6 +100,9 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
         bot = require_bot(message)
         await send_typing(bot, chat_id)
         status = await send_html(message, "<i>Принимаю файл…</i>")
+        default_currency = settings.woocommerce_currency or "RUB"
+        plan = plan_caption_text(caption, default_currency=default_currency)
+        pending_session_hints = session_store.take_pending_field_hints(chat_id)
         try:
             tg_file = await bot.get_file(file_id)
             assert tg_file.file_path
@@ -98,9 +110,8 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
             assert buf is not None
             data = buf.read()
 
-            def work(session: Session) -> ProcessingJob:
+            def work(session: Session) -> tuple[ProcessingJob, tuple[ClarificationKind, str, str | None] | None]:
                 job: ProcessingJob
-                task_hint = caption[:2000] if caption else None
                 if ctx.active_job_id:
                     existing = get_owned_job(session, ctx.active_job_id, user_id(message))
                     job = existing or create_or_reuse_job(
@@ -108,7 +119,6 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                         settings,
                         update_id=update_id(message),
                         external_user_id=user_id(message),
-                        task_description=task_hint,
                     )
                 else:
                     job = create_or_reuse_job(
@@ -116,10 +126,22 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                         settings,
                         update_id=update_id(message),
                         external_user_id=user_id(message),
-                        task_description=task_hint,
                     )
-                if task_hint and not (job.task_description or "").strip():
-                    job.task_description = task_hint
+                if pending_session_hints:
+                    store_job_chat_field_hints(job, pending_session_hints)
+                clarify: tuple[ClarificationKind, str, str | None] | None = None
+                if plan.disposition == CaptionDisposition.APPLY_HINTS:
+                    store_job_chat_field_hints(job, plan.hints)
+                elif plan.disposition == CaptionDisposition.PRODUCT_LISTING:
+                    store_job_chat_field_hints(job, plan.hints)
+                elif plan.disposition == CaptionDisposition.CLARIFY_FIELD_ROLE:
+                    clarify = (
+                        ClarificationKind.FIELD_ROLE,
+                        plan.raw_text,
+                        plan.ambiguous_token,
+                    )
+                elif plan.disposition == CaptionDisposition.CLARIFY_PRODUCT_LISTING:
+                    clarify = (ClarificationKind.PRODUCT_LISTING, plan.raw_text, None)
                 session.commit()
                 session.refresh(job)
                 bind_telegram_status(job, chat_id=chat_id, status_message_id=status.message_id)
@@ -132,9 +154,9 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                     filename=file_name,
                     content_type=mime,
                 )
-                return job
+                return job, clarify
 
-            job = await asyncio.to_thread(run_db, settings, work)
+            job, clarify_after = await asyncio.to_thread(run_db, settings, work)
             session_store.remember_job(chat_id, job.id)
             asyncio.create_task(messaging.poll_until_ready(bot, chat_id, job.id))
             from app.channels.telegram_send import safe_edit_html
@@ -146,6 +168,28 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                 text="<i>Файл принят, обрабатываю…</i>",
                 reply_markup=status_cancel_keyboard(short_job_id(job.id)),
             )
+            if clarify_after is not None:
+                kind, text, ambiguous = clarify_after
+                token = session_store.stash_clarification(
+                    chat_id,
+                    kind=kind,
+                    text=text,
+                    job_id=job.id,
+                    ambiguous_token=ambiguous,
+                )
+                if kind == ClarificationKind.FIELD_ROLE:
+                    await send_html(
+                        message,
+                        f"В подписи к файлу: <code>{escape_html(ambiguous or text)}</code>\n"
+                        "Это цена, артикул или не учитывать?",
+                        reply_markup=field_role_keyboard(token),
+                    )
+                else:
+                    await send_html(
+                        message,
+                        "Подпись к файлу похожа на описание товара. Учесть её в карточке?",
+                        reply_markup=product_confirm_keyboard(token),
+                    )
         except AppError as exc:
             await send_html(message, f"Не удалось принять файл: {escape_html(exc.message)}")
         except Exception:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 import re
 from typing import Any
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.exports import DEFAULT_MAPPING_CODE
+from app.channels.chat_field_hints import ChatFieldHints, hints_from_snapshot, merge_hint_snapshots
 from app.channels.telegram_format import (
     ensure_telegram_width,
     escape_html,
@@ -27,7 +29,9 @@ from app.marketplace.woocommerce.adapter import build_woocommerce_adapter
 from app.models import ExportArtifact, ProcessingJob, ProductCard
 from app.schemas.enums import ApprovalStatus, ClarificationStatus
 from app.services import card_versioning as versioning
+from app.services.card_versioning.queries import current_locales
 from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS
+from app.services.card_versioning.versions import spawn_version
 from app.services.clarification import list_clarifications
 from app.services.job_progress import build_job_progress
 from app.services.marketplace_publishing.service import publish_card
@@ -69,6 +73,107 @@ def list_job_cards(session: Session, job_id: UUID) -> list[ProductCard]:
             .order_by(ProductCard.created_at.asc(), ProductCard.card_id)
         ).scalars()
     )
+
+
+def store_job_chat_field_hints(
+    job: ProcessingJob,
+    hints: ChatFieldHints | dict[str, Any],
+    *,
+    mark_unapplied: bool = True,
+) -> None:
+    """Пишет подсказки полей в settings_snapshot задачи (без task_description)."""
+    payload = hints.to_snapshot() if isinstance(hints, ChatFieldHints) else dict(hints)
+    if not payload:
+        return
+    snap = dict(job.settings_snapshot or {})
+    merged = merge_hint_snapshots(snap.get("chat_field_hints"), payload)
+    if mark_unapplied:
+        merged.pop("applied", None)
+    snap["chat_field_hints"] = merged
+    job.settings_snapshot = snap
+
+
+def apply_job_chat_field_hints(session: Session, job: ProcessingJob) -> int:
+    """Применяет chat_field_hints ко всем актуальным карточкам задачи; 0 если нечего делать.
+
+    Пока карточек ещё нет — подсказки оставляем не applied, чтобы применить после генерации.
+    """
+    snap = dict(job.settings_snapshot or {})
+    raw = snap.get("chat_field_hints")
+    if not isinstance(raw, dict) or raw.get("applied"):
+        return 0
+    hints = hints_from_snapshot(raw)
+    if hints is None:
+        snap["chat_field_hints"] = {**raw, "applied": True}
+        job.settings_snapshot = snap
+        return 0
+    cards = list_job_cards(session, job.id)
+    if not cards:
+        return 0
+    applied = 0
+    for card in cards:
+        if _apply_hints_to_card(session, card.card_id, hints):
+            applied += 1
+    snap["chat_field_hints"] = {**raw, **hints.to_snapshot(), "applied": True}
+    job.settings_snapshot = snap
+    session.flush()
+    return applied
+
+
+def apply_hints_to_card(session: Session, card_id: UUID, hints: ChatFieldHints) -> bool:
+    """Применяет подсказки к одной карточке; True если создалась новая версия."""
+    return _apply_hints_to_card(session, card_id, hints)
+
+
+def _apply_hints_to_card(session: Session, card_id: UUID, hints: ChatFieldHints) -> bool:
+    changed = False
+    if hints.price_amount:
+        currency = normalize_currency(hints.currency) if hints.currency else None
+        if currency is None:
+            currency = "RUB"
+        amount = parse_decimal_amount(hints.price_amount)
+        if amount is not None:
+            versioning.edit_card(
+                session,
+                card_id,
+                price={"amount": format(amount, "f"), "currency": currency},
+                change_source="CHAT_FIELD_HINTS",
+            )
+            changed = True
+    field_edits: dict[str, Any] = {}
+    if hints.title:
+        field_edits["title"] = hints.title
+    if hints.description:
+        field_edits["description"] = hints.description
+    if field_edits:
+        versioning.edit_card(
+            session,
+            card_id,
+            field_edits=field_edits,
+            change_source="CHAT_FIELD_HINTS",
+        )
+        changed = True
+    if hints.sku:
+        current = versioning.get_latest_card(session, card_id)
+        payload = copy.deepcopy(current.payload if isinstance(current.payload, dict) else {})
+        facts = dict(payload.get("facts") or {})
+        if str(facts.get("sku") or "").strip() != hints.sku:
+            facts["sku"] = hints.sku
+            payload["facts"] = facts
+            origins = dict(payload.get("field_origins") or {})
+            origins["sku"] = "USER_INPUT"
+            payload["field_origins"] = origins
+            locales = current_locales(session, current)
+            spawn_version(
+                session,
+                current,
+                payload=payload,
+                locales=locales,
+                change_source="CHAT_FIELD_HINTS",
+                change_payload={"fields": ["sku"], "actor": "telegram"},
+            )
+            changed = True
+    return changed
 
 
 def cards_page(session: Session, job_id: UUID, page: int = 0) -> CardListPage:

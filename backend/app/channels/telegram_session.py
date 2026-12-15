@@ -8,6 +8,8 @@ import threading
 import time
 from uuid import UUID
 
+from app.channels.chat_clarify import ClarificationKind, PendingClarification
+
 
 @dataclass
 class ChatContext:
@@ -16,9 +18,11 @@ class ChatContext:
     active_job_id: UUID | None = None
     active_card_id: UUID | None = None
     status_message_id: int | None = None
-    awaiting_product_confirm: str | None = None  # token → pending text in store
+    awaiting_product_confirm: str | None = None  # legacy alias → pending.token
     awaiting_field_edit: str | None = None  # title|price|description|free
-    pending_product_text: str | None = None
+    pending_product_text: str | None = None  # legacy alias → pending.text
+    pending_clarification: PendingClarification | None = None
+    pending_field_hints: dict[str, object] | None = None
     more_parts: dict[str, list[str]] = field(default_factory=dict)
     job_id_by_short: dict[str, UUID] = field(default_factory=dict)
     card_id_by_short: dict[str, UUID] = field(default_factory=dict)
@@ -105,21 +109,64 @@ class ChatSessionStore:
             ctx.more_parts.pop(token, None)
         return next_part
 
-    def stash_product_confirm(self, chat_id: int, text: str) -> str:
+    def stash_clarification(
+        self,
+        chat_id: int,
+        *,
+        kind: ClarificationKind,
+        text: str,
+        job_id: UUID | None = None,
+        ambiguous_token: str | None = None,
+    ) -> str:
+        """Кладёт уточнение любого kind; возвращает token для callback."""
         token = secrets.token_hex(4)
+        pending = PendingClarification(
+            kind=kind,
+            token=token,
+            text=text,
+            job_id=job_id,
+            ambiguous_token=ambiguous_token,
+        )
         ctx = self.get(chat_id)
+        ctx.pending_clarification = pending
+        # Legacy-поля для старых тестов / product_listing path.
         ctx.awaiting_product_confirm = token
         ctx.pending_product_text = text
         return token
 
-    def take_product_confirm(self, chat_id: int, token: str) -> str | None:
+    def take_clarification(self, chat_id: int, token: str) -> PendingClarification | None:
         ctx = self.get(chat_id)
-        if ctx.awaiting_product_confirm != token:
+        pending = ctx.pending_clarification
+        if pending is None or pending.token != token:
             return None
-        text = ctx.pending_product_text
+        ctx.pending_clarification = None
         ctx.awaiting_product_confirm = None
         ctx.pending_product_text = None
-        return text
+        return pending
+
+    def stash_product_confirm(self, chat_id: int, text: str) -> str:
+        """Совместимость: уточнение «это описание товара?»."""
+        return self.stash_clarification(
+            chat_id,
+            kind=ClarificationKind.PRODUCT_LISTING,
+            text=text,
+        )
+
+    def take_product_confirm(self, chat_id: int, token: str) -> str | None:
+        """Совместимость: возвращает только текст product_listing-уточнения."""
+        pending = self.take_clarification(chat_id, token)
+        if pending is None or pending.kind != ClarificationKind.PRODUCT_LISTING:
+            return None
+        return pending.text
+
+    def store_pending_field_hints(self, chat_id: int, hints: dict[str, object] | None) -> None:
+        self.get(chat_id).pending_field_hints = hints
+
+    def take_pending_field_hints(self, chat_id: int) -> dict[str, object] | None:
+        ctx = self.get(chat_id)
+        hints = ctx.pending_field_hints
+        ctx.pending_field_hints = None
+        return hints
 
 
 def short_job_matches(full_id: UUID, short: str) -> bool:
