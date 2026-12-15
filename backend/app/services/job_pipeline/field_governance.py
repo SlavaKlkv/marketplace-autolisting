@@ -9,7 +9,8 @@
 - единый маппинг серьёзности в `ProcessingIssue` (`blocking` → `ERROR`, `advisory` → `WARNING`).
 
 `FieldReviewItem` создаются централизованно в `cards.py` (`_create_ambiguity_review_items`) из
-`product.attributes["ambiguities"]`, без дублирования логики.
+`product.attributes["ambiguities"]` только для actionable-кандидатов (есть значение или
+варианты). Голые «missing required» остаются в `ProcessingIssue` / readiness.
 """
 
 from __future__ import annotations

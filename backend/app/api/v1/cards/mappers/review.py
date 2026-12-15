@@ -76,15 +76,23 @@ def approval_current(session: Session, card: ProductCard) -> bool:
     return True
 
 
+def _has_actionable_candidate(item: FieldReviewItem) -> bool:
+    """True, если у review-item есть непустое значение для Принять/Отклонить."""
+    return bool(item.candidate_value and str(item.candidate_value).strip())
+
+
 def review_items(session: Session, card: ProductCard) -> list[FieldReviewItemOut]:
+    """Возвращает только actionable review-items (без пустых «missing field» заглушек)."""
     anchors = select(ProductCard.id).where(ProductCard.card_id == card.card_id)
-    items = list(
-        session.execute(
+    items = [
+        item
+        for item in session.execute(
             select(FieldReviewItem)
             .where(FieldReviewItem.product_card_id.in_(anchors))
             .order_by(FieldReviewItem.created_at)
         ).scalars()
-    )
+        if _has_actionable_candidate(item)
+    ]
     evidence_ids = [item.evidence_id for item in items if item.evidence_id is not None]
     evidence_by_id: dict[UUID, FieldEvidence] = {}
     if evidence_ids:

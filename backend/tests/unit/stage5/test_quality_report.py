@@ -129,7 +129,7 @@ def _seed_pipeline(session: Session, job: ProcessingJob) -> None:
                 right_entity_id=uuid4(),
                 status="OPEN",
             ),
-            FieldReviewItem(processing_job_id=job.id, target_field="w", status="PENDING"),
+            FieldReviewItem(processing_job_id=job.id, target_field="w", status="PENDING", candidate_value="12 кг"),
             UserClarification(
                 question_id="qq", processing_job_id=job.id, scope_type="P", question_text="?", status="OPEN"
             ),

@@ -225,6 +225,17 @@ def _extract_product_ambiguities(product: Product, variant: ProductVariant | Non
     return items
 
 
+def _actionable_ambiguity_candidate(entry: dict[str, Any]) -> str | None:
+    """Возвращает значение кандидата для review, либо `None`, если применять нечего.
+
+    Голые «missing required» (пустой `default_choice` и без `options`) остаются в
+    readiness / ProcessingIssue и не попадают в «Предложения по улучшению».
+    """
+    options = [str(opt).strip() for opt in (entry.get("options") or []) if str(opt).strip()]
+    default_choice = str(entry.get("default_choice") or (options[0] if options else "")).strip()
+    return default_choice or None
+
+
 def _create_ambiguity_review_items(
     session: Session,
     *,
@@ -233,7 +244,7 @@ def _create_ambiguity_review_items(
     ambiguities: list[dict[str, Any]],
     seen_keys: set[tuple[str, str, str]],
 ) -> int:
-    """Создаёт `FieldReviewItem` по неоднозначностям VLM с дедупликацией в рамках задачи."""
+    """Создаёт `FieldReviewItem` только по actionable-кандидатам (есть значение/варианты)."""
     created = 0
     for entry in ambiguities:
         category = str(entry.get("category") or "term_ambiguity").strip().lower()
@@ -241,13 +252,15 @@ def _create_ambiguity_review_items(
         question = str(entry.get("question") or "").strip()
         if not field or not question:
             continue
+        candidate_value = _actionable_ambiguity_candidate(entry)
+        if candidate_value is None:
+            continue
         dedup_key = (category, field.lower(), question.lower())
         if dedup_key in seen_keys:
             continue
         seen_keys.add(dedup_key)
         severity = str(entry.get("severity") or "advisory").strip().lower()
         options = [str(opt).strip() for opt in (entry.get("options") or []) if str(opt).strip()]
-        default_choice = str(entry.get("default_choice") or (options[0] if options else "")).strip() or None
         options_suffix = f" (варианты: {', '.join(options)})" if options else ""
         session.add(
             FieldReviewItem(
@@ -256,7 +269,7 @@ def _create_ambiguity_review_items(
                 target_field=field,
                 status="PENDING",
                 reason=f"[{severity}:{category}] {question}{options_suffix}",
-                candidate_value=default_choice,
+                candidate_value=candidate_value,
             )
         )
         created += 1

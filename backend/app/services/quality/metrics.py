@@ -187,6 +187,8 @@ def compute_quality_metrics_with_job(session: Session, processing_job_id: UUID) 
                     FieldReviewItem,
                     FieldReviewItem.processing_job_id == processing_job_id,
                     FieldReviewItem.status == "PENDING",
+                    FieldReviewItem.candidate_value.is_not(None),
+                    FieldReviewItem.candidate_value != "",
                 ),
                 "open_clarifications": _count(
                     session,

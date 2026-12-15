@@ -23,6 +23,10 @@ interface CardReviewItemsPanelProps {
   ) => Promise<boolean | void> | void;
 }
 
+function hasActionableCandidate(item: CardDetail['review_items'][number]): boolean {
+  return Boolean(item.candidate_value?.trim());
+}
+
 /** Список предложений по улучшению полей карточки с пагинацией. */
 export function CardReviewItemsPanel({
   cardId,
@@ -32,9 +36,10 @@ export function CardReviewItemsPanel({
   onCardAction,
 }: CardReviewItemsPanelProps) {
   const { t } = useTranslation();
-  const pagination = useListPagination(reviewItems, REVIEW_ITEMS_PER_PAGE, cardId);
+  const actionableItems = reviewItems.filter(hasActionableCandidate);
+  const pagination = useListPagination(actionableItems, REVIEW_ITEMS_PER_PAGE, cardId);
 
-  if (reviewItems.length === 0) {
+  if (actionableItems.length === 0) {
     return null;
   }
 
@@ -67,7 +72,7 @@ export function CardReviewItemsPanel({
           gap="xs"
         >
           <Text size="sm" style={{ flex: 1, minWidth: 160 }}>
-            {item.target_field}: {item.candidate_value ?? '—'}
+            {item.target_field}: {item.candidate_value}
           </Text>
           <Group gap="xs" wrap="nowrap">
             <Badge variant="light" color="gray" size="xs">

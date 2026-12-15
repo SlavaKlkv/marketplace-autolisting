@@ -108,6 +108,12 @@ def decide_field_review(
     assert_expected(card, version, fingerprint)
     if item.status != "PENDING":
         raise business_error("FIELD_REVIEW_ALREADY_DECIDED", "Решение по элементу уже принято.")
+    if decision == "ACCEPT" and not (item.candidate_value and str(item.candidate_value).strip()):
+        raise business_error(
+            "FIELD_REVIEW_NO_CANDIDATE",
+            "Нельзя принять предложение без значения кандидата.",
+            422,
+        )
     record_decision(session, item, card, decision, decided_by, comment)
     if decision == "REJECT":
         set_evidence_status(session, item, AssociationStatus.REJECTED)
