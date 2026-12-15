@@ -34,7 +34,9 @@ export function useVersionedCardAction(options: {
       } catch (error) {
         const code = error instanceof ApiError ? error.code : null;
         const shouldReload =
-          code === 'STALE_APPROVAL' || code === 'CLARIFICATION_STALE' || code === 'STALE_CLARIFICATION';
+          code === 'STALE_APPROVAL' ||
+          code === 'CLARIFICATION_STALE' ||
+          code === 'STALE_CLARIFICATION';
         setStatusTone('error');
         if (code === 'STALE_APPROVAL') {
           setStatus(t('staleApproval'));
