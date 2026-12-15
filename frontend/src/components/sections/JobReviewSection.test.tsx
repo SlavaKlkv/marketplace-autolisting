@@ -253,7 +253,9 @@ describe('JobReviewSection', () => {
     );
     expect(screen.getByRole('heading', { name: 'Создание карточек' })).toBeInTheDocument();
     expect(screen.getByText('Создание карточек: 45%')).toBeInTheDocument();
-    expect(screen.queryByText('Извлекаем товары, фотографии и характеристики из каталога')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Извлекаем товары, фотографии и характеристики из каталога'),
+    ).not.toBeInTheDocument();
   });
 
   it('скрывает прогресс-бар при достижении 100%', () => {
