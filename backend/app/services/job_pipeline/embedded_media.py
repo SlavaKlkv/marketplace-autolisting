@@ -21,7 +21,6 @@ from app.parsers.zip_guard import open_safe_zip
 from app.providers.vlm import iter_pdf_pages_jpeg
 from app.services.clarification import create_clarification
 from app.services.job_pipeline.image_segmentation import (
-    clean_product_image,
     crop_image_region,
     match_region_to_products,
 )
@@ -82,7 +81,7 @@ def _attach_segmented_regions(
     vlm_image_regions: dict[str, list[dict[str, Any]]],
     storage_service: S3StorageService,
 ) -> int:
-    """Вырезает регионы VLM (`box_2d`), чистит фон (`rembg`) и привязывает ко всем товарам задачи."""
+    """Вырезает регионы VLM (`box_2d`) и привязывает их ко всем товарам задачи."""
     all_products = list(
         session.execute(select(Product).where(Product.processing_job_id == document.processing_job_id)).scalars()
     )
@@ -109,7 +108,6 @@ def _attach_segmented_regions(
                 if rendered:
                     page_bytes_map[page_no] = rendered
 
-    remove_bg = bool(getattr(settings, "media_remove_background", True))
     count = 0
     for locator, regions in vlm_image_regions.items():
         if not regions:
@@ -132,23 +130,18 @@ def _attach_segmented_regions(
             cropped = crop_image_region(source_bytes, box_2d)
             if cropped is None:
                 continue
-            cleaned_bytes, cutout_applied = clean_product_image(
-                cropped,
-                role=role,
-                remove_background=remove_bg,
-            )
             try:
-                fmt, image_mime = sniff_format(cleaned_bytes, None)
-                meta = extract_image_metadata(cleaned_bytes)
+                fmt, image_mime = sniff_format(cropped, None)
+                meta = extract_image_metadata(cropped)
             except AppError, ImageMetadataError, ValueError:
                 continue
 
-            digest = sha256(cleaned_bytes).hexdigest()
+            digest = sha256(cropped).hexdigest()
             key = f"media/{document.processing_job_id}/{document.id}/segmented/{digest}.{fmt.lower()}"
             storage_service.put_object_bytes(
                 bucket=settings.s3_storage_bucket,
                 key=key,
-                data=cleaned_bytes,
+                data=cropped,
                 content_type=image_mime,
             )
 
@@ -159,7 +152,6 @@ def _attach_segmented_regions(
                 "role": role,
                 "box_2d": box_2d,
                 "confidence": region.get("confidence", 0.5),
-                "cutout_applied": cutout_applied,
             }
             if region.get("visual_summary"):
                 base_meta["visual_summary"] = region["visual_summary"]

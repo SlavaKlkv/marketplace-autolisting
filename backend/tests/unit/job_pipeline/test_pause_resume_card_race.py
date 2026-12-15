@@ -5,9 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-import sys
-import time
-from types import ModuleType
 from unittest.mock import patch
 
 import pytest
@@ -16,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.schemas.enums import StageRunStatus, WorkflowStatus
-from app.services.job_pipeline import image_segmentation
 from app.services.job_pipeline.cards import generate_cards_for_job
 from app.workers.stages.resume import run_resume_card_generation_stage
 
@@ -107,21 +103,3 @@ def test_generate_cards_skips_when_running_stage_exists(
         commit_progress=False,
     )
     assert created == 3
-
-
-def test_rembg_timeout_returns_original(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Медленный rembg (скачивание весов) не блокирует пайплайн дольше таймаута."""
-    monkeypatch.setattr(image_segmentation, "_REMBG_TIMEOUT_SECONDS", 0.05)
-
-    def _slow_remove(_data: bytes) -> bytes:
-        time.sleep(1.0)
-        return b"cutout"
-
-    fake = ModuleType("rembg")
-    fake.remove = _slow_remove  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "rembg", fake)
-
-    original = b"jpeg-bytes"
-    result, cleaned = image_segmentation.clean_product_image(original, role="main")
-    assert cleaned is False
-    assert result == original

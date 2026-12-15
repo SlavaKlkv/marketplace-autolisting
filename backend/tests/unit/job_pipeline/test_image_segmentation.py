@@ -1,15 +1,12 @@
-"""Тесты сегментации изображений по `box_2d`, очистки фона (`rembg`) и привязки к комплектациям."""
+"""Тесты сегментации изображений по `box_2d` и привязки к комплектациям."""
 
 from __future__ import annotations
 
 from io import BytesIO
 import json
-import sys
-import types
 from uuid import uuid4
 
 from PIL import Image
-import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,7 +16,6 @@ from app.providers.vlm.parsing import parse_vlm_page_json
 from app.services.clarification import answer_clarification, create_clarification, resolve_clarification
 from app.services.job_pipeline.embedded_media import attach_embedded_images
 from app.services.job_pipeline.image_segmentation import (
-    clean_product_image,
     crop_image_region,
     match_region_to_products,
 )
@@ -30,16 +26,6 @@ def _make_jpeg(width: int = 400, height: int = 300, color: tuple[int, int, int] 
     img = Image.new("RGB", (width, height), color)
     buf = BytesIO()
     img.save(buf, format="JPEG")
-    return buf.getvalue()
-
-
-def _make_rgba_cutout(width: int = 200, height: int = 200) -> bytes:
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    for x in range(50, 150):
-        for y in range(40, 160):
-            img.putpixel((x, y), (100, 150, 200, 255))
-    buf = BytesIO()
-    img.save(buf, format="PNG")
     return buf.getvalue()
 
 
@@ -86,23 +72,6 @@ def test_crop_image_region_valid_and_too_small() -> None:
         assert result.width >= 150 and result.height >= 120
     assert crop_image_region(img_bytes, [0, 0, 10, 10]) is None
     assert crop_image_region(img_bytes, [500, 500, 400, 400]) is None
-
-
-def test_clean_product_image_uses_rembg_and_skips_schemes(monkeypatch: pytest.MonkeyPatch) -> None:
-    src = _make_jpeg(200, 200)
-    # Для dimension_scheme фон не удаляется
-    same, applied = clean_product_image(src, role="dimension_scheme", remove_background=True)
-    assert same == src and applied is False
-
-    # С моком rembg.remove вырезанный объект центрируется на белом фоне
-    fake_rembg = types.SimpleNamespace(remove=lambda _data: _make_rgba_cutout(200, 200))
-    monkeypatch.setitem(sys.modules, "rembg", fake_rembg)
-    cleaned, applied = clean_product_image(src, role="main", remove_background=True)
-    assert applied is True
-    with Image.open(BytesIO(cleaned)) as out:
-        assert out.mode == "RGB"
-        px = out.getpixel((0, 0))
-        assert isinstance(px, tuple) and all(c >= 245 for c in px)
 
 
 def test_match_region_to_products_series_and_variant_hint() -> None:
@@ -181,9 +150,7 @@ def test_choose_primary_media_prefers_main_over_kit_part_and_scheme() -> None:
     assert choose_primary_media_id([m_scheme, m_part, m_main]) == m_main.id
 
 
-def test_attach_segmented_regions_and_multi_select_or_skip_clarification(
-    session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_attach_segmented_regions_and_multi_select_or_skip_clarification(session: Session) -> None:
     job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
     session.add(job)
     session.flush()
@@ -212,11 +179,6 @@ def test_attach_segmented_regions_and_multi_select_or_skip_clarification(
 
     settings = Settings()
     storage = _MemoryStorage()
-    # Отключаем rembg в этом тесте через monkeypatch clean_product_image
-    monkeypatch.setattr(
-        "app.services.job_pipeline.embedded_media.clean_product_image",
-        lambda data, **_kw: (data, False),
-    )
 
     regions = {
         "catalog.jpg": [

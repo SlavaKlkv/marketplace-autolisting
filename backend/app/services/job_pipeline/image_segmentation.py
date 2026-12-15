@@ -1,9 +1,7 @@
-"""Нарезка фото товаров по `box_2d`, очистка фона (`rembg`) и сопоставление с комплектациями."""
+"""Нарезка фото товаров по `box_2d` и сопоставление с комплектациями."""
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass
 from io import BytesIO
 import re
@@ -12,16 +10,10 @@ from uuid import UUID
 
 from PIL import Image, ImageOps
 
-from app.logging_config import get_logger
 from app.models import Product, ProductVariant
 
-logger = get_logger(__name__)
-
 _MIN_CROP_SIDE_PX = 40
-_BG_REMOVE_ROLES: frozenset[str] = frozenset({"main", "hero", "front", "angle", "detail", "kit_part", "product"})
 _AUTO_ATTACH_CONFIDENCE = 0.70
-# Скачивание весов rembg (~1GB) не должно подвешивать разбор файла на минуты.
-_REMBG_TIMEOUT_SECONDS = 25.0
 _CODE_NORM_RE = re.compile(r"[^a-zа-яё0-9]+", re.IGNORECASE)
 _SERIES_PREFIX_RE = re.compile(r"^([a-zа-яё]*\d{2,})[-_/]", re.IGNORECASE)
 
@@ -84,66 +76,6 @@ def crop_image_region(
         buf = BytesIO()
         cropped.save(buf, format="JPEG", quality=92, optimize=True)
         return buf.getvalue()
-
-
-def _compose_on_white(rgba_image: Image.Image, *, padding_ratio: float = 0.06) -> bytes | None:
-    """Обрезает прозрачные поля и центрирует вырезанный товар на чистом белом фоне."""
-    alpha = rgba_image.getchannel("A")
-    bbox = alpha.getbbox()
-    if bbox is None:
-        return None
-
-    total_pixels = max(1, rgba_image.width * rgba_image.height)
-    opaque_pixels = sum(1 for value in alpha.tobytes() if value > 24)
-    coverage = opaque_pixels / total_pixels
-    if coverage < 0.04 or coverage > 0.99:
-        return None
-
-    tight = rgba_image.crop(bbox)
-    pad = max(8, int(max(tight.width, tight.height) * padding_ratio))
-    canvas_w = tight.width + pad * 2
-    canvas_h = tight.height + pad * 2
-    canvas = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
-    canvas.paste(tight, (pad, pad), mask=tight.getchannel("A"))
-    buf = BytesIO()
-    canvas.save(buf, format="JPEG", quality=92, optimize=True)
-    return buf.getvalue()
-
-
-def clean_product_image(
-    image_bytes: bytes,
-    *,
-    role: str = "main",
-    remove_background: bool = True,
-) -> tuple[bytes, bool]:
-    """Удаляет фон и шумы через локальный `rembg` для фото товаров; при сбое возвращает исходный кроп."""
-    if not remove_background or role.strip().lower() not in _BG_REMOVE_ROLES:
-        return image_bytes, False
-
-    try:
-        from rembg import remove as rembg_remove
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("rembg_unavailable", error=str(exc))
-        return image_bytes, False
-
-    try:
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            future = executor.submit(rembg_remove, image_bytes)
-            try:
-                cutout_bytes = future.result(timeout=_REMBG_TIMEOUT_SECONDS)
-            except FuturesTimeout:
-                future.cancel()
-                logger.warning("rembg_cutout_timeout", timeout_seconds=_REMBG_TIMEOUT_SECONDS)
-                return image_bytes, False
-        if not isinstance(cutout_bytes, (bytes, bytearray)):
-            return image_bytes, False
-        with Image.open(BytesIO(bytes(cutout_bytes))) as opened:
-            composed = _compose_on_white(opened.convert("RGBA"))
-            if composed is not None:
-                return composed, True
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("rembg_cutout_failed", error=str(exc))
-    return image_bytes, False
 
 
 def _match_variant_for_product(
