@@ -310,7 +310,8 @@
 }
 
 .mp-quality-refresh-btn[data-feedback='updated'] {
-  color: var(--success);
-  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
-  background-color: var(--success-soft);
+  /* Как у teal light-бейджей («Одобрено»), не яркий --success */
+  color: var(--mantine-color-teal-light-color);
+  border-color: color-mix(in srgb, var(--mantine-color-teal-6) 40%, var(--line));
+  background-color: var(--mantine-color-teal-light);
 }
