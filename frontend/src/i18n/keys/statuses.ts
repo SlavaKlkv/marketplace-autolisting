@@ -18,6 +18,11 @@ export const statusKeys = {
     en: 'Pause',
     'zh-CN': '暂停',
   },
+  pauseProcessingHint: {
+    ru: 'Временно приостановить обработку. Потом можно продолжить с того же места.',
+    en: 'Temporarily pause processing. You can resume from the same place later.',
+    'zh-CN': '暂时暂停处理。之后可从同一位置继续。',
+  },
   resumeProcessing: {
     ru: 'Продолжить',
     en: 'Resume',
@@ -27,6 +32,16 @@ export const statusKeys = {
     ru: 'Остановить',
     en: 'Stop',
     'zh-CN': '停止',
+  },
+  stopProcessingHint: {
+    ru: 'Прервать обработку и сохранить уже созданные карточки для проверки.',
+    en: 'Stop processing and keep already created cards for review.',
+    'zh-CN': '中断处理并保留已创建的商品卡以供核对。',
+  },
+  cancelProcessingHint: {
+    ru: 'Полностью отменить задачу. Уже созданные карточки не перейдут к проверке.',
+    en: 'Cancel the job entirely. Existing cards will not go to review.',
+    'zh-CN': '彻底取消任务。已创建的商品卡不会进入核对。',
   },
   wfPausedLabel: {
     ru: 'На паузе',
