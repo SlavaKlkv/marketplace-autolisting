@@ -108,6 +108,7 @@ _NON_ATTRIBUTE_FACT_KEYS: frozenset[str] = frozenset(
         "currency",
         "sku",
         "source_product_code",
+        "model_code",
         "gtin",
         "category",
         "language",

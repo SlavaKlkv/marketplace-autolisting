@@ -111,7 +111,8 @@ def test_infer_header_mapping_validates_and_applies_to_extraction() -> None:
     )
     mapping = infer_header_mapping(blocks, provider=_FakeMapperProvider(), known_lookup=agent.known_headers)
 
-    assert captured[0]["unmapped_headers"] == ["Item Desc", "Арт. пост.", "Оптовая цена", "Dimensions"]
+    # Dimensions уже в синонимах → в LLM уходят только неизвестные заголовки
+    assert captured[0]["unmapped_headers"] == ["Item Desc", "Арт. пост.", "Оптовая цена"]
     assert mapping == {
         "item desc": "title",
         "арт. пост.": "source_product_code",
@@ -125,7 +126,7 @@ def test_infer_header_mapping_validates_and_applies_to_extraction() -> None:
             "title": "Кресло поворотное",
             "source_product_code": "SUP-99",
             "price": "450",
-            "Dimensions": "60x60x120",
+            "dimensions": "60x60x120",
         }
     ]
     result = agent.run(uuid4(), blocks, header_mapping=mapping)
@@ -135,6 +136,7 @@ def test_infer_header_mapping_validates_and_applies_to_extraction() -> None:
         "title": "Кресло поворотное",
         "source_product_code": "SUP-99",
         "price": "450",
+        "dimensions": "60x60x120",
     }
 
 
@@ -196,6 +198,22 @@ def test_continue_after_parse_uses_llm_header_mapping(monkeypatch: pytest.Monkey
             raise AssertionError(f"Unexpected schema: {schema_name}")
 
     monkeypatch.setattr("app.services.job_pipeline.cards.OpenRouterChatProvider", _FakeOpenRouter)
+
+    class _FakeTextProvider:
+        provider_name = "fake-text"
+
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            return _FakeOpenRouter().generate_structured(prompt=prompt, schema_name=schema_name, payload=payload)
+
+    fake_provider = _FakeTextProvider()
+    monkeypatch.setattr(
+        "app.services.job_pipeline.runner.build_text_provider",
+        lambda *args, **kwargs: fake_provider,
+    )
+    monkeypatch.setattr(
+        "app.services.job_pipeline.cards.build_text_provider",
+        lambda *args, **kwargs: fake_provider,
+    )
 
     with factory() as session:
         job = ProcessingJob(

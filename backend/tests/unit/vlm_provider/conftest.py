@@ -18,6 +18,8 @@ from app.schemas.enums import WorkflowStatus
 
 @pytest.fixture
 def session() -> Iterator[Session]:
+    import gc
+
     engine = create_engine(
         "sqlite+pysqlite:///:memory:",
         poolclass=StaticPool,
@@ -27,7 +29,9 @@ def session() -> Iterator[Session]:
     factory = sessionmaker(engine, expire_on_commit=False)
     with factory() as db:
         yield db
+        db.close()
     engine.dispose()
+    gc.collect()
 
 
 @pytest.fixture

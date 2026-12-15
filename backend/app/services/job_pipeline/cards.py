@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import re
 from typing import Any, Literal
 from uuid import UUID
 
@@ -23,15 +24,64 @@ from app.providers.page_fetcher import PolicyPageFetcher
 from app.providers.text_router import ResilientTextRouter
 from app.providers.usage import drain_provider_usage
 from app.providers.web_search import build_search_provider
-from app.schemas.enums import StageRunStatus, WorkflowStatus
+from app.schemas.enums import ProductEntityRole, StageRunStatus, WorkflowStatus
 from app.services.ai_budget import AIBudgetService
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.matching import choose_primary_media_id
+from app.services.job_pipeline.media_reconcile import is_card_suppressed
 from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
 from app.services.localization import ProviderTextTranslator, build_locales
 
 logger = get_logger(__name__)
+
+_CARDABLE_ROLES = frozenset(
+    {
+        ProductEntityRole.STANDALONE_SELLABLE.value,
+        ProductEntityRole.BUNDLE.value,
+        # MODEL тоже получает карточку (через первый вариант) — оставляем совместимость
+        ProductEntityRole.MODEL.value,
+    }
+)
+
+
+def _is_thin_image_stub(*, sku: str, title: str, has_price: bool) -> bool:
+    """IMG#### без цены и без осмысленного названия — провал VLM, не карточка.
+
+    P#### (скан страницы) и фото с человекочитаемым stem (`modern_chair`) оставляем
+    на review: это осознанные заглушки пайплайна, а не мусор после пустого VLM.
+    """
+    if has_price:
+        return False
+    if not re.fullmatch(r"IMG\d{4,}", sku.strip(), flags=re.IGNORECASE):
+        return False
+    cleaned = " ".join(title.replace("_", " ").replace("-", " ").split())
+    if not cleaned or cleaned.casefold() == sku.casefold():
+        return True
+    # «ru ar» / «ab cd» — короткий OCR-мусор имени файла, не товарный заголовок.
+    if sum(len(token) for token in cleaned.split()) <= 4:
+        return True
+    return False
+
+
+def _is_card_eligible(product: Product, facts: dict[str, Any]) -> bool:
+    """Отсекает media-only / пустые служебные сущности без коммерческого содержимого."""
+    if is_card_suppressed(product):
+        return False
+    role = (product.entity_role or "").strip()
+    if role and role not in _CARDABLE_ROLES:
+        return False
+    title = str(facts.get("title") or "").strip()
+    sku = str(facts.get("sku") or product.source_product_code or "").strip()
+    has_price = product.source_price_amount is not None or facts.get("price") not in (None, "")
+    if sku and _is_thin_image_stub(sku=sku, title=title, has_price=has_price):
+        return False
+    # Нет названия из источника и нет цены — нечего продавать (типичный orphan variant/accessory).
+    if not product.title_raw and not product.title_normalized and not has_price:
+        # fallback title из одного SKU (AUD-001-A) не считаем достаточным
+        if not title or title == sku:
+            return False
+    return bool(title)
 
 
 def build_text_provider(
@@ -246,7 +296,7 @@ def collect_card_targets(
             if (product_row.id, variant_id) in existing_card_keys:
                 continue
             facts = facts_for_product(product_row, target_variant)
-            if not facts.get("title"):
+            if not _is_card_eligible(product_row, facts):
                 continue
             card_targets.append((product_row, target_variant, facts))
             if max_cards > 0 and len(card_targets) >= max_cards:

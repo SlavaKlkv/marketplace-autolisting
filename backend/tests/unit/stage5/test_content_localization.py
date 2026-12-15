@@ -422,7 +422,9 @@ def test_build_locales_translates_bullets_and_attributes_preserving_brand() -> N
 
     ru_fields = locales["ru"]["fields"]
     assert ru_fields["attributes"]["brand"] == "ErgoMax"
-    assert ru_fields["attributes"]["model_code"] == "EM-200"
+    # model_code — identity fact, не дублируется в attributes
+    assert "model_code" not in ru_fields["attributes"]
+    assert payload["facts"]["model_code"] == "EM-200"
     assert ru_fields["attributes"]["color"] == "[ru] Black"
     assert ru_fields["attributes"]["material"] == "[ru] Mesh"
     assert any("[ru] Black" in bullet for bullet in ru_fields["bullets"])

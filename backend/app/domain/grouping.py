@@ -3,6 +3,7 @@
 from collections import defaultdict
 from typing import Any
 
+from app.domain.identity import enrich_row_identity
 from app.domain.normalization import (
     normalize_currency,
     normalize_gtin,
@@ -28,10 +29,20 @@ def _blank(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
-def _product_key(model: str | None, gtin: str | None, title_norm: str, index: int) -> str:
-    """Строит ключ товара по приоритету: модель, GTIN, название, номер строки."""
+def _product_key(
+    model: str | None,
+    gtin: str | None,
+    title_norm: str,
+    index: int,
+    *,
+    source_product_code: str | None = None,
+) -> str:
+    """Строит ключ товара: модель → SKU поставщика → GTIN → название → номер строки."""
     if model:
         return f"model:{model}"
+    code = None if source_product_code is None else str(source_product_code).strip()
+    if code:
+        return f"sku:{code.casefold()}"
     if gtin:
         return f"gtin:{gtin}"
     if title_norm:
@@ -87,20 +98,30 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
     for index, row in enumerate(rows):
         if all(_blank(v) for v in row.values()):
             continue
+        enrich_row_identity(row)
         model = normalize_model_code(row.get("model_code"))
         gtin = normalize_gtin(row.get("gtin"))
         title_norm = normalize_title(row.get("title"))
+        source_code = None if _blank(row.get("source_product_code")) else str(row.get("source_product_code")).strip()
         has_identity = any(not _blank(row.get(f)) for f in _IDENTITY_FIELDS)
         if not has_identity and last_key is not None:
             _merge_continuation(products[last_key], index, row)
             continue
-        key = _product_key(model, gtin, title_norm, index)
+        key = _product_key(model, gtin, title_norm, index, source_product_code=source_code)
+        # Один SKU на разных листах (Products + Price List) — один товар, порядок листов не важен.
+        if source_code:
+            for existing in products.values():
+                existing_code = existing.get("source_product_code")
+                if existing_code and str(existing_code).casefold() == source_code.casefold():
+                    key = existing["key"]
+                    break
         variant = _build_variant(index, row, gtin)
         product = products.setdefault(
             key,
             {
                 "key": key,
                 "model_code": model,
+                "source_product_code": source_code,
                 "title_raw": variant["title_raw"],
                 "title_normalized": title_norm,
                 "row_indexes": [],
@@ -108,6 +129,10 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
                 "attribute_conflicts": [],
             },
         )
+        if product.get("source_product_code") is None and source_code:
+            product["source_product_code"] = source_code
+        if product["model_code"] is None and model:
+            product["model_code"] = model
         if product["title_raw"] is None and variant["title_raw"]:
             product["title_raw"], product["title_normalized"] = variant["title_raw"], title_norm
         product["row_indexes"].append(index)
