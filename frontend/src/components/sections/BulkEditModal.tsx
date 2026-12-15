@@ -23,7 +23,8 @@ interface BulkEditModalProps {
   selectedIds: string[];
   cardTitles?: Record<string, string>;
   onClose: () => void;
-  onApplied: () => void;
+  onApplied: (appliedCount: number) => void;
+  onCancelled?: () => void;
 }
 
 export function BulkEditModal({
@@ -32,6 +33,7 @@ export function BulkEditModal({
   cardTitles = {},
   onClose,
   onApplied,
+  onCancelled,
 }: BulkEditModalProps) {
   const { t } = useTranslation();
   const [field, setField] = useState<'price' | 'title' | 'description'>('price');
@@ -88,22 +90,28 @@ export function BulkEditModal({
   };
 
   const handleApply = async () => {
-    if (!preview) return;
+    if (!canPreview) return;
     const ok = await confirm({
       title: t('bulkEditConfirmTitle'),
       message: t('bulkEditConfirmMessage', { count: selectedIds.length }),
       confirmLabel: t('bulkEditApply'),
       cancelLabel: t('bulkEditCancel'),
     });
-    if (!ok) return;
+    if (!ok) {
+      onCancelled?.();
+      return;
+    }
 
     setError(null);
     setLoading(true);
     try {
-      await applyBulkCards(buildPatches(), preview.expected_versions);
+      const patches = buildPatches();
+      const versions =
+        preview?.expected_versions ?? (await previewBulkCards(patches, false)).expected_versions;
+      const result = await applyBulkCards(patches, versions);
       setPreview(null);
       setValue('');
-      onApplied();
+      onApplied(result.applied_card_ids.length);
       onClose();
     } catch {
       setError(t('bulkEditApplyError'));
@@ -286,7 +294,7 @@ export function BulkEditModal({
             >
               {t('bulkEditPreview')}
             </Button>
-            <Button onClick={() => void handleApply()} loading={loading} disabled={!preview}>
+            <Button onClick={() => void handleApply()} loading={loading} disabled={!canPreview}>
               {t('bulkEditApply')}
             </Button>
           </Group>
