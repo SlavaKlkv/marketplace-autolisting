@@ -102,12 +102,12 @@ async def test_configure_bot_menu_button_sets_webapp_for_https() -> None:
     bot.set_chat_menu_button.assert_awaited_once()
     kwargs = bot.set_chat_menu_button.await_args.kwargs
     assert isinstance(kwargs["menu_button"], MenuButtonWebApp)
-    assert kwargs["menu_button"].text == "Open"
+    assert kwargs["menu_button"].text == "App"
     assert kwargs["menu_button"].web_app.url == "https://example.trycloudflare.com"
 
 
 async def test_configure_bot_menu_button_sets_per_chat_when_chat_id_given() -> None:
-    """С chat_id бот ставит и default, и чатовую кнопку Open."""
+    """С chat_id бот ставит и default, и чатовую кнопку App."""
     bot = AsyncMock()
     settings = Settings(
         telegram_bot_token="123:ABC",
@@ -119,7 +119,7 @@ async def test_configure_bot_menu_button_sets_per_chat_when_chat_id_given() -> N
     default_call, chat_call = bot.set_chat_menu_button.await_args_list
     assert "chat_id" not in default_call.kwargs
     assert chat_call.kwargs["chat_id"] == 42
-    assert chat_call.kwargs["menu_button"].text == "Open"
+    assert chat_call.kwargs["menu_button"].text == "App"
 
 
 async def test_configure_bot_menu_button_skips_non_https() -> None:

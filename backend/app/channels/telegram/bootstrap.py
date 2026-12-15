@@ -11,7 +11,7 @@ from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
-_MENU_BUTTON_TEXT = "Open"
+_MENU_BUTTON_TEXT = "App"
 
 
 async def configure_bot_commands(bot: Bot) -> None:
