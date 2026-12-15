@@ -14,18 +14,28 @@ from app.schemas.enums import ClarificationStatus
 from app.services import card_versioning as versioning
 from app.services.clarification import list_clarifications
 from app.services.content_profile import ContentProfileContract
+from app.services.job_pipeline.matching_media import choose_primary_media_id
+from app.services.job_pipeline.media_gallery import gallery_visible_media
 from app.services.readiness import ReadinessReport, compute_readiness
 
 
 def media_for_card(session: Session, card: ProductCard) -> list[MediaOut]:
+    """Media для галереи: без служебных quarantine/SOURCE_DOCUMENT рядом с кропами."""
     if card.product_id is None:
         return []
-    rows = session.execute(
-        select(ProductMedia).where(ProductMedia.product_id == card.product_id).order_by(ProductMedia.created_at)
-    ).scalars()
+    rows = list(
+        session.execute(
+            select(ProductMedia).where(ProductMedia.product_id == card.product_id).order_by(ProductMedia.created_at)
+        ).scalars()
+    )
+    visible = gallery_visible_media(rows)
     media = card.payload.get("media") or {}
     excluded = set(media.get("excluded") or [])
     primary = media.get("primary")
+    visible_ids = {str(row.id) for row in visible}
+    # Primary мог указывать на скрытый архив — переназначаем среди видимых кадров.
+    if primary is not None and str(primary) not in visible_ids and visible:
+        primary = str(choose_primary_media_id(visible) or visible[0].id)
     return [
         MediaOut(
             id=row.id,
@@ -38,7 +48,7 @@ def media_for_card(session: Session, card: ProductCard) -> list[MediaOut]:
             is_excluded=str(row.id) in excluded,
             content_url=f"/api/v1/cards/{card.card_id}/media/{row.id}/content",
         )
-        for row in rows
+        for row in visible
     ]
 
 
