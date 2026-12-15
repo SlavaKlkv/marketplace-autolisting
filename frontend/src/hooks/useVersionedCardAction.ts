@@ -13,7 +13,7 @@ export function useVersionedCardAction(options: {
   const [statusTone, setStatusTone] = useState<StatusBannerTone>('success');
   const [busy, setBusy] = useState(false);
 
-  const clearStatus = useCallback((_next?: string | null) => {
+  const clearStatus = useCallback(() => {
     setStatus(null);
     setStatusTone('success');
   }, []);

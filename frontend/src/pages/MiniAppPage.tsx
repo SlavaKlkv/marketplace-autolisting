@@ -366,7 +366,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
         <StatusBanner
           message={actions.status}
           tone={actions.statusTone}
-          onDismiss={() => actions.setStatus(null)}
+          onDismiss={() => actions.setStatus()}
         />
       ) : null}
 
