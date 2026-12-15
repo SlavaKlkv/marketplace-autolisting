@@ -19,6 +19,8 @@
   --danger-soft: rgba(239, 68, 68, 0.14);
   --radius-md: 12px;
   --radius-lg: 16px;
+  /* Базовый масштаб UI — 1: задаём явно, чтобы Mantine не включал увеличенный масштаб на десктопе. */
+  --mantine-scale: 1;
   /* Размеры контролов шапки: роли — главный акцент, утилиты и этапы — чуть компактнее */
   --mp-shell-ctrl-border: 1px;
   --mp-shell-ctrl-pad: calc(3px * var(--mantine-scale, 1));
@@ -31,18 +33,6 @@
   --mp-shell-util-h: calc(
     var(--mp-shell-util-pad) * 2 + var(--mp-shell-util-inner) + var(--mp-shell-ctrl-border) * 2
   );
-}
-
-@media (min-width: 840px) {
-  :root {
-    --mantine-scale: 1.2;
-  }
-}
-
-@media (min-width: 960px) {
-  :root {
-    --mantine-scale: 1.4;
-  }
 }
 
 :root[data-theme='light'] {
@@ -134,15 +124,8 @@ body {
   );
 }
 
-@media (min-width: 768px) {
-  .mp-shell-container {
-    max-width: 960px;
-  }
-}
-
 @media (min-width: 1024px) {
   .mp-shell-container {
-    max-width: 1400px;
     min-height: 100dvh;
     padding-top: 0;
     padding-bottom: 48px;
