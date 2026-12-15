@@ -96,6 +96,7 @@ def build_text_provider(
     settings: Settings,
     *,
     tier: Literal["standard", "heavy"] = "standard",
+    burned_free: set[str] | frozenset[str] | list[str] | None = None,
 ) -> ModelProvider | None:
     """Создаёт текстовый роутер по `TEXT_MODEL_PRIORITY` (с откатом на `VLM_MODEL_PRIORITY`)."""
     if not settings.openrouter_text_model.strip() and not settings.gemini_api_key.strip():
@@ -117,10 +118,34 @@ def build_text_provider(
         timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,
         openrouter_cls=OpenRouterChatProvider,
         request_limit_redis_url=settings.redis_url,
+        initial_burned_free=burned_free,
     )
     if router.has_candidates:
         return router
     return None
+
+
+def _burned_free_from_job(job: ProcessingJob) -> list[str]:
+    """Читает список сгоревших free-моделей из snapshot джобы."""
+    raw = (job.settings_snapshot or {}).get("burned_free_models") or []
+    if not isinstance(raw, list):
+        return []
+    return [str(item) for item in raw if isinstance(item, str) and item]
+
+
+def persist_burned_free_models(job: ProcessingJob, provider: ModelProvider | None) -> None:
+    """Сохраняет в snapshot джобы free-модели, уже исчерпанные роутером."""
+    if not isinstance(provider, ResilientTextRouter):
+        return
+    burned = provider.burned_free_keys
+    if not burned:
+        return
+    snapshot = dict(job.settings_snapshot or {})
+    merged = sorted(set(_burned_free_from_job(job)) | burned)
+    if merged == list(snapshot.get("burned_free_models") or []):
+        return
+    snapshot["burned_free_models"] = merged
+    job.settings_snapshot = snapshot
 
 
 def build_category_enrichment_service(settings: Settings) -> SafeEnrichmentService | None:
@@ -368,7 +393,11 @@ def generate_cards_for_job(
     commit_if_enabled(session, commit_progress)
     profile = resolve_content_profile_for_settings(settings)
     deterministic = (job.settings_snapshot or {}).get("card_generation_mode") == "deterministic"
-    provider = None if deterministic else build_text_provider(settings)
+    provider = (
+        None
+        if deterministic
+        else build_text_provider(settings, burned_free=_burned_free_from_job(job))
+    )
     job_instructions = job.task_instructions
 
     card_targets = collect_card_targets(session, job_id=job_id, max_cards=max_cards)
@@ -463,61 +492,80 @@ def generate_cards_for_job(
     # Два сетевых запроса одновременно; запись в БД остаётся последовательной.
     concurrency = 2 if provider is not None else 1
     try:
-        with ThreadPoolExecutor(max_workers=concurrency) as executor:
-            for offset in range(0, total_cards, concurrency):
-                _check_lifecycle()
-                batch = prepared_targets[offset : offset + concurrency]
-                futures = [executor.submit(prepare_card, target) for target in batch]
-                for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
-                    product_id, variant_id, _, _ = target
-                    generated_card, locales = future.result()
-                    card = create_card(
-                        session,
-                        processing_job_id=job_id,
-                        contract=generated_card.card,
-                        locales=locales,
-                        product_id=product_id,
-                        variant_id=variant_id,
-                    )
-                    created_cards.append(card)
-                    _create_ambiguity_review_items(
-                        session,
-                        job_id=job_id,
-                        card=card,
-                        ambiguities=ambiguities_by_product.get(product_id, []),
-                        seen_keys=seen_ambiguity_keys,
-                    )
-                    budget = AIBudgetService(session)
-                    for usage in drain_provider_usage(provider):
-                        budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)
-                    card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
-                    commit_if_enabled(session, commit_progress)
-    except OperationPausedError:
-        finish_stage(
-            card_run,
-            status=StageRunStatus.PAUSED,
-            checkpoint={"items_done": len(created_cards), "items_total": total_cards, "cards": len(created_cards)},
-        )
-        commit_if_enabled(session, commit_progress)
-        raise
-    except OperationStoppedError:
-        card_run.error_code = "STOPPED_BY_USER"
-        finish_stage(
-            card_run,
-            status=StageRunStatus.SUCCEEDED if created_cards else StageRunStatus.FAILED,
-            checkpoint={"items_done": len(created_cards), "items_total": total_cards, "cards": len(created_cards)},
-        )
-        commit_if_enabled(session, commit_progress)
-        raise
-    except OperationCancelledError:
-        card_run.error_code = "CANCELLED"
-        finish_stage(
-            card_run,
-            status=StageRunStatus.FAILED,
-            checkpoint={"items_done": len(created_cards), "items_total": total_cards, "cards": len(created_cards)},
-        )
-        commit_if_enabled(session, commit_progress)
-        raise
+        try:
+            with ThreadPoolExecutor(max_workers=concurrency) as executor:
+                for offset in range(0, total_cards, concurrency):
+                    _check_lifecycle()
+                    batch = prepared_targets[offset : offset + concurrency]
+                    futures = [executor.submit(prepare_card, target) for target in batch]
+                    for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
+                        product_id, variant_id, _, _ = target
+                        generated_card, locales = future.result()
+                        card = create_card(
+                            session,
+                            processing_job_id=job_id,
+                            contract=generated_card.card,
+                            locales=locales,
+                            product_id=product_id,
+                            variant_id=variant_id,
+                        )
+                        created_cards.append(card)
+                        _create_ambiguity_review_items(
+                            session,
+                            job_id=job_id,
+                            card=card,
+                            ambiguities=ambiguities_by_product.get(product_id, []),
+                            seen_keys=seen_ambiguity_keys,
+                        )
+                        budget = AIBudgetService(session)
+                        for usage in drain_provider_usage(provider):
+                            budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)
+                        persist_burned_free_models(job, provider)
+                        card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
+                        commit_if_enabled(session, commit_progress)
+        except OperationPausedError:
+            finish_stage(
+                card_run,
+                status=StageRunStatus.PAUSED,
+                checkpoint={
+                    "items_done": len(created_cards),
+                    "items_total": total_cards,
+                    "cards": len(created_cards),
+                },
+            )
+            commit_if_enabled(session, commit_progress)
+            raise
+        except OperationStoppedError:
+            card_run.error_code = "STOPPED_BY_USER"
+            finish_stage(
+                card_run,
+                status=StageRunStatus.SUCCEEDED if created_cards else StageRunStatus.FAILED,
+                checkpoint={
+                    "items_done": len(created_cards),
+                    "items_total": total_cards,
+                    "cards": len(created_cards),
+                },
+            )
+            commit_if_enabled(session, commit_progress)
+            raise
+        except OperationCancelledError:
+            card_run.error_code = "CANCELLED"
+            finish_stage(
+                card_run,
+                status=StageRunStatus.FAILED,
+                checkpoint={
+                    "items_done": len(created_cards),
+                    "items_total": total_cards,
+                    "cards": len(created_cards),
+                },
+            )
+            commit_if_enabled(session, commit_progress)
+            raise
+    finally:
+        # Даже при ProviderCycleExhausted сохраняем сгоревшие free для следующего resume.
+        persist_burned_free_models(job, provider)
+        if commit_progress and isinstance(provider, ResilientTextRouter) and provider.burned_free_keys:
+            session.commit()
 
     cards_count = len(created_cards)
     session.refresh(job, attribute_names=["workflow_status"])
