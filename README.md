@@ -3,7 +3,7 @@
 # Marketplace AutoListing
 
 **AI-платформа для подготовки и авторазмещения товарных карточек для маркетплейсов
-из сообщений и загруженных файлов.**
+из сообщений и файлов в Telegram-чате и Mini App.**
 
 [![CI](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml/badge.svg)](https://github.com/SlavaKlkv/marketplace-autolisting/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -21,10 +21,11 @@
 > **принять → просканировать → разобрать → структурировать → согласовать →
 > экспортировать или опубликовать.**
 
-Канал ввода — Telegram Mini App (и REST API). Файлы сначала попадают в S3 quarantine
-и проходят ClamAV fail-closed; в pipeline допускаются только verified `VersionId`.
-Карточки версионируются (`PENDING` / `APPROVED` / `REJECTED`); публикация в магазин
-не подменяется экспортом.
+Основной канал ввода — **чат Telegram-бота**: текст, файлы до 20 МиБ, ответы на уточнения
+и действия по карточкам прямо в переписке. Telegram Mini App и REST API остаются доступны
+(большие файлы, полный review). Файлы сначала попадают в S3 quarantine и проходят ClamAV
+fail-closed; в pipeline допускаются только verified `VersionId`. Карточки версионируются
+(`PENDING` / `APPROVED` / `REJECTED`); публикация в магазин не подменяется экспортом.
 
 <p align="center">
   <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
@@ -60,8 +61,9 @@
 | --- | --- |
 | **Приём файлов** | Presigned PUT / multipart (≥ 100 MiB), лимиты MVP, серверная проверка MIME/сигнатуры |
 | **Парсеры** | `ParserRegistry` по проверенному MIME: PDF, DOCX, PPTX, JPEG/PNG/TIFF/WEBP, TXT, CSV, XLSX |
-| **Структурирование** | Товарные блоки, варианты, комплекты, `PriceObservation` только с подтверждённым scope |
+| **Структурирование** | Товарные блоки, варианты, комплекты, `PriceObservation` только с подтверждённым scope; авто-слияние ракурсов одного товара |
 | **SAFE_ENRICHMENT** | Allowlist/denylist доменов, защита от SSRF; AI-атрибуты только с маркером `AI_GENERATED` |
+| **Telegram-чат** | Текст и файлы → job, уточнения цены/артикула и product_listing, статус в хвосте чата, карточки с фото и кнопками (детали — ниже) |
 | **Карточки** | Локали `ru` / `en` / `zh-CN`, Field Review, массовое согласование, Live Progress (polling) |
 | **Админка** | Опциональный `X-Admin-Token`; без `ADMIN_API_TOKEN` доступ открыт (включая `prod`) |
 | **Экспорт** | Воспроизводимый `MarketplaceListingMapping`, spreadsheet-safe CSV, checksum в S3 |
@@ -69,12 +71,42 @@
 
 <br>
 
+## Telegram-бот: чат как основной сценарий
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/telegram-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/telegram-light.svg">
+  <img src="docs/assets/telegram-light.svg" alt="Сценарий чата: текст/файл/подпись → разбор намерения → уточнения цены или артикула → Quarantine и ClamAV → pipeline со статусом в хвосте → уточнения с фото и кнопками → карточки с действиями, экспортом и кнопкой в магазин">
+</picture>
+
+Бот работает в режиме polling (`app.channels.telegram_bot`) и понимает четыре вида входа:
+
+| Вход в чат | Что делает бот |
+| --- | --- |
+| **Текст товара** | `classify_text` отличает товар от шума и правки; текст уходит в quarantine как `chat_message.txt` и обрабатывается общим pipeline |
+| **Файл / фото** | Скачивает через Bot API (до 20 МиБ, `telegram_bot_download_limit_mib`), кладёт в quarantine, подпись разбирает как поля или уточнение |
+| **Голое число / сомнительная подпись** | Спрашивает «цена / артикул / не учитывать» или «это описание товара?» с inline-кнопками; ответ применяется к карточке |
+| **Команды и реплай-кнопки** | `/start` — как начать, `/help` — описание и команды, `/new`, `/status`, `/cancel`; нижняя клавиатура «Новая задача» / «Статус» |
+
+| Поведение в переписке | Механика |
+| --- | --- |
+| **Явные поля** | «цена 23000», «SKU …», «артикул …» в сообщении или подписи сохраняются в `chat_field_hints` и применяются к карточке без лишнего вопроса |
+| **Уточнения pipeline** | Открытые `UserClarification` (media / product_merge) приходят в чат с фото из S3 и кнопками; ответ (`pcq:{token}:{idx}`) продолжает обработку и повторный finalize |
+| **Статус всегда в хвосте** | Пока задача идёт, статус-сообщение редактируется; перед уточнением/ack старое удаляется и шлётся заново, чтобы оставаться последним |
+| **Готовые карточки** | Приходят с главным фото и кнопками: «Одобрить / Отклонить», «Править» (название, цена, описание, свободный текст), «К списку» с пагинацией, «Экспорт» (JSON/CSV файлами) и «В магазин» для `APPROVED` |
+| **Файл больше лимита** | Бот отвечает кнопкой Web App «Загрузить файлы» на тот же `job_id` (`view=upload`), задача продолжается в Mini App |
+| **Mini App — опция** | Menu button «App» (ставится при старте и на `/start`) и кнопки «Открыть карточку» / «Открыть задачу» в превью |
+
+Код: [`backend/app/channels/telegram/`](backend/app/channels/telegram/) (handlers, messaging, keyboards),
+[`chat_intent.py`](backend/app/channels/chat_intent.py), [`chat_field_hints.py`](backend/app/channels/chat_field_hints.py),
+[`telegram_pipeline_clarify.py`](backend/app/channels/telegram_pipeline_clarify.py).
+
 ## OCR и VLM
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fallback-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/fallback-light.svg">
-  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Gemini API primary (4-hydrogen, 3.8-flash) → OpenRouter / Lite fallback → auto-free с cooldown и half-open возвратом">
+  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Gemini API primary → OpenRouter / Lite fallback → auto-free; openrouter/free — последним">
 </picture>
 
 Без `GEMINI_API_KEY` и `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
@@ -94,7 +126,7 @@
 
 ```text
 marketplace-autolisting/
-├── backend/                 # FastAPI, Celery, Outbox, TelegramAdapter, Alembic, тесты
+├── backend/                 # FastAPI, Celery, Outbox, Telegram-бот (aiogram) и Mini App API, Alembic, тесты
 ├── frontend/                # SPA: Mini App + админ-панель
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
@@ -145,8 +177,9 @@ make dev
 | Переменная | Если пусто / не задана |
 | --- | --- |
 | `ADMIN_API_TOKEN` | Пусто — админка открыта всем; задан — нужен заголовок `X-Admin-Token` |
-| `TELEGRAM_BOT_TOKEN` | Нет бота; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
-| `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для кнопки Mini App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
+| `TELEGRAM_BOT_TOKEN` | Нет бота: контейнер `telegram-bot` ждёт; SPA по `http://localhost:5173` открывается в браузере. Mini App — после деплоя на HTTPS |
+| `TELEGRAM_MODE` | `polling` в DEV, `disabled` — канал Telegram не поднимается; другие значения (в `prod`-примере указан `webhook`) пока запускают тот же polling |
+| `TELEGRAM_WEBAPP_URL` / `PUBLIC_APP_URL` | Нужны на PROD: HTTPS origin для menu button «App» и кнопок Web App (`https://mp-autolisting.slvklkv.com`). Локально можно не задавать |
 | `S3_PUBLIC_ENDPOINT_URL` | Pre-signed URL для браузера. Локально: `http://127.0.0.1:9000` (не внутренний Docker `http://s3:9000`). На PROD — публичный HTTPS endpoint S3/прокси |
 | `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Без обоих ключей облачные LLM/VLM пропускаются; цепочки моделей (`VLM_MODEL_PRIORITY`, `TEXT_MODEL_PRIORITY`), уровни сложности (`standard` / `heavy`) и общие fallback-флаги (`OPENROUTER_DISCOVER_FREE`, `OPENROUTER_AUTO_FREE_FALLBACK`) описаны в [`docs/llm-routing.md`](docs/llm-routing.md) |
 | `WOOCOMMERCE_*` | В DEV поднимается автоматически через `woocommerce-setup`; без кредов публикация → `CONNECTION_REQUIRED`, export остаётся доступен |
@@ -163,9 +196,9 @@ make dev
 | Область | Эндпоинты |
 | --- | --- |
 | **Meta** | `GET /meta` |
-| **Jobs** | `POST /jobs`, `GET /jobs/{id}`, `PATCH …/instructions`, `POST …/ai-decision`, `POST …/skip-file-retries`, `POST …/cancel`, `GET …/progress`, `GET …/quality-report` |
+| **Jobs** | `POST /jobs`, `GET /jobs/{id}`, `PATCH …/instructions`, `POST …/confirm-uploads`, `POST …/ai-decision`, `POST …/skip-file-retries`, `POST …/pause`, `POST …/resume`, `POST …/stop`, `POST …/cancel`, `GET …/progress`, `GET …/quality-report` |
 | **Uploads** | `POST /uploads/sessions`, `POST /uploads/complete` |
-| **Cards** | список, версии, локали, media, review, regenerate, field-reviews, clarifications |
+| **Cards** | список, версии, локали, media, review, bulk preview/apply, preflight, fx-rates, readiness, regenerate, field-reviews, clarifications |
 | **Exports** | `POST /exports`, `GET /exports`, `GET /exports/{id}`, `GET …/download` |
 | **Admin** | `/admin/jobs…` (+ restart) — заголовок `X-Admin-Token` |
 | **WooCommerce** | `/marketplace/woocommerce/{status,jobs/{id}/publications,cards/…}` |
