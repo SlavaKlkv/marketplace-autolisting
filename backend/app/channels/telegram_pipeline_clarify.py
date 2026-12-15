@@ -9,6 +9,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.channels.telegram_format import escape_html
+from app.channels.telegram_media import load_clarification_image
+from app.config import Settings
 from app.models import ProcessingJob, UserClarification
 from app.schemas.enums import ClarificationStatus
 from app.services.clarification import (
@@ -36,6 +38,8 @@ class OpenClarificationView:
     question_version: int
     question_html: str
     options: list[ClarificationOptionView]
+    image_bytes: bytes | None = None
+    image_filename: str = "photo.jpg"
 
 
 def _option_label(option: dict[str, Any]) -> str:
@@ -79,7 +83,13 @@ def clarification_options(item: UserClarification) -> list[ClarificationOptionVi
     return views
 
 
-def open_clarifications_for_chat(session: Session, job_id: UUID) -> list[OpenClarificationView]:
+def open_clarifications_for_chat(
+    session: Session,
+    job_id: UUID,
+    *,
+    settings: Settings | None = None,
+    with_images: bool = False,
+) -> list[OpenClarificationView]:
     """Открытые уточнения задачи, которые нужно показать пользователю в чате."""
     items = list_clarifications(session, job_id, ClarificationStatus.OPEN)
     views: list[OpenClarificationView] = []
@@ -87,12 +97,20 @@ def open_clarifications_for_chat(session: Session, job_id: UUID) -> list[OpenCla
         options = clarification_options(item)
         if not options:
             continue
+        image_bytes: bytes | None = None
+        image_filename = "photo.jpg"
+        if with_images and settings is not None:
+            loaded = load_clarification_image(session, settings, item)
+            if loaded is not None:
+                image_bytes, image_filename = loaded
         views.append(
             OpenClarificationView(
                 question_id=item.question_id,
                 question_version=item.question_version,
                 question_html=escape_html(item.question_text),
                 options=options,
+                image_bytes=image_bytes,
+                image_filename=image_filename,
             )
         )
     return views

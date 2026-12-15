@@ -29,14 +29,16 @@ from app.channels.telegram_keyboards import (
     short_job_id,
     status_cancel_keyboard,
 )
+from app.channels.telegram_media import load_card_primary_image
 from app.channels.telegram_notifier import bind_telegram_status
 from app.channels.telegram_pipeline_clarify import open_clarifications_for_chat
-from app.channels.telegram_send import send_html
+from app.channels.telegram_send import delete_message_quiet, send_html, send_photo_html
 from app.channels.telegram_session import session_store
 from app.config import Settings
 from app.errors import AppError
 from app.models import ProcessingJob
 from app.schemas.enums import ApprovalStatus, ProcessingOutcome, WorkflowStatus
+from app.services import card_versioning as versioning
 from app.services.job_finalize import maybe_enqueue_finalize_if_matching
 
 
@@ -54,23 +56,105 @@ class TelegramMessaging:
         *,
         notice: str | None = None,
     ) -> None:
-        def load(session: Session) -> Any:
-            return preview_card(session, card_id, notice=notice)
+        def load_job(session: Session) -> UUID:
+            return preview_card(session, card_id, notice=notice).job_id
 
-        preview = await asyncio.to_thread(run_db, self.settings, load)
-        short = session_store.remember_card(chat_id, card_id)
-        job_short = session_store.remember_job(chat_id, preview.job_id)
-        markup = card_actions_keyboard(
-            card_short=short,
-            job_short=job_short,
-            webapp_base=self.settings.telegram_webapp_url,
-            job_id=preview.job_id,
+        job_id = await asyncio.to_thread(run_db, self.settings, load_job)
+        job_short = session_store.remember_job(chat_id, job_id)
+        await self.send_card_message(
+            require_bot(message),
+            chat_id,
+            job_id=job_id,
             card_id=card_id,
-            can_approve=preview.approval_status == ApprovalStatus.PENDING.value,
-            can_export=True,
-            can_publish=preview.approval_status == ApprovalStatus.APPROVED.value,
+            job_short=job_short,
+            notice=notice,
         )
-        await send_html(message, preview.html, reply_markup=markup)
+
+    async def republish_processing_status(
+        self,
+        bot: Bot,
+        chat_id: int,
+        job_id: UUID,
+        *,
+        heading: str,
+        progress_html: str,
+        old_message_id: int | None,
+    ) -> int:
+        """Шлёт статус заново в конец чата и обновляет message_id в задаче."""
+        if old_message_id is not None:
+            await delete_message_quiet(bot, chat_id=chat_id, message_id=int(old_message_id))
+        status = await send_html(
+            bot,
+            f"<i>{escape_html(heading)}</i>\n{progress_html}",
+            chat_id=chat_id,
+            reply_markup=status_cancel_keyboard(short_job_id(job_id)),
+        )
+
+        def bind(session: Session) -> None:
+            job = session.get(ProcessingJob, job_id)
+            if job is None:
+                return
+            bind_telegram_status(job, chat_id=chat_id, status_message_id=status.message_id)
+            session.commit()
+
+        await asyncio.to_thread(run_db, self.settings, bind)
+        return status.message_id
+
+    async def bump_status_to_tail(self, bot: Bot, chat_id: int, job_id: UUID) -> None:
+        """Если задача ещё в работе — переносит статус в конец чата после промежуточных сообщений."""
+        from app.services.job_progress import build_job_progress
+
+        terminal = {
+            WorkflowStatus.READY_FOR_REVIEW.value,
+            WorkflowStatus.FAILED.value,
+            WorkflowStatus.CANCELLED.value,
+        }
+
+        def load(session: Session) -> dict[str, Any] | None:
+            job = session.get(ProcessingJob, job_id)
+            if job is None or job.workflow_status in terminal:
+                return None
+            progress = build_job_progress(session, job)
+            snap = dict(job.settings_snapshot or {})
+            open_count = len(open_clarifications_for_chat(session, job_id))
+            workflow = job.workflow_status
+            ingest_kind = snap.get("telegram_ingest_kind")
+            if open_count and workflow in {
+                WorkflowStatus.MATCHING.value,
+                WorkflowStatus.AWAITING_CLARIFICATION.value,
+                WorkflowStatus.PROCESSING.value,
+            }:
+                heading = "Нужно уточнение…"
+            else:
+                heading = telegram_status_heading(workflow, ingest_kind=ingest_kind)
+            return {
+                "heading": heading,
+                "progress_html": format_telegram_job_progress_html(
+                    workflow_status=workflow,
+                    percent=progress.percent,
+                    current_stage=progress.current_stage,
+                    cards_total=progress.cards_total,
+                    cards_expected=progress.cards_expected,
+                    files_done=progress.files_done,
+                    files_total=progress.files_total,
+                    retry_files_done=progress.retry_files_done,
+                    retry_files_total=progress.retry_files_total,
+                    ingest_kind=ingest_kind,
+                ),
+                "message_id": snap.get("telegram_status_message_id"),
+            }
+
+        state = await asyncio.to_thread(run_db, self.settings, load)
+        if state is None:
+            return
+        await self.republish_processing_status(
+            bot,
+            chat_id,
+            job_id,
+            heading=str(state["heading"]),
+            progress_html=str(state["progress_html"]),
+            old_message_id=int(state["message_id"]) if state.get("message_id") else None,
+        )
 
     async def show_cards_page(self, target: Message | CallbackQuery, chat_id: int, job_id: UUID, page: int) -> None:
         def load(session: Session) -> Any:
@@ -191,7 +275,7 @@ class TelegramMessaging:
                     session.refresh(job)
                 progress = build_job_progress(session, job)
                 snap = dict(job.settings_snapshot or {})
-                open_views = open_clarifications_for_chat(session, job_id)
+                open_views = open_clarifications_for_chat(session, job_id, settings=self.settings, with_images=True)
                 return {
                     "workflow": job.workflow_status,
                     "percent": progress.percent,
@@ -212,6 +296,8 @@ class TelegramMessaging:
                             "question_html": view.question_html,
                             "labels": [opt.label for opt in view.options],
                             "answers": [opt.answer_text for opt in view.options],
+                            "image_bytes": view.image_bytes,
+                            "image_filename": view.image_filename,
                         }
                         for view in open_views
                     ],
@@ -224,6 +310,7 @@ class TelegramMessaging:
                 await self.send_ready_result(bot, chat_id, job_id)
                 return
 
+            posted_clarify = False
             for item in state.get("open_clarifications") or []:
                 token = session_store.stash_pipeline_clarify(
                     chat_id,
@@ -234,38 +321,57 @@ class TelegramMessaging:
                 )
                 if token is None:
                     continue
-                await send_html(
-                    bot,
-                    f"<b>Нужно уточнение</b>\n{item['question_html']}",
-                    chat_id=chat_id,
-                    reply_markup=pipeline_clarify_keyboard(token, list(item["labels"])),
-                )
-
-            msg_id = state.get("message_id")
-            if msg_id:
-                workflow = str(state["workflow"])
-                ingest_kind = state.get("ingest_kind")
-                open_count = len(state.get("open_clarifications") or [])
-                if open_count and workflow in {
-                    WorkflowStatus.MATCHING.value,
-                    WorkflowStatus.AWAITING_CLARIFICATION.value,
-                    WorkflowStatus.PROCESSING.value,
-                }:
-                    heading = "Нужно уточнение…"
+                caption = f"<b>Нужно уточнение</b>\n{item['question_html']}"
+                markup = pipeline_clarify_keyboard(token, list(item["labels"]))
+                image_bytes = item.get("image_bytes")
+                if isinstance(image_bytes, (bytes, bytearray)) and image_bytes:
+                    await send_photo_html(
+                        bot,
+                        photo=bytes(image_bytes),
+                        caption_html=caption,
+                        filename=str(item.get("image_filename") or "photo.jpg"),
+                        chat_id=chat_id,
+                        reply_markup=markup,
+                    )
                 else:
-                    heading = telegram_status_heading(workflow, ingest_kind=ingest_kind)
-                progress_html = format_telegram_job_progress_html(
-                    workflow_status=workflow,
-                    percent=state["percent"],
-                    current_stage=state.get("stage"),
-                    cards_total=int(state.get("cards_total") or 0),
-                    cards_expected=int(state.get("cards_expected") or 0),
-                    files_done=int(state.get("files_done") or 0),
-                    files_total=int(state.get("files_total") or 0),
-                    retry_files_done=int(state.get("retry_files_done") or 0),
-                    retry_files_total=int(state.get("retry_files_total") or 0),
-                    ingest_kind=ingest_kind,
+                    await send_html(bot, caption, chat_id=chat_id, reply_markup=markup)
+                posted_clarify = True
+
+            workflow = str(state["workflow"])
+            ingest_kind = state.get("ingest_kind")
+            open_count = len(state.get("open_clarifications") or [])
+            if open_count and workflow in {
+                WorkflowStatus.MATCHING.value,
+                WorkflowStatus.AWAITING_CLARIFICATION.value,
+                WorkflowStatus.PROCESSING.value,
+            }:
+                heading = "Нужно уточнение…"
+            else:
+                heading = telegram_status_heading(workflow, ingest_kind=ingest_kind)
+            progress_html = format_telegram_job_progress_html(
+                workflow_status=workflow,
+                percent=state["percent"],
+                current_stage=state.get("stage"),
+                cards_total=int(state.get("cards_total") or 0),
+                cards_expected=int(state.get("cards_expected") or 0),
+                files_done=int(state.get("files_done") or 0),
+                files_total=int(state.get("files_total") or 0),
+                retry_files_done=int(state.get("retry_files_done") or 0),
+                retry_files_total=int(state.get("retry_files_total") or 0),
+                ingest_kind=ingest_kind,
+            )
+            msg_id = state.get("message_id")
+            if posted_clarify:
+                # Статус всегда последним сообщением, пока идёт обработка.
+                await self.republish_processing_status(
+                    bot,
+                    chat_id,
+                    job_id,
+                    heading=heading,
+                    progress_html=progress_html,
+                    old_message_id=int(msg_id) if msg_id else None,
                 )
+            elif msg_id:
                 await safe_edit_html(
                     bot,
                     chat_id=chat_id,
@@ -297,6 +403,51 @@ class TelegramMessaging:
             hint = await asyncio.to_thread(run_db, self.settings, final_hint)
             await send_html(bot, hint, chat_id=chat_id)
 
+    async def send_card_message(
+        self,
+        bot: Bot,
+        chat_id: int,
+        *,
+        job_id: UUID,
+        card_id: UUID,
+        job_short: str,
+        notice: str | None = None,
+    ) -> None:
+        """Превью карточки в чат: фото (если есть) + текст и действия."""
+
+        def load(session: Session) -> dict[str, Any]:
+            preview = preview_card(session, card_id, notice=notice)
+            card = versioning.get_latest_card(session, card_id)
+            image = load_card_primary_image(session, self.settings, card)
+            return {"preview": preview, "image": image}
+
+        payload = await asyncio.to_thread(run_db, self.settings, load)
+        preview = payload["preview"]
+        image = payload.get("image")
+        card_short = session_store.remember_card(chat_id, card_id)
+        markup = card_actions_keyboard(
+            card_short=card_short,
+            job_short=job_short,
+            webapp_base=self.settings.telegram_webapp_url,
+            job_id=job_id,
+            card_id=card_id,
+            can_approve=preview.approval_status == ApprovalStatus.PENDING.value,
+            can_export=True,
+            can_publish=preview.approval_status == ApprovalStatus.APPROVED.value,
+        )
+        if image is not None:
+            data, filename = image
+            await send_photo_html(
+                bot,
+                photo=data,
+                caption_html=preview.html,
+                filename=filename,
+                chat_id=chat_id,
+                reply_markup=markup,
+            )
+            return
+        await send_html(bot, preview.html, chat_id=chat_id, reply_markup=markup)
+
     async def send_ready_result(self, bot: Bot, chat_id: int, job_id: UUID) -> None:
         def load(session: Session) -> None:
             job = session.get(ProcessingJob, job_id)
@@ -314,6 +465,22 @@ class TelegramMessaging:
         job = load._job  # type: ignore[attr-defined]
         page = load._page  # type: ignore[attr-defined]
         short = session_store.remember_job(chat_id, job.id)
+        # Старое status-сообщение больше не нужно — убираем, чтобы итог был хвостом чата.
+
+        def clear_status_id(session: Session) -> int | None:
+            current = session.get(ProcessingJob, job_id)
+            if current is None:
+                return None
+            snap = dict(current.settings_snapshot or {})
+            old = snap.pop("telegram_status_message_id", None)
+            if old is not None:
+                current.settings_snapshot = snap
+                session.commit()
+            return int(old) if old is not None else None
+
+        old_status = await asyncio.to_thread(run_db, self.settings, clear_status_id)
+        if old_status is not None:
+            await delete_message_quiet(bot, chat_id=chat_id, message_id=old_status)
         if job.workflow_status == WorkflowStatus.FAILED.value:
             await send_html(
                 bot, f"Обработка завершилась с ошибкой.\n<code>{escape_html(str(job.id))}</code>", chat_id=chat_id
@@ -326,35 +493,13 @@ class TelegramMessaging:
                 chat_id=chat_id,
             )
             return
-        if page.total_cards == 1:
-            only = page.items[0]
-            session_store.remember_card(chat_id, only[2])
-
-            def prev(session: Session) -> Any:
-                return preview_card(session, only[2])
-
-            preview = await asyncio.to_thread(run_db, self.settings, prev)
-            markup = card_actions_keyboard(
-                card_short=only[0],
-                job_short=short,
-                webapp_base=self.settings.telegram_webapp_url,
-                job_id=job.id,
-                card_id=only[2],
-                can_approve=preview.approval_status == ApprovalStatus.PENDING.value,
-                can_export=True,
-                can_publish=preview.approval_status == ApprovalStatus.APPROVED.value,
-            )
-            await send_html(bot, preview.html, chat_id=chat_id, reply_markup=markup)
-            return
-        for _, _, card_id in page.items:
-            session_store.remember_card(chat_id, card_id)
-        markup = cards_list_keyboard(
-            job_short=short,
-            items=[(s, label) for s, label, _ in page.items],
-            page=page.page,
-            total_pages=page.total_pages,
+        await send_html(
+            bot,
+            f"<b>Готово</b> · карточек: {page.total_cards}",
+            chat_id=chat_id,
         )
-        await send_html(bot, page.header_html, chat_id=chat_id, reply_markup=markup)
+        for _, _, card_id in page.items:
+            await self.send_card_message(bot, chat_id, job_id=job.id, card_id=card_id, job_short=short)
 
     async def cancel_job(self, message: Message, job_id: UUID) -> None:
         def work(session: Session) -> str:

@@ -8,11 +8,18 @@ from typing import Any, cast
 from aiogram import Bot
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
+from aiogram.types import (
+    BufferedInputFile,
+    InlineKeyboardMarkup,
+    Message,
+    ReplyKeyboardMarkup,
+)
 
 from app.channels.telegram_format import ensure_telegram_width, html_to_plain, split_telegram_html
 
 logger = logging.getLogger(__name__)
+
+_TELEGRAM_CAPTION_LIMIT = 1024
 
 
 async def send_html(
@@ -39,6 +46,60 @@ async def send_html(
         )
     assert last is not None
     return last
+
+
+async def send_photo_html(
+    target: Message | Bot,
+    *,
+    photo: bytes,
+    caption_html: str,
+    filename: str = "photo.jpg",
+    chat_id: int | None = None,
+    reply_markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None,
+) -> Message:
+    """Фото с HTML-подписью; при ошибке разметки — plain. Длинный текст — вторым сообщением."""
+    caption = (caption_html or "").strip()
+    file = BufferedInputFile(photo, filename=filename or "photo.jpg")
+    use_caption = caption if len(caption) <= _TELEGRAM_CAPTION_LIMIT else ""
+    overflow = caption if not use_caption and caption else ""
+    kwargs: dict[str, Any] = {
+        "photo": file,
+        "caption": use_caption or None,
+        "parse_mode": ParseMode.HTML if use_caption else None,
+        "reply_markup": reply_markup if not overflow else None,
+    }
+    try:
+        if isinstance(target, Message):
+            sent = await target.answer_photo(**cast(Any, kwargs))
+        else:
+            if chat_id is None:
+                raise ValueError("chat_id обязателен при отправке через Bot")
+            sent = await target.send_photo(chat_id=chat_id, **cast(Any, kwargs))
+    except TelegramBadRequest:
+        plain_caption = html_to_plain(use_caption)[:_TELEGRAM_CAPTION_LIMIT] if use_caption else None
+        plain_kwargs: dict[str, Any] = {
+            "photo": BufferedInputFile(photo, filename=filename or "photo.jpg"),
+            "caption": plain_caption,
+            "reply_markup": reply_markup if not overflow else None,
+        }
+        if isinstance(target, Message):
+            sent = await target.answer_photo(**cast(Any, plain_kwargs))
+        else:
+            assert chat_id is not None
+            sent = await target.send_photo(chat_id=chat_id, **cast(Any, plain_kwargs))
+    if overflow:
+        await send_html(target, overflow, chat_id=chat_id, reply_markup=reply_markup)
+    return sent
+
+
+async def delete_message_quiet(bot: Bot, *, chat_id: int, message_id: int) -> None:
+    """Удаляет сообщение; ошибки Telegram игнорирует."""
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except TelegramBadRequest:
+        return
+    except Exception:  # noqa: BLE001
+        logger.debug("Не удалось удалить сообщение %s/%s", chat_id, message_id, exc_info=True)
 
 
 async def safe_edit_html(
