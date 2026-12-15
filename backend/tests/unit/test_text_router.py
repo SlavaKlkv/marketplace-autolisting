@@ -367,33 +367,6 @@ def test_text_router_keeps_priority_then_discover_then_auto_free() -> None:
     client.close()
 
 
-def test_text_router_does_not_restart_after_full_failed_pass() -> None:
-    """После полного прохода с ошибками следующий вызов не начинает цикл заново."""
-
-    class _FakeOR:
-        def __init__(self, *, model: str, **_kwargs: Any) -> None:
-            self._model = model
-
-        def generate_structured(self, **_kwargs: Any) -> dict[str, Any]:
-            raise httpx.HTTPStatusError(
-                "429",
-                request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
-                response=httpx.Response(429, request=httpx.Request("POST", "https://example.test")),
-            )
-
-    router = ResilientTextRouter(
-        openrouter_api_key="or-key",
-        model_priority="openrouter:free-a:free,openrouter:paid-a",
-        openrouter_cls=_FakeOR,
-        request_limit_redis_url=None,
-        auto_free_fallback=False,
-    )
-    with pytest.raises(ProviderCycleExhausted):
-        router.generate_structured(prompt="p", schema_name="S", payload={})
-    with pytest.raises(ProviderCycleExhausted, match="уже исчерпаны"):
-        router.generate_structured(prompt="p", schema_name="S", payload={})
-
-
 def test_text_router_drops_auto_free_after_failed_attempts() -> None:
     """openrouter/free исчезает из кандидатов после исчерпания auto_free_attempts."""
     calls: list[str] = []

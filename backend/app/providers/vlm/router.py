@@ -143,7 +143,6 @@ class ResilientVisionRouter:
         self.last_usage: AIUsageInfo | None = None
         self._state_lock = threading.Lock()
         self._auto_free_used = 0
-        self._cycle_exhausted = False
         self._thread_local = threading.local()
 
     @property
@@ -282,12 +281,6 @@ class ResilientVisionRouter:
         tier: Literal["standard", "heavy"] = "standard",
     ) -> list[dict[str, Any]]:
         """Пробует модели по приоритету; при пустом/невалидном ответе free-модели эскалирует в heavy."""
-        with self._state_lock:
-            if self._cycle_exhausted:
-                raise ValueError(
-                    "Все VLM-модели уже исчерпаны в этом роутере; повторный запрос требует решения пользователя"
-                )
-
         candidates = self.build_candidates(tier=tier)
         if not candidates:
             raise ValueError("Нет доступных VLM-провайдеров для обработки изображения")
@@ -295,15 +288,13 @@ class ResilientVisionRouter:
         has_paid = any(not c.is_free for c in candidates)
         escalate_to_paid = False
         last_exc: Exception | None = None
-        tried_any = False
 
         for candidate in candidates:
             if escalate_to_paid and candidate.is_free:
                 continue
-            # Free после сбоя не half-open: не возвращаем их в цикл, пока живёт роутер.
+            # Free после сбоя не half-open в этом проходе; новый круг — на следующем этапе/resume.
             if not self.cooldowns.try_acquire_probe(candidate.key, allow_half_open=not candidate.is_free):
                 continue
-            tried_any = True
             settled = False
             try:
                 products = self._call_candidate(
@@ -344,13 +335,6 @@ class ResilientVisionRouter:
                 if not settled:
                     self.cooldowns.release_probe(candidate.key)
 
-        if not tried_any:
-            if last_exc is None:
-                return []
-            raise last_exc
-        with self._state_lock:
-            # Полный проход с ошибками — не форсируем повторный обход на следующем вызове.
-            self._cycle_exhausted = True
         if last_exc is None:
             return []
         raise last_exc

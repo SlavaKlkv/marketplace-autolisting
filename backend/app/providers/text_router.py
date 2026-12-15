@@ -217,7 +217,6 @@ class ResilientTextRouter:
         )
         self._state_lock = threading.Lock()
         self._auto_free_used = 0
-        self._cycle_exhausted = False
         self.last_provider_used: str | None = None
         self.last_model_used: str | None = None
         self.last_usage: AIUsageInfo | None = None
@@ -349,12 +348,6 @@ class ResilientTextRouter:
         schema_name: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
-        with self._state_lock:
-            if self._cycle_exhausted:
-                raise ProviderCycleExhausted(
-                    "Все модели уже исчерпаны в этом роутере; повторный запрос требует решения пользователя"
-                )
-
         candidates = self.build_candidates()
         has_paid = any(not c.is_free for c in candidates)
         escalate_to_paid = False
@@ -364,7 +357,7 @@ class ResilientTextRouter:
         for candidate in candidates:
             if escalate_to_paid and candidate.is_free:
                 continue
-            # Free после сбоя не half-open: не возвращаем их в цикл, пока живёт роутер.
+            # Free после сбоя не half-open в этом проходе; новый круг — на resume (новый роутер).
             if not self.cooldowns.try_acquire_probe(candidate.key, allow_half_open=not candidate.is_free):
                 continue
             tried_any = True
@@ -400,9 +393,6 @@ class ResilientTextRouter:
             raise ProviderCycleExhausted(
                 "Все модели временно недоступны; повторный запрос требует решения пользователя"
             )
-        with self._state_lock:
-            # Полный проход с ошибками — не начинаем тот же цикл заново на следующем вызове.
-            self._cycle_exhausted = True
         raise ProviderCycleExhausted("Все модели завершились ошибкой в текущем цикле") from last_exc
 
     def generate_structured(
