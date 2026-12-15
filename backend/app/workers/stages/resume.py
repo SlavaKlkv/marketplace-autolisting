@@ -13,10 +13,24 @@ from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, WorkflowStatus
 from app.services.cancellation import OperationCancelledError, OperationPausedError, OperationStoppedError
 from app.services.job_pipeline.cards import generate_cards_for_job
-from app.workers.stages.helpers import _finalize_interrupted_job, _pause_for_ai_decision, _pause_job_for_user
+from app.workers.stages.helpers import (
+    _finalize_interrupted_job,
+    _pause_for_ai_decision,
+    _pause_job_for_user,
+    _running_card_content,
+)
 from app.workers.worker_db import get_worker_sync_session_factory
 
 logger = get_logger(__name__)
+
+_RESUME_DONE_STATUSES = frozenset(
+    {
+        WorkflowStatus.READY_FOR_REVIEW.value,
+        WorkflowStatus.DONE.value,
+        WorkflowStatus.FAILED.value,
+        WorkflowStatus.CANCELLED.value,
+    }
+)
 
 
 def run_resume_card_generation_stage(
@@ -30,6 +44,11 @@ def run_resume_card_generation_stage(
         job = session.get(ProcessingJob, UUID(job_id))
         if job is None or job.workflow_status == WorkflowStatus.CANCELLED.value:
             return {"status": "cancelled", "job_id": job_id, "document_id": document_id}
+        if job.workflow_status in _RESUME_DONE_STATUSES:
+            return {"status": "superseded", "job_id": job_id, "document_id": document_id}
+        if _running_card_content(session, UUID(job_id)) is not None:
+            logger.info("resume_card_generation_skipped_already_running", job_id=job_id)
+            return {"status": "already_running", "job_id": job_id, "document_id": document_id}
         if expected_ai_round is not None:
             if (
                 job.workflow_status != WorkflowStatus.AWAITING_AI_DECISION.value

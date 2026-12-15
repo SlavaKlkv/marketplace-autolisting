@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass
 from io import BytesIO
 import re
@@ -18,6 +20,8 @@ logger = get_logger(__name__)
 _MIN_CROP_SIDE_PX = 40
 _BG_REMOVE_ROLES: frozenset[str] = frozenset({"main", "hero", "front", "angle", "detail", "kit_part", "product"})
 _AUTO_ATTACH_CONFIDENCE = 0.70
+# Скачивание весов rembg (~1GB) не должно подвешивать разбор файла на минуты.
+_REMBG_TIMEOUT_SECONDS = 25.0
 _CODE_NORM_RE = re.compile(r"[^a-zа-яё0-9]+", re.IGNORECASE)
 _SERIES_PREFIX_RE = re.compile(r"^([a-zа-яё]*\d{2,})[-_/]", re.IGNORECASE)
 
@@ -123,7 +127,14 @@ def clean_product_image(
         return image_bytes, False
 
     try:
-        cutout_bytes = rembg_remove(image_bytes)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(rembg_remove, image_bytes)
+            try:
+                cutout_bytes = future.result(timeout=_REMBG_TIMEOUT_SECONDS)
+            except FuturesTimeout:
+                future.cancel()
+                logger.warning("rembg_cutout_timeout", timeout_seconds=_REMBG_TIMEOUT_SECONDS)
+                return image_bytes, False
         if not isinstance(cutout_bytes, (bytes, bytearray)):
             return image_bytes, False
         with Image.open(BytesIO(bytes(cutout_bytes))) as opened:
