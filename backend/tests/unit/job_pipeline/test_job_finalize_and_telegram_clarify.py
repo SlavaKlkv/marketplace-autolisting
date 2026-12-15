@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -22,6 +23,7 @@ from app.config import Settings
 from app.models import OutboxEvent, ProcessingJob, ProductCard, ProductMedia, SourceDocument, UserClarification
 from app.services.clarification import create_clarification
 from app.services.job_finalize import enqueue_job_finalize_products, maybe_enqueue_finalize_if_matching
+from app.services.s3 import S3StorageService
 from app.workers.stages.helpers import _finish_document
 
 
@@ -176,7 +178,10 @@ def test_open_clarifications_loads_image_bytes(
     session.commit()
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    fake_storage = SimpleNamespace(get_object_bytes=lambda **_kwargs: b"fake-jpeg")
+    fake_storage = cast(
+        S3StorageService,
+        SimpleNamespace(get_object_bytes=lambda **_kwargs: b"fake-jpeg"),
+    )
     with patch("app.channels.telegram_media.S3StorageService", return_value=fake_storage):
         views = open_clarifications_for_chat(session, job.id, settings=settings, with_images=True)
     assert len(views) == 1
@@ -216,7 +221,10 @@ def test_load_card_primary_image(
     session.commit()
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    fake_storage = SimpleNamespace(get_object_bytes=lambda **_kwargs: b"card-jpeg")
+    fake_storage = cast(
+        S3StorageService,
+        SimpleNamespace(get_object_bytes=lambda **_kwargs: b"card-jpeg"),
+    )
     assert load_card_primary_image(session, settings, card, storage=fake_storage) == (b"card-jpeg", "card.jpg")
 
 
