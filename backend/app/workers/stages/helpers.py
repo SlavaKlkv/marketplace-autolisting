@@ -12,11 +12,14 @@ from app.models import ProcessingJob, ProcessingStageRun, ProductCard, SourceDoc
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_finalize import enqueue_job_finalize_products
 from app.services.job_progress import completed_file_document_ids
+from app.services.job_uploads import count_job_documents
 from app.services.outbox import enqueue_outbox_event
 from app.services.stage_runs import load_latest_stage_attempts
 
 MAX_FILE_ROUNDS = 3
 STALE_GENERATION_MINUTES = 15
+# После последнего принятого файла, если declared expected_files больше факта.
+MISSING_UPLOAD_GRACE_MINUTES = 3
 
 
 def _count_job_cards(session: Session, job_id: UUID) -> int:
@@ -149,7 +152,20 @@ def _finish_document(session: Session, *, job_id: UUID, document_id: UUID, faile
     snapshot["failed_documents"] = sorted(failures)
     snapshot["round_done_documents"] = sorted(round_done)
     snapshot["recovery_queued"] = [value for value in snapshot.get("recovery_queued", []) if value != document_key]
-    target_count = len(round_targets) if round_number > 1 else int(snapshot.get("expected_files") or 1)
+    if round_number > 1:
+        target_count = len(round_targets)
+    else:
+        declared = int(snapshot.get("expected_files") or 1)
+        actual_docs = count_job_documents(session, job_id)
+        # Клиент закрыл аплоад (или reconcile уже зафиксировал недобор) — не ждём
+        # «призрачные» файлы сверх фактических SourceDocument.
+        if snapshot.get("uploads_complete") and actual_docs > 0:
+            if declared > actual_docs:
+                snapshot["missing_uploads"] = declared - actual_docs
+            snapshot["expected_files"] = actual_docs
+            target_count = actual_docs
+        else:
+            target_count = declared
     job.settings_snapshot = snapshot
     if len(round_done) >= target_count:
         if failures and round_number < MAX_FILE_ROUNDS and not snapshot.get("skip_file_retries"):

@@ -8,12 +8,14 @@ const createJob = vi.fn();
 const createUploadSession = vi.fn();
 const uploadFileForSession = vi.fn();
 const completeUpload = vi.fn();
+const confirmJobUploads = vi.fn();
 
 vi.mock('../api/client', () => ({
   createJob: (...args: unknown[]) => createJob(...args),
   createUploadSession: (...args: unknown[]) => createUploadSession(...args),
   uploadFileForSession: (...args: unknown[]) => uploadFileForSession(...args),
   completeUpload: (...args: unknown[]) => completeUpload(...args),
+  confirmJobUploads: (...args: unknown[]) => confirmJobUploads(...args),
 }));
 
 describe('useFileUpload', () => {
@@ -38,6 +40,7 @@ describe('useFileUpload', () => {
     });
     uploadFileForSession.mockResolvedValue(undefined);
     completeUpload.mockResolvedValue({ source_document_id: 'd1', scan_status: 'PENDING' });
+    confirmJobUploads.mockResolvedValue({ id: 'job-42' });
 
     const onSuccess = vi.fn().mockResolvedValue(undefined);
     const file = new File(['data'], 'catalog.pdf', { type: 'application/pdf' });
@@ -67,7 +70,35 @@ describe('useFileUpload', () => {
       declared_mime_type: 'application/pdf',
       expected_size_bytes: file.size,
     });
+    expect(confirmJobUploads).toHaveBeenCalledWith('job-42');
     expect(onSuccess).toHaveBeenCalledWith('job-42', 1);
     await waitFor(() => expect(result.current.busy).toBe(false));
+  });
+
+  it('после частичного аплоада всё равно confirm-uploads, чтобы не ждать призрачные файлы', async () => {
+    createJob.mockResolvedValue({ id: 'job-partial' });
+    createUploadSession.mockResolvedValue({
+      object_key: 'obj/1',
+      upload_url: 'https://s3',
+      headers: {},
+      multipart: false,
+    });
+    uploadFileForSession.mockResolvedValue(undefined);
+    completeUpload
+      .mockResolvedValueOnce({ source_document_id: 'd1', scan_status: 'PENDING' })
+      .mockRejectedValueOnce(new Error('network'));
+    confirmJobUploads.mockResolvedValue({ id: 'job-partial' });
+
+    const fileA = new File(['a'], 'a.pdf', { type: 'application/pdf' });
+    const fileB = new File(['b'], 'b.pdf', { type: 'application/pdf' });
+    const { result } = renderHook(() => useFileUpload());
+    act(() => {
+      result.current.setFiles([fileA, fileB]);
+    });
+
+    await act(async () => {
+      await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow('network');
+    });
+    expect(confirmJobUploads).toHaveBeenCalledWith('job-partial');
   });
 });

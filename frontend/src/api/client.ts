@@ -12,6 +12,7 @@ export {
   resumeJob,
   stopJob,
   createJob,
+  confirmJobUploads,
   decideAIFallback,
   fetchJobProgress,
   fetchQualityReport,

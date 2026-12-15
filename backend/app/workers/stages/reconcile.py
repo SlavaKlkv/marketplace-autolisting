@@ -15,6 +15,7 @@ from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_finalize import enqueue_job_finalize_products
 from app.services.outbox import enqueue_outbox_event
 from app.workers.stages.helpers import (
+    MISSING_UPLOAD_GRACE_MINUTES,
     STALE_GENERATION_MINUTES,
     _finalize_interrupted_job,
     _finish_document,
@@ -162,17 +163,25 @@ def run_reconcile_stale_stage_runs() -> dict[str, str | int]:
                 refreshed.settings_snapshot = current
                 session.commit()
             current = dict(job.settings_snapshot or {})
-            finished = set(current.get("finished_documents") or [])
+            finished = set(current.get("finished_documents") or []) | set(current.get("round_done_documents") or [])
             expected = int(current.get("expected_files") or 1)
-            job_created = job.created_at.replace(tzinfo=UTC) if job.created_at.tzinfo is None else job.created_at
+            # Ждём не «возраст задачи», а паузу после последнего принятого файла:
+            # иначе при expected=5 и 4 загруженных зависание тянется десятки минут.
+            last_doc_at = max((document.created_at for document in documents), default=None)
+            if last_doc_at is not None and last_doc_at.tzinfo is None:
+                last_doc_at = last_doc_at.replace(tzinfo=UTC)
+            missing_grace_cutoff = datetime.now(UTC) - timedelta(minutes=MISSING_UPLOAD_GRACE_MINUTES)
             if (
                 round_number == 1
                 and job.workflow_status == WorkflowStatus.PROCESSING.value
-                and job_created <= cutoff
+                and last_doc_at is not None
+                and last_doc_at <= missing_grace_cutoff
                 and len(documents) < expected
                 and len(finished) == len(documents)
             ):
                 current["missing_uploads"] = expected - len(documents)
+                current["expected_files"] = len(documents)
+                current["uploads_complete"] = True
                 job.settings_snapshot = current
                 if documents:
                     job.workflow_status = WorkflowStatus.MATCHING.value
