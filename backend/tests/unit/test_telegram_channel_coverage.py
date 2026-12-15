@@ -124,12 +124,16 @@ def test_keyboards_and_webapp_url() -> None:
 
 
 def test_ensure_telegram_width_pads_short_html() -> None:
-    short = "<b>111111</b>\nSKU: <code>111111</code>\nСтатус: На проверке\n\n<i>без описания</i>"
+    short = (
+        "<b>111111</b>\nSKU: <code>111111</code> · Цена: —\nСтатус: На проверке\n\n"
+        "<i>без описания</i>"
+    )
     padded = ensure_telegram_width(short)
     # Подложка на самой длинной строке — без отдельной пустой строки и без pad на коротком хвосте.
     assert "\n\u2007" not in padded
     assert "\u2007" in padded
-    assert "Статус: На проверке\u200b" in padded
+    assert "Цена: —\u200b" in padded
+    assert "Статус: На проверке" in padded
     assert padded.endswith("<i>без описания</i>")
     assert ensure_telegram_width(padded) == padded
     long_line = "<b>" + ("Товар " * 12).strip() + "</b>"
@@ -304,6 +308,8 @@ def test_cards_page_and_preview(session: Session) -> None:
     short_preview = preview_card(session, short_card.card_id, notice="Правка применена.")
     assert short_preview.html.startswith("Правка применена.")
     assert "111111" in short_preview.html
+    assert "SKU: <code>111111</code>" in short_preview.html
+    assert "Цена: —" in short_preview.html
     assert "На проверке" in short_preview.html
     assert "\n\u2007" not in short_preview.html
     assert "\u2007" in short_preview.html
@@ -377,7 +383,7 @@ def test_apply_freeform_edit_saves_price_directly(session: Session) -> None:
     card = _seed_editable_card(session)
     apply_freeform_edit(session, card.card_id, "200", target_field="price")
     preview = preview_card(session, card.card_id)
-    assert "200 USD" in preview.html
+    assert "Цена: 200 USD" in preview.html
     latest = versioning.get_latest_card(session, card.card_id)
     assert latest.payload["price"] == {"amount": "200", "currency": "USD"}
 

@@ -335,11 +335,11 @@ export function JobReviewSection({
                             <Text size="sm" fw={500} truncate>
                               {card.title ?? t('cardUntitled')}
                             </Text>
-                            {card.price ? (
-                              <Text size="xs" c="dimmed">
-                                {card.price.amount} {card.price.currency}
-                              </Text>
-                            ) : null}
+                            <Text size="xs" c="dimmed">
+                              {card.price
+                                ? `${card.price.amount} ${card.price.currency}`
+                                : `${t('priceAmountLabel')}: ${t('priceAmountPlaceholder')}`}
+                            </Text>
                           </Stack>
                         </Group>
 

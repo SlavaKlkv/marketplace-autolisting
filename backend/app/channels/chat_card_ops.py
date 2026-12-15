@@ -111,13 +111,11 @@ def preview_card(session: Session, card_id: UUID, *, notice: str | None = None) 
     facts: dict[str, Any] = raw_facts if isinstance(raw_facts, dict) else {}
     title = escape_html(_card_title(card))
     sku_raw = str(facts.get("sku") or "").strip()
-    price_s = _format_price_label(payload, facts).strip()
-    meta_parts: list[str] = []
-    if sku_raw:
-        meta_parts.append(f"SKU: <code>{escape_html(sku_raw)}</code>")
-    if price_s and price_s != "—":
-        meta_parts.append(escape_html(price_s))
-    meta_line = " · ".join(meta_parts) if meta_parts else "SKU: —"
+    # SKU и цену показываем всегда: пустые обязательные поля — «—», не скрываем.
+    sku_part = f"SKU: <code>{escape_html(sku_raw)}</code>" if sku_raw else "SKU: —"
+    price_s = _format_price_label(payload, facts).strip() or "—"
+    price_part = f"Цена: {escape_html(price_s)}"
+    meta_line = f"{sku_part} · {price_part}"
     # Правки пишутся в fields; facts — исходник. Превью показывает актуальное.
     description = str(fields.get("description") or facts.get("description") or "").strip()
     if len(description) > 280:
