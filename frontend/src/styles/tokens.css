@@ -192,6 +192,21 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
+/*
+  Mantine FloatingIndicator умножает свои inline-размеры на корневой CSS zoom.
+  Скрываем его во всех segmented-контролах и выделяем активный сегмент
+  стилями control, чтобы подложка не раздувалась и не смещалась.
+*/
+.mantine-SegmentedControl-indicator,
+.mantine-FloatingIndicator-root {
+  display: none !important;
+}
+
+.mantine-SegmentedControl-control[data-active='true'] {
+  background-color: var(--panel);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
 /* Mantine не даёт gap между label и input (margin только для description/error) */
 .mantine-InputWrapper-label {
   margin-bottom: var(--mantine-spacing-xs);
