@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
+import { formatDateTime } from '../../utils/formatDateTime';
 
 export interface VersionFieldDiff {
   key: string;
@@ -49,24 +50,7 @@ export function formatChangeSource(source: string, t: TFunction): string {
 
 /** Форматирует ISO-дату создания версии с учётом локали интерфейса. */
 export function formatVersionDate(iso: string | undefined | null, language: string): string {
-  if (!iso) {
-    return '';
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  try {
-    return new Intl.DateTimeFormat(language || 'ru', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(date);
-  } catch {
-    return date.toISOString().slice(0, 16).replace('T', ' ');
-  }
+  return formatDateTime(iso, language);
 }
 
 function findLocale(detail: CardDetail, locale: CardLocaleCode): CardLocale | undefined {

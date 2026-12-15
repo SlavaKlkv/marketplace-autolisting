@@ -16,6 +16,7 @@ import type {
   AdminPrice,
   QualityReport,
 } from '../../api/client';
+import { formatDateTime } from '../../utils/formatDateTime';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
 
@@ -62,7 +63,7 @@ export function AdminJobsListSection({
   onCloseJob,
   onRestart,
 }: AdminJobsListSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(JOBS_PER_PAGE);
   const [jobIdInput, setJobIdInput] = useState('');
@@ -154,6 +155,7 @@ export function AdminJobsListSection({
             <Stack gap="xs">
               {pageJobs.map((job) => {
                 const wfMeta = getWorkflowStatusMeta(job.workflow_status, t);
+                const createdLabel = formatDateTime(job.created_at, i18n.language);
                 const isSelected = selectedJobId === job.id;
                 const isExpanded = detail?.job.id === job.id;
                 return (
@@ -216,10 +218,15 @@ export function AdminJobsListSection({
                           <CopyIdButton value={job.id} />
                         </Group>
                         <Stack gap={4}>
-                          <Group gap={6} wrap="wrap">
+                          <Group gap={6} wrap="wrap" align="center">
                             <Badge color={wfMeta.color} variant="light" size="xs">
                               {wfMeta.label}
                             </Badge>
+                            {createdLabel ? (
+                              <Text size="xs" c="dimmed">
+                                {createdLabel}
+                              </Text>
+                            ) : null}
                           </Group>
                           {job.error_summary ? (
                             <Text size="xs" c="red" lineClamp={2}>

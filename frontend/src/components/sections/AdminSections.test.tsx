@@ -58,9 +58,16 @@ describe('Admin sections', () => {
       processing_outcome: 'COMPLETED',
       external_user_id: null,
       error_summary: 'Stage timed out',
-      created_at: null,
+      created_at: '2026-12-15T12:34:00Z',
       updated_at: null,
     };
+    const expectedCreatedLabel = new Intl.DateTimeFormat('ru', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(job9.created_at));
 
     rerender(
       <AdminJobsListSection
@@ -77,6 +84,7 @@ describe('Admin sections', () => {
     );
     expect(screen.getByText('Stage timed out')).toBeInTheDocument();
     expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
+    expect(screen.getByText(expectedCreatedLabel)).toBeInTheDocument();
     expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
     // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
     expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
