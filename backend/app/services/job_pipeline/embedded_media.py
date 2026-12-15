@@ -25,6 +25,7 @@ from app.services.job_pipeline.image_segmentation import (
     crop_image_region,
     match_region_to_products,
 )
+from app.services.job_pipeline.media_gallery import suppress_pipeline_archive_media
 from app.services.mime_sniff import sniff_format
 from app.services.s3 import S3StorageService
 
@@ -268,6 +269,13 @@ def attach_embedded_images(
             storage_service=storage_service,
         )
         if segmented_count > 0:
+            # Quarantine SOURCE_DOCUMENT — служебный архив, не второе товарное фото.
+            suppress_pipeline_archive_media(
+                session,
+                document_id=document.id,
+                product_ids=new_product_ids or None,
+            )
+            session.flush()
             return segmented_count
     if mime_type not in {
         "application/pdf",

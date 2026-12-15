@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ProductCard, ProductMedia
 from app.services.job_pipeline.matching_constants import MEDIA_ROLE_PRIORITY
+from app.services.job_pipeline.media_gallery import gallery_visible_media
 
 
 def _media_sort_key(row: ProductMedia) -> tuple[int, int, int, Any]:
@@ -24,9 +25,10 @@ def _media_sort_key(row: ProductMedia) -> tuple[int, int, int, Any]:
 
 def choose_primary_media_id(media_rows: list[ProductMedia]) -> UUID | None:
     """Выбирает лучшее фото товара: не дубликат, приоритет роли hero/angle, максимальное разрешение."""
-    if not media_rows:
+    candidates = gallery_visible_media(media_rows)
+    if not candidates:
         return None
-    best = max(media_rows, key=lambda row: _media_sort_key(row)[:3])
+    best = max(candidates, key=lambda row: _media_sort_key(row)[:3])
     return best.id
 
 
