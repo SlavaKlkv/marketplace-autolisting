@@ -88,6 +88,9 @@ export const cancelJob = (jobId: string) =>
 export const skipFileRetries = (jobId: string) =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/skip-file-retries`, { method: 'POST' });
 
+export const confirmJobUploads = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/confirm-uploads`, { method: 'POST' });
+
 export const decideAIFallback = (jobId: string, decision: 'retry_ai' | 'deterministic') =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/ai-decision`, {
     method: 'POST',

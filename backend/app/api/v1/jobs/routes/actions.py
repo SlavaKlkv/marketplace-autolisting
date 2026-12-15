@@ -13,9 +13,23 @@ from app.deps import get_sync_session
 from app.models import ProcessingJob
 from app.schemas.enums import WorkflowStatus
 from app.services.job_finalize import enqueue_job_finalize_products
+from app.services.job_uploads import confirm_job_uploads
 from app.services.outbox import enqueue_outbox_event
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+@router.post("/{job_id}/confirm-uploads", response_model=JobResponse)
+def confirm_uploads(job_id: UUID, session: Session = Depends(get_sync_session)) -> JobResponse:
+    """Сообщает, что клиент закончил аплоад: expected_files = факт, без ожидания «призраков»."""
+    job = session.get(ProcessingJob, job_id, with_for_update=True)
+    if job is None:
+        get_processing_job_or_404(session, job_id)
+        raise AssertionError("unreachable")
+    confirm_job_uploads(session, job)
+    session.commit()
+    session.refresh(job)
+    return job_response(job)
 
 
 @router.post("/{job_id}/skip-file-retries", response_model=JobResponse)
