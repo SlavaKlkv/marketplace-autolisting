@@ -57,6 +57,7 @@ export function CategorySuggestionsToggle({
                 size="compact-xs"
                 disabled={busy}
                 fullWidth
+                justify="flex-start"
                 styles={{
                   root: {
                     maxWidth: '100%',
@@ -66,6 +67,7 @@ export function CategorySuggestionsToggle({
                   },
                   label: {
                     display: 'block',
+                    width: '100%',
                     whiteSpace: 'normal',
                     textAlign: 'left',
                     overflowWrap: 'anywhere',
