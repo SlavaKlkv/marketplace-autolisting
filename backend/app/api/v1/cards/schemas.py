@@ -179,7 +179,7 @@ class EditCardRequest(BaseModel):
     locale_edits: dict[Literal["ru", "en", "zh-CN"], LocaleTextEdit] | None = None
     price: dict[str, Any] | None = None
     clear_price: bool = False
-    category: dict[str, str] | None = None
+    category: dict[str, Any] | None = None
     media: dict[str, Any] | None = None
     actor: str | None = None
 

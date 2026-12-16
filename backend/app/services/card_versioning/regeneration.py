@@ -419,6 +419,16 @@ def ensure_card_locale(
             target_row.description = translated["description"]
         if "category_path" in translated:
             fields["category_path"] = translated["category_path"]
+        suggestion_updates = {
+            key.removeprefix("category_suggestion:"): value
+            for key, value in translated.items()
+            if key.startswith("category_suggestion:") and value
+        }
+        if suggestion_updates:
+            raw_localized = fields.get("category_suggestions")
+            localized_suggestions: dict[str, Any] = dict(raw_localized) if isinstance(raw_localized, dict) else {}
+            localized_suggestions.update(suggestion_updates)
+            fields["category_suggestions"] = localized_suggestions
         attr_updates = {
             key.removeprefix("attr:"): value for key, value in translated.items() if key.startswith("attr:") and value
         }

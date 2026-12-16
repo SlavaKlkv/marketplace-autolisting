@@ -1120,6 +1120,60 @@ describe('CardDetailSection', () => {
     expect(originBadge?.textContent).toBe('Сгенерировано ИИ');
   });
 
+  it('показывает варианты категории на языке активной локали карточки', () => {
+    const detailWithLocalizedSuggestions: CardDetail = {
+      ...cardDetail,
+      locales: [
+        {
+          ...cardDetail.locales[0],
+          locale: 'en',
+          fields: {
+            category_suggestions: {
+              '0': '[en] Electronics / Headphones',
+              '1': '[en] Audio / Wireless headphones',
+            },
+          },
+        },
+      ],
+      payload: {
+        ...cardDetail.payload,
+        category: {
+          path: 'Электроника / Наушники',
+          suggestions: [
+            { code: 'GENERATED', path: 'Электроника / Наушники', origin: 'GENERATED' },
+            {
+              code: 'EXTERNAL_WEB',
+              path: 'Аудиотехника / Беспроводные наушники',
+              origin: 'EXTERNAL_WEB',
+            },
+          ],
+        },
+      },
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={detailWithLocalizedSuggestions}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="en"
+        onLocaleChange={vi.fn()}
+        activeLocale={detailWithLocalizedSuggestions.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Варианты \(2\)/ }));
+    expect(screen.getByText('[en] Electronics / Headphones')).toBeInTheDocument();
+    expect(screen.getByText('[en] Audio / Wireless headphones')).toBeInTheDocument();
+    expect(screen.queryByText('Электроника / Наушники')).not.toBeInTheDocument();
+  });
+
   it('показывает уведомление о результате обновления курсов валют в карточке', async () => {
     vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
       snapshot_fingerprint: 'fp-fx-1',
