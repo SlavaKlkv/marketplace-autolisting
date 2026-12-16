@@ -675,7 +675,8 @@
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  overscroll-behavior-y: contain;
+  /* После конца списка версий скролл продолжает страницу (цепочка не блокируется). */
+  overscroll-behavior-y: auto;
   scrollbar-width: thin;
   padding-right: 4px;
 }

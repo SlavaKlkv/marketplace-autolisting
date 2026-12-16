@@ -30,7 +30,7 @@ test('загрузка списка задач и открытие диагно�
 });
 
 test('правая панель деталей скроллится сама, страница не растёт под неё', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.setViewportSize({ width: 1280, height: 520 });
   await page.getByRole('button', { name: 'Показать загрузки' }).click();
   await page.getByRole('button', { name: fixtures.jobId }).click();
   await expect(page.getByText('Детали загрузки')).toBeVisible();
@@ -53,6 +53,23 @@ test('правая панель деталей скроллится сама, с
   });
   const after = await detail.evaluate((el) => el.scrollTop);
   expect(after).toBeGreaterThan(0);
+
+  // После конца панели колесо продолжает прокручивать страницу (скролл-цепочка не блокируется).
+  const overscroll = await detail.evaluate((el) => getComputedStyle(el).overscrollBehaviorY);
+  expect(overscroll).toBe('auto');
+  await detail.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const box = await detail.boundingBox();
+  expect(box).not.toBeNull();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + 100);
+  for (let i = 0; i < 10; i += 1) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(30);
+  }
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  expect(scrollAfter).toBeGreaterThan(scrollBefore);
 });
 
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
