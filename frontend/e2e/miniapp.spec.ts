@@ -180,14 +180,18 @@ test('повтор того же файла не добавляет дубль �
   page,
 }, testInfo) => {
   const pdfBuffer = Buffer.from('%PDF-1.4\n%%EOF');
-  await page.locator('input[type="file"]').setInputFiles([
-    { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer },
-  ]);
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles([{ name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer }]);
   await expect(page.getByText('Каталог или прайс-лист (1)')).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles([
     { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer },
-    { name: 'extra.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nextra\n%%EOF') },
+    {
+      name: 'extra.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\nextra\n%%EOF'),
+    },
   ]);
 
   const status = page.getByRole('status');
@@ -210,7 +214,7 @@ test('повтор того же файла не добавляет дубль �
   });
 });
 
-test('dropzone держит примерную пропорцию 3:2 на разных вьюпортах и не обрезает содержимое', async ({
+test('dropzone держит пропорцию 3:1.9 на разных вьюпортах и не обрезает содержимое', async ({
   page,
 }) => {
   const dropzone = page.locator('.mp-dropzone');
@@ -227,8 +231,8 @@ test('dropzone держит примерную пропорцию 3:2 на ра�
       const r = el.getBoundingClientRect();
       return { ratio: r.width / r.height, overflow: el.scrollHeight - el.clientHeight };
     });
-    // Примерная пропорция 3:2 (ширина : высота) на любом вьюпорте, без искажений.
-    expect(info.ratio).toBeCloseTo(1.5, 1);
+    // Пропорция 3:1.9 (ширина : высота) на любом вьюпорте, без искажений.
+    expect(info.ratio).toBeCloseTo(3 / 1.9, 1);
     expect(info.overflow).toBeLessThanOrEqual(1);
   }
 });
