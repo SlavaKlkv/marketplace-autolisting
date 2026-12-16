@@ -153,6 +153,35 @@ def test_generated_russian_title_is_used_without_translator() -> None:
     assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
 
 
+def test_regenerated_ai_description_replaces_original_fact_in_source_locale() -> None:
+    """Регенерация поля моделью обновляет исходную локаль, а не только payload."""
+    payload = _payload()
+    generated = "Кресло офисное с обивкой чёрного цвета для работы."
+    payload["fields"]["description"] = generated
+    payload["field_origins"]["description"] = "GENERATED"
+    payload["generation"]["regenerated_fields"] = ["description"]
+    payload["generation"]["fallback_fields"] = []
+
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["description"] == generated
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+    # Исходный факт сохраняется в `original_description` для маркера «Оригинал».
+    assert locales["ru"]["original_description"] == FACTS["description"]
+
+
+def test_deterministic_description_keeps_verbatim_original_in_source_locale() -> None:
+    """Шаблонная сборка без модели не подменяет дословный оригинал в исходной локали."""
+    payload = _payload()
+    payload["fields"]["description"] = "Другой текст шаблона"
+    payload["field_origins"]["description"] = "DETERMINISTIC"
+    payload["generation"]["regenerated_fields"] = ["description"]
+
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["description"] == FACTS["description"]
+
+
 class _Provider:
     provider_name = "fake"
 

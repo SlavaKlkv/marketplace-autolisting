@@ -123,6 +123,14 @@ def _generated_value(
         and gen_val
         and gen_val != original
         and (not require_lang_match or detect_language(gen_val) == target_locale)
+        # В исходной локали с тем же языком дословный факт перекрывает только
+        # текст модели (`GENERATED`): шаблонная сборка без LLM
+        # (`DETERMINISTIC`/`SOURCE_DOCUMENT`) не должна подменять оригинал.
+        and (
+            not require_lang_match
+            or (original is not None and detect_language(original) != target_locale)
+            or ctx.origins.get(field_name) == ORIGIN_GENERATED
+        )
     ):
         return gen_val
     return None
@@ -281,8 +289,13 @@ def _resolve_title_description(
 
     title, description = ctx.original_title, ctx.original_description
     extra["translation_status"] = "ORIGINAL"
-    if ctx.original_title and ctx.title_language != locale:
-        title_tr = gen_title if gen_title is not None else translated_batch.get("title")
+    if gen_title is not None:
+        # Сгенерированное значение уже проверено `_generated_value`: оно пригодно для
+        # этой локали и отличается от исходного факта — показываем его вместо оригинала.
+        title = gen_title
+        extra["translation_status"] = "TRANSLATED"
+    elif ctx.original_title and ctx.title_language != locale:
+        title_tr = translated_batch.get("title")
         if title_tr and detect_language(title_tr) == locale:
             title = title_tr
             extra["translation_status"] = "TRANSLATED"
@@ -294,8 +307,11 @@ def _resolve_title_description(
                 locale,
                 ctx.original_title,
             )
-    if ctx.original_description and ctx.description_language != locale:
-        desc_tr = gen_desc if gen_desc is not None else translated_batch.get("description")
+    if gen_desc is not None:
+        description = gen_desc
+        extra["translation_status"] = "TRANSLATED"
+    elif ctx.original_description and ctx.description_language != locale:
+        desc_tr = translated_batch.get("description")
         if desc_tr and detect_language(desc_tr) == locale:
             description = desc_tr
             extra["translation_status"] = "TRANSLATED"
