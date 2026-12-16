@@ -726,4 +726,110 @@ describe('Admin sections', () => {
     fireEvent.click(leftBtn);
     expect(scrollByMock).toHaveBeenCalledWith({ left: -195, behavior: 'smooth' });
   });
+
+  it('AdminJobDetailSection открывает загрузку в мастере', () => {
+    const onOpenInWizard = vi.fn();
+    const onRestart = vi.fn();
+
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-42',
+            workflow_status: 'READY_FOR_REVIEW',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { cards: 1 },
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={onRestart}
+        onOpenInWizard={onOpenInWizard}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть в мастере' }));
+    expect(onOpenInWizard).toHaveBeenCalledWith('job-42');
+    expect(onRestart).not.toHaveBeenCalled();
+  });
+
+  it('спиннер только у кнопки выполняющегося действия в загрузках и деталях', () => {
+    const onLoadJobs = vi.fn();
+    const onOpenJob = vi.fn();
+    const onRestart = vi.fn();
+
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy
+        loadingJob
+        onLoadJobs={onLoadJobs}
+        onOpenJob={onOpenJob}
+        onCloseJob={vi.fn()}
+        onRestart={onRestart}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: 'job-1' } });
+    const openBtn = screen.getByRole('button', { name: 'Открыть' });
+    expect(openBtn).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByRole('button', { name: 'Показать загрузки' })).not.toHaveAttribute(
+      'data-loading',
+      'true',
+    );
+
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-1',
+            workflow_status: 'FAILED',
+            processing_outcome: 'ERROR',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { cards: 1 },
+          ai_usage_calls: 0,
+          stages: [
+            {
+              id: 's1',
+              stage_name: 'parse',
+              status: 'FAILED',
+              attempt: 1,
+              source_document_id: null,
+              page_id: null,
+              cache_hit: false,
+              error_code: 'TIMEOUT',
+              error_message: 'slow',
+            },
+          ],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy
+        restarting
+        onRestart={onRestart}
+      />,
+    );
+
+    const restartBtn = screen.getByRole('button', { name: 'Повторить с ошибками' });
+    expect(restartBtn).toHaveAttribute('data-loading', 'true');
+  });
 });

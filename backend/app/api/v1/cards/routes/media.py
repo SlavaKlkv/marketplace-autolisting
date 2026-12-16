@@ -253,6 +253,34 @@ def get_card_source_preview(
     return media_helpers.source_preview_response(data=data, doc=doc, media_type=media_type, download=download)
 
 
+@router.get("/{card_id}/sources/{document_id}/images/{index}")
+def get_card_source_image(
+    card_id: UUID,
+    document_id: UUID,
+    index: int,
+    session: Session = Depends(get_sync_session),
+    settings: Settings = Depends(get_settings),
+    storage: S3StorageService = Depends(get_media_storage),
+) -> Response:
+    """Возвращает картинку, встроенную в документ DOCX/XLSX/PPTX, из S3."""
+    card = versioning.get_latest_card(session, card_id)
+    doc = media_helpers.assert_card_source_document(session, card, document_id)
+    media_helpers.resolve_document_image_index(doc, index)
+    data = media_helpers.get_object_bytes_from_buckets(storage, settings, doc.storage_key)
+    if data is None:
+        raise media_helpers.media_not_found()
+    result = media_helpers.extract_embedded_image(
+        data,
+        source_format=doc.source_format or "",
+        mime_type=doc.detected_mime_type or doc.declared_mime_type or "",
+        index=index,
+    )
+    if result is None:
+        raise media_helpers.media_not_found()
+    blob, mime_type = result
+    return media_helpers.document_image_response(blob, mime_type)
+
+
 @router.get("/{card_id}/sources/{document_id}/preview-data", response_model=SourcePreviewDataResponse)
 def get_card_source_preview_data(
     card_id: UUID,
@@ -280,12 +308,14 @@ def get_card_source_preview_data(
     filename = Path(raw_name).name or "source"
     media_type = doc.detected_mime_type or doc.declared_mime_type or "application/octet-stream"
     base_url = f"/api/v1/cards/{card_id}/sources/{document_id}/preview"
+    images_base_url = f"/api/v1/cards/{card_id}/sources/{document_id}"
     return build_source_preview_data(
         data,
         filename=filename,
         source_format=doc.source_format or "",
         mime_type=media_type,
         media_url=base_url,
+        images_base_url=images_base_url,
         download_url=f"{base_url}?download=true",
         sheet=sheet,
         highlight_row=row,

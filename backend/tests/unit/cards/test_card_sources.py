@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -185,9 +186,77 @@ def test_sources_for_card_without_linked_evidence_does_not_mix_job_docs() -> Non
         MagicMock(scalars=MagicMock(return_value=[doc_one, doc_two])),
         MagicMock(scalars=MagicMock(return_value=[])),
         MagicMock(scalars=MagicMock(return_value=[])),
+        MagicMock(scalars=MagicMock(return_value=[])),
     ]
 
     assert sources_for_card(session, card) == []  # type: ignore[arg-type]
+
+
+def test_sources_for_card_fallback_assigns_docs_by_card_values() -> None:
+    """Без linked_entity_id документы распределяются по карточкам по значениям полей."""
+    job_id = uuid4()
+    product_id = uuid4()
+    card_id = uuid4()
+    doc_pdf_id = uuid4()
+    doc_docx_id = uuid4()
+    doc_pdf = SimpleNamespace(
+        id=doc_pdf_id,
+        processing_job_id=job_id,
+        original_filename="standing_desk.pdf",
+        source_format="PDF",
+        detected_mime_type="application/pdf",
+        declared_mime_type=None,
+    )
+    doc_docx = SimpleNamespace(
+        id=doc_docx_id,
+        processing_job_id=job_id,
+        original_filename="shoes.docx",
+        source_format="DOCX",
+        detected_mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        declared_mime_type=None,
+    )
+    evidence_desk = SimpleNamespace(
+        source_document_id=doc_pdf_id,
+        linked_entity_id=None,
+        source_locator="standing_desk.pdf:page=1",
+        extraction_route="DETERMINISTIC",
+        target_field="title",
+        raw_value="Регулируемый стол",
+        normalized_candidate="Регулируемый стол",
+    )
+    evidence_shoes = SimpleNamespace(
+        source_document_id=doc_docx_id,
+        linked_entity_id=None,
+        source_locator="shoes.docx:paragraph=0",
+        extraction_route="DETERMINISTIC",
+        target_field="source_product_code",
+        raw_value="DEMO-SNK-001",
+        normalized_candidate="DEMO-SNK-001",
+    )
+    card = SimpleNamespace(
+        card_id=card_id,
+        processing_job_id=job_id,
+        product_id=product_id,
+        variant_id=None,
+        payload={
+            "facts": {"title": "Регулируемый стол", "price": "30000.000000"},
+            "fields": {"title": "Регулируемый стол с чёрной столешницей"},
+        },
+        source_metadata_raw={},
+    )
+
+    session = MagicMock()
+    session.execute.side_effect = [
+        MagicMock(scalars=MagicMock(return_value=[doc_pdf, doc_docx])),
+        MagicMock(scalars=MagicMock(return_value=[])),
+        MagicMock(scalars=MagicMock(return_value=[])),
+        MagicMock(scalars=MagicMock(return_value=[evidence_desk, evidence_shoes])),
+    ]
+
+    sources = sources_for_card(session, card)  # type: ignore[arg-type]
+    assert [item.document_id for item in sources] == [doc_pdf_id]
+    assert sources[0].filename == "standing_desk.pdf"
+    assert sources[0].extraction_routes == ["DETERMINISTIC"]
 
 
 def test_is_previewable_document_allows_csv_and_text_formats() -> None:
@@ -228,3 +297,65 @@ def test_build_source_preview_data_for_csv_and_text() -> None:
     )
     assert txt_preview.kind == "text"
     assert txt_preview.lines == ["Line 1", "Line 2"]
+
+
+def _make_docx_with_image_bytes() -> bytes:
+    """Собирает минимальный DOCX: абзац текста и одна PNG-картинка."""
+    import base64
+    import io
+
+    from docx import Document
+    from docx.shared import Inches
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    doc = Document()
+    doc.add_paragraph("Артикул: T-001")
+    doc.add_paragraph("200 USD")
+    doc.add_picture(io.BytesIO(png), width=Inches(1))
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def test_build_source_preview_data_for_docx_exposes_images_and_blocks() -> None:
+    from app.api.v1.cards.source_preview import build_source_preview_data, extract_document_image
+
+    data = _make_docx_with_image_bytes()
+    preview = build_source_preview_data(
+        data,
+        filename="shoes.docx",
+        source_format="DOCX",
+        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_url="/api/v1/cards/c1/sources/d1/preview",
+        images_base_url="/api/v1/cards/c1/sources/d1",
+        download_url="/api/v1/cards/c1/sources/d1/preview?download=true",
+    )
+    assert preview.kind == "document"
+    assert preview.images == ["/api/v1/cards/c1/sources/d1/images/0"]
+    section = preview.sections[0]
+    assert any(block.kind == "image" for block in section.blocks)
+    image_blocks = [block for block in section.blocks if block.kind == "image"]
+    assert image_blocks[0].image_index == 0
+    assert section.paragraphs == ["Артикул: T-001", "200 USD"]
+
+    from docx import Document
+
+    extracted = extract_document_image(Document(io.BytesIO(data)), 0)
+    assert extracted is not None
+    blob, mime = extracted
+    assert mime == "image/png"
+    assert blob.startswith(b"\x89PNG")
+
+
+def test_extract_document_image_returns_none_for_missing_index() -> None:
+    import io
+
+    from docx import Document
+
+    from app.api.v1.cards.source_preview import extract_document_image
+
+    data = _make_docx_with_image_bytes()
+    doc = Document(io.BytesIO(data))
+    assert extract_document_image(doc, 5) is None

@@ -40,7 +40,8 @@ export function BulkEditModal({
   const [value, setValue] = useState<string>('');
   const [currency, setCurrency] = useState<string>('USD');
   const [preview, setPreview] = useState<BulkPreviewResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [applyLoading, setApplyLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirmDialog();
 
@@ -78,14 +79,14 @@ export function BulkEditModal({
 
   const handlePreview = async () => {
     setError(null);
-    setLoading(true);
+    setPreviewLoading(true);
     try {
       const result = await previewBulkCards(buildPatches(), false);
       setPreview(result);
     } catch {
       setError(t('bulkEditPreviewError'));
     } finally {
-      setLoading(false);
+      setPreviewLoading(false);
     }
   };
 
@@ -103,7 +104,7 @@ export function BulkEditModal({
     }
 
     setError(null);
-    setLoading(true);
+    setApplyLoading(true);
     try {
       const patches = buildPatches();
       const versions =
@@ -116,7 +117,7 @@ export function BulkEditModal({
     } catch {
       setError(t('bulkEditApplyError'));
     } finally {
-      setLoading(false);
+      setApplyLoading(false);
     }
   };
 
@@ -130,6 +131,7 @@ export function BulkEditModal({
     field !== 'price' ||
     (value.trim() !== '' && Number.isFinite(Number(value.trim())) && Number(value.trim()) > 0);
   const canPreview = value.trim().length > 0 && isPriceValid && selectedIds.length > 0;
+  const loading = previewLoading || applyLoading;
 
   return (
     <>
@@ -289,12 +291,16 @@ export function BulkEditModal({
             <Button
               variant="default"
               onClick={() => void handlePreview()}
-              loading={loading}
-              disabled={!canPreview}
+              loading={previewLoading}
+              disabled={!canPreview || applyLoading}
             >
               {t('bulkEditPreview')}
             </Button>
-            <Button onClick={() => void handleApply()} loading={loading} disabled={!canPreview}>
+            <Button
+              onClick={() => void handleApply()}
+              loading={applyLoading}
+              disabled={!canPreview || previewLoading}
+            >
               {t('bulkEditApply')}
             </Button>
           </Group>

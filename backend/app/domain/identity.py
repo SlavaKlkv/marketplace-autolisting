@@ -35,6 +35,11 @@ def extract_leading_product_code(text: str | None) -> str | None:
 def enrich_row_identity(row: dict[str, Any]) -> dict[str, Any]:
     """Дополняет строку: model_code → source_product_code; код из title → оба поля.
 
+    Обратная подстановка `source_product_code → model_code` намеренно не делается:
+    явный артикул (SKU) не является моделью производителя, иначе поле «Модель» в
+    карточке молча показывает SKU. Модель заполняется только из явного `model_code`
+    или из ведущего кода в названии (`620-80 浴室柜`).
+
     Мутирует и возвращает тот же dict для удобства цепочек.
     """
     code = None if _blank(row.get("source_product_code")) else str(row.get("source_product_code")).strip()
@@ -51,6 +56,4 @@ def enrich_row_identity(row: dict[str, Any]) -> dict[str, Any]:
             row["source_product_code"] = leading
             if model is None:
                 row["model_code"] = leading
-    elif model is None and code:
-        row["model_code"] = code
     return row

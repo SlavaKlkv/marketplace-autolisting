@@ -23,8 +23,10 @@ __all__ = [
 
 @celery_app.task(
     name="app.workers.tasks.process_document_stage",
-    soft_time_limit=None,
-    time_limit=None,
+    # Тяжёлый файл: парсинг PDF до 500 стр., VLM (бюджет 20 мин) и структурирование.
+    # Держим час с запасом, но без вечного зависания (1 ч + 5 мин на доработку).
+    soft_time_limit=3600,
+    time_limit=3900,
 )
 def process_document_stage(
     job_id: str,
@@ -47,8 +49,8 @@ def process_document_stage(
 @celery_app.task(
     name="app.workers.tasks.finalize_job_products",
     # Card LLM на десятки SKU: дефолт 300s режет job раньше конца.
-    soft_time_limit=1200,
-    time_limit=1320,
+    soft_time_limit=7200,
+    time_limit=7500,
 )
 def finalize_job_products(job_id: str) -> dict[str, str]:
     """После всех файлов сопоставляет товары и только затем создаёт карточки."""
@@ -57,8 +59,8 @@ def finalize_job_products(job_id: str) -> dict[str, str]:
 
 @celery_app.task(
     name="app.workers.tasks.resume_card_generation_stage",
-    soft_time_limit=1200,
-    time_limit=1320,
+    soft_time_limit=7200,
+    time_limit=7500,
 )
 def resume_card_generation_stage(
     job_id: str, document_id: str, *, expected_ai_round: int | None = None

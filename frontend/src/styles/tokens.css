@@ -199,6 +199,23 @@ body {
   border-color: var(--line-strong);
 }
 
+/*
+  iOS Safari / Telegram WebView автоматически зумят страницу при фокусе на поле ввода
+  со шрифтом меньше 16px и не возвращают масштаб обратно. На сенсорных и узких экранах
+  держим размер шрифта полей не ниже 16px, чтобы масштаб не прыгал; на десктопе оставляем
+  компактный масштабируемый размер.
+*/
+@media (pointer: coarse), (max-width: 768px) {
+  .mantine-Input-input {
+    --input-fz: 16px;
+    font-size: var(--input-fz);
+  }
+
+  .mp-pagination-per-page select {
+    font-size: 16px;
+  }
+}
+
 .mp-ai-tooltip {
   background-color: var(--panel-2);
   color: var(--text);

@@ -303,6 +303,145 @@ def test_labeled_slide_and_text_become_product_rows() -> None:
     assert rows[1]["description"] == "ignore this"
 
 
+def test_docx_labeled_paragraphs_merge_into_one_product() -> None:
+    """Подписанные абзацы одного DOCX — один товар, а не товар на каждый абзац."""
+    blocks = [
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "laptop.docx:paragraph=0",
+            "raw_content": "Наименование: Ноутбук, серый",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "laptop.docx:paragraph=1",
+            "raw_content": "Артикул: DEMO-LTP-001",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "laptop.docx:paragraph=2",
+            "raw_content": "Цена: 100000 RUB",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "laptop.docx:paragraph=3",
+            "raw_content": "Описание: Серый портативный ноутбук",
+            "metadata": {},
+        },
+    ]
+    rows = CatalogExtractionAgent().extract_labeled_rows(blocks)
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Ноутбук, серый"
+    assert rows[0]["source_product_code"] == "DEMO-LTP-001"
+    assert rows[0]["price"] == "100000"
+    assert rows[0]["currency"] == "RUB"
+    assert rows[0]["description"] == "Серый портативный ноутбук"
+
+
+def test_docx_unit_only_paragraph_attaches_price_to_current_product() -> None:
+    """Абзац «100000 RUB» без подписи — цена предыдущего товара этого же документа."""
+    blocks = [
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "laptop.docx:paragraph=0",
+            "raw_content": "Артикул: DEMO-LTP-001",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "laptop.docx:paragraph=1",
+            "raw_content": "100000 RUB",
+            "metadata": {},
+        },
+    ]
+    rows = CatalogExtractionAgent().extract_labeled_rows(blocks)
+    assert len(rows) == 1
+    assert rows[0] == {"source_product_code": "DEMO-LTP-001", "price": "100000", "currency": "RUB"}
+
+
+def test_docx_paragraphs_with_new_identity_start_next_product() -> None:
+    """Упоминание другого названия или SKU в абзаце начинает следующий товар."""
+    blocks = [
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "catalog.docx:paragraph=0",
+            "raw_content": "Наименование: Стол",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "catalog.docx:paragraph=1",
+            "raw_content": "Артикул: SKU-1",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "catalog.docx:paragraph=2",
+            "raw_content": "Цена: 100 RUB",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "catalog.docx:paragraph=3",
+            "raw_content": "Наименование: Стул",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "catalog.docx:paragraph=4",
+            "raw_content": "Артикул: SKU-2",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "catalog.docx:paragraph=5",
+            "raw_content": "Цена: 200 RUB",
+            "metadata": {},
+        },
+    ]
+    rows = CatalogExtractionAgent().extract_labeled_rows(blocks)
+    assert [(row["title"], row["source_product_code"], row["price"]) for row in rows] == [
+        ("Стол", "SKU-1", "100"),
+        ("Стул", "SKU-2", "200"),
+    ]
+
+
+def test_docx_paragraphs_of_different_files_do_not_merge() -> None:
+    """Абзацы из разных файлов — разные товары, даже если SKU не задан."""
+    blocks = [
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "first.docx:paragraph=0",
+            "raw_content": "Артикул: A-1",
+            "metadata": {},
+        },
+        {
+            "block_family": "text",
+            "block_type": "paragraph",
+            "source_locator": "second.docx:paragraph=0",
+            "raw_content": "Наименование: Второй товар",
+            "metadata": {},
+        },
+    ]
+    rows = CatalogExtractionAgent().extract_labeled_rows(blocks)
+    assert len(rows) == 2
+
+
 def test_model_code_is_normalized() -> None:
     block = ParsedBlock(
         block_family="text",

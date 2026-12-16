@@ -28,3 +28,14 @@ test('загрузка списка задач и открытие диагно�
   await page.getByRole('tab', { name: /Данные/ }).click();
   await expect(page.getByText(/10\.00 USD/)).toBeVisible();
 });
+
+test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
+  await page.getByRole('button', { name: 'Показать загрузки' }).click();
+  await page.getByRole('button', { name: fixtures.jobId }).click();
+  await expect(page.getByText('Детали загрузки')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Открыть в мастере' }).click();
+
+  await expect(page).toHaveURL(/\/?job_id=/);
+  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+});

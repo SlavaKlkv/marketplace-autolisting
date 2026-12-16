@@ -23,7 +23,7 @@ import { AiAccessControl } from './components/AiAccessControl';
 import { BrandLogo } from './components/BrandLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AdminWorkspaceProvider } from './hooks/useAdminWorkspace';
-import { JobWorkspaceProvider } from './hooks/useJobWorkspace';
+import { JobWorkspaceProvider, writeMiniAppDeepLinkJob } from './hooks/useJobWorkspace';
 
 const MiniAppPage = lazy(async () => {
   const module = await import('./pages/MiniAppPage');
@@ -126,6 +126,10 @@ function ShellContent() {
     resolveRouteFromPath(window.location.pathname),
   );
   const [homeTrigger, setHomeTrigger] = useState(0);
+  const [openJobRequest, setOpenJobRequest] = useState<{
+    jobId: string;
+    seq: number;
+  } | null>(null);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -147,6 +151,12 @@ function ShellContent() {
     handleRouteChange('miniapp');
     setHomeTrigger((current) => current + 1);
     window.scrollTo?.({ top: 0 });
+  };
+
+  const handleOpenInWizard = (jobId: string) => {
+    handleRouteChange('miniapp');
+    writeMiniAppDeepLinkJob(jobId);
+    setOpenJobRequest((current) => ({ jobId, seq: (current?.seq ?? 0) + 1 }));
   };
 
   useEffect(() => {
@@ -176,6 +186,7 @@ function ShellContent() {
           <a
             href="/"
             className="mp-shell-brand"
+            aria-label={t('appTitle')}
             onClick={(event) => {
               event.preventDefault();
               handleGoHome();
@@ -230,10 +241,15 @@ function ShellContent() {
         </header>
 
         <JobWorkspaceProvider isActive={route === 'miniapp'}>
-          <AdminWorkspaceProvider>
+          <AdminWorkspaceProvider onOpenInWizard={handleOpenInWizard}>
             <Suspense fallback={null}>
               {route === 'miniapp' ? (
-                <MiniAppPage meta={meta} isActive={route === 'miniapp'} homeTrigger={homeTrigger} />
+                <MiniAppPage
+                  meta={meta}
+                  isActive={route === 'miniapp'}
+                  homeTrigger={homeTrigger}
+                  openJobRequest={openJobRequest}
+                />
               ) : (
                 <AdminPage />
               )}

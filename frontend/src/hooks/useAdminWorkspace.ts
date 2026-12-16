@@ -19,18 +19,25 @@ import {
   type AdminPrice,
   type QualityReport,
 } from '../api/client';
+import { useOptionalJobWorkspace } from './useJobWorkspace';
 
 export interface AdminStatusNotice {
   message: string;
   tone: 'success' | 'error';
 }
 
+export interface AdminWorkspaceOptions {
+  /** Переход в мастер (Mini App) на конкретную загрузку. */
+  onOpenInWizard?: (jobId: string) => void;
+}
+
 export type AdminWorkspaceValue = ReturnType<typeof useAdminWorkspaceState>;
 
 const AdminWorkspaceContext = createContext<AdminWorkspaceValue | null>(null);
 
-function useAdminWorkspaceState() {
+function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
   const { t } = useTranslation();
+  const jobWorkspace = useOptionalJobWorkspace();
   const [actor, setActor] = useState('');
   const [jobs, setJobs] = useState<AdminJobRow[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -133,6 +140,16 @@ function useAdminWorkspaceState() {
     }
   };
 
+  const openInWizard = (jobId: string) => {
+    const normalized = jobId.trim();
+    if (!normalized) {
+      return;
+    }
+    jobWorkspace?.rememberJob(normalized);
+    jobWorkspace?.setJobInput(normalized);
+    options.onOpenInWizard?.(normalized);
+  };
+
   return {
     actor,
     setActor,
@@ -157,11 +174,15 @@ function useAdminWorkspaceState() {
     openJob,
     closeJob,
     restart,
+    openInWizard,
   };
 }
 
-export function AdminWorkspaceProvider({ children }: { children: ReactNode }) {
-  const value = useAdminWorkspaceState();
+export function AdminWorkspaceProvider({
+  children,
+  onOpenInWizard,
+}: AdminWorkspaceOptions & { children: ReactNode }) {
+  const value = useAdminWorkspaceState({ onOpenInWizard });
   return createElement(AdminWorkspaceContext.Provider, { value }, children);
 }
 

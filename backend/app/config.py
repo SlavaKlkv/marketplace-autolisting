@@ -149,6 +149,16 @@ class Settings(BaseSettings):
     vlm_max_consecutive_failures: int = Field(default=5, ge=1)
     vlm_stage_max_seconds: int = Field(default=1200, ge=60)
 
+    # Дедлайны и таймауты обработки: задача не должна висеть вечно.
+    # Максимальный wall-clock задачи от created_at (сутки), включая тяжёлые файлы и цепочку моделей.
+    job_max_wall_seconds: int = Field(default=86_400, ge=60)
+    # Дедлайн ожидания загрузки: SCANNING/AWAITING_UPLOAD без движения (минуты).
+    job_upload_deadline_minutes: int = Field(default=30, ge=1)
+    # Максимальный возраст задачи в AWAITING_AI_DECISION/PAUSED (минуты).
+    job_waiting_deadline_minutes: int = Field(default=10_080, ge=1)
+    # Порог «потерянного воркера» для PROCESSING/RETRYING_FILES (минуты).
+    job_worker_lost_minutes: int = Field(default=15, ge=1)
+
     # Локальные VLM (заготовка LocalVisionModelProvider: Ollama / vLLM)
     local_vision_enabled: bool = False
     local_vision_provider: Literal["ollama", "vllm"] = "ollama"

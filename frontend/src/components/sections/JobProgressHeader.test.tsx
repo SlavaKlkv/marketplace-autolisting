@@ -69,4 +69,30 @@ describe('JobProgressHeader', () => {
     expect(screen.queryByRole('button', { name: 'Остановить' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Пауза' })).not.toBeInTheDocument();
   });
+
+  it('показывает спиннер только на кнопке выполняющегося действия обработки', () => {
+    renderWithProviders(
+      <JobProgressHeader
+        progress={generatingProgress}
+        cardsCount={1}
+        isCancelled={false}
+        isWaitingCards={true}
+        busy={true}
+        pendingAction="pause"
+        onPauseProcessing={vi.fn()}
+        onStopProcessing={vi.fn()}
+        onCancelProcessing={vi.fn()}
+      />,
+    );
+
+    const pause = screen.getByRole('button', { name: 'Пауза' });
+    const stop = screen.getByRole('button', { name: 'Остановить' });
+    const cancel = screen.getByRole('button', { name: 'Отменить обработку' });
+
+    expect(pause).toHaveAttribute('data-loading', 'true');
+    expect(stop).not.toHaveAttribute('data-loading', 'true');
+    expect(cancel).not.toHaveAttribute('data-loading', 'true');
+    expect(stop).toBeDisabled();
+    expect(cancel).toBeDisabled();
+  });
 });

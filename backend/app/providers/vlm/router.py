@@ -180,6 +180,24 @@ class ResilientVisionRouter:
     ) -> None:
         self.close()
 
+    def _append_discovery(
+        self,
+        candidates: list[ModelCandidate],
+        seen: set[str],
+        append: Any,
+    ) -> None:
+        """Дописывает free-модели из discovery до лимита `discover_free_limit`."""
+        if self._discovery is None:
+            return
+        added = 0
+        for model_id in self._discovery.list_free_vision_models():
+            if self._discover_free_limit and added >= self._discover_free_limit:
+                break
+            before = len(candidates)
+            append("openrouter", model_id)
+            if len(candidates) > before:
+                added += 1
+
     def build_candidates(self, *, tier: Literal["standard", "heavy"] = "standard") -> list[ModelCandidate]:
         """Собирает итоговый приоритетный список доступных моделей для текущего запроса."""
         candidates: list[ModelCandidate] = []
@@ -197,16 +215,7 @@ class ResilientVisionRouter:
 
         for item in self._priority_candidates:
             _append(item.provider, item.model)
-
-        if self._discovery is not None:
-            added = 0
-            for model_id in self._discovery.list_free_vision_models():
-                if self._discover_free_limit and added >= self._discover_free_limit:
-                    break
-                before = len(candidates)
-                _append("openrouter", model_id)
-                if len(candidates) > before:
-                    added += 1
+        self._append_discovery(candidates, seen, _append)
 
         with self._state_lock:
             auto_left = self._auto_free_attempts - self._auto_free_used
@@ -218,7 +227,6 @@ class ResilientVisionRouter:
             if paid:
                 free = [item for item in candidates if item.is_free]
                 return [*paid, *free]
-
         return candidates
 
     def _call_candidate(

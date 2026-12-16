@@ -99,36 +99,33 @@ def _has_conflicting_exact_identity(left: Product, right: Product) -> bool:
     return False
 
 
-def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] | None:
-    """Детерминированная оценка совпадения: сильная идентичность раньше мягких veto."""
-    # Жёсткий veto только по конфликтующему GTIN.
-    if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
-        return None
+def _same_brand(left: Product, right: Product) -> bool:
+    """Обе стороны имеют бренд, и он нормализованно совпадает."""
+    return bool(
+        left.brand_name and right.brand_name and _normalize_key(left.brand_name) == _normalize_key(right.brand_name)
+    )
 
+
+def _strong_identity_score(left: Product, right: Product) -> tuple[Decimal, str] | None:
+    """Оценка по сильным сигналам: GTIN, SKU, бренд+модель при совместимых veto."""
     if _exact_gtin_match(left, right):
         return Decimal("0.99"), "Exact GTIN match"
     if _exact_sku_match(left, right):
         return Decimal("0.98"), "Exact source_product_code match"
-
-    # Ниже — слабые сигналы; brand/model veto не должны убивать exact SKU выше.
-    if left.brand_name and right.brand_name and _normalize_key(left.brand_name) != _normalize_key(right.brand_name):
-        return None
-    if (
-        left.manufacturer_model_code
-        and right.manufacturer_model_code
-        and not _model_codes_compatible(left.manufacturer_model_code, right.manufacturer_model_code)
-    ):
-        return None
     if (
         left.brand_name
         and right.brand_name
         and left.manufacturer_model_code
         and right.manufacturer_model_code
-        and _normalize_key(left.brand_name) == _normalize_key(right.brand_name)
+        and _same_brand(left, right)
         and _model_codes_compatible(left.manufacturer_model_code, right.manufacturer_model_code)
     ):
         return Decimal("0.96"), "Exact brand + model_code match"
+    return None
 
+
+def _title_score(left: Product, right: Product) -> tuple[Decimal, str] | None:
+    """Оценка по заголовкам: точное совпадение или token overlap с бонусом бренда."""
     left_title = _normalize_key(left.title_normalized or left.title_raw)
     right_title = _normalize_key(right.title_normalized or right.title_raw)
     if left_title and right_title and left_title == right_title:
@@ -140,15 +137,33 @@ def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] |
     left_tokens = _tokenize(left.title_normalized or left.title_raw)
     right_tokens = _tokenize(right.title_normalized or right.title_raw)
     if left_tokens and right_tokens:
-        union = left_tokens | right_tokens
-        jaccard = len(left_tokens & right_tokens) / len(union)
-        same_brand = bool(
-            left.brand_name and right.brand_name and _normalize_key(left.brand_name) == _normalize_key(right.brand_name)
-        )
-        score = min(0.84, jaccard + (0.12 if same_brand else 0.0))
+        jaccard = len(left_tokens & right_tokens) / len(left_tokens | right_tokens)
+        score = min(0.84, jaccard + (0.12 if _same_brand(left, right) else 0.0))
         if score >= 0.45:
             return Decimal(f"{score:.4f}"), f"Token overlap ({jaccard:.2f})"
     return None
+
+
+def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] | None:
+    """Детерминированная оценка совпадения: сильная идентичность раньше мягких veto."""
+    # Жёсткий veto только по конфликтующему GTIN.
+    if left.gtin and right.gtin and _normalize_key(left.gtin) != _normalize_key(right.gtin):
+        return None
+
+    strong = _strong_identity_score(left, right)
+    if strong is not None:
+        return strong
+
+    # Ниже — слабые сигналы; brand/model veto не должны убивать exact SKU выше.
+    if left.brand_name and right.brand_name and not _same_brand(left, right):
+        return None
+    if (
+        left.manufacturer_model_code
+        and right.manufacturer_model_code
+        and not _model_codes_compatible(left.manufacturer_model_code, right.manufacturer_model_code)
+    ):
+        return None
+    return _title_score(left, right)
 
 
 def _is_photo_invented_product(product: Product) -> bool:

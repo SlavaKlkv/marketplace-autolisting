@@ -236,3 +236,36 @@ test('dropzone держит пропорцию 3:1.9 на разных вьюп�
     expect(info.overflow).toBeLessThanOrEqual(1);
   }
 });
+
+test('на сенсорном экране поля ввода не вызывают автозум iOS (шрифт >= 16px)', async ({
+  browser,
+  baseURL,
+}) => {
+  // Без devices['iPhone 14']: он тянет WebKit, а в CI установлен только Chromium.
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const mobilePage = await context.newPage();
+  await mockCoreApi(mobilePage);
+  await mobilePage.goto('/');
+
+  await mobilePage.getByText('Открыть по id загрузки').click();
+  await mobilePage.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
+  await mobilePage.getByRole('button', { name: 'Открыть', exact: true }).click();
+  await expect(mobilePage.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  await mobilePage.getByRole('button', { name: /E2E Товар/ }).click();
+
+  const fields = mobilePage.locator('.mantine-Input-input');
+  const fontSizes = await fields.evaluateAll((els) =>
+    els.map((el) => parseFloat(getComputedStyle(el).fontSize)),
+  );
+  expect(fontSizes.length).toBeGreaterThan(0);
+  for (const size of fontSizes) {
+    expect(size).toBeGreaterThanOrEqual(16);
+  }
+  await context.close();
+});

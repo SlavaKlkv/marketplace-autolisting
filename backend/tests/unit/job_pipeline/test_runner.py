@@ -231,6 +231,46 @@ def test_pipeline_builds_product_from_labeled_text_without_model(
     assert product.title_raw != "Supplier SKU: TXT-009"
 
 
+def test_pipeline_docx_labeled_paragraphs_merge_into_one_product(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """DOCX с подписанными абзацами даёт один товар с названием, SKU и ценой."""
+    job, document = make_job_and_doc("laptop.docx", sha_char="f", size_bytes=100)
+    paragraphs = [
+        "Наименование: Ноутбук, серый",
+        "Артикул: DEMO-LTP-001",
+        "Цена: 100000 RUB",
+        "Описание: Серый портативный ноутбук",
+    ]
+    for index, text in enumerate(paragraphs):
+        session.add(
+            DocumentBlock(
+                source_document_id=document.id,
+                block_family="text",
+                block_type="paragraph",
+                source_locator=f"laptop.docx:paragraph={index}",
+                reading_order=index,
+                raw_content=text,
+                metadata_json={},
+            )
+        )
+    session.commit()
+
+    settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
+    result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
+    session.commit()
+
+    assert result.products == 1
+    assert result.cards == 1
+    product = session.execute(select(Product)).scalar_one()
+    assert product.title_raw == "Ноутбук, серый"
+    assert product.source_product_code == "DEMO-LTP-001"
+    assert product.source_price_amount is not None
+    assert float(product.source_price_amount) == 100000.0
+    assert product.source_price_currency == "RUB"
+
+
 def test_pipeline_plain_paragraph_is_not_a_synthetic_product(
     session: Session,
     make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],

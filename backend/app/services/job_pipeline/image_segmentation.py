@@ -17,6 +17,18 @@ _AUTO_ATTACH_CONFIDENCE = 0.70
 _CODE_NORM_RE = re.compile(r"[^a-zа-яё0-9]+", re.IGNORECASE)
 _SERIES_PREFIX_RE = re.compile(r"^([a-zа-яё]*\d{2,})[-_/]", re.IGNORECASE)
 
+# Пороги отсева текстовых/коллажных кропов: доля «чернил» (пикселей, контрастных
+# локальному фону) и доля почти белых пикселей в кропе.
+_TEXT_CROP_MIN_INK_RATIO = 0.03
+_TEXT_CROP_MAX_INK_RATIO = 0.45
+_WHITE_BACKGROUND_RATIO = 0.35
+
+# Зона фото в карточке — портрет 3:4 (высота = ширина * 4 / 3), фото показывается
+# целиком через object-fit: contain. Кропы на однотонном фоне дополняем до 3:4,
+# чтобы товар не упирался в край зоны и вокруг оставался фон.
+_CARD_ASPECT_W = 3
+_CARD_ASPECT_H = 4
+
 
 @dataclass(frozen=True, slots=True)
 class RegionMatchResult:
@@ -76,6 +88,193 @@ def crop_image_region(
         buf = BytesIO()
         cropped.save(buf, format="JPEG", quality=92, optimize=True)
         return buf.getvalue()
+
+
+def _ink_and_white_ratio(image: Image.Image) -> tuple[float, float]:
+    """Возвращает (доля контрастных пикселей, доля почти белых пикселей) для оценки кропа."""
+    small = image.convert("L")
+    width, height = small.size
+    long_side = max(width, height)
+    if long_side > 256:
+        scale = 256 / long_side
+        small = small.resize((max(1, int(width * scale)), max(1, int(height * scale))))
+    pixels = list(small.tobytes())
+    total = max(1, len(pixels))
+    if not pixels:
+        return 0.0, 0.0
+    # Медиана как оценка фона: не зависит от светлой или тёмной страницы.
+    ordered = sorted(pixels)
+    background = ordered[len(ordered) // 2]
+    tail = ordered[-max(1, len(ordered) // 10) :]
+    contrast_span = int(sum(tail) / len(tail)) - background
+    threshold = max(18, contrast_span // 3)
+    ink = sum(1 for value in pixels if abs(value - background) > threshold)
+    white = sum(1 for value in pixels if value >= 242)
+    return ink / total, white / total
+
+
+def looks_like_text_crop(image_bytes: bytes) -> bool:
+    """True, если кроп больше похож на текстовый блок/коллаж, чем на фотографию товара.
+
+    Эвристика идёт поверх промпта: VLM иногда отдаёт `box_2d` на колонку с подписями
+    или на колонку целиком, где фото приклеено к тексту. Такой кроп нельзя ставить
+    главным фото карточки.
+    """
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            rgb = ImageOps.exif_transpose(opened).convert("RGB")
+            ink_ratio, white_ratio = _ink_and_white_ratio(rgb)
+    except Exception:  # noqa: BLE001
+        return False
+    if ink_ratio < _TEXT_CROP_MIN_INK_RATIO:
+        # Пустое светлое поле/рамка — не фото товара.
+        return white_ratio >= _WHITE_BACKGROUND_RATIO
+    # Много светлого фона и мало контрастных «чернил» = страница каталога/коллаж с текстом.
+    return white_ratio >= _TEXT_CROP_MIN_INK_RATIO and ink_ratio < _TEXT_CROP_MAX_INK_RATIO and white_ratio > 0.5
+
+
+def _row_is_sparse(row: bytes) -> bool:
+    """True, если строка пикселей почти однотонная (поле/отступ), а не часть фото."""
+    return (max(row) - min(row)) < 16
+
+
+def trim_text_margins(image_bytes: bytes) -> bytes | None:
+    """Плотно обрезает светлые поля и текстовые/пустые края вокруг фотографии товара.
+
+    Возвращает None, если после обрезки остаётся слишком маленькая область или
+    обрезать нечего (исходник полностью «фото»).
+    """
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            rgb = ImageOps.exif_transpose(opened).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return None
+
+    width, height = rgb.size
+    if width < _MIN_CROP_SIDE_PX or height < _MIN_CROP_SIDE_PX:
+        return None
+    gray = rgb.convert("L")
+    gray_bytes = gray.tobytes()
+
+    def _row_blank(y: int) -> bool:
+        start = y * width
+        return _row_is_sparse(gray_bytes[start : start + width])
+
+    def _column_blank(x: int) -> bool:
+        column = bytes(gray_bytes[y * width + x] for y in range(height))
+        return _row_is_sparse(column)
+
+    # Обрезаем края, пока они однотонные (белые/серые поля или полосы полей вокруг файла).
+    top = 0
+    while top < height - _MIN_CROP_SIDE_PX and _row_blank(top):
+        top += 1
+    bottom = height
+    while bottom - top > _MIN_CROP_SIDE_PX and _row_blank(bottom - 1):
+        bottom -= 1
+    left = 0
+    while left < width - _MIN_CROP_SIDE_PX and _column_blank(left):
+        left += 1
+    right = width
+    while right - left > _MIN_CROP_SIDE_PX and _column_blank(right - 1):
+        right -= 1
+
+    if (left, top, right, bottom) == (0, 0, width, height):
+        return None
+    if (right - left) < _MIN_CROP_SIDE_PX or (bottom - top) < _MIN_CROP_SIDE_PX:
+        return None
+    trimmed = rgb.crop((left, top, right, bottom))
+    trimmed_ink, _ = _ink_and_white_ratio(trimmed)
+    if trimmed_ink < _TEXT_CROP_MIN_INK_RATIO:
+        # После обрезки нет содержимого — это было однотонное поле, оставляем исходник.
+        return None
+    buf = BytesIO()
+    trimmed.save(buf, format="JPEG", quality=92, optimize=True)
+    return buf.getvalue()
+
+
+def _pixel_rgb(rgb: Image.Image, xy: tuple[int, int]) -> tuple[int, int, int]:
+    """RGB пикселя в безопасной для типов форме (PIL возвращает union-тип)."""
+    raw = rgb.getpixel(xy)
+    if not isinstance(raw, tuple) or len(raw) < 3:
+        return 0, 0, 0
+    return int(raw[0]), int(raw[1]), int(raw[2])
+
+
+def _border_color(rgb: Image.Image) -> tuple[int, int, int]:
+    """Цвет однотонного фона фото: берём первый пиксель угла (после JPEG-кодирования
+    медиана рамки может отличаться на 1–2 уровня и давать видимый стык)."""
+    return _pixel_rgb(rgb, (0, 0))
+
+
+def _border_is_uniform(rgb: Image.Image, border: tuple[int, int, int], tolerance: int = 12) -> bool:
+    """True, если вся рамка близка к цвету фона (однотонные поля со всех сторон)."""
+    width, height = rgb.size
+    step = max(1, min(width, height) // 64)
+    for x in range(0, width, step):
+        for px in (_pixel_rgb(rgb, (x, 0)), _pixel_rgb(rgb, (x, height - 1))):
+            if any(abs(px[i] - border[i]) > tolerance for i in range(3)):
+                return False
+    for y in range(0, height, step):
+        for px in (_pixel_rgb(rgb, (0, y)), _pixel_rgb(rgb, (width - 1, y))):
+            if any(abs(px[i] - border[i]) > tolerance for i in range(3)):
+                return False
+    return True
+
+
+def pad_to_card_aspect(image_bytes: bytes) -> bytes | None:
+    """Дополняет кроп на однотонном фоне до карточного 3:4, сохраняя товар целиком.
+
+    Возвращает None, если кроп уже 3:4, фон неоднородный (сцена/коллаж) или
+    расширять нечего. Товар не масштабируется и не обрезается: вокруг него
+    добавляется фон того же цвета, что и рамка исходного кропа.
+    """
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            rgb = ImageOps.exif_transpose(opened).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return None
+
+    width, height = rgb.size
+    if width < _MIN_CROP_SIDE_PX or height < _MIN_CROP_SIDE_PX:
+        return None
+    target_ratio = _CARD_ASPECT_W / _CARD_ASPECT_H
+    current_ratio = width / height
+    if abs(current_ratio - target_ratio) < 0.01:
+        return None
+    border = _border_color(rgb)
+    if not _border_is_uniform(rgb, border):
+        return None
+
+    if current_ratio > target_ratio:
+        new_width, new_height = width, int(round(width * _CARD_ASPECT_H / _CARD_ASPECT_W))
+    else:
+        new_width, new_height = int(round(height * _CARD_ASPECT_W / _CARD_ASPECT_H)), height
+    if new_width < width or new_height < height:
+        return None
+
+    # Цвет дополнения берём из угла: после JPEG медиана рамки может отличаться от
+    # фактического пикселя фона, и на стыке была бы видна полоса.
+    canvas = Image.new("RGB", (new_width, new_height), _pixel_rgb(rgb, (0, 0)))
+    canvas.paste(rgb, ((new_width - width) // 2, (new_height - height) // 2))
+    buf = BytesIO()
+    canvas.save(buf, format="JPEG", quality=92, optimize=True)
+    return buf.getvalue()
+
+
+def crop_is_card_ready(image_bytes: bytes) -> bool:
+    """True, если у кропа однотонный однородный фон (товар на студийном фоне).
+
+    Для такого фото карточка рисует зону 3:4 с `object-fit: contain`: кроп, уже
+    вытянутый по краю 3:4, выглядит как «фон обрезан» до полос поверх/снизу.
+    """
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            rgb = ImageOps.exif_transpose(opened).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return False
+    if rgb.width < _MIN_CROP_SIDE_PX or rgb.height < _MIN_CROP_SIDE_PX:
+        return False
+    return _border_is_uniform(rgb, _border_color(rgb))
 
 
 def _match_variant_for_product(

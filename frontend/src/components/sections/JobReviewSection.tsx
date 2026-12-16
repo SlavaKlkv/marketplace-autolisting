@@ -17,6 +17,7 @@ import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
 import { BulkEditModal } from './BulkEditModal';
 import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
 import { JobReviewLiveProgressHeader } from './JobReviewLiveProgressHeader';
+import type { JobProgressPendingAction } from './JobProgressHeader';
 import { useOptionalJobWorkspace } from '../../hooks/useJobWorkspace';
 import { JobToolsPanel } from './JobToolsPanel';
 
@@ -29,6 +30,7 @@ import {
 } from '../../api/client';
 import { ChevronIcon } from '../ChevronIcon';
 import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
+import { countSelectedCards, pageForCard } from '../../utils/cardSelection';
 
 const CARDS_PER_PAGE = 10;
 
@@ -49,6 +51,7 @@ interface JobReviewSectionProps {
   onCancelProcessing?: () => void;
   onSkipFileRetries?: () => void;
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
+  pendingAction?: JobProgressPendingAction | null;
   marketplaceStatus?: MarketplaceStatus | null;
   publicationsByCard?: Record<string, CardPublicationSummary>;
   bulkPublishSummary?: BulkPublishResponse | null;
@@ -74,6 +77,7 @@ export function JobReviewSection({
   onCancelProcessing,
   onSkipFileRetries,
   onAIDecision,
+  pendingAction = null,
   marketplaceStatus = null,
   publicationsByCard = {},
   bulkPublishSummary = null,
@@ -124,10 +128,7 @@ export function JobReviewSection({
     if (!activeCardId || cards.length === 0) {
       return;
     }
-    const index = cards.findIndex((card) => card.card_id === activeCardId);
-    if (index >= 0) {
-      setPage(Math.floor(index / pageSize) + 1);
-    }
+    setPage(pageForCard(cards, activeCardId, pageSize));
   }, [activeCardId, cards, pageSize]);
 
   useEffect(() => {
@@ -141,7 +142,7 @@ export function JobReviewSection({
     return cards.slice(start, start + pageSize);
   }, [cards, page, pageSize]);
 
-  const selectedCount = cards.filter((card) => selectedIds.includes(card.card_id)).length;
+  const selectedCount = countSelectedCards(cards, selectedIds);
   const allSelected = cards.length > 0 && selectedCount === cards.length;
   const someSelected = selectedCount > 0 && !allSelected;
   const marketDisconnected = marketplaceStatus?.connected === false;
@@ -155,6 +156,7 @@ export function JobReviewSection({
           isCancelled={isCancelled}
           isWaitingCards={isWaitingCards}
           busy={busy}
+          pendingAction={pendingAction}
           onPauseProcessing={onPauseProcessing}
           onResumeProcessing={onResumeProcessing}
           onStopProcessing={onStopProcessing}

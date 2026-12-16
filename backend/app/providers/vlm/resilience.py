@@ -93,57 +93,76 @@ class OpenRouterFreeModelDiscovery:
         completion_price = str(pricing.get("completion") or "").strip()
         return prompt_price in {"0", "0.0"} and completion_price in {"0", "0.0"}
 
-    def list_free_vision_models(self, *, force_refresh: bool = False) -> list[str]:
-        """Возвращает отфильтрованный список бесплатных vision-моделей с кэшированием по TTL."""
-        now = time.monotonic()
+    def _fresh_cache(self, now: float, *, force_refresh: bool) -> list[str] | None:
+        """Возвращает свежий in-memory кэш или None."""
         with self._lock:
             if not force_refresh and self._cached_at is not None and now - self._cached_at < self._cache_seconds:
                 return list(self._cached_models)
+        return None
 
-        if not force_refresh and self._redis is not None:
+    def _read_redis_cache(self, now: float) -> list[str] | None:
+        """Читает список моделей из Redis-кэша; при отсутствии/ошибке — None."""
+        if self._redis is None:
+            return None
+        try:
+            raw = self._redis.get(self._redis_key)
+            if not raw:
+                return None
+            payload = json.loads(raw)
+            if not isinstance(payload, list):
+                return None
+            models = [str(item) for item in payload]
+            with self._lock:
+                self._cached_models = models
+                self._cached_at = now
+            return list(models)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _fetch_discovered_models(self, now: float) -> None:
+        """Запрашивает список моделей у OpenRouter и обновляет кэш (in-memory + Redis)."""
+        try:
+            response = self._client.get(
+                self._models_url,
+                headers={"Authorization": f"Bearer {self._api_key}"},
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Не удалось получить список VLM OpenRouter (%s): %s", self._models_url, exc)
+            return
+        raw_data = payload.get("data") or []
+        discovered: list[str] = []
+        seen: set[str] = set()
+        for item in raw_data:
+            if not self._is_free_vision_model(item, require_vision=self._require_vision):
+                continue
+            model_id = str(item["id"]).strip()
+            if model_id not in seen:
+                seen.add(model_id)
+                discovered.append(model_id)
+        self._cached_models = discovered
+        self._cached_at = now
+        if self._redis is not None and discovered:
             try:
-                raw = self._redis.get(self._redis_key)
-                if raw:
-                    payload = json.loads(raw)
-                    if isinstance(payload, list):
-                        models = [str(item) for item in payload]
-                        with self._lock:
-                            self._cached_models = models
-                            self._cached_at = now
-                        return list(models)
+                self._redis.set(self._redis_key, json.dumps(discovered), ex=self._cache_seconds)
             except Exception:  # noqa: BLE001
                 pass
 
+    def list_free_vision_models(self, *, force_refresh: bool = False) -> list[str]:
+        """Возвращает отфильтрованный список бесплатных vision-моделей с кэшированием по TTL."""
+        now = time.monotonic()
+        cached = self._fresh_cache(now, force_refresh=force_refresh)
+        if cached is not None:
+            return cached
+        if not force_refresh:
+            redis_cached = self._read_redis_cache(now)
+            if redis_cached is not None:
+                return redis_cached
         with self._lock:
             if not force_refresh and self._cached_at is not None and now - self._cached_at < self._cache_seconds:
                 return list(self._cached_models)
-
-            try:
-                response = self._client.get(
-                    self._models_url,
-                    headers={"Authorization": f"Bearer {self._api_key}"},
-                )
-                response.raise_for_status()
-                payload = response.json()
-                raw_data = payload.get("data") or []
-                discovered: list[str] = []
-                seen: set[str] = set()
-                for item in raw_data:
-                    if not self._is_free_vision_model(item, require_vision=self._require_vision):
-                        continue
-                    model_id = str(item["id"]).strip()
-                    if model_id not in seen:
-                        seen.add(model_id)
-                        discovered.append(model_id)
-                self._cached_models = discovered
-                self._cached_at = now
-                if self._redis is not None and discovered:
-                    try:
-                        self._redis.set(self._redis_key, json.dumps(discovered), ex=self._cache_seconds)
-                    except Exception:  # noqa: BLE001
-                        pass
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Не удалось получить список VLM OpenRouter (%s): %s", self._models_url, exc)
+            self._fetch_discovered_models(now)
             return list(self._cached_models)
 
 

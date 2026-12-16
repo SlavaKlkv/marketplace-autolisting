@@ -145,13 +145,7 @@ class CardContentAgent:
         origins: dict[str, str] = dict((previous or {}).get("field_origins") or {})
         raw_baselines = (previous or {}).get("field_origin_baselines")
         baselines: dict[str, Any] = dict(raw_baselines) if isinstance(raw_baselines, dict) else {}
-        if fields is not None:
-            targets = [name for name in fields if name in GENERATED_TEXT_FIELDS]
-        elif previous is not None:
-            old_facts: Mapping[str, Any] = previous.get("facts") or {}
-            targets = plan_regeneration(changed_fact_keys(old_facts, facts), self.profile, origins)
-        else:
-            targets = list(GENERATED_TEXT_FIELDS)
+        targets = self._resolve_targets(facts, previous=previous, fields=fields, origins=origins)
 
         generated: dict[str, Any] = {}
         issues: list[dict[str, Any]] = []
@@ -232,6 +226,22 @@ class CardContentAgent:
             payload=to_jsonable(card_payload),
         )
         return CardContentResult(card=contract, generated_fields=[name for name in targets if name in generated])
+
+    def _resolve_targets(
+        self,
+        facts: dict[str, Any],
+        *,
+        previous: Mapping[str, Any] | None,
+        fields: Sequence[str] | None,
+        origins: Mapping[str, str],
+    ) -> list[str]:
+        """Поля для генерации: явные, затронутые изменением фактов либо все."""
+        if fields is not None:
+            return [name for name in fields if name in GENERATED_TEXT_FIELDS]
+        if previous is not None:
+            old_facts: Mapping[str, Any] = previous.get("facts") or {}
+            return plan_regeneration(changed_fact_keys(old_facts, facts), self.profile, origins)
+        return list(GENERATED_TEXT_FIELDS)
 
     @staticmethod
     def _price(facts: Mapping[str, Any]) -> dict[str, str] | None:

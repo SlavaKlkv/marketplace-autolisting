@@ -32,9 +32,12 @@ interface AdminJobDetailSectionProps {
   blocks?: AdminBlock[];
   qualityReport?: QualityReport | null;
   busy: boolean;
+  /** Идёт именно повтор ошибочных шагов — спиннер показывает только эта кнопка. */
+  restarting?: boolean;
   status?: AdminStatusNotice | null;
   onDismissStatus?: () => void;
   onRestart: () => void;
+  onOpenInWizard?: (jobId: string) => void;
   embedded?: boolean;
   onCollapse?: () => void;
 }
@@ -47,9 +50,11 @@ export function AdminJobDetailSection({
   blocks = [],
   qualityReport = null,
   busy,
+  restarting = false,
   status = null,
   onDismissStatus,
   onRestart,
+  onOpenInWizard,
   embedded = false,
   onCollapse,
 }: AdminJobDetailSectionProps) {
@@ -67,11 +72,33 @@ export function AdminJobDetailSection({
 
   const wfMeta = getWorkflowStatusMeta(detail.job.workflow_status, t);
   const canRestart = hasRestartableFailedStages(detail.stages);
-  const restartButton = canRestart ? (
-    <Button color="orange" variant="light" size="xs" loading={busy} onClick={onRestart}>
-      {t('adminRestartFailed')}
-    </Button>
-  ) : null;
+  const actionButtons = (
+    <Group gap="xs" wrap="wrap">
+      {onOpenInWizard ? (
+        <Button
+          variant="default"
+          size="xs"
+          onClick={() => {
+            onOpenInWizard(detail.job.id);
+          }}
+        >
+          {t('adminOpenInWizard')}
+        </Button>
+      ) : null}
+      {canRestart ? (
+        <Button
+          color="orange"
+          variant="light"
+          size="xs"
+          loading={restarting}
+          disabled={busy}
+          onClick={onRestart}
+        >
+          {t('adminRestartFailed')}
+        </Button>
+      ) : null}
+    </Group>
+  );
 
   const content = (
     <Stack gap="md">
@@ -80,7 +107,7 @@ export function AdminJobDetailSection({
         wfLabel={wfMeta.label}
         wfColor={wfMeta.color}
         embedded={embedded}
-        restartButton={restartButton}
+        actions={actionButtons}
       />
 
       {status && onDismissStatus ? (

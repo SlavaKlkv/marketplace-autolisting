@@ -316,4 +316,57 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByText('recent-6.pdf')).toBeInTheDocument();
     expect(screen.queryByText('recent-1.pdf')).not.toBeInTheDocument();
   });
+
+  it('при загрузке файлов спиннер только на «Создать карточки», при открытии по коду — только на «Открыть»', () => {
+    const files = [new File(['a'], 'catalog-a.pdf', { type: 'application/pdf' })];
+    const { rerender } = renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={vi.fn()}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy
+        uploading
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    const uploadBtn = screen.getByRole('button', { name: 'Создать карточки' });
+    expect(uploadBtn).toHaveAttribute('data-loading', 'true');
+    expect(uploadBtn).toBeDisabled();
+
+    rerender(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={vi.fn()}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy
+        loadingJob
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput="job-1"
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть по id загрузки' }));
+    const openBtn = screen.getByRole('button', { name: 'Открыть' });
+    expect(openBtn).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByRole('button', { name: 'Создать карточки' })).not.toHaveAttribute(
+      'data-loading',
+      'true',
+    );
+  });
 });

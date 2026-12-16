@@ -47,6 +47,16 @@ export const cardSourcesKeys = {
     en: 'Failed to load source file preview.',
     'zh-CN': '无法加载源文件预览。',
   },
+  cardSourceImageAlt: {
+    ru: 'Изображение {{index}} из документа {{filename}}',
+    en: 'Image {{index}} from {{filename}}',
+    'zh-CN': '文档 {{filename}} 中的第 {{index}} 张图片',
+  },
+  cardSourceImageError: {
+    ru: 'Изображение недоступно',
+    en: 'Image is unavailable',
+    'zh-CN': '图片不可用',
+  },
   cardSourceLocationsShowMore: {
     ru: 'Ещё {{count}}',
     en: '+{{count}} more',

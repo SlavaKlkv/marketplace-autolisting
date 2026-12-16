@@ -88,12 +88,30 @@ _EXTRACTION_PROMPT = (
     '"variant_hint": "", "role": "main", "confidence": 0.9, "visual_summary": ""}]}. '
     "Rules: "
     '1) Include only real products actually shown on the page (if none, return {"products": [], "image_regions": []}). '
+    "Never turn text-only lines, headers or price lists into products or into image_regions without a photo. "
     '2) Leave any missing or unreadable field as empty string "" — NEVER invent prices, SKUs, or codes. '
     "3) Use concise descriptive titles in the source or English language. "
     "Product description must be buyer-facing product copy, not a scene/file caption: "
     "do not mention photo background, white backdrop, studio setup, file type, or spell out logo letters. "
-    "4) For each distinct product photo on the page, add an entry to image_regions with normalized box_2d "
-    "[ymin, xmin, ymax, xmax] in 0..1000 tightly framing the photo without page margins or text tables. "
+    "4) Separate photos from text strictly: a product photo is ONLY the photographic region showing the physical "
+    "item itself. Text blocks, titles, price/spec tables, bullet lists, dimension callouts, logos and body copy "
+    "are NOT photos. image_regions MUST crop out text: never include text columns, captions or tables inside a "
+    "photo box, and never return a box that is mostly text (e.g. a text block or a photo raster that also "
+    "contains printed words/drawings). Add one entry to image_regions per distinct product photo with normalized "
+    "box_2d [ymin, xmin, ymax, xmax] in 0..1000 tightly framing just the visible product (or the clean photo "
+    "frame) without page margins, text or tables. "
+    "When a page mixes photos and text, keep photos and text separate: a text-only region belongs to noise, "
+    "not to main/angle/detail/kit_part. "
+    "If a photo is embedded beside text, frame only the product/photo portion, not the surrounding copy. "
+    "Cards display every photo in a 3:4 portrait zone (height = width * 4 / 3) with contain-fit, and the crop "
+    "is used as-is without extra padding. For a photo on a plain, uniform studio background the box_2d MUST "
+    "be a 3:4 portrait rectangle (0.75 * (xmax - xmin) == (ymax - ymin), i.e. height/width = 4/3) that keeps "
+    "breathing room around the product and leaves its whole outline (legs, corners, cast shadows) inside the "
+    "frame; never shrink the box to a tight contour of the product and never cut the product at the box edge. "
+    "If the photo shows a plain background larger than 3:4, prefer cropping to the largest 3:4 rectangle "
+    "containing the product with even margins; if the photo is wider than 3:4, still use a 3:4 box that "
+    "covers the product completely. Use the actual photo frame only when the background is part of the scene "
+    "(room, collage, perspective shot); in that case the box should still be close to 3:4 when possible. "
     "5) Set role to one of: main (full product/kit view), angle (other view), detail (close-up), "
     "kit_part (separate component of a kit), dimension_scheme (technical drawing), "
     "packaging, or noise (logo/decoration/not a product). "
@@ -143,6 +161,17 @@ def _build_extraction_prompt(filename: str | None, page_number: int | None) -> s
     return f"{prompt} Context: {', '.join(context_parts)}."
 
 
+def _clean_ambiguity_options(raw_options: Any) -> list[str]:
+    """Нормализует варианты ответа неоднозначности: уникальные непустые строки."""
+    options: list[str] = []
+    if isinstance(raw_options, list):
+        for opt in raw_options:
+            opt_text = " ".join(str(opt).split()).strip()
+            if opt_text and opt_text not in options:
+                options.append(opt_text)
+    return options
+
+
 def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
     """Нормализует и ограничивает список семантических неоднозначностей (макс. 2 на товар)."""
     if not isinstance(raw, list):
@@ -164,13 +193,7 @@ def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
         if dedup_key in seen:
             continue
         seen.add(dedup_key)
-        raw_options = entry.get("options")
-        options: list[str] = []
-        if isinstance(raw_options, list):
-            for opt in raw_options:
-                opt_text = " ".join(str(opt).split()).strip()
-                if opt_text and opt_text not in options:
-                    options.append(opt_text)
+        options = _clean_ambiguity_options(entry.get("options"))
         default_choice = " ".join(str(entry.get("default_choice") or "").split()).strip()
         if not default_choice and options:
             default_choice = options[0]
@@ -233,25 +256,40 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
     if ambiguities:
         item["ambiguities"] = ambiguities
 
+    _normalize_price_currency(item)
+    return item
+
+
+def _normalize_price_currency(item: dict[str, Any]) -> None:
+    """Нормализует price/currency и убирает валюту без валидной цены."""
     if "price" in item:
         amount = parse_decimal_amount(item["price"])
         if amount is None or amount <= 0:
             item.pop("price", None)
         else:
             item["price"] = format(amount, "f")
-
     if "currency" in item:
         curr = normalize_currency(item["currency"])
         if curr is None:
             item.pop("currency", None)
         else:
             item["currency"] = curr
-
     # Если валюта без цены — не держим пустую цену с валютой, но если есть цена без валюты — оставляем
     if "currency" in item and "price" not in item:
         item.pop("currency", None)
 
-    return item
+
+def _clean_product_codes(raw_codes: Any) -> list[str]:
+    """Нормализует список кодов товара (list или одиночная строка), убирая пустые/служебные."""
+    codes: list[str] = []
+    if isinstance(raw_codes, list):
+        for entry in raw_codes:
+            text = " ".join(str(entry).split()).strip()
+            if text and text.lower() not in {"null", "none", "n/a", "na", "-"} and text not in codes:
+                codes.append(text)
+    elif isinstance(raw_codes, str) and raw_codes.strip():
+        codes.append(raw_codes.strip())
+    return codes
 
 
 def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
@@ -274,15 +312,7 @@ def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
     raw_role = str(raw.get("role") or "main").strip().lower()
     role = raw_role if raw_role in _VALID_IMAGE_ROLES else "main"
 
-    raw_codes = raw.get("product_codes")
-    codes: list[str] = []
-    if isinstance(raw_codes, list):
-        for entry in raw_codes:
-            text = " ".join(str(entry).split()).strip()
-            if text and text.lower() not in {"null", "none", "n/a", "na", "-"} and text not in codes:
-                codes.append(text)
-    elif isinstance(raw_codes, str) and raw_codes.strip():
-        codes.append(raw_codes.strip())
+    codes = _clean_product_codes(raw.get("product_codes"))
 
     raw_conf = raw.get("confidence", 0.5)
     try:

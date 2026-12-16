@@ -38,10 +38,12 @@ export function CardClarificationsPanel({
   const { t } = useTranslation();
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [selectedMediaProducts, setSelectedMediaProducts] = useState<Record<string, string[]>>({});
+  const [sendingRequest, setSendingRequest] = useState(false);
 
   useEffect(() => {
     setDismissedIds(new Set());
     setSelectedMediaProducts({});
+    setSendingRequest(false);
   }, [cardId]);
 
   const visibleClarifications = useMemo(
@@ -249,13 +251,16 @@ export function CardClarificationsPanel({
       <Group>
         <Button
           disabled={!requestText.trim() || busy}
-          loading={busy}
-          onClick={() =>
-            void onCardAction(async () => {
-              await sendUserRequest(cardId, { text: requestText });
-              onRequestTextChange('');
-            }, t('requestSent'))
-          }
+          loading={sendingRequest}
+          onClick={() => {
+            setSendingRequest(true);
+            void Promise.resolve(
+              onCardAction(async () => {
+                await sendUserRequest(cardId, { text: requestText });
+                onRequestTextChange('');
+              }, t('requestSent')),
+            ).finally(() => setSendingRequest(false));
+          }}
         >
           {t('sendRequest')}
         </Button>

@@ -385,6 +385,22 @@ def persist_evidence(
     return count
 
 
+def _merge_duplicate_variant(existing: ProductVariant, contract: Any) -> None:
+    """Дополняет уже созданный вариант недостающими полями из дубля контракта."""
+    if not existing.title_raw and contract.title_raw:
+        existing.title_raw = contract.title_raw
+    if not existing.gtin and contract.gtin:
+        existing.gtin = contract.gtin
+    if existing.source_price_amount is None and contract.source_price_amount is not None:
+        existing.source_price_amount = contract.source_price_amount
+        existing.source_price_currency = contract.source_price_currency
+    merged_attrs = dict(existing.attributes or {})
+    for attr_key, attr_val in (contract.attributes or {}).items():
+        if attr_key not in merged_attrs:
+            merged_attrs[attr_key] = attr_val
+    existing.attributes = merged_attrs
+
+
 def persist_catalog(session: Session, *, structured: Any) -> tuple[int, int]:
     """Сохраняет структурированные товары, варианты и связи компонентов в БД."""
     products = 0
@@ -417,19 +433,7 @@ def persist_catalog(session: Session, *, structured: Any) -> tuple[int, int]:
             (contract.product_id, contract.source_product_code) if contract.source_product_code is not None else None
         )
         if sku_key is not None and sku_key in seen_variants:
-            existing = seen_variants[sku_key]
-            if not existing.title_raw and contract.title_raw:
-                existing.title_raw = contract.title_raw
-            if not existing.gtin and contract.gtin:
-                existing.gtin = contract.gtin
-            if existing.source_price_amount is None and contract.source_price_amount is not None:
-                existing.source_price_amount = contract.source_price_amount
-                existing.source_price_currency = contract.source_price_currency
-            merged_attrs = dict(existing.attributes or {})
-            for attr_key, attr_val in (contract.attributes or {}).items():
-                if attr_key not in merged_attrs:
-                    merged_attrs[attr_key] = attr_val
-            existing.attributes = merged_attrs
+            _merge_duplicate_variant(seen_variants[sku_key], contract)
             continue
 
         variant = ProductVariant(

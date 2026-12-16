@@ -33,6 +33,10 @@ interface MiniAppUploadSectionProps {
   instructions: string;
   onInstructionsChange: (value: string) => void;
   busy: boolean;
+  /** Идёт именно загрузка файлов — спиннер показывает только кнопка «Загрузить». */
+  uploading?: boolean;
+  /** Идёт именно загрузка задачи по коду — спиннер показывает только соответствующая кнопка. */
+  loadingJob?: boolean;
   onSubmit: () => void;
   recentUploads: RecentUploadEntry[];
   onOpenRecent: (jobId: string) => void;
@@ -73,6 +77,8 @@ export function MiniAppUploadSection({
   instructions,
   onInstructionsChange,
   busy,
+  uploading = false,
+  loadingJob = false,
   onSubmit,
   recentUploads,
   onOpenRecent,
@@ -371,7 +377,7 @@ export function MiniAppUploadSection({
             </div>
 
             <Group>
-              <Button onClick={onSubmit} loading={busy} disabled={files.length === 0 || busy}>
+              <Button onClick={onSubmit} loading={uploading} disabled={files.length === 0 || busy}>
                 {t('uploadSubmit')}
               </Button>
             </Group>
@@ -468,7 +474,7 @@ export function MiniAppUploadSection({
                   }
                 }}
               />
-              <Button type="submit" disabled={busy || !jobInput.trim()}>
+              <Button type="submit" loading={loadingJob} disabled={busy || !jobInput.trim()}>
                 {t('loadJob')}
               </Button>
             </Group>

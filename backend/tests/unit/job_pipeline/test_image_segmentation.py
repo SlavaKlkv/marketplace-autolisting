@@ -17,7 +17,10 @@ from app.services.clarification import answer_clarification, create_clarificatio
 from app.services.job_pipeline.embedded_media import attach_embedded_images
 from app.services.job_pipeline.image_segmentation import (
     crop_image_region,
+    looks_like_text_crop,
     match_region_to_products,
+    pad_to_card_aspect,
+    trim_text_margins,
 )
 from app.services.job_pipeline.matching import choose_primary_media_id
 
@@ -315,12 +318,21 @@ def test_attach_segmented_collage_crops_attach_to_image_document_product(session
             {"box_2d": [500, 40, 960, 480], "product_codes": [], "role": "angle", "confidence": 0.9},
         ]
     }
+    # Два разных товара на однотонном фоне: одинаковые после доводки до 3:4
+    # кропы дедуплицировались бы по SHA и второй регион не привязался.
+    # Тёмные прямоугольники дают достаточно «чернил», чтобы кроп не отсеялся
+    # эвристикой looks_like_text_crop (как текст на белом листе).
+    collage = Image.new("RGB", (600, 600), (255, 255, 255))
+    collage.paste(Image.new("RGB", (260, 260), (30, 30, 30)), (40, 60))
+    collage.paste(Image.new("RGB", (260, 260), (60, 60, 60)), (300, 300))
+    collage_buf = BytesIO()
+    collage.save(collage_buf, format="JPEG", quality=95)
     storage = _MemoryStorage()
     count = attach_embedded_images(
         session,
         Settings(_env_file=None),  # type: ignore[call-arg]
         document=doc,
-        content=_make_jpeg(600, 600),
+        content=collage_buf.getvalue(),
         new_product_ids=[laptop.id],
         storage=storage,  # type: ignore[arg-type]
         vlm_image_regions=regions,
@@ -332,3 +344,132 @@ def test_attach_segmented_collage_crops_attach_to_image_document_product(session
     # Ничего не ушло в уточнения и не привязалось к чужому товару.
     assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
     assert session.execute(select(ProductMedia).where(ProductMedia.product_id == other.id)).scalars().all() == []
+
+
+def _text_like_page(width: int = 400, height: int = 400) -> bytes:
+    """Белый лист с редкими строками «текста» — как колонка подписей на каталоге."""
+    img = Image.new("RGB", (width, height), (255, 255, 255))
+    for y in range(10, height - 10, 14):
+        for x in range(10, width - 10, 4):
+            img.putpixel((x, y), (30, 30, 30))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def _photo_like(w: int = 400, h: int = 400) -> bytes:
+    """Пёстрое «фото» с градиентом и шумом, без белых полей."""
+    img = Image.new("RGB", (w, h))
+    for y in range(h):
+        for x in range(w):
+            img.putpixel((x, y), ((x * 3) % 200 + 30, (y * 5) % 180 + 20, ((x + y) * 7) % 160 + 40))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def test_looks_like_text_crop_rejects_page_and_keeps_photo() -> None:
+    """Текстовая колонка/коллаж отбрасывается, реальное фото остаётся."""
+    assert looks_like_text_crop(_text_like_page()) is True
+    assert looks_like_text_crop(_photo_like()) is False
+
+
+def test_trim_text_margins_crops_blank_border_and_keeps_solid_image() -> None:
+    """Пустые поля вокруг фото обрезаются; однотонная картинка не считается полем."""
+    bordered = BytesIO()
+    canvas = Image.new("RGB", (600, 600), (255, 255, 255))
+    canvas.paste(Image.open(BytesIO(_photo_like(300, 300))), (150, 150))
+    canvas.save(bordered, format="JPEG")
+    trimmed = trim_text_margins(bordered.getvalue())
+    assert trimmed is not None
+    with Image.open(BytesIO(trimmed)) as result:
+        assert result.width < 600 and result.height < 600
+    # Однотонный квадрат не должен схлопываться в «поле».
+    solid = _make_jpeg(400, 400, (200, 120, 80))
+    assert trim_text_margins(solid) is None
+
+
+def test_attach_segmented_regions_skips_text_only_crop(session: Session) -> None:
+    """Регион VLM на текстовую колонку не попадает в media товара."""
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="page.jpg",
+        declared_mime_type="image/jpeg",
+        detected_mime_type="image/jpeg",
+        content_sha256="c" * 64,
+        storage_key="src/page.jpg",
+    )
+    product = Product(
+        processing_job_id=job.id,
+        entity_role="PRODUCT",
+        source_product_code="SC-1",
+        title_raw="SC-1 Sofa",
+    )
+    session.add_all([doc, product])
+    session.flush()
+
+    regions = {
+        "page.jpg": [
+            {"box_2d": [0, 0, 1000, 1000], "product_codes": ["SC-1"], "role": "main", "confidence": 0.95},
+        ]
+    }
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=_text_like_page(600, 600),
+        new_product_ids=[product.id],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    assert count == 0
+    assert session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).all() == []
+
+
+def test_looks_like_text_crop_keeps_dark_background_photo() -> None:
+    """Фото на тёмном фоне (каталоги мебели/ванн) не считается текстовым кропом."""
+    img = Image.new("RGB", (500, 500), (30, 30, 34))
+    for y in range(80, 440):
+        for x in range(90, 420):
+            img.putpixel((x, y), (180, 140, 90))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    assert looks_like_text_crop(buf.getvalue()) is False
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int]:
+    with Image.open(BytesIO(data)) as img:
+        return img.size
+
+
+def test_pad_to_card_aspect_adds_background_to_wide_crop() -> None:
+    """Широкий кроп на белом фоне дополняется до 3:4, товар не обрезается и не масштабируется."""
+    img = Image.new("RGB", (600, 400), (255, 255, 255))
+    img.paste(Image.new("RGB", (300, 200), (40, 40, 40)), (150, 100))
+    buf = BytesIO()
+    img.save(buf, format="JPEG", quality=95)
+    padded = pad_to_card_aspect(buf.getvalue())
+    assert padded is not None
+    width, height = _jpeg_size(padded)
+    assert abs(width / height - 0.75) < 0.02
+    assert height == 800  # 600 * 4 / 3
+    with Image.open(BytesIO(padded)) as result:
+        # Товар остался целиком в центре, поля заполнены цветом фона.
+        assert result.getpixel((5, 5)) == (255, 255, 255)
+        center = result.getpixel((width // 2, height // 2))
+        assert isinstance(center, tuple) and center[0] < 80
+
+
+def test_pad_to_card_aspect_skips_non_uniform_or_already_3x4() -> None:
+    """Сцена/коллаж и кроп, уже близкий к 3:4, не трогаются."""
+    # Пестрое фото — фон не однотонный.
+    assert pad_to_card_aspect(_photo_like(600, 400)) is None
+    # Уже 3:4.
+    img = Image.new("RGB", (300, 400), (255, 255, 255))
+    img.paste(Image.new("RGB", (100, 100), (10, 10, 10)), (100, 150))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    assert pad_to_card_aspect(buf.getvalue()) is None

@@ -72,53 +72,88 @@ def _merge_target_locale(
     return combined
 
 
-def merge_locales(
+def _pending_for_other_locale(
+    target_new: dict[str, Any],
+    prev_target: dict[str, Any] | None,
+    regen_set: set[str] | None,
+    *,
+    target_locale: str,
+) -> dict[str, Any]:
+    """Новые pending-переводы title/description для незатронутой локали."""
+    pending: dict[str, Any] = {}
+    for key in ("title", "description"):
+        if regen_set is not None and key not in regen_set:
+            continue
+        new_text = target_new.get(key)
+        prev_text = prev_target.get(key) if prev_target is not None else None
+        if isinstance(new_text, str) and new_text.strip() and new_text != prev_text:
+            pending[key] = {"text": new_text, "source_locale": target_locale}
+    return pending
+
+
+def _merge_for_target_locale(
     old: list[dict[str, Any]],
+    new_by_locale: dict[str, dict[str, Any]],
+    *,
+    regen_set: set[str] | None,
+    target_locale: str,
+) -> list[dict[str, Any]]:
+    """Слияние локалей при адресной регенерации конкретной локали."""
+    target_new = new_by_locale.get(target_locale)
+    prev_target = next((item for item in old if item["locale"] == target_locale), None)
+    merged: list[dict[str, Any]] = []
+    seen_target = False
+    for prev_item in old:
+        loc = prev_item["locale"]
+        if loc == target_locale:
+            seen_target = True
+            if target_new is not None:
+                merged.append(_merge_target_locale(prev_item, target_new, regen_set))
+            else:
+                merged.append(copy.deepcopy(prev_item))
+            continue
+        other = copy.deepcopy(prev_item)
+        other_fields: dict[str, Any] = other.get("fields") or {}
+        if target_new is not None and not other_fields.get("user_edited"):
+            existing = other_fields.get("pending_translations")
+            pending: dict[str, Any] = dict(existing) if isinstance(existing, dict) else {}
+            pending.update(_pending_for_other_locale(target_new, prev_target, regen_set, target_locale=target_locale))
+            if pending:
+                other_fields["pending_translations"] = pending
+            other["fields"] = other_fields
+        merged.append(other)
+    if not seen_target and target_new is not None:
+        merged.append(copy.deepcopy(target_new))
+    return merged
+
+
+def _merge_regenerated_locale(item: dict[str, Any], prev: dict[str, Any], regen_set: set[str]) -> dict[str, Any]:
+    """Сохраняет нетронутые (вне `regen_set`) поля предыдущей локали в новой."""
+    combined = copy.deepcopy(item)
+    if "title" not in regen_set and prev.get("title") is not None:
+        combined["title"] = prev["title"]
+    if "description" not in regen_set and prev.get("description") is not None:
+        combined["description"] = prev["description"]
+    prev_fields = prev.get("fields") or {}
+    for field in ("bullets", "short_description"):
+        if field not in regen_set and field in prev_fields:
+            combined["fields"] = {**combined["fields"], field: copy.deepcopy(prev_fields[field])}
+    prev_pending = prev_fields.get("pending_translations")
+    if isinstance(prev_pending, dict):
+        kept_pending = {k: copy.deepcopy(v) for k, v in prev_pending.items() if k not in regen_set}
+        if kept_pending:
+            combined["fields"] = {**combined["fields"], "pending_translations": kept_pending}
+    return combined
+
+
+def _merge_all_locales(
+    old_by_locale: dict[str, dict[str, Any]],
     new: list[dict[str, Any]],
     *,
-    regenerated_fields: Sequence[str] | None = None,
-    target_locale: str | None = None,
+    regen_set: set[str] | None,
 ) -> list[dict[str, Any]]:
-    """Сохраняет правки локалей пользователем и нетронутые поля при адресной регенерации."""
-    old_by_locale = {item["locale"]: item for item in old}
-    regen_set = set(regenerated_fields) if regenerated_fields is not None else None
-
-    if target_locale is not None:
-        new_by_locale = {item["locale"]: item for item in new}
-        target_new = new_by_locale.get(target_locale)
-        prev_target = old_by_locale.get(target_locale)
-        merged: list[dict[str, Any]] = []
-        seen_target = False
-        for prev_item in old:
-            loc = prev_item["locale"]
-            if loc == target_locale:
-                seen_target = True
-                if target_new is not None:
-                    merged.append(_merge_target_locale(prev_item, target_new, regen_set))
-                else:
-                    merged.append(copy.deepcopy(prev_item))
-                continue
-            other = copy.deepcopy(prev_item)
-            other_fields: dict[str, Any] = other.get("fields") or {}
-            if target_new is not None and not other_fields.get("user_edited"):
-                raw_pending = other_fields.get("pending_translations")
-                pending: dict[str, Any] = dict(raw_pending) if isinstance(raw_pending, dict) else {}
-                for key in ("title", "description"):
-                    if regen_set is not None and key not in regen_set:
-                        continue
-                    new_text = target_new.get(key)
-                    prev_text = prev_target.get(key) if prev_target is not None else None
-                    if isinstance(new_text, str) and new_text.strip() and new_text != prev_text:
-                        pending[key] = {"text": new_text, "source_locale": target_locale}
-                if pending:
-                    other_fields["pending_translations"] = pending
-                other["fields"] = other_fields
-            merged.append(other)
-        if not seen_target and target_new is not None:
-            merged.append(copy.deepcopy(target_new))
-        return merged
-
-    merged = []
+    """Слияние локалей по всем целевым локалям без адресного target_locale."""
+    merged: list[dict[str, Any]] = []
     for item in new:
         prev = old_by_locale.get(item["locale"])
         if prev is None:
@@ -130,26 +165,24 @@ def merge_locales(
         if regen_set is None:
             merged.append(item)
             continue
-        combined = copy.deepcopy(item)
-        if "title" not in regen_set and prev.get("title") is not None:
-            combined["title"] = prev["title"]
-        if "description" not in regen_set and prev.get("description") is not None:
-            combined["description"] = prev["description"]
-        prev_fields = prev.get("fields") or {}
-        if "bullets" not in regen_set and "bullets" in prev_fields:
-            combined["fields"] = {**combined["fields"], "bullets": copy.deepcopy(prev_fields["bullets"])}
-        if "short_description" not in regen_set and "short_description" in prev_fields:
-            combined["fields"] = {
-                **combined["fields"],
-                "short_description": copy.deepcopy(prev_fields["short_description"]),
-            }
-        prev_pending = prev_fields.get("pending_translations")
-        if isinstance(prev_pending, dict):
-            kept_pending = {k: copy.deepcopy(v) for k, v in prev_pending.items() if k not in regen_set}
-            if kept_pending:
-                combined["fields"] = {**combined["fields"], "pending_translations": kept_pending}
-        merged.append(combined)
+        merged.append(_merge_regenerated_locale(item, prev, regen_set))
     return merged
+
+
+def merge_locales(
+    old: list[dict[str, Any]],
+    new: list[dict[str, Any]],
+    *,
+    regenerated_fields: Sequence[str] | None = None,
+    target_locale: str | None = None,
+) -> list[dict[str, Any]]:
+    """Сохраняет правки локалей пользователем и нетронутые поля при адресной регенерации."""
+    old_by_locale = {item["locale"]: item for item in old}
+    regen_set = set(regenerated_fields) if regenerated_fields is not None else None
+    if target_locale is not None:
+        new_by_locale = {item["locale"]: item for item in new}
+        return _merge_for_target_locale(old, new_by_locale, regen_set=regen_set, target_locale=target_locale)
+    return _merge_all_locales(old_by_locale, new, regen_set=regen_set)
 
 
 def _translator_for_agent(agent: CardContentAgent) -> ProviderTextTranslator | None:

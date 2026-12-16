@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -33,6 +34,49 @@ _RESUME_DONE_STATUSES = frozenset(
 )
 
 
+def _resume_generate_cards(
+    session: Any, settings: Any, *, job: Any, job_id: str, document_id: str
+) -> tuple[int | None, dict[str, str] | None]:
+    """Генерирует оставшиеся карточки, переводя управляющие исключения в статус-ответ."""
+    try:
+        cards = generate_cards_for_job(
+            session,
+            settings,
+            job=job,
+            document_id=UUID(document_id),
+            input_fp="ai_decision_resume",
+            max_cards=settings.pipeline_max_cards,
+            commit_progress=True,
+        )
+        return cards, None
+    except ProviderCycleExhausted:
+        _pause_for_ai_decision(session, job_id=UUID(job_id), document_id=UUID(document_id))
+        return None, {"status": "awaiting_ai_decision", "job_id": job_id, "document_id": document_id}
+    except OperationPausedError:
+        return None, _pause_job_for_user(session, job=job, document_id=UUID(document_id))
+    except OperationStoppedError:
+        return None, _finalize_interrupted_job(
+            session,
+            job=job,
+            reason_code="STOPPED_BY_USER",
+            reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+            cancel_if_empty=True,
+        )
+    except OperationCancelledError:
+        job.workflow_status = WorkflowStatus.CANCELLED.value
+        job.processing_outcome = ProcessingOutcome.CANCELLED.value
+        session.commit()
+        return None, {"status": "cancelled", "job_id": job_id, "document_id": document_id}
+    except SoftTimeLimitExceeded:
+        logger.warning("resume_card_generation_soft_time_limit", job_id=job_id)
+        return None, _finalize_interrupted_job(
+            session,
+            job=job,
+            reason_code="SOFT_TIME_LIMIT_EXCEEDED",
+            reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
+        )
+
+
 def run_resume_card_generation_stage(
     job_id: str, document_id: str, *, expected_ai_round: int | None = None
 ) -> dict[str, str]:
@@ -58,42 +102,11 @@ def run_resume_card_generation_stage(
                 return {"status": "superseded", "job_id": job_id, "document_id": document_id}
             job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
             session.commit()
-        try:
-            cards = generate_cards_for_job(
-                session,
-                settings,
-                job=job,
-                document_id=UUID(document_id),
-                input_fp="ai_decision_resume",
-                max_cards=settings.pipeline_max_cards,
-                commit_progress=True,
-            )
-        except ProviderCycleExhausted:
-            _pause_for_ai_decision(session, job_id=UUID(job_id), document_id=UUID(document_id))
-            return {"status": "awaiting_ai_decision", "job_id": job_id, "document_id": document_id}
-        except OperationPausedError:
-            return _pause_job_for_user(session, job=job, document_id=UUID(document_id))
-        except OperationStoppedError:
-            return _finalize_interrupted_job(
-                session,
-                job=job,
-                reason_code="STOPPED_BY_USER",
-                reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
-                cancel_if_empty=True,
-            )
-        except OperationCancelledError:
-            job.workflow_status = WorkflowStatus.CANCELLED.value
-            job.processing_outcome = ProcessingOutcome.CANCELLED.value
-            session.commit()
-            return {"status": "cancelled", "job_id": job_id, "document_id": document_id}
-        except SoftTimeLimitExceeded:
-            logger.warning("resume_card_generation_soft_time_limit", job_id=job_id)
-            return _finalize_interrupted_job(
-                session,
-                job=job,
-                reason_code="SOFT_TIME_LIMIT_EXCEEDED",
-                reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
-            )
+        cards, control_result = _resume_generate_cards(
+            session, settings, job=job, job_id=job_id, document_id=document_id
+        )
+        if control_result is not None:
+            return control_result
         session.refresh(job)
         if job.workflow_status != WorkflowStatus.AWAITING_AI_DECISION.value:
             job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value

@@ -32,6 +32,8 @@ interface ProductCardPreviewProps {
   activeLocale: CardLocale | undefined;
   translatingLocales?: readonly CardLocaleCode[];
   busy: boolean;
+  /** Идёт именно сохранение правок — спиннер показывает только кнопка «Сохранить». */
+  saving?: boolean;
   uploadProgress: { current: number; total: number } | null;
   onPreviousCard?: () => void;
   onNextCard?: () => void;
@@ -39,7 +41,6 @@ interface ProductCardPreviewProps {
   onSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingFields?: readonly RegeneratableCardField[];
-  regeneratingAll?: boolean;
   regeneratedField?: RegeneratableCardField | null;
   /** Слот сразу после поля описания (регенерация текста / история версий). */
   afterDescription?: ReactNode;
@@ -62,6 +63,7 @@ export function ProductCardPreview({
   activeLocale,
   translatingLocales = [],
   busy,
+  saving = false,
   uploadProgress,
   onPreviousCard,
   onNextCard,
@@ -69,7 +71,6 @@ export function ProductCardPreview({
   onSaveEdit,
   onRegenerateField,
   regeneratingFields = [],
-  regeneratingAll = false,
   regeneratedField = null,
   afterDescription,
   onUploadPhotos,
@@ -178,6 +179,8 @@ export function ProductCardPreview({
         categoryTranslating={editor.categoryTranslating}
         categoryDisabled={editor.categoryDisabled}
         categoryOrigin={editor.categoryOrigin}
+        onCategoryChange={editor.handleCategoryChange}
+        onCategorySuggestionSelect={editor.handleCategorySuggestionSelect}
         effectiveOrigin={editor.effectiveOrigin}
         isFieldTranslating={editor.isFieldTranslating}
         isFullCardTranslating={editor.isFullCardTranslating}
@@ -187,7 +190,7 @@ export function ProductCardPreview({
       <CardSaveBar
         visible={editor.isDirty}
         busy={busy}
-        loading={busy && !regeneratingAll}
+        loading={saving}
         onSave={editor.handleSave}
         onReset={editor.handleReset}
       />

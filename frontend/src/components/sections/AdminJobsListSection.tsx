@@ -33,6 +33,8 @@ interface AdminJobsListSectionProps {
   qualityReport?: QualityReport | null;
   busy: boolean;
   loadingJobs?: boolean;
+  loadingJob?: boolean;
+  restarting?: boolean;
   status?: AdminStatusNotice | null;
   onDismissStatus?: () => void;
   detailStatus?: AdminStatusNotice | null;
@@ -41,6 +43,7 @@ interface AdminJobsListSectionProps {
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
   onRestart: () => void;
+  onOpenInWizard?: (jobId: string) => void;
 }
 
 export function AdminJobsListSection({
@@ -54,6 +57,8 @@ export function AdminJobsListSection({
   qualityReport = null,
   busy,
   loadingJobs = false,
+  loadingJob = false,
+  restarting = false,
   status = null,
   onDismissStatus,
   detailStatus = null,
@@ -62,6 +67,7 @@ export function AdminJobsListSection({
   onOpenJob,
   onCloseJob,
   onRestart,
+  onOpenInWizard,
 }: AdminJobsListSectionProps) {
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
@@ -138,7 +144,7 @@ export function AdminJobsListSection({
                 }
               }}
             />
-            <Button type="submit" variant="default" loading={busy} disabled={!trimmedCode}>
+            <Button type="submit" variant="default" loading={loadingJob} disabled={!trimmedCode}>
               {t('adminOpenJob')}
             </Button>
           </Group>
@@ -247,9 +253,11 @@ export function AdminJobsListSection({
                           blocks={blocks}
                           qualityReport={qualityReport}
                           busy={busy}
+                          restarting={restarting}
                           status={detailStatus}
                           onDismissStatus={onDismissDetailStatus}
                           onRestart={onRestart}
+                          onOpenInWizard={onOpenInWizard}
                           embedded
                           onCollapse={onCloseJob}
                         />

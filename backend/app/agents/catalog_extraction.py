@@ -55,6 +55,8 @@ DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
 _COORDINATE_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
 _LOCATOR_ROW_COL_RE = re.compile(r"^(?P<table>.+):row=(?P<row>\d+):col=(?P<col>\d+)$")
 _TEXT_LINE_RE = re.compile(r"^\s*([^:：\n]{1,60})\s*[:：]\s*(.+?)\s*$", re.MULTILINE)
+_PARAGRAPH_LOCATOR_RE = re.compile(r"^(?P<group>.+?):paragraph=\d+$")
+_SLIDE_LOCATOR_RE = re.compile(r"^(?P<group>.+?:slide=\d+):")
 _MONEY_TOKEN_RE = re.compile(r"USD|EUR|RUB|CNY|GBP|JPY|₽|€|\$|руб\.?", re.IGNORECASE)
 _IDENTITY_FIELDS = ("title", "model_code", "source_product_code", "gtin")
 _SKIPPED_TYPES = frozenset({"empty_row", "sheet_summary", "header_cell"})
@@ -73,6 +75,24 @@ def _as_dict(block: Any) -> dict[str, Any]:
     if isinstance(block, Mapping):
         return dict(block)
     return dataclasses.asdict(block)
+
+
+def _labeled_group_prefix(locator: str) -> str | None:
+    """Группа склейки подписанных абзацев: файл DOCX или конкретный слайд PPTX."""
+    match = _PARAGRAPH_LOCATOR_RE.match(locator)
+    if match:
+        return f"paragraph:{match.group('group')}"
+    match = _SLIDE_LOCATOR_RE.match(locator)
+    if match:
+        return f"slide:{match.group('group')}"
+    return None
+
+
+def _merge_labeled(current: dict[str, Any], labeled: dict[str, str]) -> None:
+    """Дописывает поля абзаца к открытому товару и пересчитывает цену/валюту."""
+    for field, value in labeled.items():
+        current[field] = value
+    _attach_currency(current)
 
 
 def _looks_like_key_value_headers(headers: list[str]) -> bool:
@@ -384,7 +404,14 @@ class CatalogExtractionAgent:
     def extract_labeled_rows(
         self, blocks: list[Any], header_mapping: dict[str, str] | None = None
     ) -> list[dict[str, Any]]:
-        """Собирает по одной строке товара из блоков с строками «Поле: значение»."""
+        """Собирает по одной строке товара из блоков с строками «Поле: значение».
+
+        Абзацы одного офисного файла (DOCX `paragraph=N`, PPTX `shape_text` одного слайда)
+        описывают один товар по частям (`Артикул: …`, `Цена: …`, `Наименование: …`) и
+        склеиваются в одну карточку. Новый товар начинается, когда в абзаце встречается
+        другой идентификатор (SKU/модель/название). Блоки `document`/`pdf_page` остаются
+        отдельными товарами, как и раньше.
+        """
         rows: list[dict[str, Any]] = []
         for raw in blocks:
             block = _as_dict(raw)
@@ -392,19 +419,79 @@ class CatalogExtractionAgent:
             btype = block.get("block_type")
             if family != "text" and btype not in {"pdf_page", "paragraph", "document", "shape_text"}:
                 continue
-            row: dict[str, Any] = {}
-            for match in _TEXT_LINE_RE.finditer(str(block.get("raw_content", ""))):
-                label = match.group(1).strip()
-                value = match.group(2).strip()
-                if not label or not value:
-                    continue
-                field = self.map_header(label, header_mapping) or label
-                row[field] = value
-            if not any(row.get(field) for field in _IDENTITY_FIELDS):
+            if btype in {"document", "pdf_page"}:
+                row = self._labeled_row_from_text(str(block.get("raw_content", "")), header_mapping)
+                if row is not None:
+                    rows.append(row)
                 continue
-            _attach_currency(row)
-            rows.append(row)
+            prefix = _labeled_group_prefix(str(block.get("source_locator", "")))
+            labeled = self._labeled_fields(str(block.get("raw_content", "")), header_mapping)
+            if not labeled:
+                self._attach_unit_price(rows, prefix, str(block.get("raw_content", "")))
+                continue
+            current = rows[-1] if rows and prefix is not None and rows[-1].get("_group") == prefix else None
+            if current is not None and not self._starts_new_product(current, labeled):
+                _merge_labeled(current, labeled)
+                continue
+            row = dict(labeled)
+            if any(row.get(field) for field in _IDENTITY_FIELDS):
+                _attach_currency(row)
+                if prefix is not None:
+                    row["_group"] = prefix
+                rows.append(row)
+        for row in rows:
+            row.pop("_group", None)
         return rows
+
+    def _labeled_fields(self, text: str, header_mapping: dict[str, str] | None) -> dict[str, str]:
+        """Поля «Подпись: значение» одного блока."""
+        fields: dict[str, str] = {}
+        for match in _TEXT_LINE_RE.finditer(text):
+            label = match.group(1).strip()
+            value = match.group(2).strip()
+            if not label or not value:
+                continue
+            fields[self.map_header(label, header_mapping) or label] = value
+        return fields
+
+    def _labeled_row_from_text(self, text: str, header_mapping: dict[str, str] | None) -> dict[str, Any] | None:
+        """Одна строка товара из самодостаточного блока `document`/`pdf_page`."""
+        row = self._labeled_fields(text, header_mapping)
+        if not any(row.get(field) for field in _IDENTITY_FIELDS):
+            return None
+        _attach_currency(row)
+        return row
+
+    @staticmethod
+    def _starts_new_product(current: dict[str, Any], labeled: dict[str, str]) -> bool:
+        """True, если подписанный абзац задаёт другой идентификатор уже открытого товара.
+
+        Новый SKU/модель/название при уже заполненном своём поле — признак следующего
+        товара в том же файле. Просто другое поле (`Наименование` после `Артикул`) —
+        продолжение текущей карточки.
+        """
+        for field in _IDENTITY_FIELDS:
+            value = labeled.get(field)
+            existing = current.get(field)
+            if value and existing and value != existing:
+                return True
+        return False
+
+    @staticmethod
+    def _attach_unit_price(rows: list[dict[str, Any]], prefix: str | None, text: str) -> None:
+        """Дописывает цену из абзаца-продолжения (`100000 RUB`) к открытому товару."""
+        if not rows or prefix is None or rows[-1].get("_group") != prefix:
+            return
+        stripped = text.strip()
+        if not stripped or "\n" in stripped or _TEXT_LINE_RE.match(stripped):
+            return
+        if not _MONEY_TOKEN_RE.search(stripped) or parse_decimal_amount(stripped) is None:
+            return
+        target = rows[-1]
+        if target.get("price"):
+            return
+        target["price"] = stripped
+        _attach_currency(target)
 
     def _add_row(
         self,
@@ -435,34 +522,40 @@ class CatalogExtractionAgent:
             locators[field] = str(block.get("source_locator"))
         if not row or self._is_repeated_header(row, header_mapping):
             return
-        # Если в таблице нет отдельной колонки title, но есть description/note — выделяем title до разделителя
-        if not row.get("title"):
-            desc_entry = next(
-                (
-                    (k, str(v).strip())
-                    for k, v in row.items()
-                    if k.lower() in {"description", "note", "notes", "описание", "примечание", "комментарий"}
-                    and isinstance(v, str)
-                    and v.strip()
-                ),
-                None,
-            )
-            if desc_entry is not None:
-                desc_key, raw_desc = desc_entry
-                first_line = raw_desc.splitlines()[0].strip()
-                title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
-                if title_part and len(title_part) <= 180:
-                    row["title"] = title_part
-                    if desc_key in locators:
-                        locators["title"] = locators[desc_key]
-                if not row.get("description"):
-                    row["description"] = raw_desc
-                    if desc_key in locators:
-                        locators["description"] = locators[desc_key]
+        self._derive_title_from_description(row, locators)
         _attach_currency(row)
         _sync_derived_currency_locator(row, locators)
         result.rows.append(row)
         result.locators.append(locators)
+
+    @staticmethod
+    def _derive_title_from_description(row: dict[str, Any], locators: dict[str, str]) -> None:
+        """Если нет title, но есть description/note — выделяет title до разделителя."""
+        if row.get("title"):
+            return
+        desc_entry = next(
+            (
+                (k, str(v).strip())
+                for k, v in row.items()
+                if k.lower() in {"description", "note", "notes", "описание", "примечание", "комментарий"}
+                and isinstance(v, str)
+                and v.strip()
+            ),
+            None,
+        )
+        if desc_entry is None:
+            return
+        desc_key, raw_desc = desc_entry
+        first_line = raw_desc.splitlines()[0].strip()
+        title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
+        if title_part and len(title_part) <= 180:
+            row["title"] = title_part
+            if desc_key in locators:
+                locators["title"] = locators[desc_key]
+        if not row.get("description"):
+            row["description"] = raw_desc
+            if desc_key in locators:
+                locators["description"] = locators[desc_key]
 
     def _is_repeated_header(self, row: dict[str, Any], header_mapping: dict[str, str] | None) -> bool:
         """Повтор шапки: значения снова выглядят как названия колонок (supplier_sku/name/…)."""

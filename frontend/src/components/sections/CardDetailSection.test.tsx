@@ -1005,6 +1005,72 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('По правилу')).toBeInTheDocument();
   });
 
+  it('после выбора варианта категории с origin GENERATED сворачивает список и оставляет статус ИИ', () => {
+    const paths = {
+      input: 'Оборудование для бизнеса / Рекламные конструкции / LED-экраны',
+      generated: 'Оборудование для бизнеса / Рекламные конструкции / LED-экраны с шагом P8',
+    };
+    const detailWithSuggestions: CardDetail = {
+      ...cardDetail,
+      payload: {
+        ...cardDetail.payload,
+        category: {
+          path: paths.input,
+          suggestions: [
+            { code: 'GENERATED', path: paths.generated, origin: 'GENERATED' },
+            {
+              code: 'EXTERNAL_WEB',
+              path: 'Электроника / Дисплеи и экраны / Наружные LED-экраны',
+              origin: 'EXTERNAL_WEB',
+            },
+          ],
+        },
+      },
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={detailWithSuggestions}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={detailWithSuggestions.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Варианты \(2\)/ }));
+    expect(screen.getByRole('button', { name: /Скрыть варианты/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    const generatedButton = screen
+      .getAllByRole('button')
+      .find((node) => node.textContent?.includes(paths.generated));
+    expect(generatedButton).toBeTruthy();
+    fireEvent.click(generatedButton!);
+
+    // Список вариантов свернулся.
+    expect(screen.getByRole('button', { name: /Варианты \(2\)/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    // Значение категории подставилось, а статус остался «Сгенерировано ИИ», не «Вручную».
+    const categoryInput = screen.getByLabelText(/Категория/) as HTMLInputElement;
+    expect(categoryInput.value).toBe(paths.generated);
+    const originBadge = categoryInput
+      .closest('div')
+      ?.parentElement?.querySelector('.mantine-Badge-root');
+    expect(originBadge?.textContent).toBe('Сгенерировано ИИ');
+  });
+
   it('показывает уведомление о результате обновления курсов валют в карточке', async () => {
     vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
       snapshot_fingerprint: 'fp-fx-1',
@@ -1241,5 +1307,109 @@ describe('CardDetailSection', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Описание')).toHaveValue('Kept English Description');
     expect(screen.getByLabelText('Описание')).toBeEnabled();
+  });
+
+  it('при сохранении правок спиннер только на «Сохранить изменения», а одобрение/отклонение — просто дизейбл', async () => {
+    let resolveAction = () => {};
+    let setBusyExternal: (next: boolean) => void = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      setBusyExternal(true);
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => {
+          setBusyExternal(false);
+          resolve(true);
+        };
+      });
+    });
+
+    function Wrapper() {
+      const [busy, setBusy] = useState(false);
+      setBusyExternal = setBusy;
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={busy}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={onCardAction}
+        />
+      );
+    }
+
+    renderWithProviders(<Wrapper />);
+    fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'Новое название' } });
+    const saveBtn = screen.getByRole('button', { name: 'Сохранить изменения' });
+    const approveBtn = screen.getByRole('button', { name: 'Одобрить карточку' });
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    const rejectBtn = rejectButtons[rejectButtons.length - 1];
+
+    fireEvent.click(saveBtn);
+
+    expect(saveBtn).toHaveAttribute('data-loading', 'true');
+    expect(approveBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(rejectBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(approveBtn).toBeDisabled();
+    expect(rejectBtn).toBeDisabled();
+
+    resolveAction();
+    await waitFor(() => expect(saveBtn).not.toHaveAttribute('data-loading', 'true'));
+  });
+
+  it('при одобрении спиннер только на кнопке одобрения, отклонение остаётся дизейблом', async () => {
+    let resolveAction = () => {};
+    let setBusyExternal: (next: boolean) => void = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      setBusyExternal(true);
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => {
+          setBusyExternal(false);
+          resolve(true);
+        };
+      });
+    });
+
+    function Wrapper() {
+      const [busy, setBusy] = useState(false);
+      setBusyExternal = setBusy;
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={busy}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={onCardAction}
+        />
+      );
+    }
+
+    renderWithProviders(<Wrapper />);
+    const approveBtn = screen.getByRole('button', { name: 'Одобрить карточку' });
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    const rejectBtn = rejectButtons[rejectButtons.length - 1];
+
+    fireEvent.click(approveBtn);
+
+    expect(approveBtn).toHaveAttribute('data-loading', 'true');
+    expect(rejectBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(rejectBtn).toBeDisabled();
+
+    resolveAction();
+    await waitFor(() => expect(approveBtn).not.toHaveAttribute('data-loading', 'true'));
   });
 });

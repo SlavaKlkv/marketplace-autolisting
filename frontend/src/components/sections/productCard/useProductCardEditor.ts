@@ -51,11 +51,13 @@ export function useProductCardEditor({
   const [draft, setDraft] = useState<CardDraft>(initialDraft);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [categorySuggestionOrigin, setCategorySuggestionOrigin] = useState<string | null>(null);
 
   if (prevInitialDraft !== initialDraft) {
     setPrevInitialDraft(initialDraft);
     setDraft(initialDraft);
     setPriceError(null);
+    setCategorySuggestionOrigin(null);
   }
 
   const isDirty = !areDraftsEqual(draft, initialDraft);
@@ -111,14 +113,32 @@ export function useProductCardEditor({
   const effectiveOrigin = (fieldKey: string, currentOrigin: string | undefined) =>
     resolveEffectiveFieldOrigin(cardDetail, draft, initialDraft, fieldKey, currentOrigin);
 
-  const categoryOrigin = effectiveOrigin(
-    'category',
-    cardDetail.category_code !== 'UNCATEGORIZED' ? cardDetail.field_origins?.category : undefined,
-  );
+  const initialCategory = initialDraft.category.trim();
+  const currentCategory = draft.category.trim();
+  const categoryOrigin =
+    categorySuggestionOrigin && currentCategory && currentCategory !== initialCategory
+      ? categorySuggestionOrigin
+      : effectiveOrigin(
+          'category',
+          cardDetail.category_code !== 'UNCATEGORIZED'
+            ? cardDetail.field_origins?.category
+            : undefined,
+        );
 
   const handleReset = () => {
     setDraft(initialDraft);
     setPriceError(null);
+    setCategorySuggestionOrigin(null);
+  };
+
+  const handleCategoryChange = (value: string) => {
+    setCategorySuggestionOrigin(null);
+    setDraft((current) => ({ ...current, category: value }));
+  };
+
+  const handleCategorySuggestionSelect = (path: string, origin: string | undefined) => {
+    setCategorySuggestionOrigin(origin ?? null);
+    setDraft((current) => ({ ...current, category: path }));
   };
 
   const handleSave = () => {
@@ -181,6 +201,8 @@ export function useProductCardEditor({
     categoryDisabled,
     effectiveOrigin,
     categoryOrigin,
+    handleCategoryChange,
+    handleCategorySuggestionSelect,
     handleReset,
     handleSave,
     handleLocaleSwitch,

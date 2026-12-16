@@ -78,5 +78,5 @@ export function useProductCardEditorEffects(
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [previewRef]);
 }

@@ -19,7 +19,8 @@ interface TelegramWebApp {
   contentSafeAreaInset?: TelegramSafeAreaInset;
   ready?: () => void;
   expand?: () => void;
-  exitFullscreen?: () => void;
+  requestFullscreen?: () => void;
+  isVersionAtLeast?: (version: string) => boolean;
   onEvent?: (eventType: string, eventHandler: () => void) => void;
 }
 
@@ -40,6 +41,11 @@ let boundWebApp: TelegramWebApp | null = null;
 function applySafeAreaCssVars(webApp: TelegramWebApp): void {
   const root = document.documentElement;
   root.setAttribute('data-tg-webapp', 'true');
+  if (webApp.isFullscreen) {
+    root.setAttribute('data-tg-fullscreen', 'true');
+  } else {
+    root.removeAttribute('data-tg-fullscreen');
+  }
 
   const safe = webApp.safeAreaInset;
   if (safe) {
@@ -75,9 +81,10 @@ function applySafeAreaCssVars(webApp: TelegramWebApp): void {
 }
 
 /**
- * Читает минимальный контекст Telegram WebApp и разворачивает Mini App.
- * Без requestFullscreen: в fullscreen кнопка X сначала сворачивает режим,
- * а на iOS контент часто уезжает под status bar до прихода insets.
+ * Читает минимальный контекст Telegram WebApp и разворачивает Mini App на весь экран.
+ * Fullscreen (Bot API 8.0+) убирает нативную шапку Telegram: сверху остаются только
+ * плавающие кнопки «Закрыть/⌄/⋯», поэтому контент сдвигается вниз через
+ * safeAreaInset + contentSafeAreaInset (атрибут data-tg-fullscreen).
  */
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
@@ -90,14 +97,30 @@ export function getTelegramContext(): TelegramWebAppContext {
     };
   }
 
+  // SDK telegram-web-app.js загружается и в обычном браузере: объект WebApp есть всегда,
+  // а настоящий Telegram распознаётся по непустому initData.
+  if (!webApp.initData) {
+    return {
+      isTelegramEnvironment: false,
+      initData: '',
+      languageCode: null,
+    };
+  }
+
   webApp.ready?.();
   webApp.expand?.();
 
-  if (webApp.isFullscreen && typeof webApp.exitFullscreen === 'function') {
+  // Запрашиваем fullscreen только на клиентах, где метод есть (Bot API 8.0+),
+  // и не раньше следующего кадра: insets приходят уже без нативной шапки.
+  if (
+    !webApp.isFullscreen &&
+    typeof webApp.requestFullscreen === 'function' &&
+    (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
+  ) {
     try {
-      webApp.exitFullscreen();
+      webApp.requestFullscreen();
     } catch {
-      // Игнорируем отказ на клиентах без поддержки выхода из fullscreen.
+      // Игнорируем отказ на клиентах, где полноэкранный режим не поддерживается.
     }
   }
 

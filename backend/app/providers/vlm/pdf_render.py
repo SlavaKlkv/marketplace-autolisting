@@ -12,10 +12,14 @@ def iter_pdf_pages_jpeg(
     pdf_bytes: bytes,
     *,
     page_numbers: Sequence[int],
-    dpi: int = 100,
-    jpg_quality: int = 75,
+    dpi: int = 150,
+    jpg_quality: int = 88,
 ) -> Iterator[tuple[int, bytes]]:
-    """Потоково рендерит выбранные 1-based страницы PDF в JPEG через PyMuPDF без буферизации всего документа."""
+    """Потоково рендерит выбранные 1-based страницы PDF в JPEG через PyMuPDF без буферизации всего документа.
+
+    150 DPI / JPEG 88 (вместо 100/75) сохраняет читаемыми мелкий текст и встроенные фото
+    на странице: при 100 DPI коллажи и подписи превращались в нечитаемые полосы.
+    """
     if not page_numbers:
         return
     import pymupdf
@@ -39,8 +43,8 @@ def render_pdf_pages_jpeg(
     pdf_bytes: bytes,
     *,
     page_numbers: Sequence[int],
-    dpi: int = 100,
-    jpg_quality: int = 75,
+    dpi: int = 150,
+    jpg_quality: int = 88,
 ) -> dict[int, bytes]:
     """Рендерит выбранные 1-based страницы PDF в JPEG через PyMuPDF."""
     return dict(

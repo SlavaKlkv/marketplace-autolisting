@@ -104,6 +104,171 @@ def _suppress_product(product: Product, *, target: Product, reason: str, matched
     product.source_metadata_raw = meta
 
 
+def _resolve_target_for_doc(
+    doc: SourceDocument, catalog_index: dict[str, Product]
+) -> tuple[Product | None, str | None]:
+    """Каталожный товар и совпавший stem имени файла для image-документа."""
+    for stem in _stem_sku_candidates(doc.original_filename):
+        key = _normalize_key(stem)
+        if key and key in catalog_index:
+            return catalog_index[key], stem
+    return None, None
+
+
+def _relink_media_to_target(
+    product: Product,
+    target: Product,
+    *,
+    result: MediaReconcileResult,
+    reason: str,
+    matched_stem: str | None,
+    filename: str | None,
+) -> None:
+    """Подавляет photo-товар как не-карточку и фиксирует перенос в результат."""
+    _suppress_product(product, target=target, reason=reason, matched_stem=matched_stem)
+    result.products_suppressed += 1
+    result.details.append(
+        {
+            "from_product_id": str(product.id),
+            "to_product_id": str(target.id),
+            "filename": filename,
+            "stem": matched_stem,
+        }
+    )
+
+
+def _reconcile_photo_products(
+    *,
+    job_id: UUID,
+    products: list[Product],
+    documents: dict[UUID, SourceDocument],
+    media_by_product: dict[UUID, list[ProductMedia]],
+    catalog_index: dict[str, Product],
+    result: MediaReconcileResult,
+) -> None:
+    """Путь A: photo-товары с media → каталог по stem файла."""
+    for product in products:
+        if not _is_photo_invented_product(product):
+            continue
+        source_doc = _origin_document_for(product, documents, media_by_product)
+        if source_doc is None:
+            continue
+        mime = (source_doc.detected_mime_type or source_doc.declared_mime_type or "").lower()
+        if not mime.startswith("image/"):
+            continue
+        target, matched_stem = _resolve_target_for_doc(source_doc, catalog_index)
+        if target is None or target.id == product.id:
+            continue
+        for media in media_by_product.get(product.id, []):
+            media.product_id = target.id
+            result.media_relinked += 1
+        _relink_media_to_target(
+            product,
+            target,
+            result=result,
+            reason="sku_filename_media_only",
+            matched_stem=matched_stem,
+            filename=source_doc.original_filename,
+        )
+        logger.info(
+            "media_reconcile_sku_filename",
+            job_id=str(job_id),
+            from_product_id=str(product.id),
+            to_product_id=str(target.id),
+            filename=source_doc.original_filename,
+        )
+
+
+def _origin_document_for(
+    product: Product,
+    documents: dict[UUID, SourceDocument],
+    media_by_product: dict[UUID, list[ProductMedia]],
+) -> SourceDocument | None:
+    """Документ-источник photo-товара (по метаданным или media)."""
+    meta = product.source_metadata_raw or {}
+    origin_id = meta.get("origin_image_document_id")
+    if isinstance(origin_id, str) and origin_id:
+        try:
+            source_doc = documents.get(UUID(origin_id))
+        except ValueError:
+            source_doc = None
+        if source_doc is not None:
+            return source_doc
+    for media in media_by_product.get(product.id, []):
+        if media.source_document_id and media.source_document_id in documents:
+            return documents[media.source_document_id]
+    return None
+
+
+def _suppress_other_products_for_doc(
+    doc: SourceDocument,
+    *,
+    target: Product,
+    products: list[Product],
+    media_by_product: dict[UUID, list[ProductMedia]],
+    matched_stem: str | None,
+    result: MediaReconcileResult,
+) -> None:
+    """Подавляет чужие photo-товары, пришедшие из image-документа с SKU-именем."""
+    for product in products:
+        if product.id == target.id:
+            continue
+        meta = product.source_metadata_raw or {}
+        origin = str(meta.get("origin_image_document_id") or "")
+        from_this_doc = origin == str(doc.id)
+        if not from_this_doc:
+            from_this_doc = any(m.source_document_id == doc.id for m in media_by_product.get(product.id, []))
+        if not from_this_doc or is_card_suppressed(product):
+            continue
+        _suppress_product(
+            product,
+            target=target,
+            reason="image_filename_sku_overrides_vlm_identity",
+            matched_stem=matched_stem,
+        )
+        result.products_suppressed += 1
+        result.details.append(
+            {
+                "from_product_id": str(product.id),
+                "to_product_id": str(target.id),
+                "filename": doc.original_filename,
+                "stem": matched_stem,
+                "path": "document_sku",
+            }
+        )
+
+
+def _reconcile_image_documents(
+    *,
+    products: list[Product],
+    documents: dict[UUID, SourceDocument],
+    media_by_product: dict[UUID, list[ProductMedia]],
+    media_by_document: dict[UUID, list[ProductMedia]],
+    catalog_index: dict[str, Product],
+    result: MediaReconcileResult,
+) -> None:
+    """Путь B: image-документ с SKU в имени → media на каталог, даже если VLM создал другой SKU."""
+    for doc in documents.values():
+        mime = (doc.detected_mime_type or doc.declared_mime_type or "").lower()
+        if not mime.startswith("image/"):
+            continue
+        target, matched_stem = _resolve_target_for_doc(doc, catalog_index)
+        if target is None:
+            continue
+        for media in media_by_document.get(doc.id, []):
+            if media.product_id != target.id:
+                media.product_id = target.id
+                result.media_relinked += 1
+        _suppress_other_products_for_doc(
+            doc,
+            target=target,
+            products=products,
+            media_by_product=media_by_product,
+            matched_stem=matched_stem,
+            result=result,
+        )
+
+
 def reconcile_sku_named_media(session: Session, *, job_id: UUID) -> MediaReconcileResult:
     """Переносит media с photo-товаров на каталожные SKU и помечает photo-товары как не-карточки."""
     products = list(
@@ -135,120 +300,22 @@ def reconcile_sku_named_media(session: Session, *, job_id: UUID) -> MediaReconci
             catalog_index.setdefault(key, product)
 
     result = MediaReconcileResult()
-
-    # Путь A: photo-товары с media → каталог по stem файла.
-    for product in products:
-        if not _is_photo_invented_product(product):
-            continue
-        source_doc: SourceDocument | None = None
-        meta = product.source_metadata_raw or {}
-        origin_id = meta.get("origin_image_document_id")
-        if isinstance(origin_id, str) and origin_id:
-            try:
-                source_doc = documents.get(UUID(origin_id))
-            except ValueError:
-                source_doc = None
-        if source_doc is None:
-            for media in media_by_product.get(product.id, []):
-                if media.source_document_id and media.source_document_id in documents:
-                    source_doc = documents[media.source_document_id]
-                    break
-        if source_doc is None:
-            continue
-        mime = (source_doc.detected_mime_type or source_doc.declared_mime_type or "").lower()
-        if not mime.startswith("image/"):
-            continue
-        target: Product | None = None
-        matched_stem = None
-        for stem in _stem_sku_candidates(source_doc.original_filename):
-            key = _normalize_key(stem)
-            if key and key in catalog_index and catalog_index[key].id != product.id:
-                target = catalog_index[key]
-                matched_stem = stem
-                break
-        if target is None:
-            continue
-
-        for media in media_by_product.get(product.id, []):
-            media.product_id = target.id
-            result.media_relinked += 1
-
-        _suppress_product(
-            product,
-            target=target,
-            reason="sku_filename_media_only",
-            matched_stem=matched_stem,
-        )
-        result.products_suppressed += 1
-        result.details.append(
-            {
-                "from_product_id": str(product.id),
-                "to_product_id": str(target.id),
-                "filename": source_doc.original_filename,
-                "stem": matched_stem,
-            }
-        )
-        logger.info(
-            "media_reconcile_sku_filename",
-            job_id=str(job_id),
-            from_product_id=str(product.id),
-            to_product_id=str(target.id),
-            filename=source_doc.original_filename,
-        )
-
-    # Путь B: image-документ с SKU в имени → media на каталог, даже если VLM создал другой SKU.
-    for doc in documents.values():
-        mime = (doc.detected_mime_type or doc.declared_mime_type or "").lower()
-        if not mime.startswith("image/"):
-            continue
-        matched_stem = None
-        target = None
-        for stem in _stem_sku_candidates(doc.original_filename):
-            key = _normalize_key(stem)
-            if key and key in catalog_index:
-                target = catalog_index[key]
-                matched_stem = stem
-                break
-        if target is None or matched_stem is None:
-            continue
-
-        for media in media_by_document.get(doc.id, []):
-            if media.product_id != target.id:
-                media.product_id = target.id
-                result.media_relinked += 1
-
-        # Если media ещё нет — создаём связь не здесь (storage уже в document); media
-        # обычно появляется в attach_source_image_media. Подавляем чужие photo-товары.
-        for product in products:
-            if product.id == target.id:
-                continue
-            meta = product.source_metadata_raw or {}
-            origin = str(meta.get("origin_image_document_id") or "")
-            from_this_doc = origin == str(doc.id)
-            if not from_this_doc:
-                linked = any(m.source_document_id == doc.id for m in media_by_product.get(product.id, []))
-                from_this_doc = linked
-            if not from_this_doc:
-                continue
-            if is_card_suppressed(product):
-                continue
-            _suppress_product(
-                product,
-                target=target,
-                reason="image_filename_sku_overrides_vlm_identity",
-                matched_stem=matched_stem,
-            )
-            result.products_suppressed += 1
-            result.details.append(
-                {
-                    "from_product_id": str(product.id),
-                    "to_product_id": str(target.id),
-                    "filename": doc.original_filename,
-                    "stem": matched_stem,
-                    "path": "document_sku",
-                }
-            )
-
+    _reconcile_photo_products(
+        job_id=job_id,
+        products=products,
+        documents=documents,
+        media_by_product=media_by_product,
+        catalog_index=catalog_index,
+        result=result,
+    )
+    _reconcile_image_documents(
+        products=products,
+        documents=documents,
+        media_by_product=media_by_product,
+        media_by_document=media_by_document,
+        catalog_index=catalog_index,
+        result=result,
+    )
     return result
 
 
