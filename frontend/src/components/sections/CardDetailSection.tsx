@@ -128,6 +128,7 @@ export function CardDetailSection({
   const [regeneratingAll, setRegeneratingAll] = useState(false);
   const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
   const [isPreviewDirty, setIsPreviewDirty] = useState(false);
+  const [activeAction, setActiveAction] = useState<'approve' | 'reject' | 'save' | null>(null);
   const [prevCardId, setPrevCardId] = useState(cardDetail.card_id);
 
   if (prevCardId !== cardDetail.card_id) {
@@ -138,6 +139,7 @@ export function CardDetailSection({
   useEffect(() => {
     setRegeneratedField(null);
     setFxNotice(null);
+    setActiveAction(null);
   }, [cardDetail.card_id]);
 
   useEffect(() => {
@@ -207,17 +209,22 @@ export function CardDetailSection({
   };
 
   const runReview = (decision: 'APPROVED' | 'REJECTED') => {
+    setActiveAction(decision === 'APPROVED' ? 'approve' : 'reject');
     void (async () => {
-      const ok = await onCardAction(async () => {
-        await reviewCard(cardDetail.card_id, {
-          ...guard,
-          decision,
-          locale,
+      try {
+        const ok = await onCardAction(async () => {
+          await reviewCard(cardDetail.card_id, {
+            ...guard,
+            decision,
+            locale,
+          });
         });
-      });
-      // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
-      if (ok !== false) {
-        onAfterReview?.(decision);
+        // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
+        if (ok !== false) {
+          onAfterReview?.(decision);
+        }
+      } finally {
+        setActiveAction(null);
       }
     })();
   };
@@ -226,14 +233,19 @@ export function CardDetailSection({
     if (Object.keys(patch).length === 0) {
       return true;
     }
-    const result = await onCardAction(async () => {
-      await editCard(cardDetail.card_id, {
-        expected_version: guard.version,
-        expected_fingerprint: guard.fingerprint,
-        ...patch,
+    setActiveAction('save');
+    try {
+      const result = await onCardAction(async () => {
+        await editCard(cardDetail.card_id, {
+          expected_version: guard.version,
+          expected_fingerprint: guard.fingerprint,
+          ...patch,
+        });
       });
-    });
-    return result !== false;
+      return result !== false;
+    } finally {
+      setActiveAction(null);
+    }
   };
 
   const handleUploadPhotos = (files: File[]) => {
@@ -318,9 +330,9 @@ export function CardDetailSection({
           onNextCard={onNextCard}
           onDirtyChange={setIsPreviewDirty}
           onSaveEdit={handleSaveEdit}
+          saving={activeAction === 'save'}
           onRegenerateField={handleRegenerateField}
           regeneratingFields={regeneratingFields}
-          regeneratingAll={regeneratingAll}
           regeneratedField={regeneratedField}
           afterDescription={
             <CardVersionsPanel
@@ -443,7 +455,7 @@ export function CardDetailSection({
           <Button
             className="mp-card-review-approve"
             size="sm"
-            loading={globalBusy && !regeneratingAll}
+            loading={activeAction === 'approve'}
             disabled={globalBusy || isPreviewDirty}
             variant={isPreviewDirty ? 'default' : 'filled'}
             onClick={() => runReview('APPROVED')}
@@ -454,7 +466,7 @@ export function CardDetailSection({
             size="sm"
             color="red"
             variant="light"
-            loading={globalBusy && !regeneratingAll}
+            loading={activeAction === 'reject'}
             disabled={globalBusy}
             onClick={() => runReview('REJECTED')}
           >

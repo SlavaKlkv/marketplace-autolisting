@@ -66,6 +66,10 @@ export function MiniAppPage({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
+  const [pendingJobAction, setPendingJobAction] = useState<
+    'pause' | 'resume' | 'stop' | 'cancel' | 'skip' | 'ai' | null
+  >(null);
+  const [loadingJob, setLoadingJob] = useState(false);
   const [forceUploadView, setForceUploadView] = useState(false);
   const lastHomeTriggerRef = useRef(homeTrigger);
   const lastOpenRequestSeqRef = useRef<number | null>(null);
@@ -201,9 +205,13 @@ export function MiniAppPage({
 
   const handleLoadJobById = (jobId: string) => {
     setUploadError(null);
-    void workspace.loadJob(jobId).catch((error: unknown) => {
-      setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
-    });
+    setLoadingJob(true);
+    void workspace
+      .loadJob(jobId)
+      .catch((error: unknown) => {
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+      })
+      .finally(() => setLoadingJob(false));
   };
 
   const handleBulkReview = (decision: 'APPROVED' | 'REJECTED') => {
@@ -243,6 +251,7 @@ export function MiniAppPage({
   const handlePauseProcessing = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction('pause');
     void pauseJob(workspace.jobId)
       .then((job) => {
         workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
@@ -251,12 +260,16 @@ export function MiniAppPage({
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
   const handleResumeProcessing = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction('resume');
     void resumeJob(workspace.jobId)
       .then((job) => {
         workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
@@ -265,12 +278,16 @@ export function MiniAppPage({
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
   const handleStopProcessing = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction('stop');
     void stopJob(workspace.jobId)
       .then((job) => {
         workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
@@ -279,12 +296,16 @@ export function MiniAppPage({
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
   const handleCancelProcessing = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction('cancel');
     void cancelJob(workspace.jobId)
       .then((job) => {
         workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome || 'CANCELLED');
@@ -295,32 +316,43 @@ export function MiniAppPage({
         void workspace.refreshJobData();
         setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
       })
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
   const handleSkipFileRetries = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction('skip');
     void skipFileRetries(workspace.jobId)
       .then(() => workspace.refreshJobData())
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
   const handleAIDecision = (decision: 'retry_ai' | 'deterministic') => {
     if (!workspace.jobId || decidingAI) return;
     setDecidingAI(true);
+    setPendingJobAction('ai');
     void decideAIFallback(workspace.jobId, decision)
       .then(() => workspace.refreshJobData())
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setDecidingAI(false));
+      .finally(() => {
+        setDecidingAI(false);
+        setPendingJobAction(null);
+      });
   };
 
-  const busy = upload.busy || actions.busy || cancelling || decidingAI;
+  const busy = upload.busy || actions.busy || cancelling || decidingAI || loadingJob;
   const activeCardIndex = workspace.cards.findIndex(
     (card) => card.card_id === workspace.activeCardId,
   );
@@ -399,6 +431,8 @@ export function MiniAppPage({
           instructions={upload.instructions}
           onInstructionsChange={upload.setInstructions}
           busy={busy}
+          uploading={upload.busy}
+          loadingJob={loadingJob}
           onSubmit={handleUpload}
           recentUploads={workspace.recentUploads}
           onOpenRecent={handleLoadJobById}
@@ -503,6 +537,7 @@ export function MiniAppPage({
             onCancelProcessing={handleCancelProcessing}
             onSkipFileRetries={handleSkipFileRetries}
             onAIDecision={handleAIDecision}
+            pendingAction={pendingJobAction}
             marketplaceStatus={market.marketplaceStatus}
             publicationsByCard={market.publicationsByCard}
             bulkPublishSummary={market.bulkSummary}

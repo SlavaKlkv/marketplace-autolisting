@@ -33,6 +33,8 @@ export function AdminPage() {
           qualityReport={admin.qualityReport}
           busy={jobBusy}
           loadingJobs={admin.loadingJobs}
+          loadingJob={admin.loadingJob}
+          restarting={admin.restarting}
           status={admin.jobsStatus}
           onDismissStatus={() => admin.setJobsStatus(null)}
           detailStatus={admin.detailStatus}
@@ -54,6 +56,7 @@ export function AdminPage() {
               blocks={admin.blocks}
               qualityReport={admin.qualityReport}
               busy={jobBusy}
+              restarting={admin.restarting}
               status={admin.detailStatus}
               onDismissStatus={() => admin.setDetailStatus(null)}
               onRestart={() => void admin.restart()}
