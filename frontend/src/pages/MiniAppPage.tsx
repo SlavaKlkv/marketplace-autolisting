@@ -67,6 +67,10 @@ export function MiniAppPage({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
+  const [pendingJobAction, setPendingJobAction] = useState<
+    'pause' | 'resume' | 'stop' | 'cancel' | 'skip' | 'ai' | null
+  >(null);
+  const [loadingJob, setLoadingJob] = useState(false);
   const [forceUploadView, setForceUploadView] = useState(false);
   const lastHomeTriggerRef = useRef(homeTrigger);
   const lastOpenRequestSeqRef = useRef<number | null>(null);
@@ -202,9 +206,13 @@ export function MiniAppPage({
 
   const handleLoadJobById = (jobId: string) => {
     setUploadError(null);
-    void workspace.loadJob(jobId).catch((error: unknown) => {
-      setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
-    });
+    setLoadingJob(true);
+    void workspace
+      .loadJob(jobId)
+      .catch((error: unknown) => {
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+      })
+      .finally(() => setLoadingJob(false));
   };
 
   const handleBulkReview = (decision: 'APPROVED' | 'REJECTED') => {
@@ -242,11 +250,13 @@ export function MiniAppPage({
   }, [workspace]);
 
   const runJobControl = (
+    action: 'pause' | 'resume' | 'stop' | 'cancel',
     call: (jobId: string) => Promise<{ workflow_status: string; processing_outcome: string }>,
     onError?: () => void,
   ) => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction(action);
     void call(workspace.jobId)
       .then((job) => {
         workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
@@ -256,14 +266,18 @@ export function MiniAppPage({
         onError?.();
         setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
       })
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
-  const handlePauseProcessing = () => runJobControl(pauseJob);
-  const handleResumeProcessing = () => runJobControl(resumeJob);
-  const handleStopProcessing = () => runJobControl(stopJob);
+  const handlePauseProcessing = () => runJobControl('pause', pauseJob);
+  const handleResumeProcessing = () => runJobControl('resume', resumeJob);
+  const handleStopProcessing = () => runJobControl('stop', stopJob);
   const handleCancelProcessing = () =>
     runJobControl(
+      'cancel',
       (jobId) =>
         cancelJob(jobId).then((job) => ({
           ...job,
@@ -278,26 +292,34 @@ export function MiniAppPage({
   const handleSkipFileRetries = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
+    setPendingJobAction('skip');
     void skipFileRetries(workspace.jobId)
       .then(() => workspace.refreshJobData())
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setCancelling(false));
+      .finally(() => {
+        setCancelling(false);
+        setPendingJobAction(null);
+      });
   };
 
   const handleAIDecision = (decision: 'retry_ai' | 'deterministic') => {
     if (!workspace.jobId || decidingAI) return;
     setDecidingAI(true);
+    setPendingJobAction('ai');
     void decideAIFallback(workspace.jobId, decision)
       .then(() => workspace.refreshJobData())
       .catch((error: unknown) =>
         setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
       )
-      .finally(() => setDecidingAI(false));
+      .finally(() => {
+        setDecidingAI(false);
+        setPendingJobAction(null);
+      });
   };
 
-  const busy = upload.busy || actions.busy || cancelling || decidingAI;
+  const busy = upload.busy || actions.busy || cancelling || decidingAI || loadingJob;
   const activeCardIndex = workspace.cards.findIndex(
     (card) => card.card_id === workspace.activeCardId,
   );
@@ -370,6 +392,8 @@ export function MiniAppPage({
           instructions={upload.instructions}
           onInstructionsChange={upload.setInstructions}
           busy={busy}
+          uploading={upload.busy}
+          loadingJob={loadingJob}
           onSubmit={handleUpload}
           recentUploads={workspace.recentUploads}
           onOpenRecent={handleLoadJobById}
@@ -474,6 +498,7 @@ export function MiniAppPage({
             onCancelProcessing={handleCancelProcessing}
             onSkipFileRetries={handleSkipFileRetries}
             onAIDecision={handleAIDecision}
+            pendingAction={pendingJobAction}
             marketplaceStatus={market.marketplaceStatus}
             publicationsByCard={market.publicationsByCard}
             bulkPublishSummary={market.bulkSummary}

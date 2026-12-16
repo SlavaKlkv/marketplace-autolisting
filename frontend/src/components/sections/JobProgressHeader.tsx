@@ -17,12 +17,16 @@ import { type JobProgress } from '../../api/client';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { StatusBanner } from '../StatusBanner';
 
+export type JobProgressPendingAction = 'pause' | 'resume' | 'stop' | 'cancel' | 'skip' | 'ai';
+
 export interface JobProgressHeaderProps {
   progress: JobProgress | null;
   cardsCount: number;
   isCancelled: boolean;
   isWaitingCards: boolean;
   busy: boolean;
+  /** Действие, которое выполняется прямо сейчас — спиннер только на его кнопке. */
+  pendingAction?: JobProgressPendingAction | null;
   onPauseProcessing?: () => void;
   onResumeProcessing?: () => void;
   onStopProcessing?: () => void;
@@ -70,6 +74,7 @@ export function JobProgressHeader({
   isCancelled,
   isWaitingCards,
   busy,
+  pendingAction = null,
   onPauseProcessing,
   onResumeProcessing,
   onStopProcessing,
@@ -246,7 +251,13 @@ export function JobProgressHeader({
 
         <Group gap="xs" wrap="wrap">
           {progress?.workflow_status === 'RETRYING_FILES' && onSkipFileRetries ? (
-            <Button variant="default" size="xs" disabled={busy} onClick={onSkipFileRetries}>
+            <Button
+              variant="default"
+              size="xs"
+              loading={pendingAction === 'skip'}
+              disabled={busy}
+              onClick={onSkipFileRetries}
+            >
               {t('skipFileRetries')}
             </Button>
           ) : null}
@@ -267,6 +278,7 @@ export function JobProgressHeader({
                   variant="default"
                   size="xs"
                   onClick={onPauseProcessing}
+                  loading={pendingAction === 'pause'}
                   disabled={busy}
                   title={t('pauseProcessingHint')}
                 >
@@ -281,6 +293,7 @@ export function JobProgressHeader({
               color="teal"
               size="xs"
               onClick={onResumeProcessing}
+              loading={pendingAction === 'resume'}
               disabled={busy}
             >
               {t('resumeProcessing')}
@@ -305,6 +318,7 @@ export function JobProgressHeader({
                   color="orange"
                   size="xs"
                   onClick={onStopProcessing}
+                  loading={pendingAction === 'stop'}
                   disabled={busy}
                   title={t('stopProcessingHint')}
                 >
@@ -327,6 +341,7 @@ export function JobProgressHeader({
                   color="red"
                   size="xs"
                   onClick={onCancelProcessing}
+                  loading={pendingAction === 'cancel'}
                   disabled={busy}
                   title={t('cancelProcessingHint')}
                 >
@@ -451,7 +466,12 @@ export function JobProgressHeader({
               {t('aiDecisionDescription', { rounds: progress.ai_provider_rounds })}
             </Text>
             <Group justify="center">
-              <Button size="xs" disabled={busy} onClick={() => onAIDecision?.('deterministic')}>
+              <Button
+                size="xs"
+                loading={pendingAction === 'ai'}
+                disabled={busy}
+                onClick={() => onAIDecision?.('deterministic')}
+              >
                 {t('aiDecisionDeterministic')}
               </Button>
             </Group>

@@ -18,6 +18,8 @@ import {
 import { STATUS_BANNER_LONG_MS, STATUS_BANNER_SHORT_MS } from '../components/StatusBanner';
 import type { CardEditPatch } from '../components/sections/productCardDraft';
 
+export type CardActiveAction = 'approve' | 'reject' | 'save' | null;
+
 export interface FxNotice {
   tone: 'success' | 'error';
   message: string;
@@ -37,6 +39,7 @@ interface UseCardDetailActionsArgs {
 }
 
 export interface UseCardDetailActionsResult {
+  activeAction: CardActiveAction;
   fxData: FxRatesResponse | null;
   fxLoading: boolean;
   fxNotice: FxNotice | null;
@@ -65,6 +68,7 @@ export function useCardDetailActions({
   onCardAction,
   onAfterReview,
 }: UseCardDetailActionsArgs): UseCardDetailActionsResult {
+  const [activeAction, setActiveAction] = useState<CardActiveAction>(null);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
     null,
   );
@@ -83,6 +87,7 @@ export function useCardDetailActions({
   useEffect(() => {
     setRegeneratedField(null);
     setFxNotice(null);
+    setActiveAction(null);
   }, [cardDetail.card_id]);
 
   useEffect(() => {
@@ -147,17 +152,22 @@ export function useCardDetailActions({
   };
 
   const runReview = (decision: 'APPROVED' | 'REJECTED') => {
+    setActiveAction(decision === 'APPROVED' ? 'approve' : 'reject');
     void (async () => {
-      const ok = await onCardAction(async () => {
-        await reviewCard(cardDetail.card_id, {
-          ...guard,
-          decision,
-          locale,
+      try {
+        const ok = await onCardAction(async () => {
+          await reviewCard(cardDetail.card_id, {
+            ...guard,
+            decision,
+            locale,
+          });
         });
-      });
-      // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
-      if (ok !== false) {
-        onAfterReview?.(decision);
+        // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
+        if (ok !== false) {
+          onAfterReview?.(decision);
+        }
+      } finally {
+        setActiveAction(null);
       }
     })();
   };
@@ -166,14 +176,19 @@ export function useCardDetailActions({
     if (Object.keys(patch).length === 0) {
       return true;
     }
-    const result = await onCardAction(async () => {
-      await editCard(cardDetail.card_id, {
-        expected_version: guard.version,
-        expected_fingerprint: guard.fingerprint,
-        ...patch,
+    setActiveAction('save');
+    try {
+      const result = await onCardAction(async () => {
+        await editCard(cardDetail.card_id, {
+          expected_version: guard.version,
+          expected_fingerprint: guard.fingerprint,
+          ...patch,
+        });
       });
-    });
-    return result !== false;
+      return result !== false;
+    } finally {
+      setActiveAction(null);
+    }
   };
 
   const handleUploadPhotos = (files: File[]) => {
@@ -231,6 +246,7 @@ export function useCardDetailActions({
   };
 
   return {
+    activeAction,
     fxData,
     fxLoading,
     fxNotice,

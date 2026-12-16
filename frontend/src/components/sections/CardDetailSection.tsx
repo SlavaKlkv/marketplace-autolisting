@@ -97,6 +97,7 @@ export function CardDetailSection({
   }
 
   const {
+    activeAction,
     fxData,
     fxLoading,
     fxNotice,
@@ -143,9 +144,9 @@ export function CardDetailSection({
           onNextCard={onNextCard}
           onDirtyChange={setIsPreviewDirty}
           onSaveEdit={handleSaveEdit}
+          saving={activeAction === 'save'}
           onRegenerateField={handleRegenerateField}
           regeneratingFields={regeneratingFields}
-          regeneratingAll={regeneratingAll}
           regeneratedField={regeneratedField}
           afterDescription={
             <CardVersionsPanel
@@ -268,7 +269,7 @@ export function CardDetailSection({
           <Button
             className="mp-card-review-approve"
             size="sm"
-            loading={globalBusy && !regeneratingAll}
+            loading={activeAction === 'approve'}
             disabled={globalBusy || isPreviewDirty}
             variant={isPreviewDirty ? 'default' : 'filled'}
             onClick={() => runReview('APPROVED')}
@@ -279,7 +280,7 @@ export function CardDetailSection({
             size="sm"
             color="red"
             variant="light"
-            loading={globalBusy && !regeneratingAll}
+            loading={activeAction === 'reject'}
             disabled={globalBusy}
             onClick={() => runReview('REJECTED')}
           >
