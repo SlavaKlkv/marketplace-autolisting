@@ -76,17 +76,17 @@
 }
 
 .mp-pagination-page {
-  min-width: calc(36px * var(--mantine-scale, 1));
-  height: calc(36px * var(--mantine-scale, 1));
+  min-width: calc(34px * var(--mantine-scale, 1));
+  height: calc(34px * var(--mantine-scale, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   border: 1px solid var(--line);
-  border-radius: calc(10px * var(--mantine-scale, 1));
-  padding: 0 calc(11px * var(--mantine-scale, 1));
+  border-radius: calc(9px * var(--mantine-scale, 1));
+  padding: 0 calc(9px * var(--mantine-scale, 1));
   font-family: inherit;
-  font-size: calc(13px * var(--mantine-scale, 1));
+  font-size: calc(12px * var(--mantine-scale, 1));
   line-height: 1;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -117,8 +117,8 @@
 .mp-pagination[data-size='lg'] .mp-pagination-jump-submit,
 .mp-pagination[data-size='xl'] .mp-pagination-page,
 .mp-pagination[data-size='xl'] .mp-pagination-jump-submit {
-  min-width: calc(38px * var(--mantine-scale, 1));
-  height: calc(38px * var(--mantine-scale, 1));
+  min-width: calc(34px * var(--mantine-scale, 1));
+  height: calc(34px * var(--mantine-scale, 1));
 }
 
 button.mp-pagination-page:hover:not(:disabled) {
@@ -134,8 +134,8 @@ button.mp-pagination-page:hover:not(:disabled) {
 }
 
 .mp-pagination-chevron {
-  width: calc(8px * var(--mantine-scale, 1));
-  height: calc(12px * var(--mantine-scale, 1));
+  width: calc(7px * var(--mantine-scale, 1));
+  height: calc(10px * var(--mantine-scale, 1));
   display: block;
   flex-shrink: 0;
   fill: none;
@@ -174,12 +174,13 @@ button.mp-pagination-page:hover:not(:disabled) {
 }
 
 .mp-pagination-jump-trigger {
-  height: calc(36px * var(--mantine-scale, 1));
-  min-width: calc(20px * var(--mantine-scale, 1));
+  height: calc(34px * var(--mantine-scale, 1));
+  min-width: calc(18px * var(--mantine-scale, 1));
   border: 0;
-  border-radius: calc(10px * var(--mantine-scale, 1));
+  border-radius: calc(9px * var(--mantine-scale, 1));
   background: transparent;
   font: inherit;
+  font-size: calc(12px * var(--mantine-scale, 1));
   font-weight: 700;
   cursor: pointer;
 }
@@ -218,10 +219,10 @@ button.mp-pagination-page:hover:not(:disabled) {
   justify-content: center;
   box-sizing: border-box;
   border: 1px solid var(--accent);
-  border-radius: calc(10px * var(--mantine-scale, 1));
+  border-radius: calc(9px * var(--mantine-scale, 1));
   padding: 0 calc(8px * var(--mantine-scale, 1));
   font: inherit;
-  font-size: calc(14px * var(--mantine-scale, 1));
+  font-size: calc(13px * var(--mantine-scale, 1));
   font-weight: 700;
   background-color: var(--accent);
   color: var(--accent-fg);
@@ -257,8 +258,8 @@ button.mp-pagination-page:hover:not(:disabled) {
   .mp-pagination[data-size='xs'] .mp-pagination-page,
   .mp-pagination-jump-submit,
   .mp-pagination[data-size='xs'] .mp-pagination-jump-submit {
-    min-width: calc(34px * var(--mantine-scale, 1));
-    height: calc(34px * var(--mantine-scale, 1));
+    min-width: calc(32px * var(--mantine-scale, 1));
+    height: calc(32px * var(--mantine-scale, 1));
     padding: 0 calc(7px * var(--mantine-scale, 1));
   }
 
