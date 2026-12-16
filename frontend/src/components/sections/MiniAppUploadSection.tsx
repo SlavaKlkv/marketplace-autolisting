@@ -21,6 +21,7 @@ import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
 import { ListPagination } from '../ListPagination';
 import { STATUS_BANNER_EXTENDED_MS, StatusBanner } from '../StatusBanner';
+import { TruncatedText } from '../TruncatedText';
 
 const FILES_PER_PAGE = 5;
 const RECENT_UPLOADS_PER_PAGE = 5;
@@ -408,9 +409,9 @@ export function MiniAppUploadSection({
                     disabled={busy}
                   >
                     <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                      <Text size="sm" fw={500} truncate>
+                      <TruncatedText size="sm" fw={500}>
                         {item.label}
-                      </Text>
+                      </TruncatedText>
                       <Text size="xs" c="dimmed">
                         {t('recentFilesCount', { count: item.fileCount })}
                       </Text>
