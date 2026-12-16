@@ -210,27 +210,25 @@ test('повтор того же файла не добавляет дубль �
   });
 });
 
-test('dropzone держит пропорцию 3:2 на широких экранах и не обрезает содержимое на мобильном', async ({
+test('dropzone занимает всю ширину контейнера с высотой 500px на десктопе и не обрезает содержимое на мобильном', async ({
   page,
 }) => {
   const dropzone = page.locator('.mp-dropzone');
   await expect(dropzone).toBeVisible();
 
-  // Планшет/десктоп: ширина : высота = 3 : 2.
+  // Десктоп: зона во всю ширину контейнера, фиксированная высота 500 (CSS-px).
   await page.setViewportSize({ width: 1280, height: 800 });
-  const desktop = await dropzone.boundingBox();
-  expect(desktop).not.toBeNull();
-  if (desktop) {
-    expect(desktop.width / desktop.height).toBeCloseTo(1.5, 1);
-  }
+  const desktop = await dropzone.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const parent = el.parentElement!.getBoundingClientRect();
+    return { width: r.width, parentWidth: parent.width, height: cs.height };
+  });
+  expect(desktop.width).toBeCloseTo(desktop.parentWidth, 0);
+  expect(desktop.height).toBe('500px');
 
-  // Мобильный: зона не уже пропорции 3:2 (выше по контенту) и ничего не обрезано.
+  // Мобильный: растёт по контенту, ничего не обрезано.
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobile = await dropzone.boundingBox();
-  expect(mobile).not.toBeNull();
-  if (mobile) {
-    expect(mobile.width / mobile.height).toBeLessThanOrEqual(1.5);
-  }
   const overflow = await dropzone.evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(overflow).toBeLessThanOrEqual(1);
 });
