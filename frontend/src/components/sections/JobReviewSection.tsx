@@ -17,6 +17,7 @@ import { STATUS_BANNER_LONG_MS, StatusBanner } from '../StatusBanner';
 import { BulkEditModal } from './BulkEditModal';
 import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
 import { JobReviewLiveProgressHeader } from './JobReviewLiveProgressHeader';
+import type { JobProgressPendingAction } from './JobProgressHeader';
 import { useOptionalJobWorkspace } from '../../hooks/useJobWorkspace';
 import { JobToolsPanel } from './JobToolsPanel';
 
@@ -49,6 +50,7 @@ interface JobReviewSectionProps {
   onCancelProcessing?: () => void;
   onSkipFileRetries?: () => void;
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
+  pendingAction?: JobProgressPendingAction | null;
   marketplaceStatus?: MarketplaceStatus | null;
   publicationsByCard?: Record<string, CardPublicationSummary>;
   bulkPublishSummary?: BulkPublishResponse | null;
@@ -74,6 +76,7 @@ export function JobReviewSection({
   onCancelProcessing,
   onSkipFileRetries,
   onAIDecision,
+  pendingAction = null,
   marketplaceStatus = null,
   publicationsByCard = {},
   bulkPublishSummary = null,
@@ -155,6 +158,7 @@ export function JobReviewSection({
           isCancelled={isCancelled}
           isWaitingCards={isWaitingCards}
           busy={busy}
+          pendingAction={pendingAction}
           onPauseProcessing={onPauseProcessing}
           onResumeProcessing={onResumeProcessing}
           onStopProcessing={onStopProcessing}

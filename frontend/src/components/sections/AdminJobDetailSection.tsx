@@ -32,6 +32,8 @@ interface AdminJobDetailSectionProps {
   blocks?: AdminBlock[];
   qualityReport?: QualityReport | null;
   busy: boolean;
+  /** Идёт именно повтор ошибочных шагов — спиннер показывает только эта кнопка. */
+  restarting?: boolean;
   status?: AdminStatusNotice | null;
   onDismissStatus?: () => void;
   onRestart: () => void;
@@ -48,6 +50,7 @@ export function AdminJobDetailSection({
   blocks = [],
   qualityReport = null,
   busy,
+  restarting = false,
   status = null,
   onDismissStatus,
   onRestart,
@@ -83,7 +86,14 @@ export function AdminJobDetailSection({
         </Button>
       ) : null}
       {canRestart ? (
-        <Button color="orange" variant="light" size="xs" loading={busy} onClick={onRestart}>
+        <Button
+          color="orange"
+          variant="light"
+          size="xs"
+          loading={restarting}
+          disabled={busy}
+          onClick={onRestart}
+        >
           {t('adminRestartFailed')}
         </Button>
       ) : null}

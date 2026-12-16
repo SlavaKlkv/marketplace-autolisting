@@ -1242,4 +1242,108 @@ describe('CardDetailSection', () => {
     expect(screen.getByLabelText('Описание')).toHaveValue('Kept English Description');
     expect(screen.getByLabelText('Описание')).toBeEnabled();
   });
+
+  it('при сохранении правок спиннер только на «Сохранить изменения», а одобрение/отклонение — просто дизейбл', async () => {
+    let resolveAction = () => {};
+    let setBusyExternal: (next: boolean) => void = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      setBusyExternal(true);
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => {
+          setBusyExternal(false);
+          resolve(true);
+        };
+      });
+    });
+
+    function Wrapper() {
+      const [busy, setBusy] = useState(false);
+      setBusyExternal = setBusy;
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={busy}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={onCardAction}
+        />
+      );
+    }
+
+    renderWithProviders(<Wrapper />);
+    fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'Новое название' } });
+    const saveBtn = screen.getByRole('button', { name: 'Сохранить изменения' });
+    const approveBtn = screen.getByRole('button', { name: 'Одобрить карточку' });
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    const rejectBtn = rejectButtons[rejectButtons.length - 1];
+
+    fireEvent.click(saveBtn);
+
+    expect(saveBtn).toHaveAttribute('data-loading', 'true');
+    expect(approveBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(rejectBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(approveBtn).toBeDisabled();
+    expect(rejectBtn).toBeDisabled();
+
+    resolveAction();
+    await waitFor(() => expect(saveBtn).not.toHaveAttribute('data-loading', 'true'));
+  });
+
+  it('при одобрении спиннер только на кнопке одобрения, отклонение остаётся дизейблом', async () => {
+    let resolveAction = () => {};
+    let setBusyExternal: (next: boolean) => void = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      setBusyExternal(true);
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => {
+          setBusyExternal(false);
+          resolve(true);
+        };
+      });
+    });
+
+    function Wrapper() {
+      const [busy, setBusy] = useState(false);
+      setBusyExternal = setBusy;
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={busy}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={onCardAction}
+        />
+      );
+    }
+
+    renderWithProviders(<Wrapper />);
+    const approveBtn = screen.getByRole('button', { name: 'Одобрить карточку' });
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    const rejectBtn = rejectButtons[rejectButtons.length - 1];
+
+    fireEvent.click(approveBtn);
+
+    expect(approveBtn).toHaveAttribute('data-loading', 'true');
+    expect(rejectBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(rejectBtn).toBeDisabled();
+
+    resolveAction();
+    await waitFor(() => expect(approveBtn).not.toHaveAttribute('data-loading', 'true'));
+  });
 });

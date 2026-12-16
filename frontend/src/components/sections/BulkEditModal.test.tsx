@@ -61,4 +61,43 @@ describe('BulkEditModal', () => {
       expect(onApplied).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('показывает спиннер только у той кнопки, действие которой выполняется', async () => {
+    let resolvePreview: (value: hardeningApi.BulkPreviewResult) => void = () => {};
+    vi.spyOn(hardeningApi, 'previewBulkCards').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePreview = resolve;
+        }),
+    );
+    const onClose = vi.fn();
+    const onApplied = vi.fn();
+
+    renderWithProviders(
+      <BulkEditModal
+        opened
+        selectedIds={['11111111-1111-1111-1111-111111111111']}
+        cardTitles={{ '11111111-1111-1111-1111-111111111111': 'Desk Lamp' }}
+        onClose={onClose}
+        onApplied={onApplied}
+      />,
+    );
+
+    fireEvent.change(await screen.findByPlaceholderText('100'), { target: { value: '100' } });
+    const previewBtn = screen.getByRole('button', { name: 'Предпросмотр' });
+    const applyBtn = screen.getByRole('button', { name: 'Применить' });
+
+    fireEvent.click(previewBtn);
+
+    expect(previewBtn).toHaveAttribute('data-loading', 'true');
+    expect(applyBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(applyBtn).toBeDisabled();
+
+    resolvePreview({
+      items: [],
+      expected_versions: { '11111111-1111-1111-1111-111111111111': 'v1:abcdef' },
+      has_blocking_errors: false,
+    });
+    await waitFor(() => expect(previewBtn).not.toHaveAttribute('data-loading', 'true'));
+  });
 });
