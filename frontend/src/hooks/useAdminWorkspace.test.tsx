@@ -155,4 +155,23 @@ describe('useAdminWorkspace', () => {
     expect(result.current.loadingJob).toBe(false);
     expect(result.current.loadingJobs).toBe(false);
   });
+
+  it('openInWizard запоминает загрузку и вызывает колбэк перехода в мастер', () => {
+    const onOpenInWizard = vi.fn();
+    const { result } = renderHook(() => useAdminWorkspace(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <AdminWorkspaceProvider onOpenInWizard={onOpenInWizard}>{children}</AdminWorkspaceProvider>
+      ),
+    });
+
+    act(() => {
+      result.current.openInWizard(' job-7 ');
+    });
+    expect(onOpenInWizard).toHaveBeenCalledWith('job-7');
+
+    act(() => {
+      result.current.openInWizard('   ');
+    });
+    expect(onOpenInWizard).toHaveBeenCalledTimes(1);
+  });
 });

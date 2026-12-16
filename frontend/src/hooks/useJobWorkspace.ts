@@ -374,6 +374,16 @@ export function useJobWorkspaceLiveProgress(): JobProgress | null {
   );
 }
 
+/** Записывает job_id в query string, чтобы переход из дашборда в мастер переживал перезагрузку. */
+export function writeMiniAppDeepLinkJob(jobId: string) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  params.set('job_id', jobId);
+  window.history.replaceState(null, '', `/?${params.toString()}`);
+}
+
 /** Читает deep-link параметры Mini App из query string. */
 export function readMiniAppDeepLink(search = window.location.search): {
   jobId: string | null;

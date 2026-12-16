@@ -726,4 +726,39 @@ describe('Admin sections', () => {
     fireEvent.click(leftBtn);
     expect(scrollByMock).toHaveBeenCalledWith({ left: -195, behavior: 'smooth' });
   });
+
+  it('AdminJobDetailSection открывает загрузку в мастере', () => {
+    const onOpenInWizard = vi.fn();
+    const onRestart = vi.fn();
+
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-42',
+            workflow_status: 'READY_FOR_REVIEW',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { cards: 1 },
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={onRestart}
+        onOpenInWizard={onOpenInWizard}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть в мастере' }));
+    expect(onOpenInWizard).toHaveBeenCalledWith('job-42');
+    expect(onRestart).not.toHaveBeenCalled();
+  });
 });
