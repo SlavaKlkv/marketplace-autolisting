@@ -42,11 +42,13 @@ def test_key_priority_gtin_title_and_row() -> None:
         {"color": "red"},
         {"gtin": GTIN_A, "title": "Лампа"},
         {"title": "  Лампа  настольная "},
-        # identity enrichment поднимает SKU → model_code, ключ model:* (не row:*)
+        # явный артикул без модели не подменяет model_code: ключ sku:* (не model:* и не row:*)
         {"source_product_code": "X-1"},
     ]
-    keys = [p["key"] for p in group_table_rows_into_products(rows)]
-    assert keys == ["row:0", f"gtin:{GTIN_A}", "title:лампа настольная", "model:X-1"]
+    products = group_table_rows_into_products(rows)
+    keys = [p["key"] for p in products]
+    assert keys == ["row:0", f"gtin:{GTIN_A}", "title:лампа настольная", "sku:x-1"]
+    assert products[-1]["model_code"] is None
 
 
 def test_empty_rows_skipped_and_title_backfilled() -> None:

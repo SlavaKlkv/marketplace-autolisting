@@ -25,6 +25,13 @@ def test_enrich_row_identity_from_model_and_title() -> None:
     assert from_title["model_code"] == "615-100"
 
 
+def test_enrich_row_identity_keeps_sku_out_of_model_code() -> None:
+    """Артикул не подставляется в модель: «Артикул: …» без «Модель: …» оставляет модель пустой."""
+    row = enrich_row_identity({"source_product_code": "DEMO-SNK-001", "title": "Кроссовки"})
+    assert row["source_product_code"] == "DEMO-SNK-001"
+    assert "model_code" not in row
+
+
 def test_grouping_promotes_title_code_to_sku() -> None:
     products = group_table_rows_into_products([{"title": "620-80 浴室柜 Cabinet", "price": "1200", "currency": "CNY"}])
     assert len(products) == 1
