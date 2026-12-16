@@ -623,3 +623,48 @@ def test_regenerate_fields_keeps_lazy_locales_unmaterialized(
     regen = cv.regenerate_fields(session, card.card_id, ["description"], agent=agent, locale="ru")
     assert regen.created
     assert [row.locale for row in cv.list_locales(session, regen.card)] == ["ru"]
+
+
+def test_edit_card_without_locale_rows_builds_visible_locale(
+    session: Session, make_card: Callable[..., ProductCard]
+) -> None:
+    """Правка карточки без строк локалей строит видимую строку с применёнными правками."""
+    card = make_card()
+    for row in list(cv.list_locales(session, card)):
+        session.delete(row)
+    session.flush()
+
+    result = cv.edit_card(
+        session,
+        card.card_id,
+        field_edits={"title": "Правка без локалей", "description": "Описание без локалей"},
+    )
+    assert result.created
+
+    locales = cv.list_locales(session, result.card)
+    assert locales, "видимая строка локали должна быть построена"
+    original = next((row for row in locales if row.is_original), locales[0])
+    assert original.title == "Правка без локалей"
+    assert original.description == "Описание без локалей"
+    assert (original.fields or {}).get("user_edited") is True
+
+
+def test_edit_card_without_locale_rows_keeps_fallback_on_build_error(
+    session: Session, make_card: Callable[..., ProductCard], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ошибка сборки локалей не ломает правку: версия создаётся, карточка остаётся редактируемой."""
+    card = make_card()
+    for row in list(cv.list_locales(session, card)):
+        session.delete(row)
+    session.flush()
+
+    import app.services.localization as localization_service
+
+    def _boom(*_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        raise RuntimeError("locale build failed")
+
+    monkeypatch.setattr(localization_service, "build_locales", _boom)
+    result = cv.edit_card(session, card.card_id, field_edits={"title": "После ошибки сборки"})
+    assert result.created
+    assert result.card.payload["fields"]["title"] == "После ошибки сборки"
+    assert result.card.version == 2

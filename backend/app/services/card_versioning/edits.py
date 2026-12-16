@@ -12,12 +12,15 @@ from sqlalchemy.orm import Session
 from app.agents.card_content import ORIGIN_USER
 from app.domain.card_fingerprint import card_fingerprint
 from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.logging_config import get_logger
 from app.providers.fx import SnapshotExchangeRates
 from app.services.card_versioning.errors import business_error
 from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
 from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS, VersionResult
 from app.services.card_versioning.versions import spawn_version
 from app.services.localization import detect_language, is_translatable_attribute, price_display
+
+logger = get_logger(__name__)
 
 
 def _normalize_text_value(value: Any) -> Any:
@@ -515,9 +518,21 @@ def edit_card(
 
         try:
             built = build_locales(payload, profile=default_content_profile())
-        except Exception:  # noqa: BLE001 - сборка локалей не должна ломать правку
+        except Exception as exc:  # noqa: BLE001 - сборка локалей не должна ломать правку
+            logger.warning(
+                "card_locales_rebuild_failed",
+                card_id=str(card_id),
+                version=current.version,
+                error=str(exc),
+            )
             built = []
         locales = list(built)
+        logger.info(
+            "card_locales_built_for_edit",
+            card_id=str(card_id),
+            version=current.version,
+            locales_count=len(locales),
+        )
         # build_locales читает payload.fields до применения правки, поэтому
         # переносим изменённые тексты в исходную строку локали вручную.
         original_row = next((item for item in locales if item.get("is_original")), None)
@@ -528,6 +543,12 @@ def edit_card(
             original_row.setdefault("fields", {})["user_edited"] = True
 
     if card_fingerprint(payload, locales) == current.fingerprint:
+        logger.debug(
+            "card_edit_noop",
+            card_id=str(card_id),
+            version=current.version,
+            change_source=change_source,
+        )
         return VersionResult(current, created=False)
     new = spawn_version(
         session,
@@ -544,5 +565,14 @@ def edit_card(
             media=media,
             actor=actor,
         ),
+    )
+    logger.info(
+        "card_edit_created_version",
+        card_id=str(card_id),
+        from_version=current.version,
+        to_version=new.version,
+        change_source=change_source,
+        fields=sorted((field_edits or {}).keys()),
+        locales=sorted(locale_edits.keys()),
     )
     return VersionResult(new, created=True)
