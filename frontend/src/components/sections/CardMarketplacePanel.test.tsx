@@ -107,4 +107,57 @@ describe('CardMarketplacePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Опубликовать в магазин' }));
     expect(onPublishToMarketplace).toHaveBeenCalledOnce();
   });
+
+  it('не показывает баннер готовности повторно, если отчёт уже помечен просмотренным', () => {
+    const blocked = {
+      ready: false,
+      computed_fingerprint: null,
+      checked_remote: false,
+      issues: [
+        {
+          code: 'CURRENCY_MISMATCH' as const,
+          severity: 'BLOCKING' as const,
+          message: 'Валюта карточки USD не совпадает с валютой магазина RUB.',
+          field: 'currency',
+        },
+      ],
+    };
+    const { rerender } = renderPanel({ marketplaceReadiness: blocked });
+    expect(
+      screen.getByText('Валюта карточки USD не совпадает с валютой магазина RUB.'),
+    ).toBeInTheDocument();
+
+    rerender(
+      <CardMarketplacePanel
+        isApproved
+        busy={false}
+        marketplaceStatus={marketplaceStatus}
+        marketplacePublication={publication}
+        marketplaceReadiness={blocked}
+        marketplaceReadinessAcknowledged
+        onCheckMarketplaceReadiness={vi.fn()}
+        onPublishToMarketplace={vi.fn()}
+        onRefreshMarketplacePublication={vi.fn()}
+      />,
+    );
+    expect(
+      screen.queryByText('Валюта карточки USD не совпадает с валютой магазина RUB.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('передаёт dismissing баннера готовности наружу', () => {
+    const onMarketplaceReadinessDismiss = vi.fn();
+    renderPanel({
+      marketplaceReadiness: {
+        ready: true,
+        issues: [],
+        computed_fingerprint: 'fp',
+        checked_remote: true,
+      },
+      onMarketplaceReadinessDismiss,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    expect(onMarketplaceReadinessDismiss).toHaveBeenCalledOnce();
+  });
 });

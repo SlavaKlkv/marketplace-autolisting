@@ -47,6 +47,53 @@ function SourceImage({ src, alt, errorLabel }: { src: string; alt: string; error
   );
 }
 
+/**
+ * Проверяет, нужно ли показывать PDF-предпросмотр ссылкой вместо `<iframe>`.
+ * На iOS (Safari и WebView Telegram) встроенный просмотр PDF в iframe не работает:
+ * окно остаётся пустым, поэтому там отдаём явную ссылку на открытие/скачивание.
+ */
+function shouldUsePdfLinkFallback(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+  const ua = navigator.userAgent || '';
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (ua.includes('Macintosh') && navigator.maxTouchPoints > 1) ||
+    (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 768px)').matches)
+  );
+}
+
+interface PdfPreviewProps {
+  url: string;
+  title: string;
+  downloadUrl: string | null;
+}
+
+function PdfPreview({ url, title, downloadUrl }: PdfPreviewProps) {
+  const { t } = useTranslation();
+  if (shouldUsePdfLinkFallback()) {
+    return (
+      <Stack gap="sm" align="center" py="xl">
+        <Text size="sm" c="dimmed" ta="center">
+          {t('cardSourcePdfMobileHint')}
+        </Text>
+        <Button component="a" href={url} target="_blank" rel="noopener noreferrer" variant="light">
+          {t('cardSourceOpenInNewTab')}
+        </Button>
+        {downloadUrl ? (
+          <Anchor href={downloadUrl} download size="sm">
+            {t('cardSourceOpenFile')} ↓
+          </Anchor>
+        ) : null}
+      </Stack>
+    );
+  }
+  return (
+    <iframe src={url} title={title} style={{ width: '100%', height: '75vh', border: 'none' }} />
+  );
+}
+
 function sectionBlocks(section: StructuredSection): StructuredBlock[] {
   if (section.blocks && section.blocks.length > 0) {
     return section.blocks;
@@ -121,11 +168,7 @@ export function CardSourcePreviewModal({
             }}
           />
         ) : preview.mode === 'pdf' ? (
-          <iframe
-            src={preview.url}
-            title={preview.title}
-            style={{ width: '100%', height: '75vh', border: 'none' }}
-          />
+          <PdfPreview url={preview.url} title={preview.title} downloadUrl={preview.downloadUrl} />
         ) : structuredLoading ? (
           <Center py="xl">
             <Loader size="sm" />

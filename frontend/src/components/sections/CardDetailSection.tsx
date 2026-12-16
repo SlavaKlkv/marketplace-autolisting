@@ -48,6 +48,8 @@ interface CardDetailSectionProps {
   marketplaceStatus?: MarketplaceStatus | null;
   marketplacePublication?: CardPublicationSummary | null;
   marketplaceReadiness?: MarketplaceReadinessReport | null;
+  marketplaceReadinessAcknowledged?: boolean;
+  onMarketplaceReadinessDismiss?: () => void;
   onCheckMarketplaceReadiness?: () => void;
   onPublishToMarketplace?: () => void;
   onRefreshMarketplacePublication?: () => void;
@@ -80,6 +82,8 @@ export function CardDetailSection({
   marketplaceStatus = null,
   marketplacePublication = null,
   marketplaceReadiness = null,
+  marketplaceReadinessAcknowledged = false,
+  onMarketplaceReadinessDismiss,
   onCheckMarketplaceReadiness,
   onPublishToMarketplace,
   onRefreshMarketplacePublication,
@@ -223,6 +227,8 @@ export function CardDetailSection({
             marketplaceStatus={marketplaceStatus}
             marketplacePublication={marketplacePublication}
             marketplaceReadiness={marketplaceReadiness}
+            marketplaceReadinessAcknowledged={marketplaceReadinessAcknowledged}
+            onMarketplaceReadinessDismiss={onMarketplaceReadinessDismiss}
             onCheckMarketplaceReadiness={onCheckMarketplaceReadiness}
             onPublishToMarketplace={onPublishToMarketplace}
             onRefreshMarketplacePublication={onRefreshMarketplacePublication}

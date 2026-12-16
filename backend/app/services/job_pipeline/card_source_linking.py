@@ -24,6 +24,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domain.normalization import format_money_amount
 from app.logging_config import get_logger
 from app.models import FieldEvidence, Product
 
@@ -149,7 +150,9 @@ def _product_fact_values(product: Product) -> dict[str, set[str]]:
         "source_product_code": product.source_product_code,
         "model_code": product.manufacturer_model_code,
         "gtin": product.gtin,
-        "price": format(product.source_price_amount, "f") if product.source_price_amount is not None else None,
+        "price": format_money_amount(product.source_price_amount, product.source_price_currency)
+        if product.source_price_amount is not None
+        else None,
         "currency": product.source_price_currency,
         "brand": product.brand_name,
     }

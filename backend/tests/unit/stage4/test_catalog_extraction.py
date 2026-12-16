@@ -33,7 +33,7 @@ def test_csv_blocks_to_evidence() -> None:
     assert gtin.association_status == AssociationStatus.UNLINKED
     assert gtin.source_type == EvidenceSourceType.SOURCE_DOCUMENT
     assert gtin.extraction_route == ExtractionRoute.DETERMINISTIC
-    assert by_field[("price", "1 200,50")].normalized_candidate == "1200.50"
+    assert by_field[("price", "1 200,50")].normalized_candidate == "1200.5"
     assert by_field[("currency", "руб.")].normalized_candidate == "RUB"
     assert by_field[("title", "Стул  офисный")].normalized_candidate == "Стул офисный"
     assert result.evidence_locators[str(gtin.id)] == "catalog.csv:row=1:col=2"
@@ -225,7 +225,7 @@ def test_docx_key_value_sheet_becomes_one_product() -> None:
             "dimensions": "800 x 450 x 500 mm",
             "material": "MDF",
             "color": "Matte grey",
-            "price": "240.00",
+            "price": "240",
             "currency": "USD",
         }
     ]
@@ -294,11 +294,11 @@ def test_labeled_slide_and_text_become_product_rows() -> None:
     rows = CatalogExtractionAgent().extract_labeled_rows(blocks)
     assert rows[0]["title"] == "Bathroom vanity cabinet"
     assert rows[0]["model_code"] == "SYN-FMT-001"
-    assert rows[0]["price"] == "240.00"
+    assert rows[0]["price"] == "240"
     assert rows[0]["currency"] == "USD"
     assert rows[1]["source_product_code"] == "TXT-009"
     assert rows[1]["model_code"] == "TXT-A"
-    assert rows[1]["price"] == "12.50"
+    assert rows[1]["price"] == "12.5"
     assert rows[1]["currency"] == "EUR"
     assert rows[1]["description"] == "ignore this"
 

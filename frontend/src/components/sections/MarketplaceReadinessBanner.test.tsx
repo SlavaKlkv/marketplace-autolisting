@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MarketplaceReadinessReport } from '../../api/marketplace';
@@ -113,5 +113,24 @@ describe('MarketplaceReadinessBanner', () => {
       expect(screen.queryByRole('status')).toBeNull();
       unmount();
     }
+  });
+
+  it('сообщает о скрытии баннера по таймеру и по крестику, чтобы отчёт не показывали повторно', () => {
+    const onDismiss = vi.fn();
+    renderWithProviders(
+      <MarketplaceReadinessBanner report={blockedWithUnique} onDismiss={onDismiss} />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(STATUS_BANNER_SHORT_MS);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    onDismiss.mockClear();
+    renderWithProviders(
+      <MarketplaceReadinessBanner report={blockedWithUnique} onDismiss={onDismiss} />,
+    );
+    fireEvent.click(screen.getAllByRole('button').at(-1)!);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

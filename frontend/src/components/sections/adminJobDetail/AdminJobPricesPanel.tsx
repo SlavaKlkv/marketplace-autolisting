@@ -5,6 +5,7 @@ import type { AdminPrice } from '../../../api/client';
 import { ListPagination } from '../../ListPagination';
 import { useListPagination } from '../../../hooks/useListPagination';
 import { PRICES_PER_PAGE } from './formatHelpers';
+import { formatMoneyAmount } from '../../../utils/moneyAmount';
 
 interface AdminJobPricesPanelProps {
   prices: AdminPrice[];
@@ -35,7 +36,8 @@ export function AdminJobPricesPanel({ prices, jobId }: AdminJobPricesPanelProps)
             {pricesPagination.pageItems.map((price) => (
               <Group key={price.id} justify="space-between" align="center" wrap="wrap" gap="xs">
                 <Text size="sm" fw={500}>
-                  {price.amount ?? '—'} {price.currency_code ?? ''}
+                  {price.amount ? formatMoneyAmount(price.amount, price.currency_code) : '—'}
+                  {price.currency_code ? ` ${price.currency_code}` : ''}
                 </Text>
                 <Badge color={price.scope_confirmed ? 'teal' : 'yellow'} variant="light" size="xs">
                   {price.scope_confirmed ? t('adminScopeConfirmed') : t('adminScopeUnconfirmed')}

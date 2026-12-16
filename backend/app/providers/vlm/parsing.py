@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.domain.normalization import format_money_amount, normalize_currency, parse_decimal_amount
 from app.providers.openrouter import _extract_json_object
 
 _VLM_PRODUCT_FIELDS: tuple[str, ...] = (
@@ -262,18 +262,20 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
 
 def _normalize_price_currency(item: dict[str, Any]) -> None:
     """Нормализует price/currency и убирает валюту без валидной цены."""
-    if "price" in item:
-        amount = parse_decimal_amount(item["price"])
-        if amount is None or amount <= 0:
-            item.pop("price", None)
-        else:
-            item["price"] = format(amount, "f")
+    currency: str | None = None
     if "currency" in item:
         curr = normalize_currency(item["currency"])
         if curr is None:
             item.pop("currency", None)
         else:
             item["currency"] = curr
+            currency = curr
+    if "price" in item:
+        amount = parse_decimal_amount(item["price"])
+        if amount is None or amount <= 0:
+            item.pop("price", None)
+        else:
+            item["price"] = format_money_amount(amount, currency)
     # Если валюта без цены — не держим пустую цену с валютой, но если есть цена без валюты — оставляем
     if "currency" in item and "price" not in item:
         item.pop("currency", None)

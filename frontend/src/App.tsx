@@ -124,6 +124,7 @@ function resolveRouteFromPath(pathname: string): AppRoute {
 function ShellContent() {
   const { t, i18n } = useTranslation();
   useEscapeBlur();
+  const headerRef = useRef<HTMLElement | null>(null);
   const [route, setRoute] = useState<AppRoute>(() =>
     resolveRouteFromPath(window.location.pathname),
   );
@@ -132,7 +133,6 @@ function ShellContent() {
     jobId: string;
     seq: number;
   } | null>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -163,6 +163,29 @@ function ShellContent() {
   };
 
   useEffect(() => {
+    // Высота sticky-шапки нужна CSS для scroll-padding-top/scroll-margin-top,
+    // а в Telegram — для отступа плавающих баннеров/линз, поэтому меряем, а не хардкодим.
+    const header = headerRef.current;
+    if (!header) {
+      return;
+    }
+    const root = document.documentElement;
+    const update = () => {
+      const height = Math.round(header.getBoundingClientRect().height);
+      root.style.setProperty('--mp-shell-header-h', `${height}px`);
+      root.style.setProperty('--mp-tg-header-h', `${height}px`);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const tg = getTelegramContext();
     if (tg.languageCode && ['ru', 'en', 'zh-CN'].includes(tg.languageCode)) {
       void i18n.changeLanguage(tg.languageCode);
@@ -181,27 +204,6 @@ function ShellContent() {
   const handleLocaleChange = (value: string) => {
     void i18n.changeLanguage(value);
   };
-
-  useEffect(() => {
-    // В fullscreen шапка встаёт на строку плавающих кнопок Telegram: выставляем
-    // её реальную высоту в CSS-переменную, чтобы баннеры/линзы не прятались под неё.
-    const header = headerRef.current;
-    if (!header) {
-      return undefined;
-    }
-    const syncHeaderHeight = () => {
-      const height = Math.round(header.getBoundingClientRect().height);
-      document.documentElement.style.setProperty('--mp-tg-header-h', `${height}px`);
-    };
-    syncHeaderHeight();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', syncHeaderHeight);
-      return () => window.removeEventListener('resize', syncHeaderHeight);
-    }
-    const observer = new ResizeObserver(syncHeaderHeight);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <Container className="mp-shell-container" size="lg" pb="md">

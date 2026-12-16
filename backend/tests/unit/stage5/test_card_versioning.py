@@ -153,14 +153,14 @@ def test_edit_price_category_media_attributes_and_locale(
         locale_edits={"en": {"title": "Edited EN", "description": "Edited desc"}},
     )
     new = result.card
-    assert new.payload["price"] == {"amount": "999.90", "currency": "USD"}
+    assert new.payload["price"] == {"amount": "999.9", "currency": "USD"}
     assert new.payload["fields"]["attributes"]["color"] == "белый"
     assert new.payload["field_origins"]["attributes.color"] == "USER_INPUT"
     assert (new.category_code, new.category_path) == ("MANUAL", "Вручную")
     assert new.payload["media"] == {"primary": "m1", "excluded": ["m2"]}
     en = next(row for row in cv.list_locales(session, new) if row.locale == "en")
     assert (en.title, en.fields["user_edited"]) == ("Edited EN", True)
-    assert en.fields["price_display"]["original"] == {"amount": "999.90", "currency": "USD"}
+    assert en.fields["price_display"]["original"] == {"amount": "999.9", "currency": "USD"}
 
 
 def test_fx_change_creates_new_pending_version(
