@@ -62,7 +62,7 @@ export function MiniAppPage({
   };
 
   const workspace = useJobWorkspace();
-  const upload = useFileUpload();
+  const upload = useFileUpload(limits);
   const market = useMarketplacePublishing(workspace.jobId, isActive);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);

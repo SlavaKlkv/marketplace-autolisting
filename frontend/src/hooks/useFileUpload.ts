@@ -7,10 +7,12 @@ import {
   createJob,
   createUploadSession,
   uploadFileForSession,
+  type SystemLimits,
 } from '../api/client';
 import { resolveSourceContentType } from '../utils/sourceFormats';
+import { maxFileSizeBytes, maxTaskSizeBytes, totalFilesSize } from '../utils/uploadLimits';
 
-export function useFileUpload() {
+export function useFileUpload(limits?: SystemLimits) {
   const { t } = useTranslation();
   const [files, setFiles] = useState<File[]>([]);
   const [instructions, setInstructions] = useState('');
@@ -22,6 +24,29 @@ export function useFileUpload() {
   ) => {
     if (files.length === 0) {
       throw new Error(t('uploadSelectFiles'));
+    }
+    if (limits) {
+      const maxFile = maxFileSizeBytes(limits);
+      const overFile = files.find((file) => file.size > maxFile);
+      if (overFile) {
+        throw new Error(
+          t('uploadTooLargeFileNotice', {
+            name: overFile.name,
+            size: `${(overFile.size / (1024 * 1024)).toFixed(1)} МБ`,
+            maxFileSize: limits.max_file_size_mib,
+          }),
+        );
+      }
+      const total = totalFilesSize(files);
+      const maxTask = maxTaskSizeBytes(limits);
+      if (total > maxTask) {
+        throw new Error(
+          t('uploadTooLargeTotalNotice', {
+            total: `${(total / (1024 * 1024 * 1024)).toFixed(2)} ГБ`,
+            maxTaskSize: `${limits.max_task_size_gib} ГБ`,
+          }),
+        );
+      }
     }
     setBusy(true);
     let jobId = options?.existingJobId?.trim() || '';

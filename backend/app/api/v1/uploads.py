@@ -88,7 +88,7 @@ def create_upload_session(
 ) -> UploadSessionResponse:
     """Создаёт pre-signed PUT / multipart session в quarantine prefix."""
     job = get_processing_job_or_404(session, body.job_id)
-    ensure_job_accepts_upload(session, job, settings)
+    ensure_job_accepts_upload(session, job, settings, additional_bytes=body.size_bytes)
 
     # Allowlist по расширению до S3 — как проверка формата фото до записи в storage.
     _, resolved_mime = resolve_upload_mime(filename=body.filename, declared_mime=body.content_type)

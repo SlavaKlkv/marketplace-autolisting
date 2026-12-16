@@ -176,6 +176,56 @@ test('неподдерживаемые файлы отмечаются сраз�
   await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
 });
 
+test('файл сверх лимита на файл не добавляется, а клик по имени показывает уведомление', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Свой набор моков с уменьшенным лимитом на файл (1 МБ) вместо лимитов из beforeEach.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await mockCoreApi(page, { limits: { max_file_size_mib: 1 } });
+  // Перезагрузка нужна: beforeEach уже открыл страницу со старыми лимитами.
+  await page.goto('/');
+  await page.reload();
+
+  await page.locator('input[type="file"]').setInputFiles([
+    {
+      name: 'too-big.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.alloc(2 * 1024 * 1024, 1),
+    },
+  ]);
+
+  const warning = page.getByRole('alert');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('too-big.pdf');
+  await expect(warning).toContainText('больше лимита 1 МБ на файл');
+  await expect(page.getByText('Каталог или прайс-лист (1)')).toHaveCount(0);
+
+  await warning.getByRole('button', { name: 'too-big.pdf' }).click();
+  await expect(page.getByRole('alert')).toContainText('больше лимита 1 МБ на файл');
+  await expect(page.getByRole('alert')).toContainText('Уберите файл из списка');
+
+  // Даём баннеру доехать из анимации появления, чтобы скриншот был стабильным.
+  await page.waitForTimeout(300);
+  await page.screenshot({
+    path: testInfo.outputPath('upload-size-limit-desktop.png'),
+    fullPage: true,
+  });
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(200);
+  await page.screenshot({
+    path: testInfo.outputPath('upload-size-limit-desktop-dark.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  await page.screenshot({
+    path: testInfo.outputPath('upload-size-limit-mobile-dark.png'),
+    fullPage: true,
+  });
+});
+
 test('повтор того же файла не добавляет дубль и показывает предупреждение', async ({
   page,
 }, testInfo) => {
