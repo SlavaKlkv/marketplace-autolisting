@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next';
 
 import type { CardDetail } from '../../../api/client';
 import { formatAttributeLabel, type CardDraft } from '../productCardDraft';
-import { readCategorySuggestions } from './categorySuggestions';
+import { readCategorySuggestions, type LocalizedCategorySuggestions } from './categorySuggestions';
 import { CategorySuggestionsToggle } from './CategorySuggestionsToggle';
 import { renderFieldLabel } from './fieldOriginLabel';
 
 interface ProductCardSpecsFieldsProps {
   cardDetail: CardDetail;
+  /** Локализованные пути вариантов категории для активной локали карточки. */
+  localizedCategorySuggestions?: LocalizedCategorySuggestions | null;
   draft: CardDraft;
   setDraft: React.Dispatch<React.SetStateAction<CardDraft>>;
   busy: boolean;
@@ -25,6 +27,7 @@ interface ProductCardSpecsFieldsProps {
 
 export function ProductCardSpecsFields({
   cardDetail,
+  localizedCategorySuggestions,
   draft,
   setDraft,
   busy,
@@ -60,7 +63,7 @@ export function ProductCardSpecsFields({
             }}
           />
           <CategorySuggestionsToggle
-            suggestions={readCategorySuggestions(cardDetail.payload)}
+            suggestions={readCategorySuggestions(cardDetail.payload, localizedCategorySuggestions)}
             selectedPath={draft.category}
             busy={busy}
             onSelect={(path, origin) => onCategorySuggestionSelect(path, origin)}

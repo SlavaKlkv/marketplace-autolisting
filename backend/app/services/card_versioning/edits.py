@@ -179,10 +179,12 @@ def _apply_price_and_category(
         )
     if category is not None:
         prev_category = _normalize_category_value(state.payload.get("category"))
-        next_category = {
+        next_category: dict[str, Any] = {
             "code": str(category["code"]),
             "path": str(category.get("path") or category["code"]),
         }
+        if isinstance(category.get("suggestions"), list):
+            next_category["suggestions"] = category["suggestions"]
         state.payload["category"] = next_category
         _apply_origin_with_baseline(
             state.origins,
@@ -250,6 +252,39 @@ def _apply_locale_attribute_edits(
             item_fields.pop("attributes", None)
 
 
+def _category_suggestion_entries(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Словари-варианты категории из `payload.category.suggestions`."""
+    category = payload.get("category")
+    if not isinstance(category, dict):
+        return []
+    raw = category.get("suggestions")
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [item for item in raw if isinstance(item, dict)]
+
+
+def _apply_locale_category_suggestions(
+    item_fields: dict[str, Any],
+    pending: dict[str, Any],
+    *,
+    item_locale: str,
+    source_locale_for_edits: str | None,
+    payload: dict[str, Any],
+) -> None:
+    """Сбрасывает кеш переведённых вариантов категории и ставит для них pending-переводы."""
+    item_fields.pop("category_suggestions", None)
+    for key in list(pending):
+        if key.startswith("category_suggestion:"):
+            pending.pop(key, None)
+    for idx, item in enumerate(_category_suggestion_entries(payload)):
+        path = str(item.get("path") or "").strip()
+        if not path:
+            continue
+        src_loc = source_locale_for_edits or detect_language(path)
+        if src_loc and item_locale != src_loc:
+            pending[f"category_suggestion:{idx}"] = {"text": path, "source_locale": src_loc}
+
+
 def _apply_locale_price_category(
     item_fields: dict[str, Any],
     pending: dict[str, Any],
@@ -276,6 +311,13 @@ def _apply_locale_price_category(
             pending.pop("category_path", None)
     else:
         pending.pop("category_path", None)
+    _apply_locale_category_suggestions(
+        item_fields,
+        pending,
+        item_locale=item_locale,
+        source_locale_for_edits=source_locale_for_edits,
+        payload=payload,
+    )
 
 
 def _update_locale_item(
