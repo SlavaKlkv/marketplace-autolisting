@@ -42,6 +42,16 @@ export const cardSourcesKeys = {
     en: 'sheet "{{sheet}}"',
     'zh-CN': '工作表「{{sheet}}」',
   },
+  cardSourcePdfMobileHint: {
+    ru: 'На мобильном устройстве PDF удобнее открыть в отдельном окне или скачать.',
+    en: 'On mobile, it is easier to open the PDF in a new tab or download it.',
+    'zh-CN': '在移动设备上，建议在新窗口中打开或下载 PDF。',
+  },
+  cardSourceOpenInNewTab: {
+    ru: 'Открыть PDF в новом окне',
+    en: 'Open PDF in a new tab',
+    'zh-CN': '在新窗口中打开 PDF',
+  },
   cardSourcePreviewError: {
     ru: 'Не удалось загрузить предпросмотр исходного файла.',
     en: 'Failed to load source file preview.',
