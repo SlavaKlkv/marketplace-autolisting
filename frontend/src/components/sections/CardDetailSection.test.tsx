@@ -415,6 +415,11 @@ describe('CardDetailSection', () => {
     );
 
     expect(screen.getByText('Нажмите, чтобы выбрать фото')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Можно выбрать одно или несколько фото (JPEG, PNG, WEBP, TIFF). Карточка — 3:4',
+      ),
+    ).toBeInTheDocument();
 
     const fileInput = screen.getByLabelText('Выбрать фотографии товара', {
       selector: 'input',
