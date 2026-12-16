@@ -180,14 +180,10 @@ test('файл сверх лимита на файл не добавляется
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  // beforeEach уже открыл страницу с обычными лимитами — подменяем ответ и перезагружаем.
-  // Playwright применяет маршруты от последнего к первому.
-  await page.route('**/api/v1/meta', async (route) => {
-    const current = await route.fetch();
-    const payload = await current.json();
-    payload.limits.max_file_size_mib = 1;
-    await route.fulfill({ response: current, json: payload });
-  });
+  // Свой набор моков с уменьшенным лимитом на файл (1 МБ) вместо лимитов из beforeEach.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await mockCoreApi(page, { limits: { max_file_size_mib: 1 } });
+  // Перезагрузка нужна: beforeEach уже открыл страницу со старыми лимитами.
   await page.goto('/');
   await page.reload();
 
