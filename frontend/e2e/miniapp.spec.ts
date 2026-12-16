@@ -297,3 +297,74 @@ test('на сенсорном экране поля ввода не вызыва
   }
   await context.close();
 });
+
+test('в полноэкранном Telegram шапка не перекрывает контент на всех экранах', async ({
+  page,
+}, testInfo) => {
+  // Эмуляция Telegram fullscreen (Bot API 8.0+): сверху плавают кнопки «Закрыть/⌄/⋯»,
+  // снизу — системный индикатор. Инсеты складываются: safe area + content safe area.
+  // Init script обязан стоять ДО page.goto, иначе SDK ещё не знает про fullscreen.
+  await page.addInitScript(() => {
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'query_id=fake&user=%7B%22id%22%3A7687963688%7D&hash=fake',
+        initDataUnsafe: { user: { id: 7687963688, language_code: 'ru' } },
+        isFullscreen: true,
+        safeAreaInset: { top: 62, bottom: 34, left: 0, right: 0 },
+        contentSafeAreaInset: { top: 52, bottom: 0, left: 0, right: 0 },
+        ready() {},
+        expand() {},
+        requestFullscreen() {},
+        isVersionAtLeast() {
+          return true;
+        },
+        onEvent() {},
+      },
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // В оффлайновом CI внешний SDK Telegram не нужен: подставляем заглушку,
+  // иначе реальный telegram-web-app.js перезапишет window.Telegram из init script.
+  await page.route('https://telegram.org/**', (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }),
+  );
+  await page.goto('/');
+  await expect(page.locator('.mp-step-chip').first()).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-tg-fullscreen', 'true');
+
+  // Шапка целиком ниже плавающих кнопок Telegram (62 + 52 = 114px), а не только по тексту.
+  const headerTop = await page.locator('.mp-shell-header').evaluate((el) => {
+    const item = el.querySelector('.mp-shell-brand') ?? el;
+    return Math.round(item.getBoundingClientRect().top);
+  });
+  expect(headerTop).toBeGreaterThanOrEqual(114);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-home.png') });
+
+  // Список карточек: sticky-шапка компактная (без 100+px отступа под плавающие кнопки),
+  // поэтому не перекрывает содержимое списка.
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  const reviewHeader = await page.locator('.mp-shell-header').boundingBox();
+  expect(reviewHeader?.height ?? 0).toBeLessThan(160);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-review.png') });
+
+  // Карточка товара: при прокрутке шапка остаётся компактной и не наезжает на верх карточки.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /E2E Товар/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Название', exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  const cardHeader = await page.locator('.mp-shell-header').boundingBox();
+  expect(cardHeader?.height ?? 0).toBeLessThan(160);
+  const cardSurfaceTop = await page
+    .locator('.mp-card-detail')
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(cardSurfaceTop).toBeGreaterThanOrEqual((cardHeader?.height ?? 0) - 2);
+
+  // Sticky-панель модерации не упирается в системный индикатор Telegram (34px).
+  const reviewBar = await page.locator('.mp-card-review-bar').boundingBox();
+  expect(reviewBar && reviewBar.y + reviewBar.height).toBeLessThanOrEqual(844 - 34);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-card.png') });
+});
