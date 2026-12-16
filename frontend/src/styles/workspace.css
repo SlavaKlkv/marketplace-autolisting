@@ -134,7 +134,9 @@
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
+    /* Скролл-цепочка доходит до страницы: после конца панели колесо/свайп продолжают
+       прокручивать страницу (как в левой колонке), а не упираются в панель. */
+    overscroll-behavior-y: auto;
     scrollbar-width: thin;
     border-radius: var(--radius-lg);
   }
