@@ -138,9 +138,12 @@ export function ProductCardMainFields({
               ) : null}
             </Group>
           </Group>
-          <TextInput
+          <Textarea
             id={`card-title-${cardDetail.card_id}`}
             placeholder={titleTranslating ? t('cardLocaleTranslating') : t('titlePlaceholder')}
+            autosize
+            minRows={1}
+            maxRows={4}
             value={titleTranslating ? '' : draft.title}
             leftSection={titleTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
             disabled={titleDisabled}

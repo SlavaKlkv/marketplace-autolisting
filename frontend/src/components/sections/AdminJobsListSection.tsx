@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
 import { StatusBanner } from '../StatusBanner';
+import { TruncatedText } from '../TruncatedText';
 import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
 
 import type {
@@ -235,9 +236,9 @@ export function AdminJobsListSection({
                             ) : null}
                           </Group>
                           {job.error_summary ? (
-                            <Text size="xs" c="red" lineClamp={2}>
+                            <TruncatedText size="xs" c="red" lines={2}>
                               {job.error_summary}
-                            </Text>
+                            </TruncatedText>
                           ) : null}
                         </Stack>
                       </Stack>

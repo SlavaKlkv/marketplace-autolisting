@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { applyBulkCards, previewBulkCards, type BulkPreviewResult } from '../../api/hardening';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { StatusBanner } from '../StatusBanner';
+import { TruncatedText } from '../TruncatedText';
 
 const CURRENCY_OPTIONS = ['USD', 'EUR', 'RUB', 'CNY', 'GBP'];
 
@@ -230,9 +231,9 @@ export function BulkEditModal({
                       }}
                     >
                       <Group justify="space-between" mb={6} wrap="nowrap" gap="xs">
-                        <Text size="xs" fw={600} truncate>
+                        <TruncatedText size="xs" fw={600} style={{ minWidth: 0 }}>
                           {displayTitle}
-                        </Text>
+                        </TruncatedText>
                         {hasRelevantError ? (
                           <Badge size="xs" variant="light" color="red" style={{ flexShrink: 0 }}>
                             error

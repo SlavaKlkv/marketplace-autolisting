@@ -31,6 +31,7 @@ import {
 import { ChevronIcon } from '../ChevronIcon';
 import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
 import { countSelectedCards, pageForCard } from '../../utils/cardSelection';
+import { TruncatedText } from '../TruncatedText';
 
 const CARDS_PER_PAGE = 10;
 
@@ -334,9 +335,9 @@ export function JobReviewSection({
                             />
                           </div>
                           <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                            <Text size="sm" fw={500} truncate>
+                            <TruncatedText size="sm" fw={500}>
                               {card.title ?? t('cardUntitled')}
-                            </Text>
+                            </TruncatedText>
                             <Text size="xs" c="dimmed">
                               {card.price
                                 ? `${card.price.amount} ${card.price.currency}`
