@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -105,6 +106,81 @@ def _build_web_enrichment_service(settings: Settings) -> SafeEnrichmentService |
     )
 
 
+def _collect_enrichment_targets(products: list[Product]) -> list[tuple[Product, list[str]]]:
+    """Товары с внешним ключом поиска и незаполненными обогащаемыми полями."""
+    targets: list[tuple[Product, list[str]]] = []
+    for prod in products:
+        if not has_external_lookup_key(prod):
+            continue
+        target_fields = enrichable_missing_fields(prod)
+        if target_fields:
+            targets.append((prod, target_fields))
+    return targets
+
+
+def _apply_enrichment_result(
+    session: Session,
+    *,
+    job_id: UUID,
+    document_id: UUID,
+    stage_run_id: UUID,
+    prod: Product,
+    enrichment_result: Any,
+) -> int:
+    """Сохраняет кандидаты обогащения как FieldEvidence и ambiguities; возвращает число кандидатов."""
+    candidates_added = 0
+    for item in enrichment_result.candidates:
+        field_name = str(item.get("target_field") or "").strip()
+        if not field_name or field_name.lower() in NON_ENRICHABLE_FIELDS:
+            continue
+        val = str(item.get("normalized_candidate") or item.get("raw_value") or "").strip()
+        if not val:
+            continue
+        session.add(
+            FieldEvidence(
+                processing_job_id=job_id,
+                source_document_id=document_id,
+                processing_stage_run_id=stage_run_id,
+                target_field=field_name,
+                association_status=AssociationStatus.CANDIDATE.value,
+                source_type=EvidenceSourceType.EXTERNAL_WEB.value,
+                raw_value=str(item.get("raw_value") or val),
+                normalized_candidate=val,
+                source_locator=str(item.get("source_url") or "external_web"),
+                extraction_route=ExtractionRoute.DETERMINISTIC.value,
+            )
+        )
+        _append_ambiguity(
+            prod,
+            {
+                "category": "term_ambiguity",
+                "field": field_name,
+                "question": f"Найдено в сети значение для '{field_name}': {val}. Подтвердить?",
+                "severity": SEVERITY_ADVISORY,
+                "options": [val],
+                "default_choice": val,
+            },
+        )
+        candidates_added += 1
+    return candidates_added
+
+
+def _finish_enrichment_skipped(
+    session: Session,
+    *,
+    summary: WebEnrichmentSummary,
+    stage_run: Any,
+    reason: str,
+    commit_progress: bool,
+    checkpoint: dict[str, Any] | None = None,
+) -> WebEnrichmentSummary:
+    """Завершает стадию web_enrichment как SKIPPED."""
+    summary.skipped_reason = reason
+    finish_stage(stage_run, status=StageRunStatus.SKIPPED, checkpoint=checkpoint or {"reason": reason})
+    commit_if_enabled(session, commit_progress)
+    return summary
+
+
 def run_web_enrichment_for_job(
     session: Session,
     settings: Settings,
@@ -123,38 +199,35 @@ def run_web_enrichment_for_job(
         session, job_id=job.id, document_id=document_id, stage_name="web_enrichment", input_fp=input_fp
     )
     if not search_enabled:
-        summary.skipped_reason = "external_search_disabled"
-        finish_stage(stage_run, status=StageRunStatus.SKIPPED, checkpoint={"reason": summary.skipped_reason})
-        commit_if_enabled(session, commit_progress)
-        return summary
-
+        return _finish_enrichment_skipped(
+            session,
+            summary=summary,
+            stage_run=stage_run,
+            reason="external_search_disabled",
+            commit_progress=commit_progress,
+        )
     service = _build_web_enrichment_service(settings)
     if service is None:
-        summary.skipped_reason = "search_provider_unconfigured"
-        finish_stage(stage_run, status=StageRunStatus.SKIPPED, checkpoint={"reason": summary.skipped_reason})
-        commit_if_enabled(session, commit_progress)
-        return summary
+        return _finish_enrichment_skipped(
+            session,
+            summary=summary,
+            stage_run=stage_run,
+            reason="search_provider_unconfigured",
+            commit_progress=commit_progress,
+        )
 
     products = list(session.execute(select(Product).where(Product.processing_job_id == job.id)).scalars())
-    eligible_targets: list[tuple[Product, list[str]]] = []
-    for prod in products:
-        if not has_external_lookup_key(prod):
-            continue
-        target_fields = enrichable_missing_fields(prod)
-        if not target_fields:
-            continue
-        eligible_targets.append((prod, target_fields))
-
+    eligible_targets = _collect_enrichment_targets(products)
     summary.eligible = len(eligible_targets)
     if not eligible_targets:
-        summary.skipped_reason = "no_eligible_products"
-        finish_stage(
-            stage_run,
-            status=StageRunStatus.SKIPPED,
-            checkpoint={"reason": summary.skipped_reason, "eligible": 0},
+        return _finish_enrichment_skipped(
+            session,
+            summary=summary,
+            stage_run=stage_run,
+            reason="no_eligible_products",
+            commit_progress=commit_progress,
+            checkpoint={"reason": "no_eligible_products", "eligible": 0},
         )
-        commit_if_enabled(session, commit_progress)
-        return summary
 
     job.workflow_status = WorkflowStatus.WEB_ENRICHMENT.value
     commit_if_enabled(session, commit_progress)
@@ -173,43 +246,15 @@ def run_web_enrichment_for_job(
         except (httpx.HTTPError, ValueError, RuntimeError) as exc:
             logger.warning("web_enrichment_product_failed", product_id=str(prod.id), error=str(exc))
             continue
-
-        product_candidates = 0
-        for item in enrichment_result.candidates:
-            field_name = str(item.get("target_field") or "").strip()
-            if not field_name or field_name.lower() in NON_ENRICHABLE_FIELDS:
-                continue
-            val = str(item.get("normalized_candidate") or item.get("raw_value") or "").strip()
-            if not val:
-                continue
-            session.add(
-                FieldEvidence(
-                    processing_job_id=job.id,
-                    source_document_id=document_id,
-                    processing_stage_run_id=stage_run.id,
-                    target_field=field_name,
-                    association_status=AssociationStatus.CANDIDATE.value,
-                    source_type=EvidenceSourceType.EXTERNAL_WEB.value,
-                    raw_value=str(item.get("raw_value") or val),
-                    normalized_candidate=val,
-                    source_locator=str(item.get("source_url") or "external_web"),
-                    extraction_route=ExtractionRoute.DETERMINISTIC.value,
-                )
-            )
-            _append_ambiguity(
-                prod,
-                {
-                    "category": "term_ambiguity",
-                    "field": field_name,
-                    "question": f"Найдено в сети значение для '{field_name}': {val}. Подтвердить?",
-                    "severity": SEVERITY_ADVISORY,
-                    "options": [val],
-                    "default_choice": val,
-                },
-            )
-            product_candidates += 1
-            summary.candidates += 1
-
+        product_candidates = _apply_enrichment_result(
+            session,
+            job_id=job.id,
+            document_id=document_id,
+            stage_run_id=stage_run.id,
+            prod=prod,
+            enrichment_result=enrichment_result,
+        )
+        summary.candidates += product_candidates
         if product_candidates:
             summary.enriched += 1
         stage_run.checkpoint = {

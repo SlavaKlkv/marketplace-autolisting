@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -167,6 +168,223 @@ def _close_expired_jobs(session: Session, *, now: datetime) -> int:
     return closed
 
 
+def _fail_running_runs(runs: list[ProcessingStageRun], *, error_code: str, vlm_incomplete: bool) -> None:
+    """Помечает RUNNING-раны FAILED с кодом ошибки (и флагом незавершённого VLM)."""
+    for run in runs:
+        if run.status == StageRunStatus.RUNNING.value:
+            run.status = StageRunStatus.FAILED.value
+            run.finished_at = datetime.now(UTC)
+            run.error_code = error_code
+            if vlm_incomplete:
+                run.checkpoint = {**(run.checkpoint or {}), "vlm_incomplete": True}
+
+
+def _try_finish_structured_round1(
+    session: Session,
+    *,
+    job: ProcessingJob,
+    document: SourceDocument,
+    runs: list[ProcessingStageRun],
+    round_number: int,
+) -> bool:
+    """Для round 1: если структурирование уже успешно и нет активных стадий — закрыть документ."""
+    if round_number != 1:
+        return False
+    structuring_done = any(
+        run.stage_name == "product_structuring" and run.status == StageRunStatus.SUCCEEDED.value for run in runs
+    )
+    active_statuses = {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value}
+    stage_busy = any(run.status in active_statuses for run in runs)
+    if not (structuring_done and not stage_busy):
+        return False
+    _finish_document(session, job_id=job.id, document_id=document.id, failed=False, round_number=round_number)
+    return True
+
+
+def _requeue_lost_document(
+    session: Session,
+    *,
+    job: ProcessingJob,
+    document: SourceDocument,
+    runs: list[ProcessingStageRun],
+    round_number: int,
+    doc_id: str,
+    attempts: int,
+    recovery_queued: set[str],
+    recovery_attempts: dict[str, Any],
+) -> None:
+    """Перезапускает осиротевший документ после потери воркера."""
+    _fail_running_runs(runs, error_code="WORKER_LOST", vlm_incomplete=True)
+    enqueue_outbox_event(
+        session,
+        event_type="document.retry_processing",
+        idempotency_key=f"document.recover:{job.id}:{document.id}:{round_number}:{attempts + 1}",
+        payload={
+            "processing_job_id": str(job.id),
+            "source_document_id": doc_id,
+            "storage_key": document.storage_key,
+            "round_number": round_number,
+        },
+        processing_job_id=job.id,
+    )
+    recovery_queued.add(doc_id)
+    recovery_attempts[f"{round_number}:{doc_id}"] = attempts + 1
+
+
+def _reconcile_job_documents(
+    session: Session,
+    *,
+    job: ProcessingJob,
+    documents: list[SourceDocument],
+    runs_by_job_doc: dict[tuple[UUID, UUID], list[ProcessingStageRun]],
+    cutoff: datetime,
+    round_number: int,
+    done: set[str],
+    targets: set[str],
+    recovery_queued: set[str],
+    recovery_attempts: dict[str, Any],
+) -> tuple[int, int]:
+    """Проходит по документам задачи: закрывает завершённые и перезапускает зависшие.
+
+    Возвращает `(completed, queued)`.
+    """
+    completed = 0
+    queued = 0
+    for document in documents:
+        doc_id = str(document.id)
+        if doc_id in done or (round_number > 1 and doc_id not in targets):
+            continue
+        runs = runs_by_job_doc.get((job.id, document.id), [])
+        latest_at = max((run.updated_at for run in runs), default=document.created_at)
+        if latest_at is not None and latest_at.tzinfo is None:
+            latest_at = latest_at.replace(tzinfo=UTC)
+        if _try_finish_structured_round1(session, job=job, document=document, runs=runs, round_number=round_number):
+            recovery_queued.discard(doc_id)
+            completed += 1
+            continue
+        if document.scan_status != "CLEAN" or latest_at is None or latest_at > cutoff:
+            continue
+        attempts = int(recovery_attempts.get(f"{round_number}:{doc_id}") or 0)
+        if doc_id in recovery_queued and attempts >= 2:
+            _finish_document(session, job_id=job.id, document_id=document.id, failed=True, round_number=round_number)
+            recovery_queued.discard(doc_id)
+            completed += 1
+            continue
+        _requeue_lost_document(
+            session,
+            job=job,
+            document=document,
+            runs=runs,
+            round_number=round_number,
+            doc_id=doc_id,
+            attempts=attempts,
+            recovery_queued=recovery_queued,
+            recovery_attempts=recovery_attempts,
+        )
+        queued += 1
+    return completed, queued
+
+
+def _persist_recovery_state(
+    session: Session,
+    job: ProcessingJob,
+    *,
+    round_number: int,
+    recovery_queued: set[str],
+    recovery_attempts: dict[str, Any],
+) -> None:
+    """Сохраняет recovery_queued/recovery_attempts в snapshot задачи (если раунд не сменился)."""
+    if not recovery_queued:
+        return
+    refreshed = session.get(ProcessingJob, job.id)
+    if refreshed is None:
+        return
+    current = dict(refreshed.settings_snapshot or {})
+    if int(current.get("file_round") or 1) != round_number:
+        return
+    current["recovery_queued"] = sorted(recovery_queued)
+    current["recovery_attempts"] = recovery_attempts
+    refreshed.settings_snapshot = current
+    session.commit()
+
+
+def _handle_missing_uploads(
+    session: Session,
+    *,
+    job: ProcessingJob,
+    documents: list[SourceDocument],
+    round_number: int,
+) -> None:
+    """Закрывает задачу, если часть ожидаемых файлов так и не была загружена."""
+    current = dict(job.settings_snapshot or {})
+    finished = set(current.get("finished_documents") or []) | set(current.get("round_done_documents") or [])
+    expected = int(current.get("expected_files") or 1)
+    # Ждём не «возраст задачи», а паузу после последнего принятого файла:
+    # иначе при expected=5 и 4 загруженных зависание тянется десятки минут.
+    last_doc_at = max((document.created_at for document in documents), default=None)
+    if last_doc_at is not None and last_doc_at.tzinfo is None:
+        last_doc_at = last_doc_at.replace(tzinfo=UTC)
+    missing_grace_cutoff = datetime.now(UTC) - timedelta(minutes=MISSING_UPLOAD_GRACE_MINUTES)
+    if not (
+        round_number == 1
+        and job.workflow_status == WorkflowStatus.PROCESSING.value
+        and last_doc_at is not None
+        and last_doc_at <= missing_grace_cutoff
+        and len(documents) < expected
+        and len(finished) == len(documents)
+    ):
+        return
+    current["missing_uploads"] = expected - len(documents)
+    current["expected_files"] = len(documents)
+    current["uploads_complete"] = True
+    job.settings_snapshot = current
+    if documents:
+        job.workflow_status = WorkflowStatus.MATCHING.value
+        enqueue_job_finalize_products(session, job)
+    else:
+        job.workflow_status = WorkflowStatus.FAILED.value
+        job.processing_outcome = ProcessingOutcome.FAILED.value
+        job.error_summary = "Не удалось получить ни одного файла."
+    session.commit()
+
+
+def _finalize_stalled_generations(session: Session) -> int:
+    """Закрывает задачи генерации, которые давно не подавали признаков прогресса."""
+    stale_gen_cutoff = datetime.now(UTC) - timedelta(minutes=STALE_GENERATION_MINUTES)
+    stalled_jobs = list(
+        session.execute(
+            select(ProcessingJob).where(
+                ProcessingJob.workflow_status.in_(
+                    [
+                        WorkflowStatus.GENERATING_CARDS.value,
+                        WorkflowStatus.MATCHING.value,
+                    ]
+                )
+            )
+        ).scalars()
+    )
+    stalled_runs = _stage_runs_by_job(session, [job.id for job in stalled_jobs])
+    completed = 0
+    for stalled_job in stalled_jobs:
+        runs = stalled_runs.get(stalled_job.id, [])
+        timestamps = [stalled_job.updated_at] + [r.updated_at for r in runs if r.updated_at is not None]
+        latest_activity = max(
+            (ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts for ts in timestamps if ts is not None),
+            default=None,
+        )
+        if latest_activity is None or latest_activity > stale_gen_cutoff:
+            continue
+        _fail_running_runs(runs, error_code="STALLED_NO_PROGRESS", vlm_incomplete=False)
+        _finalize_interrupted_job(
+            session,
+            job=stalled_job,
+            reason_code="STALLED_NO_PROGRESS",
+            reason_message="Генерация остановилась без прогресса; готовые карточки переведены на проверку.",
+        )
+        completed += 1
+    return completed
+
+
 def run_reconcile_stale_stage_runs() -> dict[str, str | int]:
     """Возобновляет осиротевшие документы после потери worker, сохраняя чекпоинты."""
     get_settings()
@@ -203,133 +421,27 @@ def run_reconcile_stale_stage_runs() -> dict[str, str | int]:
             documents = documents_by_job.get(job.id, [])
             recovery_queued = set(snapshot.get("recovery_queued") or [])
             recovery_attempts = dict(snapshot.get("recovery_attempts") or {})
-            for document in documents:
-                doc_id = str(document.id)
-                if doc_id in done or (round_number > 1 and doc_id not in targets):
-                    continue
-                runs = runs_by_job_doc.get((job.id, document.id), [])
-                latest_at = max((run.updated_at for run in runs), default=document.created_at)
-                if latest_at is not None and latest_at.tzinfo is None:
-                    latest_at = latest_at.replace(tzinfo=UTC)
-                structuring_done = any(
-                    run.stage_name == "product_structuring" and run.status == StageRunStatus.SUCCEEDED.value
-                    for run in runs
-                )
-                active_statuses = {StageRunStatus.RUNNING.value, StageRunStatus.PAUSED.value}
-                stage_busy = any(run.status in active_statuses for run in runs)
-                if round_number == 1 and structuring_done and not stage_busy:
-                    _finish_document(
-                        session, job_id=job.id, document_id=document.id, failed=False, round_number=round_number
-                    )
-                    recovery_queued.discard(doc_id)
-                    completed += 1
-                    continue
-                if document.scan_status != "CLEAN" or latest_at is None or latest_at > cutoff:
-                    continue
-                attempt_key = f"{round_number}:{doc_id}"
-                attempts = int(recovery_attempts.get(attempt_key) or 0)
-                if doc_id in recovery_queued and attempts >= 2:
-                    _finish_document(
-                        session, job_id=job.id, document_id=document.id, failed=True, round_number=round_number
-                    )
-                    recovery_queued.discard(doc_id)
-                    completed += 1
-                    continue
-                for run in runs:
-                    if run.status == StageRunStatus.RUNNING.value:
-                        run.status = StageRunStatus.FAILED.value
-                        run.finished_at = datetime.now(UTC)
-                        run.error_code = "WORKER_LOST"
-                        run.checkpoint = {**(run.checkpoint or {}), "vlm_incomplete": True}
-                enqueue_outbox_event(
-                    session,
-                    event_type="document.retry_processing",
-                    idempotency_key=f"document.recover:{job.id}:{document.id}:{round_number}:{attempts + 1}",
-                    payload={
-                        "processing_job_id": str(job.id),
-                        "source_document_id": doc_id,
-                        "storage_key": document.storage_key,
-                        "round_number": round_number,
-                    },
-                    processing_job_id=job.id,
-                )
-                recovery_queued.add(doc_id)
-                recovery_attempts[attempt_key] = attempts + 1
-                queued += 1
-            if recovery_queued:
-                refreshed = session.get(ProcessingJob, job.id)
-                if refreshed is None:
-                    continue
-                current = dict(refreshed.settings_snapshot or {})
-                if int(current.get("file_round") or 1) != round_number:
-                    continue
-                current["recovery_queued"] = sorted(recovery_queued)
-                current["recovery_attempts"] = recovery_attempts
-                refreshed.settings_snapshot = current
-                session.commit()
-            current = dict(job.settings_snapshot or {})
-            finished = set(current.get("finished_documents") or []) | set(current.get("round_done_documents") or [])
-            expected = int(current.get("expected_files") or 1)
-            # Ждём не «возраст задачи», а паузу после последнего принятого файла:
-            # иначе при expected=5 и 4 загруженных зависание тянется десятки минут.
-            last_doc_at = max((document.created_at for document in documents), default=None)
-            if last_doc_at is not None and last_doc_at.tzinfo is None:
-                last_doc_at = last_doc_at.replace(tzinfo=UTC)
-            missing_grace_cutoff = datetime.now(UTC) - timedelta(minutes=MISSING_UPLOAD_GRACE_MINUTES)
-            if (
-                round_number == 1
-                and job.workflow_status == WorkflowStatus.PROCESSING.value
-                and last_doc_at is not None
-                and last_doc_at <= missing_grace_cutoff
-                and len(documents) < expected
-                and len(finished) == len(documents)
-            ):
-                current["missing_uploads"] = expected - len(documents)
-                current["expected_files"] = len(documents)
-                current["uploads_complete"] = True
-                job.settings_snapshot = current
-                if documents:
-                    job.workflow_status = WorkflowStatus.MATCHING.value
-                    enqueue_job_finalize_products(session, job)
-                else:
-                    job.workflow_status = WorkflowStatus.FAILED.value
-                    job.processing_outcome = ProcessingOutcome.FAILED.value
-                    job.error_summary = "Не удалось получить ни одного файла."
-                session.commit()
-
-        stale_gen_cutoff = datetime.now(UTC) - timedelta(minutes=STALE_GENERATION_MINUTES)
-        stalled_jobs = list(
-            session.execute(
-                select(ProcessingJob).where(
-                    ProcessingJob.workflow_status.in_(
-                        [
-                            WorkflowStatus.GENERATING_CARDS.value,
-                            WorkflowStatus.MATCHING.value,
-                        ]
-                    )
-                )
-            ).scalars()
-        )
-        stalled_runs = _stage_runs_by_job(session, [job.id for job in stalled_jobs])
-        for stalled_job in stalled_jobs:
-            runs = stalled_runs.get(stalled_job.id, [])
-            timestamps = [stalled_job.updated_at] + [r.updated_at for r in runs if r.updated_at is not None]
-            latest_activity = max(
-                (ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts for ts in timestamps if ts is not None),
-                default=None,
-            )
-            if latest_activity is None or latest_activity > stale_gen_cutoff:
-                continue
-            for run in runs:
-                if run.status == StageRunStatus.RUNNING.value:
-                    run.status = StageRunStatus.FAILED.value
-                    run.finished_at = datetime.now(UTC)
-                    run.error_code = "STALLED_NO_PROGRESS"
-            _finalize_interrupted_job(
+            job_completed, job_queued = _reconcile_job_documents(
                 session,
-                job=stalled_job,
-                reason_code="STALLED_NO_PROGRESS",
-                reason_message="Генерация остановилась без прогресса; готовые карточки переведены на проверку.",
+                job=job,
+                documents=documents,
+                runs_by_job_doc=runs_by_job_doc,
+                cutoff=cutoff,
+                round_number=round_number,
+                done=done,
+                targets=targets,
+                recovery_queued=recovery_queued,
+                recovery_attempts=recovery_attempts,
             )
-            completed += 1
+            completed += job_completed
+            queued += job_queued
+            _persist_recovery_state(
+                session,
+                job,
+                round_number=round_number,
+                recovery_queued=recovery_queued,
+                recovery_attempts=recovery_attempts,
+            )
+            _handle_missing_uploads(session, job=job, documents=documents, round_number=round_number)
+        completed += _finalize_stalled_generations(session)
         return {"status": "checked", "queued": queued, "completed": completed, "deadlines": closed_count}

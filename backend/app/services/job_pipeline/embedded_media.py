@@ -71,6 +71,36 @@ def _extract_page_number(locator: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def _load_variants_by_product(session: Session, product_ids: list[UUID]) -> dict[UUID, list[ProductVariant]]:
+    """Загружает варианты товаров одним запросом и группирует по product_id."""
+    variants_by_product: dict[UUID, list[ProductVariant]] = {}
+    for variant in session.execute(select(ProductVariant).where(ProductVariant.product_id.in_(product_ids))).scalars():
+        variants_by_product.setdefault(variant.product_id, []).append(variant)
+    return variants_by_product
+
+
+def _render_needed_pdf_pages(
+    content: bytes, mime_type: str, vlm_image_regions: dict[str, list[dict[str, Any]]]
+) -> dict[int, bytes]:
+    """Рендерит в JPEG только те PDF-страницы, для которых есть VLM-регионы."""
+    page_bytes_map: dict[int, bytes] = {}
+    if mime_type != "application/pdf":
+        return page_bytes_map
+    needed_pages = sorted(
+        {
+            page_no
+            for locator, regions in vlm_image_regions.items()
+            if regions and (page_no := _extract_page_number(locator)) is not None
+        }
+    )
+    if not needed_pages:
+        return page_bytes_map
+    for page_no, rendered in iter_pdf_pages_jpeg(content, page_numbers=needed_pages):
+        if rendered:
+            page_bytes_map[page_no] = rendered
+    return page_bytes_map
+
+
 def _attach_segmented_regions(
     session: Session,
     settings: Settings,
@@ -88,11 +118,7 @@ def _attach_segmented_regions(
     if not all_products:
         return 0
 
-    variants_by_product: dict[UUID, list[ProductVariant]] = {}
-    for variant in session.execute(
-        select(ProductVariant).where(ProductVariant.product_id.in_([p.id for p in all_products]))
-    ).scalars():
-        variants_by_product.setdefault(variant.product_id, []).append(variant)
+    variants_by_product = _load_variants_by_product(session, [p.id for p in all_products])
 
     # Image-документ (коллаж ракурсов): товары, распознанные из этого же файла,
     # получают его кропы, даже если в задаче есть другие товары без кодов.
@@ -105,147 +131,200 @@ def _attach_segmented_regions(
             if str((product.source_metadata_raw or {}).get("origin_image_document_id") or "") == doc_id_str
         ] or None
 
-    page_bytes_map: dict[int, bytes] = {}
-    if mime_type == "application/pdf":
-        needed_pages = sorted(
-            {
-                page_no
-                for locator, regions in vlm_image_regions.items()
-                if regions and (page_no := _extract_page_number(locator)) is not None
-            }
-        )
-        if needed_pages:
-            for page_no, rendered in iter_pdf_pages_jpeg(content, page_numbers=needed_pages):
-                if rendered:
-                    page_bytes_map[page_no] = rendered
+    page_bytes_map = _render_needed_pdf_pages(content, mime_type, vlm_image_regions)
 
     count = 0
     for locator, regions in vlm_image_regions.items():
         if not regions:
             continue
-        if mime_type == "application/pdf":
-            page_no = _extract_page_number(locator)
-            source_bytes = page_bytes_map.get(page_no) if page_no is not None else None
-        else:
-            source_bytes = content
+        source_bytes = _region_source_bytes(locator, mime_type, content, page_bytes_map)
         if not source_bytes:
             continue
 
         for region_idx, region in enumerate(regions):
-            role = str(region.get("role") or "main").strip().lower()
-            if role == "noise":
-                continue
-            box_2d = region.get("box_2d")
-            if not isinstance(box_2d, list):
-                continue
-            cropped = crop_image_region(source_bytes, box_2d)
-            if cropped is None:
-                continue
-            try:
-                fmt, image_mime = sniff_format(cropped, None)
-                meta = extract_image_metadata(cropped)
-            except AppError, ImageMetadataError, ValueError:
-                continue
-
-            digest = sha256(cropped).hexdigest()
-            key = f"media/{document.processing_job_id}/{document.id}/segmented/{digest}.{fmt.lower()}"
-            storage_service.put_object_bytes(
-                bucket=settings.s3_storage_bucket,
-                key=key,
-                data=cropped,
-                content_type=image_mime,
+            stored = _store_segmented_region(
+                region,
+                region_idx=region_idx,
+                locator=locator,
+                source_bytes=source_bytes,
+                document=document,
+                settings=settings,
+                storage_service=storage_service,
             )
-
+            if stored is None:
+                continue
+            media_args, role = stored
             match_result = match_region_to_products(
                 region, all_products, variants_by_product, preferred_product_ids=doc_product_ids
             )
-            base_meta: dict[str, Any] = {
-                "source": "VLM_SEGMENTED_CROP",
-                "locator": f"{locator}:region={region_idx}",
-                "role": role,
-                "box_2d": box_2d,
-                "confidence": region.get("confidence", 0.5),
-            }
-            if region.get("visual_summary"):
-                base_meta["visual_summary"] = region["visual_summary"]
-            if region.get("variant_hint"):
-                base_meta["variant_hint"] = region["variant_hint"]
-
             if not match_result.needs_clarification and match_result.product_ids:
-                for prod_id in match_result.product_ids:
-                    existing = session.execute(
-                        select(ProductMedia.id).where(
-                            ProductMedia.source_document_id == document.id,
-                            ProductMedia.content_sha256 == digest,
-                            ProductMedia.product_id == prod_id,
-                        )
-                    ).first()
-                    if existing is not None:
-                        continue
-                    session.add(
-                        ProductMedia(
-                            processing_job_id=document.processing_job_id,
-                            product_id=prod_id,
-                            variant_id=match_result.variant_ids.get(prod_id),
-                            source_document_id=document.id,
-                            storage_key=key,
-                            content_sha256=digest,
-                            mime_type=image_mime,
-                            width=int(meta["width"]),
-                            height=int(meta["height"]),
-                            metadata_json=dict(base_meta),
-                        )
-                    )
-                    count += 1
-                session.flush()
-            else:
-                existing = session.execute(
-                    select(ProductMedia.id).where(
-                        ProductMedia.source_document_id == document.id,
-                        ProductMedia.content_sha256 == digest,
-                        ProductMedia.product_id.is_(None),
-                    )
-                ).first()
-                if existing is not None:
-                    continue
-                media = ProductMedia(
-                    processing_job_id=document.processing_job_id,
-                    product_id=None,
-                    source_document_id=document.id,
-                    storage_key=key,
-                    content_sha256=digest,
-                    mime_type=image_mime,
-                    width=int(meta["width"]),
-                    height=int(meta["height"]),
-                    metadata_json=dict(base_meta),
-                )
-                session.add(media)
-                session.flush()
+                count += _attach_media_to_products(session, media_args, match_result)
+            elif _create_ambiguous_media(session, media_args, region, all_products):
                 count += 1
-                summary = str(region.get("visual_summary") or "").strip()
-                question_text = (
-                    f"К какому товару относится это изображение ({summary})?"
-                    if summary
-                    else "К какому товару относится это изображение из каталога?"
-                )
-                options: list[dict[str, str]] = [
-                    {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}
-                    for item in all_products
-                ]
-                options.append({"action": "skip", "label": "Не товар / пропустить"})
-                create_clarification(
-                    session,
-                    processing_job_id=document.processing_job_id,
-                    question_id=f"media-assign:{media.id}",
-                    scope_type="media",
-                    scope_entity_ids=[str(media.id)],
-                    target_field="media",
-                    reason="AMBIGUOUS_MEDIA_ASSOCIATION",
-                    question_text=question_text,
-                    is_blocking=False,
-                    answer_options=options,
-                )
     return count
+
+
+def _region_source_bytes(
+    locator: str, mime_type: str, content: bytes, page_bytes_map: dict[int, bytes]
+) -> bytes | None:
+    """Исходные байты для локатора: страница PDF или весь контент документа."""
+    if mime_type != "application/pdf":
+        return content
+    page_no = _extract_page_number(locator)
+    return page_bytes_map.get(page_no) if page_no is not None else None
+
+
+def _store_segmented_region(
+    region: dict[str, Any],
+    *,
+    region_idx: int,
+    locator: str,
+    source_bytes: bytes,
+    document: SourceDocument,
+    settings: Settings,
+    storage_service: S3StorageService,
+) -> tuple[_MediaSpec, str] | None:
+    """Обрезает регион, кладёт его в S3 и готовит `_MediaSpec`; None — регион пропускается."""
+    role = str(region.get("role") or "main").strip().lower()
+    if role == "noise":
+        return None
+    box_2d = region.get("box_2d")
+    if not isinstance(box_2d, list):
+        return None
+    cropped = crop_image_region(source_bytes, box_2d)
+    if cropped is None:
+        return None
+    try:
+        fmt, image_mime = sniff_format(cropped, None)
+        meta = extract_image_metadata(cropped)
+    except AppError, ImageMetadataError, ValueError:
+        return None
+    digest = sha256(cropped).hexdigest()
+    key = f"media/{document.processing_job_id}/{document.id}/segmented/{digest}.{fmt.lower()}"
+    storage_service.put_object_bytes(
+        bucket=settings.s3_storage_bucket,
+        key=key,
+        data=cropped,
+        content_type=image_mime,
+    )
+    base_meta: dict[str, Any] = {
+        "source": "VLM_SEGMENTED_CROP",
+        "locator": f"{locator}:region={region_idx}",
+        "role": role,
+        "box_2d": box_2d,
+        "confidence": region.get("confidence", 0.5),
+    }
+    if region.get("visual_summary"):
+        base_meta["visual_summary"] = region["visual_summary"]
+    if region.get("variant_hint"):
+        base_meta["variant_hint"] = region["variant_hint"]
+    spec = _MediaSpec(
+        document_id=document.id,
+        processing_job_id=document.processing_job_id,
+        key=key,
+        digest=digest,
+        mime_type=image_mime,
+        meta=meta,
+        base_meta=base_meta,
+    )
+    return spec, role
+
+
+@dataclass(slots=True)
+class _MediaSpec:
+    """Параметры создаваемой записи ProductMedia (общие для всех веток)."""
+
+    document_id: UUID
+    processing_job_id: UUID
+    key: str
+    digest: str
+    mime_type: str
+    meta: dict[str, Any]
+    base_meta: dict[str, Any]
+
+
+def _attach_media_to_products(session: Session, spec: _MediaSpec, match_result: Any) -> int:
+    """Создаёт ProductMedia для каждого сопоставленного товара; возвращает число новых."""
+    created = 0
+    for prod_id in match_result.product_ids:
+        existing = session.execute(
+            select(ProductMedia.id).where(
+                ProductMedia.source_document_id == spec.document_id,
+                ProductMedia.content_sha256 == spec.digest,
+                ProductMedia.product_id == prod_id,
+            )
+        ).first()
+        if existing is not None:
+            continue
+        session.add(
+            ProductMedia(
+                processing_job_id=spec.processing_job_id,
+                product_id=prod_id,
+                variant_id=match_result.variant_ids.get(prod_id),
+                source_document_id=spec.document_id,
+                storage_key=spec.key,
+                content_sha256=spec.digest,
+                mime_type=spec.mime_type,
+                width=int(spec.meta["width"]),
+                height=int(spec.meta["height"]),
+                metadata_json=dict(spec.base_meta),
+            )
+        )
+        created += 1
+    session.flush()
+    return created
+
+
+def _create_ambiguous_media(
+    session: Session, spec: _MediaSpec, region: dict[str, Any], all_products: list[Product]
+) -> bool:
+    """Создаёт непривязанную ProductMedia и уточнение пользователю; False, если уже была."""
+    existing = session.execute(
+        select(ProductMedia.id).where(
+            ProductMedia.source_document_id == spec.document_id,
+            ProductMedia.content_sha256 == spec.digest,
+            ProductMedia.product_id.is_(None),
+        )
+    ).first()
+    if existing is not None:
+        return False
+    media = ProductMedia(
+        processing_job_id=spec.processing_job_id,
+        product_id=None,
+        source_document_id=spec.document_id,
+        storage_key=spec.key,
+        content_sha256=spec.digest,
+        mime_type=spec.mime_type,
+        width=int(spec.meta["width"]),
+        height=int(spec.meta["height"]),
+        metadata_json=dict(spec.base_meta),
+    )
+    session.add(media)
+    session.flush()
+    summary = str(region.get("visual_summary") or "").strip()
+    question_text = (
+        f"К какому товару относится это изображение ({summary})?"
+        if summary
+        else "К какому товару относится это изображение из каталога?"
+    )
+    options: list[dict[str, str]] = [
+        {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}
+        for item in all_products
+    ]
+    options.append({"action": "skip", "label": "Не товар / пропустить"})
+    create_clarification(
+        session,
+        processing_job_id=spec.processing_job_id,
+        question_id=f"media-assign:{media.id}",
+        scope_type="media",
+        scope_entity_ids=[str(media.id)],
+        target_field="media",
+        reason="AMBIGUOUS_MEDIA_ASSOCIATION",
+        question_text=question_text,
+        is_blocking=False,
+        answer_options=options,
+    )
+    return True
 
 
 def attach_embedded_images(
@@ -305,65 +384,92 @@ def attach_embedded_images(
         and product.source_product_code.startswith("P")
         and product.source_product_code[1:].isdigit()
     }
-    count = 0
-    for image in iter_embedded_images(content, mime_type, settings):
-        if len(image.data) > settings.max_file_size_mib * 1024 * 1024:
-            continue
-        try:
-            fmt, image_mime = sniff_format(image.data, None)
-            if fmt not in {"JPEG", "PNG", "WEBP", "TIFF"}:
-                continue
-            meta = extract_image_metadata(image.data)
-        except AppError, ImageMetadataError, ValueError:
-            continue
-        digest = sha256(image.data).hexdigest()
-        product = by_page.get(image.page_number) if image.page_number is not None else None
-        if product is None and len(products) == 1:
-            product = products[0]
-        existing = session.execute(
-            select(ProductMedia.id).where(
-                ProductMedia.source_document_id == document.id,
-                ProductMedia.content_sha256 == digest,
-                ProductMedia.product_id == (product.id if product else None),
-            )
-        ).first()
-        if existing is not None:
-            continue
-        key = f"media/{document.processing_job_id}/{document.id}/embedded/{digest}.{fmt.lower()}"
-        storage_service.put_object_bytes(
-            bucket=settings.s3_storage_bucket,
-            key=key,
-            data=image.data,
-            content_type=image_mime,
+    count = sum(
+        1
+        for image in iter_embedded_images(content, mime_type, settings)
+        if _store_embedded_image(
+            session,
+            settings,
+            document=document,
+            image=image,
+            by_page=by_page,
+            products=products,
+            storage_service=storage_service,
         )
-        media = ProductMedia(
-            processing_job_id=document.processing_job_id,
-            product_id=product.id if product else None,
-            source_document_id=document.id,
-            storage_key=key,
-            content_sha256=digest,
-            mime_type=image_mime,
-            width=int(meta["width"]),
-            height=int(meta["height"]),
-            metadata_json={"source": "EMBEDDED_IMAGE", "locator": image.locator, "role": "product"},
-        )
-        session.add(media)
-        session.flush()
-        count += 1
-        if product is None:
-            create_clarification(
-                session,
-                processing_job_id=document.processing_job_id,
-                question_id=f"media-assign:{media.id}",
-                scope_type="media",
-                scope_entity_ids=[str(media.id)],
-                target_field="media",
-                reason="AMBIGUOUS_MEDIA_ASSOCIATION",
-                question_text="К какому товару относится это изображение из каталога?",
-                is_blocking=False,
-                answer_options=[
-                    {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}
-                    for item in products
-                ],
-            )
+    )
     return count
+
+
+def _store_embedded_image(
+    session: Session,
+    settings: Settings,
+    *,
+    document: SourceDocument,
+    image: Any,
+    by_page: dict[int, Product],
+    products: list[Product],
+    storage_service: S3StorageService,
+) -> bool:
+    """Сохраняет одно встроенное изображение и привязывает его к товару.
+
+    Возвращает True, если создана новая запись ProductMedia.
+    """
+    if len(image.data) > settings.max_file_size_mib * 1024 * 1024:
+        return False
+    try:
+        fmt, image_mime = sniff_format(image.data, None)
+        if fmt not in {"JPEG", "PNG", "WEBP", "TIFF"}:
+            return False
+        meta = extract_image_metadata(image.data)
+    except AppError, ImageMetadataError, ValueError:
+        return False
+    digest = sha256(image.data).hexdigest()
+    product = by_page.get(image.page_number) if image.page_number is not None else None
+    if product is None and len(products) == 1:
+        product = products[0]
+    existing = session.execute(
+        select(ProductMedia.id).where(
+            ProductMedia.source_document_id == document.id,
+            ProductMedia.content_sha256 == digest,
+            ProductMedia.product_id == (product.id if product else None),
+        )
+    ).first()
+    if existing is not None:
+        return False
+    key = f"media/{document.processing_job_id}/{document.id}/embedded/{digest}.{fmt.lower()}"
+    storage_service.put_object_bytes(
+        bucket=settings.s3_storage_bucket,
+        key=key,
+        data=image.data,
+        content_type=image_mime,
+    )
+    media = ProductMedia(
+        processing_job_id=document.processing_job_id,
+        product_id=product.id if product else None,
+        source_document_id=document.id,
+        storage_key=key,
+        content_sha256=digest,
+        mime_type=image_mime,
+        width=int(meta["width"]),
+        height=int(meta["height"]),
+        metadata_json={"source": "EMBEDDED_IMAGE", "locator": image.locator, "role": "product"},
+    )
+    session.add(media)
+    session.flush()
+    if product is None:
+        create_clarification(
+            session,
+            processing_job_id=document.processing_job_id,
+            question_id=f"media-assign:{media.id}",
+            scope_type="media",
+            scope_entity_ids=[str(media.id)],
+            target_field="media",
+            reason="AMBIGUOUS_MEDIA_ASSOCIATION",
+            question_text="К какому товару относится это изображение из каталога?",
+            is_blocking=False,
+            answer_options=[
+                {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}
+                for item in products
+            ],
+        )
+    return True
