@@ -11,6 +11,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
+from urllib.parse import quote
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,6 +30,13 @@ from app.services.s3 import S3StorageService
 EXPORT_SCHEMA = "mpa.export/1"
 CSV_CONTENT_TYPE = "text/csv; charset=utf-8"
 JSON_CONTENT_TYPE = "application/json; charset=utf-8"
+
+
+def _attachment_disposition(filename: str) -> str:
+    """Content-Disposition для скачивания: ASCII-имя как запасное и RFC 5987 для кириллицы."""
+    safe = filename.replace("\\", "/").rsplit("/", 1)[-1].replace('"', "") or "export"
+    ascii_name = safe.encode("ascii", "ignore").decode("ascii") or "export"
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(safe, safe='')}"
 
 
 class FxRateSnapshot(BaseModel):
@@ -105,8 +113,8 @@ class ExportStorage(Protocol):
         """Записывает объект; повторная запись того же ключа с теми же байтами безопасна."""
         ...
 
-    def download_url(self, *, key: str) -> str:
-        """Временная ссылка на скачивание."""
+    def download_url(self, *, key: str, filename: str | None = None, content_type: str | None = None) -> str:
+        """Временная ссылка на скачивание; ``filename``/``content_type`` задают attachment-ответ."""
         ...
 
 
@@ -127,9 +135,15 @@ class S3ExportStorage:
             metadata={"sha256": sha256},
         )
 
-    def download_url(self, *, key: str) -> str:
-        """Pre-signed GET-ссылка."""
-        return self._s3.presigned_get_url(bucket=self._bucket, key=key)
+    def download_url(self, *, key: str, filename: str | None = None, content_type: str | None = None) -> str:
+        """Pre-signed GET-ссылка с attachment-заголовком и именем файла."""
+        disposition = _attachment_disposition(filename) if filename else None
+        return self._s3.presigned_get_url(
+            bucket=self._bucket,
+            key=key,
+            content_disposition=disposition,
+            content_type=content_type,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,4 +346,19 @@ class ExportService:
                 http_status=500,
                 retryable=False,
             )
-        return self._storage.download_url(key=artifact.storage_key)
+        return self._storage.download_url(
+            key=artifact.storage_key,
+            filename=self.download_filename(artifact),
+            content_type=(artifact.metadata_json or {}).get("content_type"),
+        )
+
+    @staticmethod
+    def download_filename(artifact: ExportArtifact) -> str:
+        """Имя файла для скачивания: шаблон, формат и дата выпуска артефакта."""
+        stem = "-".join(
+            p
+            for p in (artifact.template_code, artifact.created_at.strftime("%Y-%m-%d") if artifact.created_at else None)
+            if p
+        )
+        extension = (artifact.format or "bin").lower()
+        return f"{stem or 'export'}.{extension}"

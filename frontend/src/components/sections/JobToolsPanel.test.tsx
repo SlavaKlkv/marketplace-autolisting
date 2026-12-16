@@ -283,4 +283,47 @@ describe('JobToolsPanel', () => {
 
     expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
   });
+
+  it('скачивает артефакт через download-ссылку, не открывая сырой JSON в новой вкладке', async () => {
+    const json = makeArtifact('a-1', 'JSON', '2026-12-13T10:00:00Z');
+    vi.mocked(client.fetchExports).mockResolvedValue([json]);
+    vi.mocked(client.getExportDownloadUrl).mockResolvedValue({
+      artifact_id: json.id,
+      format: 'JSON',
+      content_sha256: json.content_sha256,
+      download_url: 'https://s3.test/exports/job-1/x.json?sig=1',
+    });
+
+    const created: HTMLAnchorElement[] = [];
+    const originalCreateElement = document.createElement.bind(document);
+    const createElement = vi.spyOn(document, 'createElement').mockImplementation((tag, options) => {
+      const element = originalCreateElement(tag, options);
+      if (tag === 'a') {
+        created.push(element as HTMLAnchorElement);
+        vi.spyOn(element as HTMLAnchorElement, 'click').mockImplementation(() => undefined);
+      }
+      return element;
+    });
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    renderWithProviders(<JobToolsPanel jobId="job-1" isTerminal={false} busy={false} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Скачать' }));
+
+    await waitFor(() => {
+      expect(client.getExportDownloadUrl).toHaveBeenCalledWith('a-1');
+      expect(created.length).toBe(1);
+    });
+    const anchor = created[0];
+    await waitFor(() => {
+      expect(anchor.href).toBe('https://s3.test/exports/job-1/x.json?sig=1');
+      expect(anchor.download).toBe('export-default_woocommerce.json');
+    });
+    expect(anchor.click).toHaveBeenCalledTimes(1);
+    expect(anchor.isConnected).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+
+    createElement.mockRestore();
+    open.mockRestore();
+  });
 });

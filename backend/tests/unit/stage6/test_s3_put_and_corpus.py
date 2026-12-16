@@ -21,6 +21,7 @@ class _Client:
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail
         self.put: dict[str, Any] = {}
+        self.presign: dict[str, Any] = {}
 
     def put_object(self, **kwargs: Any) -> None:
         if self.fail:
@@ -28,6 +29,7 @@ class _Client:
         self.put = kwargs
 
     def generate_presigned_url(self, op: str, Params: dict[str, str], ExpiresIn: int) -> str:  # noqa: N803
+        self.presign = {"op": op, "params": Params, "expires_in": ExpiresIn}
         return f"https://signed/{op}/{Params['Key']}?ttl={ExpiresIn}"
 
 
@@ -39,6 +41,25 @@ def test_put_object_bytes_and_presign() -> None:
     assert client.put["Body"] == b"x"
     assert client.put["Metadata"] == {"sha256": "1"}
     assert service.presigned_get_url(bucket="b", key="k") == "https://signed/get_object/k?ttl=900"
+    assert client.presign["params"] == {"Bucket": "b", "Key": "k"}
+
+
+def test_presigned_get_url_signs_attachment_response_overrides() -> None:
+    """content_disposition/content_type уходят в подписанные response-оверрайды S3."""
+    client = _Client()
+    service = S3StorageService(Settings(), client=cast(Any, client))
+    service.presigned_get_url(
+        bucket="b",
+        key="exports/x.json",
+        content_disposition='attachment; filename="x.json"',
+        content_type="application/json; charset=utf-8",
+    )
+    assert client.presign["params"] == {
+        "Bucket": "b",
+        "Key": "exports/x.json",
+        "ResponseContentDisposition": 'attachment; filename="x.json"',
+        "ResponseContentType": "application/json; charset=utf-8",
+    }
 
 
 def test_put_object_bytes_percent_encodes_non_ascii_metadata() -> None:
