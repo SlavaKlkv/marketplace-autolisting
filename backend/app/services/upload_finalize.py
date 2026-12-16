@@ -19,8 +19,37 @@ from app.services.s3 import S3StorageService
 from app.services.source_formats import resolve_upload_mime
 
 
-def ensure_job_accepts_upload(session: Session, job: ProcessingJob, settings: Settings) -> None:
-    """Проверяет, что задача не отменена и не превышен лимит файлов."""
+def _task_size_bytes(settings: Settings) -> int:
+    """Суммарный лимит размера задачи в байтах."""
+    return settings.max_task_size_gib * 1024 * 1024 * 1024
+
+
+def _task_size_error(settings: Settings) -> AppError:
+    """Ошибка превышения суммарного лимита размера задачи."""
+    return AppError(
+        code=UploadErrorCode.TASK_SIZE_EXCEEDED.value,
+        message=(
+            f"Превышен суммарный лимит размера файлов в задаче ({settings.max_task_size_gib} ГБ). "
+            "Уменьшите состав загрузки."
+        ),
+        category=ErrorCategory.UPLOAD_VALIDATION,
+        http_status=413,
+        retryable=False,
+    )
+
+
+def ensure_job_accepts_upload(
+    session: Session,
+    job: ProcessingJob,
+    settings: Settings,
+    *,
+    additional_bytes: int = 0,
+) -> None:
+    """Проверяет, что задача не отменена и не превышены лимиты числа файлов и суммы размеров.
+
+    `additional_bytes` — размер нового файла: перед созданием сессии загрузки его ещё нет
+    среди SourceDocument, но суммарный лимит задачи нужно проверить заранее.
+    """
     if job.workflow_status == WorkflowStatus.CANCELLED.value:
         raise AppError(
             code="JOB_CANCELLED",
@@ -40,6 +69,11 @@ def ensure_job_accepts_upload(session: Session, job: ProcessingJob, settings: Se
             http_status=400,
             retryable=False,
         )
+    total_bytes = session.execute(
+        select(func.coalesce(func.sum(SourceDocument.size_bytes), 0)).where(SourceDocument.processing_job_id == job.id)
+    ).scalar_one()
+    if int(total_bytes or 0) + max(int(additional_bytes), 0) > _task_size_bytes(settings):
+        raise _task_size_error(settings)
 
 
 def put_bytes_to_quarantine(
@@ -52,6 +86,8 @@ def put_bytes_to_quarantine(
     content_type: str,
 ) -> tuple[str, str]:
     """Пишет байты в quarantine и возвращает (object_key, resolved_mime)."""
+    if len(data) > _task_size_bytes(settings):
+        raise _task_size_error(settings)
     _, resolved_mime = resolve_upload_mime(filename=filename, declared_mime=content_type)
     session_info = storage.create_upload_session(
         job_id=str(job_id),
@@ -161,7 +197,7 @@ def finalize_quarantine_object(
         # Повтор Telegram-отправки / HTTP retry того же содержимого — без UniqueViolation.
         return _reuse_existing_source_document(session, job, existing, scan_status=scan_status)
 
-    ensure_job_accepts_upload(session, job, settings)
+    ensure_job_accepts_upload(session, job, settings, additional_bytes=stored.size_bytes)
 
     document = SourceDocument(
         processing_job_id=job.id,

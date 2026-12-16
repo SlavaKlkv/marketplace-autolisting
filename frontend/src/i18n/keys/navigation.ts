@@ -78,6 +78,42 @@ export const navigationKeys = {
     en: 'These files are already in the list — not added again',
     'zh-CN': '以下文件已在列表中，未再次添加',
   },
+  uploadTooLargeTitle: {
+    ru: 'Эти файлы не добавлены: больше лимита {{maxFileSize}} МБ на файл',
+    en: 'These files were not added: over the {{maxFileSize}} MiB per-file limit',
+    'zh-CN': '以下文件未添加：超过单文件 {{maxFileSize}} MiB 的限制',
+  },
+  uploadTotalTooLargeTitle: {
+    ru: 'Файлы не добавлены: общий размер больше лимита {{maxTaskSize}}',
+    en: 'Files were not added: total size exceeds the {{maxTaskSize}} limit',
+    'zh-CN': '文件未添加：总大小超过 {{maxTaskSize}} 的限制',
+  },
+  uploadTotalTooLargeHint: {
+    ru: 'Уберите лишние файлы из списка или загрузите их отдельной задачей.',
+    en: 'Remove extra files from the list or upload them as a separate task.',
+    'zh-CN': '请从列表中移除多余文件，或将其作为单独任务上传。',
+  },
+  uploadTooLargeHint: {
+    ru: 'Уберите файл из списка — он не отправится вместе с задачей.',
+    en: 'Remove the file from the list — it will not be sent with the task.',
+    'zh-CN': '请从列表中移除该文件——它不会随任务一起上传。',
+  },
+  uploadFileDetailsAria: {
+    ru: '{{name}}: нажмите, чтобы узнать подробнее о размере',
+    en: '{{name}}: press for size details',
+    'zh-CN': '{{name}}：点击查看大小详情',
+  },
+  uploadTooLargeFileNotice: {
+    ru: 'Файл «{{name}}» ({{size}}) больше лимита {{maxFileSize}} МБ на файл. Исключите его или разбейте на части.',
+    en: 'File "{{name}}" ({{size}}) exceeds the {{maxFileSize}} MiB per-file limit. Exclude it or split it into parts.',
+    'zh-CN':
+      '文件“{{name}}”（{{size}}）超过单文件 {{maxFileSize}} MiB 的限制。请排除它或将其拆分。',
+  },
+  uploadTooLargeTotalNotice: {
+    ru: 'Общий размер файлов ({{total}}) больше лимита {{maxTaskSize}}. Уменьшите состав загрузки.',
+    en: 'Total size of files ({{total}}) exceeds the {{maxTaskSize}} limit. Reduce the upload.',
+    'zh-CN': '文件总大小（{{total}}）超过 {{maxTaskSize}} 的限制。请减少上传内容。',
+  },
 
   taskInstructionsLabel: {
     ru: 'Пожелания к карточкам',

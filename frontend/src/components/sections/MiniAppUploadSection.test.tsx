@@ -175,6 +175,117 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
   });
 
+  it('при выборе файла сверх лимита на файл не добавляет его и по клику показывает уведомление', () => {
+    const onFilesChange = vi.fn();
+    const smallLimit = { ...limits, max_file_size_mib: 1 };
+    const big = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', { type: 'application/pdf' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={smallLimit}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [big] },
+    });
+
+    expect(onFilesChange).not.toHaveBeenCalled();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('too-big.pdf');
+    expect(alert).toHaveTextContent(/больше лимита 1 МБ на файл/);
+
+    // Клик по имени файла в уведомлении показывает сообщение с отсылкой к ограничению.
+    fireEvent.click(within(alert).getByRole('button', { name: 'too-big.pdf' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита 1 МБ на файл/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Уберите файл из списка — он не отправится вместе с задачей.',
+    );
+  });
+
+  it('не добавляет файл сверх лимита на файл и показывает уведомление по клику на его имя', () => {
+    const onFilesChange = vi.fn();
+    const maxOneMegabyte = { ...limits, max_file_size_mib: 1 };
+    const tooBig = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', {
+      type: 'application/pdf',
+    });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={maxOneMegabyte}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [tooBig] },
+    });
+    expect(onFilesChange).not.toHaveBeenCalled();
+
+    // Повторный клик по имени в уведомлении заново показывает сообщение про лимит.
+    fireEvent.click(screen.getByRole('button', { name: 'too-big.pdf' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита 1 МБ на файл/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Уберите файл из списка — он не отправится вместе с задачей/,
+    );
+  });
+
+  it('файл, не влезающий в суммарный лимит задачи, не добавляется и объясняет общий лимит', () => {
+    const onFilesChange = vi.fn();
+    const oneGigabyteTask = { ...limits, max_task_size_gib: 1, max_file_size_mib: 1024 };
+    const first = new File(['x'], 'first.pdf', { type: 'application/pdf' });
+    Object.defineProperty(first, 'size', { value: 600 * 1024 * 1024 });
+    const second = new File(['y'], 'second.pdf', { type: 'application/pdf' });
+    Object.defineProperty(second, 'size', { value: 600 * 1024 * 1024 });
+
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={oneGigabyteTask}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [first, second] },
+    });
+    // Первый файл влезает, второй — нет.
+    expect(onFilesChange).toHaveBeenCalledWith([first]);
+    expect(screen.getByRole('alert')).toHaveTextContent(/общий размер больше лимита 1 ГБ/);
+    expect(screen.getByRole('button', { name: 'second.pdf' })).toBeInTheDocument();
+  });
+
   it('не добавляет дубликаты по имени и размеру и показывает предупреждение', () => {
     const onFilesChange = vi.fn();
     const existing = new File(['same'], 'rbfgbvsrg.webp', { type: 'image/webp' });

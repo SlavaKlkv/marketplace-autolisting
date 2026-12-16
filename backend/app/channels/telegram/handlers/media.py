@@ -12,7 +12,13 @@ from sqlalchemy.orm import Session
 from app.channels.chat_card_ops import store_job_chat_field_hints
 from app.channels.chat_clarify import ClarificationKind
 from app.channels.chat_field_hints import CaptionDisposition, plan_caption_text
-from app.channels.chat_ingest import create_or_reuse_job, file_too_large_for_bot, get_owned_job, ingest_file_bytes
+from app.channels.chat_ingest import (
+    create_or_reuse_job,
+    file_too_large_for_bot,
+    get_owned_job,
+    ingest_file_bytes,
+    job_exceeds_task_size,
+)
 from app.channels.telegram._db import run_db
 from app.channels.telegram._helpers import require_bot, update_id, user_id
 from app.channels.telegram._helpers import typing as send_typing
@@ -30,7 +36,7 @@ from app.channels.telegram_notifier import bind_telegram_status
 from app.channels.telegram_send import send_html
 from app.channels.telegram_session import session_store
 from app.config import Settings
-from app.errors import AppError
+from app.errors import AppError, UploadErrorCode
 from app.models import ProcessingJob
 
 
@@ -65,7 +71,8 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
 
         ctx = session_store.get(chat_id)
 
-        if file_too_large_for_bot(settings, size):
+        async def send_miniapp_upload_prompt(text: str, task_description: str) -> None:
+            """Просит загрузить файл через Mini App с кнопкой в текущую/новую задачу."""
 
             def ensure_job(session: Session) -> UUID:
                 if ctx.active_job_id:
@@ -77,7 +84,7 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                     settings,
                     update_id=update_id(message),
                     external_user_id=user_id(message),
-                    task_description="Загрузка большого файла через Mini App",
+                    task_description=task_description,
                 )
                 session.commit()
                 session.refresh(job)
@@ -85,12 +92,42 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
 
             job_id = await asyncio.to_thread(run_db, settings, ensure_job)
             session_store.remember_job(chat_id, job_id)
-            limit = settings.telegram_bot_download_limit_mib
             await send_html(
                 message,
+                text,
+                reply_markup=miniapp_upload_keyboard(settings.telegram_webapp_url, job_id),
+            )
+
+        existing_job_id: UUID | None = None
+        active_job_id = ctx.active_job_id
+        if active_job_id is not None:
+
+            def find_owned(session: Session) -> UUID | None:
+                owned = get_owned_job(session, active_job_id, user_id(message))
+                return owned.id if owned is not None else None
+
+            existing_job_id = await asyncio.to_thread(run_db, settings, find_owned)
+
+        if existing_job_id is not None and size is not None and size > 0:
+            exceeds = await asyncio.to_thread(
+                run_db,
+                settings,
+                lambda db: job_exceeds_task_size(db, settings, job_id=existing_job_id, additional_bytes=size),
+            )
+            if exceeds:
+                await send_miniapp_upload_prompt(
+                    f"Файл превысит суммарный лимит размера задачи ({settings.max_task_size_gib} ГБ). "
+                    "Откройте Mini App, чтобы загрузить его частично или начать новую задачу:",
+                    "Загрузка большого файла через Mini App",
+                )
+                return
+
+        if file_too_large_for_bot(settings, size):
+            limit = settings.telegram_bot_download_limit_mib
+            await send_miniapp_upload_prompt(
                 f"Файл слишком большой для чата (лимит Bot API ≈ {limit} МиБ). "
                 "Загрузите его через Mini App в эту задачу:",
-                reply_markup=miniapp_upload_keyboard(settings.telegram_webapp_url, job_id),
+                "Загрузка большого файла через Mini App",
             )
             return
 
@@ -191,7 +228,14 @@ def register_media_handlers(router: Router, *, settings: Settings, messaging: Te
                         reply_markup=product_confirm_keyboard(token),
                     )
         except AppError as exc:
-            await send_html(message, f"Не удалось принять файл: {escape_html(exc.message)}")
+            if exc.code == UploadErrorCode.TASK_SIZE_EXCEEDED.value:
+                await send_miniapp_upload_prompt(
+                    "Файл превысит суммарный лимит размера задачи "
+                    f"({settings.max_task_size_gib} ГБ). Откройте Mini App:",
+                    "Загрузка большого файла через Mini App",
+                )
+            else:
+                await send_html(message, f"Не удалось принять файл: {escape_html(exc.message)}")
         except Exception:
             logger.exception("Ошибка media ingest")
             await send_html(message, "Не удалось скачать или обработать файл.")

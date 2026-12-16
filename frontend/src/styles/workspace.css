@@ -364,3 +364,41 @@
   border-color: color-mix(in srgb, var(--mantine-color-teal-6) 40%, var(--line));
   background-color: var(--mantine-color-teal-light);
 }
+
+/* Строка выбранного файла: кликабельна, превышение лимита выделяется предупреждающей рамкой. */
+.mp-upload-file-row {
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.mp-upload-file-row:hover,
+.mp-upload-file-row:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.mp-upload-file-row[data-over-limit='true'] {
+  border-color: var(--warning);
+  background-color: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+
+/* Файл в уведомлении о превышении лимита: кнопка без фонового оформления. */
+.mp-upload-oversize-file {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.mp-upload-oversize-file:hover,
+.mp-upload-oversize-file:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}

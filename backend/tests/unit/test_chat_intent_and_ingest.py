@@ -11,11 +11,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.channels.chat_ingest import file_too_large_for_bot, ingest_text_as_document
+from app.channels.chat_ingest import file_too_large_for_bot, ingest_text_as_document, job_exceeds_task_size
 from app.channels.chat_intent import TextIntent, classify_text
 from app.channels.telegram_keyboards import miniapp_upload_keyboard, webapp_url
 from app.config import Settings
-from app.models import Base, ProcessingJob
+from app.models import Base, ProcessingJob, SourceDocument
 from app.schemas.enums import ProcessingOutcome, WorkflowStatus
 from app.services.s3 import StoredObjectInfo
 
@@ -64,6 +64,37 @@ def test_file_too_large_gate() -> None:
     assert file_too_large_for_bot(settings, 21 * 1024 * 1024) is True
     assert file_too_large_for_bot(settings, 5 * 1024 * 1024) is False
     assert file_too_large_for_bot(settings, None) is True
+
+
+def test_job_exceeds_task_size_counts_existing_documents(session: Session) -> None:
+    """Суммарный лимит задачи учитывает уже принятые SourceDocument и размер нового файла."""
+    settings = Settings(_env_file=None, max_task_size_gib=1)  # type: ignore[call-arg]
+    job = ProcessingJob(
+        external_user_id="1",
+        channel="telegram",
+        telegram_update_id=102,
+        workflow_status=WorkflowStatus.AWAITING_UPLOAD.value,
+        processing_outcome=ProcessingOutcome.IN_PROGRESS.value,
+        enrichment_settings_snapshot={},
+        settings_snapshot={},
+    )
+    session.add(job)
+    session.flush()
+    session.add(
+        SourceDocument(
+            processing_job_id=job.id,
+            original_filename="big.pdf",
+            content_sha256="c" * 64,
+            storage_key="k",
+            size_bytes=1024 * 1024 * 1024,
+        )
+    )
+    session.flush()
+
+    assert job_exceeds_task_size(session, settings, job_id=job.id, additional_bytes=1) is True
+    session.query(SourceDocument).delete()
+    session.flush()
+    assert job_exceeds_task_size(session, settings, job_id=job.id, additional_bytes=1024) is False
 
 
 def test_webapp_upload_url_and_keyboard() -> None:

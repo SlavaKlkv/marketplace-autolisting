@@ -289,3 +289,36 @@ def test_upload_session_unknown_job(client: TestClient, storage_mocks: dict[str,
         },
     )
     assert response.status_code == 404
+
+
+def test_create_upload_session_task_size_exceeded(
+    client: TestClient,
+    job: ProcessingJob,
+    session: Session,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Сумма уже загруженных файлов и заявленного размера не должна превышать max_task_size_gib."""
+    override_settings(client, max_task_size_gib=1, max_file_size_mib=1024)
+    session.add(
+        SourceDocument(
+            processing_job_id=job.id,
+            original_filename="first.pdf",
+            content_sha256="b" * 64,
+            storage_key="k1",
+            size_bytes=1024 * 1024 * 1024,
+        )
+    )
+    session.commit()
+
+    response = client.post(
+        "/api/v1/uploads/sessions",
+        json={
+            "job_id": str(job.id),
+            "filename": "second.pdf",
+            "content_type": "application/pdf",
+            "size_bytes": 10,
+        },
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "TASK_SIZE_EXCEEDED"
+    storage_mocks["create_session"].assert_not_called()
