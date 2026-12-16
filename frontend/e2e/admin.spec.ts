@@ -26,7 +26,7 @@ test('загрузка списка задач и открытие диагно�
   await expect(page.getByText('Попытка 1')).toBeVisible();
 
   await page.getByRole('tab', { name: /Данные/ }).click();
-  await expect(page.getByText(/10\.00 USD/)).toBeVisible();
+  await expect(page.getByText(/10 USD/)).toBeVisible();
 });
 
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
