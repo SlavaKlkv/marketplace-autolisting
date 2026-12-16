@@ -36,7 +36,7 @@ export async function mockCoreApi(page: Page) {
           max_task_size_gib: 1,
           max_files_per_task: 20,
           max_pdf_pages: 500,
-          multipart_threshold_mib: 100,
+          multipart_threshold_mib: 20,
         },
         currencies: [
           { code: 'USD', minor_units: 2 },
