@@ -1,4 +1,8 @@
-"""Регрессия: telegram-bot должен получать креды WooCommerce (иначе «В магазин» → FAILED)."""
+"""Регрессия: telegram-bot должен получать креды WooCommerce (иначе «В магазин» → FAILED).
+
+В CI тестовый контейнер backend копирует только `backend/`, без `environments/`,
+поэтому при отсутствии корня репозитория тест скипается, а не падает.
+"""
 
 from __future__ import annotations
 
@@ -27,9 +31,17 @@ def _construct_override(loader: yaml.SafeLoader, node: yaml.Node) -> object:
 _ComposeLoader.add_constructor("!override", _construct_override)
 
 
-def _load(env: str) -> dict:
+def _compose_path(env: str) -> Path:
     path = COMPOSE_DIR / env / "docker-compose.yml"
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=_ComposeLoader) or {}  # noqa: S506
+    if not path.is_file():
+        pytest.skip(
+            f"{path} недоступен (в CI tests копирует только backend/) — compose-регрессия проверяется на полном дереве"
+        )
+    return path
+
+
+def _load(env: str) -> dict:
+    return yaml.load(_compose_path(env).read_text(encoding="utf-8"), Loader=_ComposeLoader) or {}  # noqa: S506
 
 
 def _service_volume_targets(service: dict) -> list[str]:
@@ -67,8 +79,8 @@ def test_prod_telegram_bot_has_credentials_file_and_store_url() -> None:
 
 
 def test_development_compose_keeps_woocommerce_secrets_volume() -> None:
-    text = (COMPOSE_DIR / "dev" / "docker-compose.yml").read_text(encoding="utf-8")
-    assert re.search(r"^\s{2}woocommerce_secrets:\s*$", text, re.MULTILINE)
+    dev_text = _compose_path("dev").read_text(encoding="utf-8")
+    assert re.search(r"^\s{2}woocommerce_secrets:\s*$", dev_text, re.MULTILINE)
 
-    prod = (COMPOSE_DIR / "prod" / "docker-compose.yml").read_text(encoding="utf-8")
-    assert re.search(r"^\s{2}woocommerce_secrets:\s*$", prod, re.MULTILINE)
+    prod_text = _compose_path("prod").read_text(encoding="utf-8")
+    assert re.search(r"^\s{2}woocommerce_secrets:\s*$", prod_text, re.MULTILINE)
