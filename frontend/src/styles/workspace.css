@@ -20,6 +20,26 @@
     background-color 140ms ease;
 }
 
+/* После загрузки хотя бы одного файла зона сворачивается в компактную полосу:
+   пропорция и большие отступы больше не нужны, содержимое выстраивается в строку. */
+.mp-dropzone[data-compact='true'] {
+  flex-direction: row;
+  gap: 8px;
+  aspect-ratio: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  text-align: left;
+}
+
+.mp-dropzone[data-compact='true'] .mp-dropzone-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.mp-dropzone-compact-label {
+  line-height: 1.2;
+}
+
 /* На узких экранах зона невысокая — иконка и зазоры компактнее, чтобы контент помещался. */
 .mp-dropzone-icon {
   width: 22px;
@@ -38,6 +58,17 @@
   .mp-dropzone-icon {
     width: 28px;
     height: 28px;
+  }
+
+  .mp-dropzone[data-compact='true'] {
+    padding: 10px 16px;
+    gap: 10px;
+    min-height: 48px;
+  }
+
+  .mp-dropzone[data-compact='true'] .mp-dropzone-icon {
+    width: 20px;
+    height: 20px;
   }
 }
 

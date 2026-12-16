@@ -263,6 +263,11 @@ export const navigationKeys = {
     en: 'Choose files',
     'zh-CN': '选择文件',
   },
+  dropzoneCompact: {
+    ru: 'Добавить ещё файлы',
+    en: 'Add more files',
+    'zh-CN': '继续添加文件',
+  },
   formatsLine: {
     ru: 'Форматы: {{formats}}',
     en: 'Formats: {{formats}}',

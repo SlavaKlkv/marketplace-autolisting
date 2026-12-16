@@ -219,6 +219,7 @@ test('dropzone держит пропорцию 3:1.9 на разных вьюп�
 }) => {
   const dropzone = page.locator('.mp-dropzone');
   await expect(dropzone).toBeVisible();
+  await expect(dropzone).toHaveAttribute('data-compact', 'false');
 
   for (const viewport of [
     { width: 1280, height: 800 },
@@ -235,6 +236,33 @@ test('dropzone держит пропорцию 3:1.9 на разных вьюп�
     expect(info.ratio).toBeCloseTo(3 / 1.9, 1);
     expect(info.overflow).toBeLessThanOrEqual(1);
   }
+});
+
+test('dropzone сворачивается в компактную полосу после загрузки файла и разворачивается после очистки', async ({
+  page,
+}) => {
+  const dropzone = page.locator('.mp-dropzone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(dropzone).toHaveAttribute('data-compact', 'false');
+  const expandedHeight = (await dropzone.boundingBox())!.height;
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'catalog.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+  });
+  await expect(dropzone).toHaveAttribute('data-compact', 'true');
+  await expect(dropzone).toContainText('Добавить ещё файлы');
+  await expect(dropzone).not.toContainText('Перетащите каталог или прайс-лист сюда');
+  const compactHeight = (await dropzone.boundingBox())!.height;
+  expect(compactHeight).toBeLessThan(expandedHeight);
+  await expect(dropzone).toHaveRole('button');
+
+  await page.getByRole('button', { name: 'Очистить список' }).click();
+  await expect(dropzone).toHaveAttribute('data-compact', 'false');
+  await expect(dropzone).toContainText('Перетащите каталог или прайс-лист сюда');
+  const restoredHeight = (await dropzone.boundingBox())!.height;
+  expect(restoredHeight).toBeGreaterThan(compactHeight);
 });
 
 test('на сенсорном экране поля ввода не вызывают автозум iOS (шрифт >= 16px)', async ({
