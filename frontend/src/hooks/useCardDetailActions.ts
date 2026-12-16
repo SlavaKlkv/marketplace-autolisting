@@ -152,17 +152,20 @@ export function useCardDetailActions({
   };
 
   const runReview = (decision: 'APPROVED' | 'REJECTED') => {
-    setActiveAction(decision === 'APPROVED' ? 'approve' : 'reject');
+    const action: CardActiveAction = decision === 'APPROVED' ? 'approve' : 'reject';
+    setActiveAction(action);
     void (async () => {
       try {
-        const ok = await onCardAction(async () => {
-          await reviewCard(cardDetail.card_id, {
-            ...guard,
-            decision,
-            locale,
-          });
-        });
-        // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
+        const ok = await onCardAction(
+          async () => {
+            await reviewCard(cardDetail.card_id, {
+              ...guard,
+              decision,
+              locale,
+            });
+          },
+          decision === 'APPROVED' ? t('approveCardSuccess') : t('rejectCardSuccess'),
+        );
         if (ok !== false) {
           onAfterReview?.(decision);
         }

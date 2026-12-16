@@ -13,6 +13,7 @@ const fetchJobProgress = vi.fn();
 const fetchCards = vi.fn();
 const fetchCard = vi.fn();
 const bulkReviewCards = vi.fn();
+const reviewCard = vi.fn();
 const getMarketplaceStatus = vi.fn();
 const getJobPublications = vi.fn();
 const publishCardsBulk = vi.fn();
@@ -30,6 +31,7 @@ vi.mock('../api/client', async () => {
     fetchCards: (...args: unknown[]) => fetchCards(...args),
     fetchCard: (...args: unknown[]) => fetchCard(...args),
     bulkReviewCards: (...args: unknown[]) => bulkReviewCards(...args),
+    reviewCard: (...args: unknown[]) => reviewCard(...args),
     getMarketplaceStatus: (...args: unknown[]) => getMarketplaceStatus(...args),
     getJobPublications: (...args: unknown[]) => getJobPublications(...args),
     publishCardsBulk: (...args: unknown[]) => publishCardsBulk(...args),
@@ -354,5 +356,106 @@ describe('MiniAppPage', () => {
     } finally {
       scrollToSpy.mockRestore();
     }
+  });
+
+  it('после одобрения и отклонения остаётся на текущей карточке', async () => {
+    const jobId = '00000000-0000-0000-0000-000000000001';
+    const cards = [
+      {
+        card_id: 'card-1',
+        version: 1,
+        fingerprint: 'fp-1',
+        approval_status: 'PENDING',
+        processing_job_id: jobId,
+        category_code: null,
+        category_path: null,
+        title: 'Товар 1',
+        price: null,
+      },
+      {
+        card_id: 'card-2',
+        version: 1,
+        fingerprint: 'fp-2',
+        approval_status: 'PENDING',
+        processing_job_id: jobId,
+        category_code: null,
+        category_path: null,
+        title: 'Товар 2',
+        price: null,
+      },
+    ];
+    let currentCards = cards;
+    fetchCards.mockImplementation(async () => currentCards);
+    const makeDetail = (cardId: string) => ({
+      card_id: cardId,
+      version: 1,
+      fingerprint: `fp-${cardId}`,
+      approval_status: 'PENDING' as const,
+      processing_job_id: jobId,
+      category_code: null,
+      category_path: null,
+      title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+      price: null,
+      payload: {},
+      field_origins: {},
+      locales: [
+        {
+          locale: 'ru',
+          title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+          description: 'd',
+          original_title: '商品',
+          original_description: '描述',
+          original_language: 'zh',
+          is_original: false,
+          origin_label: '',
+          fields: {},
+        },
+      ],
+      review_items: [],
+      media: [],
+      sources: [],
+      clarifications: [],
+      readiness: { ready: true, checks: [] },
+      approval_current: true,
+    });
+    fetchCard.mockImplementation(async (cardId: string) => makeDetail(cardId));
+    reviewCard.mockImplementation(async (cardId: string, body: { decision: string }) => {
+      currentCards = cards.map((card) =>
+        card.card_id === cardId
+          ? { ...card, approval_status: body.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED' }
+          : card,
+      );
+      return { ...makeDetail(cardId), approval_status: body.decision };
+    });
+
+    renderWithProviders(<MiniAppPage />);
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: jobId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+
+    await waitFor(() => expect(screen.getByText('Товар 1')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Товар 1'));
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Одобрить карточку' }));
+    await waitFor(() =>
+      expect(reviewCard).toHaveBeenCalledWith(
+        'card-1',
+        expect.objectContaining({ decision: 'APPROVED' }),
+      ),
+    );
+    // После refresh карточка остаётся открытой — та же позиция, а не переход к следующей.
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+    expect(fetchCard).toHaveBeenLastCalledWith('card-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Отклонить' }));
+    await waitFor(() =>
+      expect(reviewCard).toHaveBeenCalledWith(
+        'card-1',
+        expect.objectContaining({ decision: 'REJECTED' }),
+      ),
+    );
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(fetchCard).toHaveBeenLastCalledWith('card-1');
   });
 });

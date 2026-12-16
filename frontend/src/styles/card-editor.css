@@ -364,6 +364,37 @@
   height: auto;
   min-height: calc(36px * var(--mantine-scale, 1));
   padding-inline: calc(10px * var(--mantine-scale, 1));
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease,
+    transform 120ms ease;
+}
+
+/* Действие модерации: мягкий переход состояния вместо резкой смены лейбла на спиннер. */
+.mp-card-review-bar > .mantine-Button-root[data-loading] {
+  opacity: 0.88;
+}
+
+.mp-card-review-bar > .mantine-Button-root[data-loading]::before {
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+.mp-card-review-bar > .mantine-Button-root .mantine-Button-label {
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+}
+
+/* Мягкая тактильная реакция на нажатие вместо резкого переключения. */
+@media (hover: hover) {
+  .mp-card-review-bar > .mantine-Button-root:active:not([data-loading], :disabled) {
+    transform: scale(0.985);
+  }
 }
 
 .mp-card-review-bar > .mp-card-review-approve {
@@ -888,5 +919,11 @@
   .mp-save-bar[data-mode='exiting'],
   .mp-save-bar[data-mode='inline-announce'] {
     animation: none;
+  }
+
+  .mp-card-review-bar > .mantine-Button-root,
+  .mp-card-review-bar > .mantine-Button-root::before,
+  .mp-card-review-bar > .mantine-Button-root .mantine-Button-label {
+    transition: none;
   }
 }
