@@ -17,6 +17,7 @@ const reviewCard = vi.fn();
 const getMarketplaceStatus = vi.fn();
 const getJobPublications = vi.fn();
 const publishCardsBulk = vi.fn();
+const checkCardReadiness = vi.fn();
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
@@ -35,6 +36,7 @@ vi.mock('../api/client', async () => {
     getMarketplaceStatus: (...args: unknown[]) => getMarketplaceStatus(...args),
     getJobPublications: (...args: unknown[]) => getJobPublications(...args),
     publishCardsBulk: (...args: unknown[]) => publishCardsBulk(...args),
+    checkCardReadiness: (...args: unknown[]) => checkCardReadiness(...args),
   };
 });
 
@@ -457,5 +459,199 @@ describe('MiniAppPage', () => {
     );
     expect(screen.getByText('1/2')).toBeInTheDocument();
     expect(fetchCard).toHaveBeenLastCalledWith('card-1');
+  });
+});
+
+describe('MiniAppPage — баннер готовности к публикации', () => {
+  const jobId = '00000000-0000-0000-0000-000000000001';
+  const JOB_FIELDS = {
+    job_id: jobId,
+    workflow_status: 'READY_FOR_REVIEW',
+    processing_outcome: 'NONE',
+    stages_total: 2,
+    stages_succeeded: 2,
+    stages_failed: 0,
+    stages_running: 0,
+    percent: 100,
+    cards_total: 2,
+    cards_approved: 0,
+    open_clarifications: 0,
+    current_clarification_id: null,
+    is_terminal: false,
+  };
+  const cardSummaries = [
+    {
+      card_id: 'card-1',
+      version: 1,
+      fingerprint: 'fp-1',
+      approval_status: 'PENDING',
+      processing_job_id: jobId,
+      category_code: null,
+      category_path: null,
+      title: 'Товар 1',
+      price: null,
+    },
+    {
+      card_id: 'card-2',
+      version: 1,
+      fingerprint: 'fp-2',
+      approval_status: 'PENDING',
+      processing_job_id: jobId,
+      category_code: null,
+      category_path: null,
+      title: 'Товар 2',
+      price: null,
+    },
+  ];
+  const makeDetail = (cardId: string, overrides: Record<string, unknown> = {}) => ({
+    card_id: cardId,
+    version: 1,
+    fingerprint: cardId === 'card-1' ? 'fp-1' : 'fp-2',
+    approval_status: 'PENDING',
+    processing_job_id: jobId,
+    category_code: null,
+    category_path: null,
+    title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+    price: null,
+    payload: {},
+    field_origins: {},
+    locales: [
+      {
+        locale: 'ru',
+        title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+        description: 'd',
+        original_title: '商品',
+        original_description: '描述',
+        original_language: 'zh',
+        is_original: false,
+        origin_label: '',
+        fields: {},
+      },
+    ],
+    review_items: [],
+    media: [],
+    sources: [],
+    clarifications: [],
+    readiness: { ready: true, checks: [] },
+    approval_current: true,
+    ...overrides,
+  });
+
+  const blockedReport = {
+    ready: false,
+    computed_fingerprint: 'fp-1',
+    checked_remote: false,
+    issues: [
+      {
+        code: 'PRICE_NOT_CONFIRMED',
+        severity: 'BLOCKING',
+        message: 'Цена продажи должна быть подтверждена.',
+        field: 'price',
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    fetchJobProgress.mockResolvedValue(JOB_FIELDS);
+    fetchCards.mockResolvedValue(cardSummaries);
+    getMarketplaceStatus.mockResolvedValue({
+      provider: 'woocommerce',
+      store_url: 'http://localhost:8081',
+      admin_url: 'http://localhost:8081/wp-admin/',
+      currency: 'RUB',
+      credentials: true,
+      connected: true,
+    });
+    getJobPublications.mockResolvedValue([]);
+    publishCardsBulk.mockResolvedValue({
+      total: 0,
+      published: 0,
+      unconfirmed: 0,
+      failed: 0,
+      results: [],
+    });
+  });
+
+  it('не показывает вчерашний отчёт готовности на другой карточке после переключения', async () => {
+    fetchCard.mockImplementation(async (cardId: string) => makeDetail(cardId));
+    checkCardReadiness.mockResolvedValue(blockedReport);
+
+    renderWithProviders(<MiniAppPage />);
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: jobId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    await waitFor(() => expect(screen.getByText('Товар 1')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Товар 1'));
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить готовность' }));
+    await waitFor(() =>
+      expect(screen.getByText('Цена продажи должна быть подтверждена.')).toBeInTheDocument(),
+    );
+
+    // Переключаемся на другую карточку — отчёт первой не должен «переезжать» сюда.
+    fireEvent.click(screen.getByRole('button', { name: 'Следующая карточка' }));
+    await waitFor(() => expect(screen.getByText('2/2')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByDisplayValue('Товар 2')).toBeInTheDocument());
+    expect(screen.queryByText('Цена продажи должна быть подтверждена.')).not.toBeInTheDocument();
+
+    // Возвращаемся обратно — старый отчёт уже показан и не всплывает повторно.
+    fireEvent.click(screen.getByRole('button', { name: 'Предыдущая карточка' }));
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+    expect(screen.queryByText('Цена продажи должна быть подтверждена.')).not.toBeInTheDocument();
+  });
+
+  it('сбрасывает отчёт готовности после одобрения карточки', async () => {
+    let approved = false;
+    fetchCard.mockImplementation(async (cardId: string) =>
+      makeDetail(cardId, {
+        approval_status: approved ? 'APPROVED' : 'PENDING',
+        fingerprint: approved ? 'fp-1-next' : 'fp-1',
+        version: approved ? 2 : 1,
+      }),
+    );
+    fetchCards.mockImplementation(async () =>
+      cardSummaries.map((card) =>
+        card.card_id === 'card-1'
+          ? {
+              ...card,
+              approval_status: approved ? 'APPROVED' : 'PENDING',
+              version: approved ? 2 : 1,
+              fingerprint: approved ? 'fp-1-next' : 'fp-1',
+            }
+          : card,
+      ),
+    );
+    checkCardReadiness.mockResolvedValue(blockedReport);
+
+    renderWithProviders(<MiniAppPage />);
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: jobId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    await waitFor(() => expect(screen.getByText('Товар 1')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Товар 1'));
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить готовность' }));
+    await waitFor(() =>
+      expect(screen.getByText('Цена продажи должна быть подтверждена.')).toBeInTheDocument(),
+    );
+
+    // «Одобрить карточку» — версия меняется, старый отчёт про неё не актуален.
+    approved = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Одобрить карточку' }));
+    await waitFor(() => expect(fetchCard).toHaveBeenCalledWith('card-1'));
+    await waitFor(() =>
+      expect(screen.queryByText('Цена продажи должна быть подтверждена.')).not.toBeInTheDocument(),
+    );
+
+    // Даже вернувшись на одобренную карточку, замечание не всплывает повторно.
+    if (screen.queryByText('2/2')) {
+      fireEvent.click(screen.getByRole('button', { name: 'Предыдущая карточка' }));
+      await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+    }
+    expect(screen.queryByText('Цена продажи должна быть подтверждена.')).not.toBeInTheDocument();
   });
 });

@@ -20,7 +20,10 @@ import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSectio
 import { useCardDetail } from '../hooks/useCardDetail';
 import { useFileUpload } from '../hooks/useFileUpload';
 import { readMiniAppDeepLink, useJobWorkspace } from '../hooks/useJobWorkspace';
-import { useMarketplacePublishing } from '../hooks/useMarketplacePublishing';
+import {
+  type MarketplaceReadinessEntry,
+  useMarketplacePublishing,
+} from '../hooks/useMarketplacePublishing';
 import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 import { resolveMiniAppStep } from '../utils/miniAppStep';
 
@@ -230,6 +233,13 @@ export function MiniAppPage({
     });
   };
 
+  const handleAfterReview = useCallback(() => {
+    // Карточка изменилась (одобрена/отклонена) — старый отчёт готовности больше не актуален.
+    if (workspace.activeCardId) {
+      market.clearReadiness(workspace.activeCardId);
+    }
+  }, [market, workspace.activeCardId]);
+
   const runJobControl = (
     action: 'pause' | 'resume' | 'stop' | 'cancel',
     call: (jobId: string) => Promise<{ workflow_status: string; processing_outcome: string }>,
@@ -315,6 +325,30 @@ export function MiniAppPage({
       workspace.setActiveCardId(nextCard.card_id);
     }
   };
+
+  // Уходя с карточки, помечаем показанный отчёт готовности как просмотренный,
+  // чтобы возврат назад не всплывал его повторно.
+  const acknowledgeReadiness = market.acknowledgeReadiness;
+  const prevActiveCardIdRef = useRef<string | null>(workspace.activeCardId);
+  useEffect(() => {
+    const previous = prevActiveCardIdRef.current;
+    if (previous && previous !== workspace.activeCardId) {
+      acknowledgeReadiness(previous);
+    }
+    prevActiveCardIdRef.current = workspace.activeCardId;
+  }, [acknowledgeReadiness, workspace.activeCardId]);
+
+  // Отчёт готовности показываем, только пока он посчитан для текущей версии карточки.
+  const readinessEntry: MarketplaceReadinessEntry | null = cardDetail
+    ? (market.readinessByCard[cardDetail.card_id] ?? null)
+    : null;
+  const readinessForActiveCard =
+    readinessEntry &&
+    !readinessEntry.acknowledged &&
+    (readinessEntry.version === null || readinessEntry.version === cardDetail?.version) &&
+    (readinessEntry.fingerprint === null || readinessEntry.fingerprint === cardDetail?.fingerprint)
+      ? readinessEntry.report
+      : null;
 
   const currentStep = resolveMiniAppStep({
     progress: workspace.progress,
@@ -420,6 +454,7 @@ export function MiniAppPage({
               requestText={requestText}
               onRequestTextChange={setRequestText}
               onCardAction={actions.runCardAction}
+              onAfterReview={handleAfterReview}
               onPreviousCard={
                 activeCardIndex >= 0 && workspace.cards.length > 1
                   ? () => navigateCard(-1)
@@ -434,8 +469,11 @@ export function MiniAppPage({
               cardsTotal={workspace.cards.length > 0 ? workspace.cards.length : undefined}
               marketplaceStatus={market.marketplaceStatus}
               marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
-              marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
-              onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
+              marketplaceReadiness={readinessForActiveCard}
+              onMarketplaceReadinessDismiss={() => market.acknowledgeReadiness(cardDetail.card_id)}
+              onCheckMarketplaceReadiness={() =>
+                void market.checkReadiness(cardDetail.card_id, guard)
+              }
               onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
               onRefreshMarketplacePublication={() =>
                 void market.refreshPublication(cardDetail.card_id)
