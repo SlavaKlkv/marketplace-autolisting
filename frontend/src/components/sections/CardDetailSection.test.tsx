@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CardDetail } from '../../api/client';
+import { useEscapeBlur } from '../../hooks/useEscapeBlur';
 import { renderWithProviders } from '../../test-utils';
 import { CardDetailSection } from './CardDetailSection';
 
@@ -279,6 +280,42 @@ describe('CardDetailSection', () => {
         'Правка применена — карточка обновлена',
       );
     });
+  });
+
+  it('снимает фокус по Escape с полей уточнений и свободного запроса, но оставляет выбор', () => {
+    function WithEscapeBlur() {
+      useEscapeBlur();
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={false}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={vi.fn()}
+        />
+      );
+    }
+
+    renderWithProviders(<WithEscapeBlur />);
+
+    const answerInput = screen.getByPlaceholderText('Напишите ответ');
+    answerInput.focus();
+    expect(document.activeElement).toBe(answerInput);
+    fireEvent.keyDown(answerInput, { key: 'Escape' });
+    expect(document.activeElement).not.toBe(answerInput);
+
+    const requestInput = screen.getByLabelText('Что поправить в карточке');
+    requestInput.focus();
+    expect(document.activeElement).toBe(requestInput);
+    fireEvent.keyDown(requestInput, { key: 'Escape' });
+    expect(document.activeElement).not.toBe(requestInput);
   });
 
   it('сохраняет редактируемые поля, валидирует цену и сбрасывает черновик', async () => {
