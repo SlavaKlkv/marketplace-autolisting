@@ -124,6 +124,18 @@ def test_iter_pdf_pages_jpeg_streams_pages_and_respects_bounds() -> None:
     assert list(rendered_dict.keys()) == [2]
 
 
+def test_pdf_render_defaults_keep_small_text_readable() -> None:
+    """Дефолтный рендер страниц для VLM — не ниже 150 DPI/88 JPEG: 100/75 терял мелкий текст."""
+    import inspect
+
+    from app.providers.vlm.pdf_render import iter_pdf_pages_jpeg, render_pdf_pages_jpeg
+
+    for func in (iter_pdf_pages_jpeg, render_pdf_pages_jpeg):
+        params = inspect.signature(func).parameters
+        assert params["dpi"].default >= 150
+        assert params["jpg_quality"].default >= 88
+
+
 def test_vlm_provider_close_respects_external_client() -> None:
     """Контекстный менеджер закрывает только внутренний httpx.Client, не трогая внешний."""
     external = MagicMock(spec=httpx.Client)

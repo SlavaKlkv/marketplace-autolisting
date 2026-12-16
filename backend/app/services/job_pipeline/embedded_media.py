@@ -22,7 +22,9 @@ from app.providers.vlm import iter_pdf_pages_jpeg
 from app.services.clarification import create_clarification
 from app.services.job_pipeline.image_segmentation import (
     crop_image_region,
+    looks_like_text_crop,
     match_region_to_products,
+    trim_text_margins,
 )
 from app.services.job_pipeline.media_gallery import suppress_pipeline_archive_media
 from app.services.mime_sniff import sniff_format
@@ -140,6 +142,14 @@ def _attach_segmented_regions(
                 continue
             cropped = crop_image_region(source_bytes, box_2d)
             if cropped is None:
+                continue
+            # Коллаж: VLM может захватить поля/подписи рядом с фото — ужимаем до фото.
+            trimmed = trim_text_margins(cropped)
+            if trimmed is not None:
+                cropped = trimmed
+            # VLM иногда кадрирует текстовую колонку/коллаж вместо фото — такой кроп
+            # нельзя ставить в галерею, даже если промпт просил отделить текст.
+            if looks_like_text_crop(cropped):
                 continue
             try:
                 fmt, image_mime = sniff_format(cropped, None)
