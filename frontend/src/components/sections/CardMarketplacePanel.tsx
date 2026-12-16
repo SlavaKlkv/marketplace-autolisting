@@ -80,7 +80,6 @@ export function CardMarketplacePanel({
             size="xs"
             variant="default"
             disabled={busy || publishingMarketplace}
-            loading={publishingMarketplace}
             onClick={onCheckMarketplaceReadiness}
           >
             {t('marketCheckReadiness')}
@@ -113,6 +112,7 @@ export function CardMarketplacePanel({
             size="xs"
             variant="subtle"
             disabled={busy || publishingMarketplace}
+            loading={publishingMarketplace}
             onClick={onRefreshMarketplacePublication}
           >
             {t('marketRefreshStatus')}

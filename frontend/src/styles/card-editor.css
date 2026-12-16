@@ -1,4 +1,4 @@
-/* Пустая dropzone — пропорция карточки 3:4; с фото зона следует за фото без обрезки. */
+/* Зона фото всегда держит пропорцию карточки 3:4 — её размер не зависит от пропорций фото. */
 .mp-photo-zone {
   position: relative;
   display: flex;
@@ -27,8 +27,6 @@
   border-color: var(--line);
   padding: 0;
   cursor: zoom-in;
-  /* Высота следует за фото: без пустых полей и без обрезки. */
-  aspect-ratio: auto;
 }
 
 .mp-photo-zone:hover,
@@ -47,12 +45,13 @@
   opacity: 0.72;
 }
 
-/* Превью вписывается в ширину колонки целиком, без обрезки; высота — по фото. */
+/* Превью заполняет зону 3:4 целиком и обрезается по центру: все фото встают одинаково. */
 .mp-photo-preview {
   width: 100%;
-  height: auto;
+  height: 100%;
   max-width: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center;
   display: block;
 }
 
@@ -124,7 +123,8 @@
 .mp-photo-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center;
   display: block;
 }
 
