@@ -94,6 +94,17 @@ def _attach_segmented_regions(
     ).scalars():
         variants_by_product.setdefault(variant.product_id, []).append(variant)
 
+    # Image-документ (коллаж ракурсов): товары, распознанные из этого же файла,
+    # получают его кропы, даже если в задаче есть другие товары без кодов.
+    doc_product_ids: list[UUID] | None = None
+    if not mime_type.startswith("application/pdf"):
+        doc_id_str = str(document.id)
+        doc_product_ids = [
+            product.id
+            for product in all_products
+            if str((product.source_metadata_raw or {}).get("origin_image_document_id") or "") == doc_id_str
+        ] or None
+
     page_bytes_map: dict[int, bytes] = {}
     if mime_type == "application/pdf":
         needed_pages = sorted(
@@ -145,7 +156,9 @@ def _attach_segmented_regions(
                 content_type=image_mime,
             )
 
-            match_result = match_region_to_products(region, all_products, variants_by_product)
+            match_result = match_region_to_products(
+                region, all_products, variants_by_product, preferred_product_ids=doc_product_ids
+            )
             base_meta: dict[str, Any] = {
                 "source": "VLM_SEGMENTED_CROP",
                 "locator": f"{locator}:region={region_idx}",

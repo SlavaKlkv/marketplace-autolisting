@@ -252,3 +252,83 @@ def test_attach_segmented_regions_and_multi_select_or_skip_clarification(session
     resolve_clarification(session, skip_clar.question_id)
     session.refresh(extra_media)
     assert extra_media.metadata_json.get("ignored") is True
+
+
+def test_match_region_prefers_document_products_without_codes() -> None:
+    """Коллаж ракурсов: регион без кодов при нескольких товарах в задаче берёт товар своего документа."""
+    job_id = uuid4()
+    laptop = Product(
+        id=uuid4(),
+        processing_job_id=job_id,
+        source_product_code=None,
+        title_raw="Silver laptop computer",
+    )
+    sneaker = Product(
+        id=uuid4(),
+        processing_job_id=job_id,
+        source_product_code=None,
+        title_raw="Black low-top sneakers",
+    )
+    region = {"confidence": 0.9, "role": "angle", "visual_summary": "Side profile of laptop"}
+    # Без preferred-товаров регион уходит в уточнение (товаров несколько, кодов нет).
+    unresolved = match_region_to_products(region, [laptop, sneaker])
+    assert unresolved.needs_clarification is True
+    # С товарами своего image-документа — регион привязывается к ним без уточнения.
+    resolved = match_region_to_products(region, [laptop, sneaker], preferred_product_ids=[laptop.id])
+    assert resolved.needs_clarification is False
+    assert resolved.product_ids == (laptop.id,)
+
+
+def test_attach_segmented_collage_crops_attach_to_image_document_product(session: Session) -> None:
+    """Кропы ракурсов коллажа привязываются к товару, распознанному из этого же изображения."""
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="notebook.png",
+        declared_mime_type="image/png",
+        detected_mime_type="image/png",
+        content_sha256="b" * 64,
+        storage_key="src/notebook.png",
+    )
+    session.add(doc)
+    session.flush()
+    laptop = Product(
+        processing_job_id=job.id,
+        entity_role="PRODUCT",
+        title_raw="Silver laptop computer",
+        source_metadata_raw={"origin_image_document_id": str(doc.id)},
+    )
+    other = Product(
+        processing_job_id=job.id,
+        entity_role="PRODUCT",
+        title_raw="Electric standing desk",
+        source_metadata_raw={},
+    )
+    session.add_all([laptop, other])
+    session.flush()
+
+    regions = {
+        "notebook.png:image:0": [
+            {"box_2d": [40, 40, 480, 480], "product_codes": [], "role": "main", "confidence": 0.95},
+            {"box_2d": [500, 40, 960, 480], "product_codes": [], "role": "angle", "confidence": 0.9},
+        ]
+    }
+    storage = _MemoryStorage()
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=_make_jpeg(600, 600),
+        new_product_ids=[laptop.id],
+        storage=storage,  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    assert count == 2
+    laptop_media = list(session.execute(select(ProductMedia).where(ProductMedia.product_id == laptop.id)).scalars())
+    assert len(laptop_media) == 2
+    assert all((row.metadata_json or {}).get("source") == "VLM_SEGMENTED_CROP" for row in laptop_media)
+    # Ничего не ушло в уточнения и не привязалось к чужому товару.
+    assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
+    assert session.execute(select(ProductMedia).where(ProductMedia.product_id == other.id)).scalars().all() == []
