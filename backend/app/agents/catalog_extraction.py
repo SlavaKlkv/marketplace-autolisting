@@ -522,34 +522,40 @@ class CatalogExtractionAgent:
             locators[field] = str(block.get("source_locator"))
         if not row or self._is_repeated_header(row, header_mapping):
             return
-        # Если в таблице нет отдельной колонки title, но есть description/note — выделяем title до разделителя
-        if not row.get("title"):
-            desc_entry = next(
-                (
-                    (k, str(v).strip())
-                    for k, v in row.items()
-                    if k.lower() in {"description", "note", "notes", "описание", "примечание", "комментарий"}
-                    and isinstance(v, str)
-                    and v.strip()
-                ),
-                None,
-            )
-            if desc_entry is not None:
-                desc_key, raw_desc = desc_entry
-                first_line = raw_desc.splitlines()[0].strip()
-                title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
-                if title_part and len(title_part) <= 180:
-                    row["title"] = title_part
-                    if desc_key in locators:
-                        locators["title"] = locators[desc_key]
-                if not row.get("description"):
-                    row["description"] = raw_desc
-                    if desc_key in locators:
-                        locators["description"] = locators[desc_key]
+        self._derive_title_from_description(row, locators)
         _attach_currency(row)
         _sync_derived_currency_locator(row, locators)
         result.rows.append(row)
         result.locators.append(locators)
+
+    @staticmethod
+    def _derive_title_from_description(row: dict[str, Any], locators: dict[str, str]) -> None:
+        """Если нет title, но есть description/note — выделяет title до разделителя."""
+        if row.get("title"):
+            return
+        desc_entry = next(
+            (
+                (k, str(v).strip())
+                for k, v in row.items()
+                if k.lower() in {"description", "note", "notes", "описание", "примечание", "комментарий"}
+                and isinstance(v, str)
+                and v.strip()
+            ),
+            None,
+        )
+        if desc_entry is None:
+            return
+        desc_key, raw_desc = desc_entry
+        first_line = raw_desc.splitlines()[0].strip()
+        title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
+        if title_part and len(title_part) <= 180:
+            row["title"] = title_part
+            if desc_key in locators:
+                locators["title"] = locators[desc_key]
+        if not row.get("description"):
+            row["description"] = raw_desc
+            if desc_key in locators:
+                locators["description"] = locators[desc_key]
 
     def _is_repeated_header(self, row: dict[str, Any], header_mapping: dict[str, str] | None) -> bool:
         """Повтор шапки: значения снова выглядят как названия колонок (supplier_sku/name/…)."""

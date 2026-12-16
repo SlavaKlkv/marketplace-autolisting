@@ -140,20 +140,9 @@ def attributes_from_facts(facts: Mapping[str, Any]) -> dict[str, str]:
 class DeterministicCardGenerator:
     """Шаблонный генератор без LLM: собирает текст из фактов, сохраняя их значения дословно."""
 
-    def generate(
-        self,
-        *,
-        facts: dict[str, Any],
-        fields: Sequence[str],
-        profile: ContentProfileContract,
-        locale: str,
-        task_instructions: str | None = None,
-    ) -> dict[str, Any]:
-        del task_instructions
-        limits = profile.config.limits
-        out: dict[str, Any] = {"used_facts": []}
-        used: list[str] = out["used_facts"]
-        # Не дублируем бренд, если он уже есть в title («Catalog» + «Catalog page 1»).
+    @staticmethod
+    def _compose_title(facts: Mapping[str, Any], used: list[str]) -> str:
+        """Название из title с добавлением бренда/модели, если их нет; иначе из бренда и модели."""
         title_fact = facts.get("title")
         brand = facts.get("brand")
         model_code = facts.get("model_code")
@@ -170,15 +159,30 @@ class DeterministicCardGenerator:
                 if code_text.lower() not in title.lower():
                     title = f"{title} {code_text}".strip()
                     used.append("model_code")
-        else:
-            title_parts: list[str] = []
-            for key in ("brand", "model_code"):
-                value = facts.get(key)
-                if value is not None and str(value).strip() and str(value) not in title_parts:
-                    title_parts.append(str(value).strip())
-                    used.append(key)
-            title = " ".join(title_parts)
-        title = truncate(title, limits.title_max_length)
+            return title
+        title_parts: list[str] = []
+        for key in ("brand", "model_code"):
+            value = facts.get(key)
+            if value is not None and str(value).strip() and str(value) not in title_parts:
+                title_parts.append(str(value).strip())
+                used.append(key)
+        return " ".join(title_parts)
+
+    def generate(
+        self,
+        *,
+        facts: dict[str, Any],
+        fields: Sequence[str],
+        profile: ContentProfileContract,
+        locale: str,
+        task_instructions: str | None = None,
+    ) -> dict[str, Any]:
+        del task_instructions
+        limits = profile.config.limits
+        out: dict[str, Any] = {"used_facts": []}
+        used: list[str] = out["used_facts"]
+        # Не дублируем бренд, если он уже есть в title («Catalog» + «Catalog page 1»).
+        title = truncate(self._compose_title(facts, used), limits.title_max_length)
         if "title" in fields and title:
             out["title"] = title
         specs = [f"{label(key, locale)}: {facts[key]}" for key in BULLET_KEYS if key in facts]
