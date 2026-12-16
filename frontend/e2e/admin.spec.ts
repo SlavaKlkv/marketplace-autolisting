@@ -70,6 +70,16 @@ test('правая панель деталей скроллится сама, с
   }
   const scrollAfter = await page.evaluate(() => window.scrollY);
   expect(scrollAfter).toBeGreaterThan(scrollBefore);
+
+  // Колесо над левым списком загрузок тоже прокручивает страницу (у списка своего скролла нет).
+  const list = page.locator('.mp-admin-workspace > :first-child');
+  const listBox = await list.boundingBox();
+  expect(listBox).not.toBeNull();
+  await page.mouse.move(listBox!.x + listBox!.width / 2, listBox!.y + 40);
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(60);
+  const scrollAfterList = await page.evaluate(() => window.scrollY);
+  expect(scrollAfterList).toBeLessThan(scrollAfter);
 });
 
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
