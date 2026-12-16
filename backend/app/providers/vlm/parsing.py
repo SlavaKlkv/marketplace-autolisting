@@ -143,6 +143,17 @@ def _build_extraction_prompt(filename: str | None, page_number: int | None) -> s
     return f"{prompt} Context: {', '.join(context_parts)}."
 
 
+def _clean_ambiguity_options(raw_options: Any) -> list[str]:
+    """Нормализует варианты ответа неоднозначности: уникальные непустые строки."""
+    options: list[str] = []
+    if isinstance(raw_options, list):
+        for opt in raw_options:
+            opt_text = " ".join(str(opt).split()).strip()
+            if opt_text and opt_text not in options:
+                options.append(opt_text)
+    return options
+
+
 def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
     """Нормализует и ограничивает список семантических неоднозначностей (макс. 2 на товар)."""
     if not isinstance(raw, list):
@@ -164,13 +175,7 @@ def _clean_ambiguities(raw: Any) -> list[dict[str, Any]]:
         if dedup_key in seen:
             continue
         seen.add(dedup_key)
-        raw_options = entry.get("options")
-        options: list[str] = []
-        if isinstance(raw_options, list):
-            for opt in raw_options:
-                opt_text = " ".join(str(opt).split()).strip()
-                if opt_text and opt_text not in options:
-                    options.append(opt_text)
+        options = _clean_ambiguity_options(entry.get("options"))
         default_choice = " ".join(str(entry.get("default_choice") or "").split()).strip()
         if not default_choice and options:
             default_choice = options[0]
@@ -233,25 +238,40 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
     if ambiguities:
         item["ambiguities"] = ambiguities
 
+    _normalize_price_currency(item)
+    return item
+
+
+def _normalize_price_currency(item: dict[str, Any]) -> None:
+    """Нормализует price/currency и убирает валюту без валидной цены."""
     if "price" in item:
         amount = parse_decimal_amount(item["price"])
         if amount is None or amount <= 0:
             item.pop("price", None)
         else:
             item["price"] = format(amount, "f")
-
     if "currency" in item:
         curr = normalize_currency(item["currency"])
         if curr is None:
             item.pop("currency", None)
         else:
             item["currency"] = curr
-
     # Если валюта без цены — не держим пустую цену с валютой, но если есть цена без валюты — оставляем
     if "currency" in item and "price" not in item:
         item.pop("currency", None)
 
-    return item
+
+def _clean_product_codes(raw_codes: Any) -> list[str]:
+    """Нормализует список кодов товара (list или одиночная строка), убирая пустые/служебные."""
+    codes: list[str] = []
+    if isinstance(raw_codes, list):
+        for entry in raw_codes:
+            text = " ".join(str(entry).split()).strip()
+            if text and text.lower() not in {"null", "none", "n/a", "na", "-"} and text not in codes:
+                codes.append(text)
+    elif isinstance(raw_codes, str) and raw_codes.strip():
+        codes.append(raw_codes.strip())
+    return codes
 
 
 def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
@@ -274,15 +294,7 @@ def _clean_vlm_image_region(raw: Any) -> dict[str, Any] | None:
     raw_role = str(raw.get("role") or "main").strip().lower()
     role = raw_role if raw_role in _VALID_IMAGE_ROLES else "main"
 
-    raw_codes = raw.get("product_codes")
-    codes: list[str] = []
-    if isinstance(raw_codes, list):
-        for entry in raw_codes:
-            text = " ".join(str(entry).split()).strip()
-            if text and text.lower() not in {"null", "none", "n/a", "na", "-"} and text not in codes:
-                codes.append(text)
-    elif isinstance(raw_codes, str) and raw_codes.strip():
-        codes.append(raw_codes.strip())
+    codes = _clean_product_codes(raw.get("product_codes"))
 
     raw_conf = raw.get("confidence", 0.5)
     try:
