@@ -262,16 +262,14 @@ button.mp-pagination-page:hover:not(:disabled) {
     height: calc(32px * var(--mantine-scale, 1));
     padding: 0 calc(7px * var(--mantine-scale, 1));
   }
-
-  .mp-pagination-page-input {
-    /* 16px предотвращает автозум iOS WebView при фокусе на поле ввода */
-    font-size: calc(16px * var(--mantine-scale, 1));
-    padding-inline: calc(4px * var(--mantine-scale, 1));
-  }
 }
 
-@media (pointer: coarse) {
+/*
+  16px на полях ввода предотвращает автозум iOS WebView при фокусе; общий для всех
+  полей Mini App (включая pagination-инпут и select «на странице») задаёт tokens.css.
+*/
+@media (pointer: coarse), (max-width: 768px) {
   .mp-pagination-page-input {
-    font-size: calc(16px * var(--mantine-scale, 1));
+    padding-inline: calc(4px * var(--mantine-scale, 1));
   }
 }
