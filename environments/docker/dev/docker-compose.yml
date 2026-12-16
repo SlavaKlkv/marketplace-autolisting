@@ -166,6 +166,8 @@ services:
     environment:
       <<: *backend-dev-env
       RUN_MIGRATIONS: "0"
+    volumes:
+      - woocommerce_secrets:/run/woocommerce:ro
     develop:
       watch:
         - action: sync+restart

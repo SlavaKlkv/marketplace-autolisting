@@ -7,6 +7,14 @@ services:
     volumes:
       - woocommerce_secrets:/run/woocommerce:ro
 
+  telegram-bot:
+    environment:
+      WOOCOMMERCE_BASE_URL: http://woocommerce
+      WOOCOMMERCE_PUBLIC_URL: ${WOOCOMMERCE_PUBLIC_URL:-https://${APP_DOMAIN:-localhost}/store}
+      WOOCOMMERCE_CREDENTIALS_FILE: /run/woocommerce/credentials.json
+    volumes:
+      - woocommerce_secrets:/run/woocommerce:ro
+
   woocommerce-db:
     image: mariadb:11
     restart: unless-stopped
