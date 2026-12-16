@@ -15,6 +15,7 @@ from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.vlm import OpenRouterVisionProvider, ResilientVisionRouter, iter_pdf_pages_jpeg
 from app.services.ai_budget import AIBudgetService
+from app.services.cancellation import get_cancellation_registry
 from app.services.job_pipeline.stages import record_pipeline_issue
 from app.services.job_pipeline.vlm_batch import VlmTarget, effective_batch_limit, execute_vlm_batch
 from app.services.job_pipeline.vlm_checkpoint import (
@@ -27,6 +28,11 @@ from app.services.job_pipeline.vlm_checkpoint import (
 from app.services.job_pipeline.vlm_office import non_pdf_vlm_targets
 
 _REAL_OPENROUTER_PROVIDER = OpenRouterVisionProvider
+
+
+def _check_vlm_controls(settings: Settings, job_id: UUID) -> None:
+    """Прерывает VLM по Redis-флагам cancel/stop/pause между батчами."""
+    get_cancellation_registry(settings.redis_url).check_control_flags(str(job_id), "vlm_catalog_extract")
 
 
 def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
@@ -50,9 +56,13 @@ def _build_vlm_provider(settings: Settings) -> tuple[Any, bool]:
         openrouter_url=settings.openrouter_chat_completions_url,
         model_priority=settings.vlm_model_priority,
         discover_free=settings.openrouter_discover_free,
+        discover_free_limit=settings.openrouter_discover_free_limit,
         auto_free_fallback=settings.openrouter_auto_free_fallback,
+        auto_free_attempts=settings.openrouter_auto_free_attempts,
         models_cache_seconds=settings.openrouter_models_cache_seconds,
+        models_redis_url=settings.redis_url,
         timeout_seconds=settings.llm_request_timeout_seconds,
+        free_timeout_seconds=settings.openrouter_free_timeout_seconds,
         cooldown_seconds=settings.llm_cooldown_seconds,
         timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,
         max_concurrency=settings.vlm_concurrency,
@@ -205,9 +215,12 @@ def extract_rows_via_vlm(
             commit_progress=commit_progress,
         )
 
+    # Контроль cancel до старта таймера: Redis/сокеты тоже читают time.monotonic.
+    _check_vlm_controls(settings, job_id)
     started_at = time.monotonic()
     consecutive_failures = 0
     vlm_incomplete = False
+    collected_regions: dict[str, list[dict[str, Any]]] = {}
 
     try:
         while True:
@@ -256,10 +269,11 @@ def extract_rows_via_vlm(
                 break
 
             reserved_batch: list[VlmTarget] = []
+            reservations: dict[str, Any] = {}
             budget_exhausted = False
             for target_page_no, img_bytes, mime, locator in batch:
                 try:
-                    budget.reserve(
+                    reservations[locator] = budget.reserve(
                         processing_job_id=job_id,
                         provider=vlm.provider_name,
                         model_id=settings.vlm_primary_model,
@@ -298,16 +312,27 @@ def extract_rows_via_vlm(
                 )
                 break
 
+            # Не держим открытую транзакцию на время HTTP к VLM — иначе /cancel ждёт lock.
+            if commit_progress:
+                session.commit()
+            _check_vlm_controls(settings, job_id)
+
+            batch_regions: dict[str, list[dict[str, Any]]] = {}
             batch_outcomes = execute_vlm_batch(
                 vlm,
                 reserved_batch,
                 filename=document.original_filename,
                 tier="heavy" if completed_pages else "standard",
+                regions_out=batch_regions,
             )
+            collected_regions.update(batch_regions)
             circuit_tripped = False
             for target_page_no, locator, products, page_error in batch_outcomes:
                 processed_count += 1
                 if page_error is None and products is not None:
+                    reservation = reservations.get(locator)
+                    if reservation is not None:
+                        budget.record_usage(reservation, getattr(vlm, "last_usage", None))
                     extracted_rows.extend(products)
                     consecutive_failures = 0
                     if target_page_no is not None:
@@ -377,6 +402,13 @@ def extract_rows_via_vlm(
                 commit_progress=commit_progress,
             )
     finally:
+        if collected_regions:
+            checkpoint = dict(extract_run.checkpoint or {})
+            existing_regions = dict(checkpoint.get("vlm_image_regions") or {})
+            existing_regions.update(collected_regions)
+            checkpoint["vlm_image_regions"] = existing_regions
+            extract_run.checkpoint = checkpoint
+            session.flush()
         close_fn = getattr(vlm, "close", None)
         if callable(close_fn):
             close_fn()

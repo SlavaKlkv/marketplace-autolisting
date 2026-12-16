@@ -8,4 +8,4 @@ from app.api.v1.stage5_deps import require_admin
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
-from app.api.v1.admin.routes import artifacts, jobs, restart  # noqa: E402, F401
+from app.api.v1.admin.routes import artifacts, diagnostics, jobs, restart  # noqa: E402, F401

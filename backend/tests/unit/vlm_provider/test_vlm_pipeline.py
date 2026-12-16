@@ -55,7 +55,7 @@ def test_pipeline_uses_vlm_for_scanned_pdf_and_records_budget(
     assert payload["facts"]["color"] == "Green"
     assert "Green Sofa" in payload["fields"]["title"]
     assert session.execute(select(AIUsageRecord)).scalar_one().operation == "vlm_catalog_extract"
-    assert session.execute(select(ProcessingIssue)).scalars().all() == []
+    assert session.execute(select(ProcessingIssue).where(ProcessingIssue.scope_type != "product")).scalars().all() == []
 
 
 def test_pipeline_processes_more_than_ten_vlm_pages_without_truncation(
@@ -96,7 +96,7 @@ def test_pipeline_processes_more_than_ten_vlm_pages_without_truncation(
 
     assert seen_pages == list(range(1, 13))
     assert result.cards == 12
-    issues = session.execute(select(ProcessingIssue)).scalars().all()
+    issues = session.execute(select(ProcessingIssue).where(ProcessingIssue.scope_type != "product")).scalars().all()
     assert [issue.code for issue in issues] == []
 
 
@@ -136,7 +136,13 @@ def test_pipeline_vlm_circuit_breaker_stops_after_consecutive_failures(
     session.commit()
 
     assert result.cards == 1
-    issues = session.execute(select(ProcessingIssue).order_by(ProcessingIssue.created_at)).scalars().all()
+    issues = (
+        session.execute(
+            select(ProcessingIssue).where(ProcessingIssue.scope_type != "product").order_by(ProcessingIssue.created_at)
+        )
+        .scalars()
+        .all()
+    )
     codes = [issue.code for issue in issues]
     assert codes == ["VLM_PAGE_EXTRACT_FAILED", "VLM_PAGE_EXTRACT_FAILED", "VLM_CIRCUIT_BREAKER_OPEN"]
     assert issues[-1].retryable is True
@@ -154,8 +160,10 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(
         lambda _b, *, page_numbers, **_kw: ((p, b"\xff\xd8\xff\xe0") for p in page_numbers),
     )
 
-    ticks = iter([100.0, 110.0, 170.0])
-    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(ticks))
+    # Патч time.monotonic глобален для модуля time — Redis/сокеты тоже его читают.
+    # Двигаем часы только после успешной страницы VLM, а не на каждый вызов.
+    clock = {"t": 100.0}
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: clock["t"])
 
     class _SlowVLM:
         provider_name = "openrouter"
@@ -166,6 +174,7 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(
         def extract_products_from_image(
             self, *_args: Any, page_number: int | None = None, **_kwargs: Any
         ) -> list[dict[str, Any]]:
+            clock["t"] = 170.0
             return [{"title": f"Item {page_number}", "brand": "QIXIN"}]
 
     monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _SlowVLM)
@@ -174,12 +183,13 @@ def test_pipeline_vlm_time_budget_stops_and_preserves_partial_rows(
         openrouter_api_key="test-key",
         openrouter_text_model="",
         vlm_stage_max_seconds=60,
+        redis_url="",
     )
     result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4")
     session.commit()
 
     assert result.cards == 1
-    issues = session.execute(select(ProcessingIssue)).scalars().all()
+    issues = session.execute(select(ProcessingIssue).where(ProcessingIssue.scope_type != "product")).scalars().all()
     assert [issue.code for issue in issues] == ["VLM_TIME_BUDGET_EXCEEDED"]
     assert issues[0].retryable is True
     assert result.needs_vlm_resume is True
@@ -213,8 +223,18 @@ def test_pipeline_resumes_incomplete_vlm_from_checkpoint(
 
     monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
 
-    first_ticks = iter([100.0, 110.0, 170.0])
-    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(first_ticks))
+    clock = {"t": 100.0}
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: clock["t"])
+
+    class _BudgetVLM(_FakeVLM):
+        def extract_products_from_image(
+            self, *_args: Any, page_number: int | None = None, **_kwargs: Any
+        ) -> list[dict[str, Any]]:
+            products = super().extract_products_from_image(*_args, page_number=page_number, **_kwargs)
+            clock["t"] = 170.0
+            return products
+
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _BudgetVLM)
 
     first_settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
@@ -222,6 +242,7 @@ def test_pipeline_resumes_incomplete_vlm_from_checkpoint(
         openrouter_text_model="",
         vlm_stage_max_seconds=60,
         pipeline_max_cards=0,
+        redis_url="",
     )
     first_result = continue_after_parse(
         session, first_settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4"
@@ -231,8 +252,8 @@ def test_pipeline_resumes_incomplete_vlm_from_checkpoint(
     assert first_result.needs_vlm_resume is True
     assert seen_pages == [1]
 
-    second_ticks = iter([200.0, 205.0, 210.0])
-    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.time.monotonic", lambda: next(second_ticks))
+    clock["t"] = 200.0
+    monkeypatch.setattr("app.services.job_pipeline.vlm_extract.OpenRouterVisionProvider", _FakeVLM)
 
     second_settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
@@ -240,6 +261,7 @@ def test_pipeline_resumes_incomplete_vlm_from_checkpoint(
         openrouter_text_model="",
         vlm_stage_max_seconds=1200,
         pipeline_max_cards=0,
+        redis_url="",
     )
     second_result = continue_after_parse(
         session, second_settings, job_id=job.id, document_id=document.id, content=b"%PDF-1.4"

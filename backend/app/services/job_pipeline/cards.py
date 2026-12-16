@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import re
 from typing import Any, Literal
 from uuid import UUID
 
@@ -16,20 +17,79 @@ from app.config import Settings
 from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.enrichment.url_policy import UrlPolicy
 from app.logging_config import get_logger
-from app.models import ProcessingJob, Product, ProductCard, ProductMedia, ProductVariant
+from app.models import (
+    FieldReviewItem,
+    ProcessingJob,
+    ProcessingStageRun,
+    Product,
+    ProductCard,
+    ProductMedia,
+    ProductVariant,
+)
 from app.providers.contracts import ModelProvider
 from app.providers.openrouter import OpenRouterChatProvider
 from app.providers.page_fetcher import PolicyPageFetcher
 from app.providers.text_router import ResilientTextRouter
+from app.providers.usage import drain_provider_usage
 from app.providers.web_search import build_search_provider
-from app.schemas.enums import StageRunStatus
+from app.schemas.enums import ProductEntityRole, StageRunStatus, WorkflowStatus
+from app.services.ai_budget import AIBudgetService
 from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.matching import choose_primary_media_id
+from app.services.job_pipeline.media_reconcile import is_card_suppressed
 from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
 from app.services.localization import ProviderTextTranslator, build_locales
 
 logger = get_logger(__name__)
+
+_CARDABLE_ROLES = frozenset(
+    {
+        ProductEntityRole.STANDALONE_SELLABLE.value,
+        ProductEntityRole.BUNDLE.value,
+        # MODEL тоже получает карточку (через первый вариант) — оставляем совместимость
+        ProductEntityRole.MODEL.value,
+    }
+)
+
+
+def _is_thin_image_stub(*, sku: str, title: str, has_price: bool) -> bool:
+    """IMG#### без цены и без осмысленного названия — провал VLM, не карточка.
+
+    P#### (скан страницы) и фото с человекочитаемым stem (`modern_chair`) оставляем
+    на review: это осознанные заглушки пайплайна, а не мусор после пустого VLM.
+    """
+    if has_price:
+        return False
+    if not re.fullmatch(r"IMG\d{4,}", sku.strip(), flags=re.IGNORECASE):
+        return False
+    cleaned = " ".join(title.replace("_", " ").replace("-", " ").split())
+    if not cleaned or cleaned.casefold() == sku.casefold():
+        return True
+    # «ru ar» / «ab cd» — короткий OCR-мусор имени файла, не товарный заголовок.
+    if sum(len(token) for token in cleaned.split()) <= 4:
+        return True
+    return False
+
+
+def _is_card_eligible(product: Product, facts: dict[str, Any]) -> bool:
+    """Отсекает media-only / пустые служебные сущности без коммерческого содержимого."""
+    if is_card_suppressed(product):
+        return False
+    role = (product.entity_role or "").strip()
+    if role and role not in _CARDABLE_ROLES:
+        return False
+    title = str(facts.get("title") or "").strip()
+    sku = str(facts.get("sku") or product.source_product_code or "").strip()
+    has_price = product.source_price_amount is not None or facts.get("price") not in (None, "")
+    if sku and _is_thin_image_stub(sku=sku, title=title, has_price=has_price):
+        return False
+    # Нет названия из источника и нет цены — нечего продавать (типичный orphan variant/accessory).
+    if not product.title_raw and not product.title_normalized and not has_price:
+        # fallback title из одного SKU (AUD-001-A) не считаем достаточным
+        if not title or title == sku:
+            return False
+    return bool(title)
 
 
 def build_text_provider(
@@ -48,10 +108,14 @@ def build_text_provider(
         model_priority=settings.effective_text_model_priority,
         openrouter_fallback_model=settings.openrouter_text_model,
         discover_free=settings.openrouter_discover_free,
+        discover_free_limit=settings.openrouter_discover_free_limit,
         auto_free_fallback=settings.openrouter_auto_free_fallback,
+        auto_free_attempts=settings.openrouter_auto_free_attempts,
         models_cache_seconds=settings.openrouter_models_cache_seconds,
+        models_redis_url=settings.redis_url,
         default_tier=tier,
         timeout_seconds=settings.llm_request_timeout_seconds,
+        free_timeout_seconds=settings.openrouter_free_timeout_seconds,
         cooldown_seconds=settings.llm_cooldown_seconds,
         timeout_cooldown_seconds=settings.llm_timeout_cooldown_seconds,
         openrouter_cls=OpenRouterChatProvider,
@@ -64,7 +128,9 @@ def build_text_provider(
 
 def build_category_enrichment_service(settings: Settings) -> SafeEnrichmentService | None:
     """Создаёт `SafeEnrichmentService` для поиска категорий в открытых источниках."""
-    if not settings.external_search_enabled or not settings.enrichment_search_api_key.strip():
+    if not settings.external_search_enabled or (
+        not settings.enrichment_search_api_key.strip() and not settings.enrichment_searxng_url.strip()
+    ):
         return None
     policy = UrlPolicy()
     return SafeEnrichmentService(
@@ -135,7 +201,8 @@ def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[
         if not isinstance(attr_source, dict):
             continue
         for key, value in attr_source.items():
-            if key in facts or value is None:
+            # Служебные ключи пайплайна (`_sheet_role`) не должны попадать в факты карточки.
+            if key.startswith("_") or key == "sheet_role_hint" or key in facts or value is None:
                 continue
             if isinstance(value, str):
                 cleaned = value.strip()
@@ -144,6 +211,72 @@ def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[
             elif isinstance(value, (int, float, bool)):
                 facts[key] = value
     return facts
+
+
+def _extract_product_ambiguities(product: Product, variant: ProductVariant | None) -> list[dict[str, Any]]:
+    """Извлекает нормализованные семантические неоднозначности из атрибутов товара/варианта."""
+    items: list[dict[str, Any]] = []
+    for attr_source in (product.attributes, variant.attributes if variant else None):
+        if not isinstance(attr_source, dict):
+            continue
+        raw = attr_source.get("ambiguities")
+        if not isinstance(raw, list):
+            continue
+        for entry in raw:
+            if isinstance(entry, dict) and entry.get("field") and entry.get("question"):
+                items.append(entry)
+    return items
+
+
+def _actionable_ambiguity_candidate(entry: dict[str, Any]) -> str | None:
+    """Возвращает значение кандидата для review, либо `None`, если применять нечего.
+
+    Голые «missing required» (пустой `default_choice` и без `options`) остаются в
+    readiness / ProcessingIssue и не попадают в «Предложения по улучшению».
+    """
+    options = [str(opt).strip() for opt in (entry.get("options") or []) if str(opt).strip()]
+    default_choice = str(entry.get("default_choice") or (options[0] if options else "")).strip()
+    return default_choice or None
+
+
+def _create_ambiguity_review_items(
+    session: Session,
+    *,
+    job_id: UUID,
+    card: ProductCard,
+    ambiguities: list[dict[str, Any]],
+    seen_keys: set[tuple[str, str, str]],
+) -> int:
+    """Создаёт `FieldReviewItem` только по actionable-кандидатам (есть значение/варианты)."""
+    created = 0
+    for entry in ambiguities:
+        category = str(entry.get("category") or "term_ambiguity").strip().lower()
+        field = str(entry.get("field") or "").strip()[:128]
+        question = str(entry.get("question") or "").strip()
+        if not field or not question:
+            continue
+        candidate_value = _actionable_ambiguity_candidate(entry)
+        if candidate_value is None:
+            continue
+        dedup_key = (category, field.lower(), question.lower())
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+        severity = str(entry.get("severity") or "advisory").strip().lower()
+        options = [str(opt).strip() for opt in (entry.get("options") or []) if str(opt).strip()]
+        options_suffix = f" (варианты: {', '.join(options)})" if options else ""
+        session.add(
+            FieldReviewItem(
+                processing_job_id=job_id,
+                product_card_id=card.id,
+                target_field=field,
+                status="PENDING",
+                reason=f"[{severity}:{category}] {question}{options_suffix}",
+                candidate_value=candidate_value,
+            )
+        )
+        created += 1
+    return created
 
 
 def collect_card_targets(
@@ -188,7 +321,7 @@ def collect_card_targets(
             if (product_row.id, variant_id) in existing_card_keys:
                 continue
             facts = facts_for_product(product_row, target_variant)
-            if not facts.get("title"):
+            if not _is_card_eligible(product_row, facts):
                 continue
             card_targets.append((product_row, target_variant, facts))
             if max_cards > 0 and len(card_targets) >= max_cards:
@@ -208,6 +341,25 @@ def generate_cards_for_job(
 ) -> int:
     """Выполняет этап `card_content`: генерирует карточки и обновляет статус ревью задачи."""
     job_id = job.id
+    # Блокируем строку job, чтобы pause/resume не стартовал второй card_content параллельно.
+    session.refresh(job, with_for_update=True)
+    existing_running = session.execute(
+        select(ProcessingStageRun)
+        .where(
+            ProcessingStageRun.processing_job_id == job_id,
+            ProcessingStageRun.stage_name == "card_content",
+            ProcessingStageRun.status == StageRunStatus.RUNNING.value,
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+    if existing_running is not None:
+        logger.warning(
+            "card_generation_skipped_already_running",
+            job_id=str(job_id),
+            stage_run_id=str(existing_running.id),
+        )
+        checkpoint = existing_running.checkpoint if isinstance(existing_running.checkpoint, dict) else {}
+        return int(checkpoint.get("cards") or 0)
     card_run = start_stage(
         session,
         job_id=job_id,
@@ -215,6 +367,14 @@ def generate_cards_for_job(
         stage_name="card_content",
         input_fp=input_fp,
     )
+    # AI-resume / pause раньше мог оставить PROCESSING — UI тогда рисует этап 1.
+    if job.workflow_status in {
+        WorkflowStatus.PROCESSING.value,
+        WorkflowStatus.MATCHING.value,
+    }:
+        job.workflow_status = WorkflowStatus.GENERATING_CARDS.value
+    # Сразу публикуем RUNNING, чтобы параллельный resume увидел занятость до LLM.
+    commit_if_enabled(session, commit_progress)
     profile = resolve_content_profile_for_settings(settings)
     deterministic = (job.settings_snapshot or {}).get("card_generation_mode") == "deterministic"
     provider = None if deterministic else build_text_provider(settings)
@@ -251,6 +411,10 @@ def generate_cards_for_job(
     card_run.checkpoint = {"items_done": 0, "items_total": total_cards, "cards": 0}
     commit_if_enabled(session, commit_progress)
 
+    snapshot_locale = (job.settings_snapshot or {}).get("locale")
+    preferred_locale = snapshot_locale if isinstance(snapshot_locale, str) else settings.default_ui_locale
+    target_locale = preferred_locale if preferred_locale in profile.config.locales else profile.config.locales[0]
+
     def prepare_card(
         target: tuple[UUID, UUID | None, dict[str, Any], UUID | None],
     ) -> tuple[CardContentResult, list[dict[str, Any]]]:
@@ -264,7 +428,8 @@ def generate_cards_for_job(
                 confirmed_facts=facts,
                 fact_origins={key: "SOURCE_DOCUMENT" for key in facts},
                 task_instructions=job_instructions,
-            )
+            ),
+            locale=target_locale,
         )
         if primary_media_id is not None:
             media_cfg = dict(generated_card.card.payload.get("media") or {})
@@ -274,30 +439,106 @@ def generate_cards_for_job(
                     "excluded": list(media_cfg.get("excluded") or []),
                 }
         translator = ProviderTextTranslator(provider) if provider is not None else None
-        locales = build_locales(generated_card.card.payload, profile=profile, translator=translator)
+        locales = build_locales(
+            generated_card.card.payload,
+            profile=profile,
+            translator=translator,
+            target_locales=[target_locale] if provider is not None else None,
+        )
         return generated_card, locales
 
+    ambiguities_by_product: dict[UUID, list[dict[str, Any]]] = {
+        product_row.id: _extract_product_ambiguities(product_row, variant) for product_row, variant, _ in card_targets
+    }
+    seen_ambiguity_keys: set[tuple[str, str, str]] = set()
     created_cards: list[ProductCard] = []
+    from app.services.cancellation import (
+        OperationCancelledError,
+        OperationPausedError,
+        OperationStoppedError,
+        get_cancellation_registry,
+    )
+
+    control_registry = get_cancellation_registry(settings.redis_url)
+
+    def _check_lifecycle() -> None:
+        control_registry.check_control_flags(str(job_id), "card_content")
+        session.refresh(job, attribute_names=["workflow_status"])
+        if job.workflow_status == WorkflowStatus.CANCELLED.value:
+            raise OperationCancelledError(stage="card_content", job_id=str(job_id))
+        if job.workflow_status == WorkflowStatus.PAUSED.value:
+            raise OperationPausedError(stage="card_content", job_id=str(job_id))
+
     # Два сетевых запроса одновременно; запись в БД остаётся последовательной.
     concurrency = 2 if provider is not None else 1
-    with ThreadPoolExecutor(max_workers=concurrency) as executor:
-        for offset in range(0, total_cards, concurrency):
-            batch = prepared_targets[offset : offset + concurrency]
-            futures = [executor.submit(prepare_card, target) for target in batch]
-            for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
-                product_id, variant_id, _, _ = target
-                generated_card, locales = future.result()
-                card = create_card(
-                    session,
-                    processing_job_id=job_id,
-                    contract=generated_card.card,
-                    locales=locales,
-                    product_id=product_id,
-                    variant_id=variant_id,
-                )
-                created_cards.append(card)
-                card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
-                commit_if_enabled(session, commit_progress)
+    try:
+        with ThreadPoolExecutor(max_workers=concurrency) as executor:
+            for offset in range(0, total_cards, concurrency):
+                _check_lifecycle()
+                batch = prepared_targets[offset : offset + concurrency]
+                futures = [executor.submit(prepare_card, target) for target in batch]
+                for idx, (target, future) in enumerate(zip(batch, futures, strict=True), start=offset + 1):
+                    product_id, variant_id, _, _ = target
+                    generated_card, locales = future.result()
+                    card = create_card(
+                        session,
+                        processing_job_id=job_id,
+                        contract=generated_card.card,
+                        locales=locales,
+                        product_id=product_id,
+                        variant_id=variant_id,
+                    )
+                    created_cards.append(card)
+                    _create_ambiguity_review_items(
+                        session,
+                        job_id=job_id,
+                        card=card,
+                        ambiguities=ambiguities_by_product.get(product_id, []),
+                        seen_keys=seen_ambiguity_keys,
+                    )
+                    budget = AIBudgetService(session)
+                    for usage in drain_provider_usage(provider):
+                        budget.log_usage(processing_job_id=job_id, operation="card_content", usage=usage)
+                    card_run.checkpoint = {"items_done": idx, "items_total": total_cards, "cards": idx}
+                    commit_if_enabled(session, commit_progress)
+    except OperationPausedError:
+        finish_stage(
+            card_run,
+            status=StageRunStatus.PAUSED,
+            checkpoint={
+                "items_done": len(created_cards),
+                "items_total": total_cards,
+                "cards": len(created_cards),
+            },
+        )
+        commit_if_enabled(session, commit_progress)
+        raise
+    except OperationStoppedError:
+        card_run.error_code = "STOPPED_BY_USER"
+        finish_stage(
+            card_run,
+            status=StageRunStatus.SUCCEEDED if created_cards else StageRunStatus.FAILED,
+            checkpoint={
+                "items_done": len(created_cards),
+                "items_total": total_cards,
+                "cards": len(created_cards),
+            },
+        )
+        commit_if_enabled(session, commit_progress)
+        raise
+    except OperationCancelledError:
+        card_run.error_code = "CANCELLED"
+        finish_stage(
+            card_run,
+            status=StageRunStatus.FAILED,
+            checkpoint={
+                "items_done": len(created_cards),
+                "items_total": total_cards,
+                "cards": len(created_cards),
+            },
+        )
+        commit_if_enabled(session, commit_progress)
+        raise
 
     cards_count = len(created_cards)
     session.refresh(job, attribute_names=["workflow_status"])

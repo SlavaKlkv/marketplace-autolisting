@@ -187,3 +187,57 @@ def test_gemini_vision_provider_extracts_products_and_handles_errors() -> None:
         raise AssertionError("Expected ValueError for empty candidates")
     except ValueError:
         pass
+
+
+def test_parse_vlm_page_json_cleans_and_limits_ambiguities() -> None:
+    """VLM-неоднозначности валидируются по 5 категориям, сортируются (blocking первыми) и режутся до 2."""
+    from app.providers.vlm.parsing import parse_vlm_page_json
+
+    raw = json.dumps(
+        {
+            "products": [
+                {
+                    "title": "620-80 Bathroom Cabinet",
+                    "ambiguities": [
+                        {
+                            "category": "unknown_category",
+                            "field": "title",
+                            "question": "Игнорировать",
+                            "severity": "blocking",
+                        },
+                        {
+                            "category": "term_ambiguity",
+                            "field": "description",
+                            "question": "Столешница или раковина-столешница?",
+                            "options": ["раковина-столешница", "столешница"],
+                            "severity": "advisory",
+                        },
+                        {
+                            "category": "visual_text_mismatch",
+                            "field": "color",
+                            "question": "На фото белый цвет, в тексте каменно-серый — что указать?",
+                            "options": ["белый", "каменно-серый"],
+                            "default_choice": "каменно-серый",
+                            "severity": "blocking",
+                        },
+                        {
+                            "category": "kit_boundary_unclear",
+                            "field": "description",
+                            "question": "Входит ли смеситель в комплект?",
+                            "options": ["нет", "да"],
+                            "severity": "advisory",
+                        },
+                    ],
+                }
+            ],
+            "image_regions": [],
+        }
+    )
+    products, _ = parse_vlm_page_json(raw, model="test-vlm")
+    ambiguities = products[0]["ambiguities"]
+    assert len(ambiguities) == 2
+    assert ambiguities[0]["category"] == "visual_text_mismatch"
+    assert ambiguities[0]["severity"] == "blocking"
+    assert ambiguities[0]["default_choice"] == "каменно-серый"
+    assert ambiguities[1]["category"] == "term_ambiguity"
+    assert ambiguities[1]["default_choice"] == "раковина-столешница"

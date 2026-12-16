@@ -9,16 +9,14 @@ CODEX.md
 # Развёртывание и локальные заметки
 QIXIN_DEPLOY.md
 /docs/ROADMAP.md
-/docs/CHANGELOG.md
+/docs/changelog/
 .clasprc.json
 
-# Локальные файлы окружений
+# Локальные файлы окружений (секреты; шаблоны *.example коммитятся)
 .env
 .env.local
-.env.dev
-.env.test
-.env.prod
-.env.vps
+environments/**/.env
+environments/**/.env.local
 
 # Python
 __pycache__/

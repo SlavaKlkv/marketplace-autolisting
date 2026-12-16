@@ -16,7 +16,70 @@ from app.services.card_versioning.errors import business_error
 from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
 from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS, VersionResult
 from app.services.card_versioning.versions import spawn_version
-from app.services.localization import price_display
+from app.services.localization import detect_language, is_translatable_attribute, price_display
+
+
+def _normalize_text_value(value: Any) -> Any:
+    """Нормализует текстовое поле или список строк для сравнения с baseline."""
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return str(value).strip()
+
+
+def _normalize_price_value(raw: Any) -> dict[str, str] | None:
+    """Нормализует цену (число без хвостовых нулей + валюта) для сравнения с baseline."""
+    if not isinstance(raw, dict):
+        return None
+    amount = parse_decimal_amount(raw.get("amount"))
+    currency = normalize_currency(raw.get("currency"))
+    if amount is None or currency is None:
+        return None
+    normalized_amount = format(amount.normalize(), "f")
+    if "." in normalized_amount:
+        normalized_amount = normalized_amount.rstrip("0").rstrip(".")
+    return {"amount": normalized_amount, "currency": currency}
+
+
+def _normalize_category_value(raw: Any) -> str:
+    """Нормализует категорию по отображаемому пути для сравнения с baseline."""
+    if not isinstance(raw, dict):
+        return ""
+    if str(raw.get("code") or "").upper() == "UNCATEGORIZED":
+        return ""
+    return str(raw.get("path") or raw.get("code") or "").strip()
+
+
+def _apply_origin_with_baseline(
+    origins: dict[str, str],
+    baselines: dict[str, dict[str, Any]],
+    origin_key: str,
+    *,
+    prev_value: Any,
+    new_value: Any,
+) -> None:
+    """Обновляет origin поля: при возврате к baseline восстанавливает предыдущий статус."""
+    if origin_key in baselines:
+        baseline = baselines[origin_key]
+        if new_value == baseline.get("value"):
+            prev_origin = baseline.get("origin")
+            if isinstance(prev_origin, str) and prev_origin:
+                origins[origin_key] = prev_origin
+            else:
+                origins.pop(origin_key, None)
+            baselines.pop(origin_key, None)
+        else:
+            origins[origin_key] = ORIGIN_USER
+        return
+
+    if new_value == prev_value:
+        return
+
+    prev_origin = origins.get(origin_key)
+    if prev_origin != ORIGIN_USER:
+        baselines[origin_key] = {"value": prev_value, "origin": prev_origin}
+    origins[origin_key] = ORIGIN_USER
 
 
 def validate_price(raw: Any) -> dict[str, str]:
@@ -49,34 +112,84 @@ def edit_card(
     payload = copy.deepcopy(current.payload)
     fields: dict[str, Any] = payload.setdefault("fields", {})
     origins: dict[str, str] = payload.setdefault("field_origins", {})
+    raw_baselines = payload.get("field_origin_baselines")
+    baselines: dict[str, dict[str, Any]] = dict(raw_baselines) if isinstance(raw_baselines, dict) else {}
+    changed_attributes: dict[str, str] = {}
+    changed_text_fields: dict[str, str] = {}
     for name, value in (field_edits or {}).items():
         if name == "attributes" and isinstance(value, dict):
             attributes: dict[str, Any] = fields.setdefault("attributes", {})
             for key, attr_value in value.items():
                 key_str = str(key)
+                prev_attr = _normalize_text_value(attributes.get(key_str))
                 cleaned = "" if attr_value is None else str(attr_value).strip()
                 if cleaned:
                     attributes[key_str] = cleaned
                 else:
                     attributes.pop(key_str, None)
-                origins[f"attributes.{key_str}"] = ORIGIN_USER
+                if cleaned != prev_attr:
+                    changed_attributes[key_str] = cleaned
+                _apply_origin_with_baseline(
+                    origins,
+                    baselines,
+                    f"attributes.{key_str}",
+                    prev_value=prev_attr,
+                    new_value=cleaned,
+                )
         elif name in EDITABLE_TEXT_FIELDS:
+            prev_text = _normalize_text_value(fields.get(name))
             fields[name] = value
-            origins[name] = ORIGIN_USER
+            new_text = _normalize_text_value(value)
+            if name in ("title", "description") and new_text != prev_text:
+                changed_text_fields[name] = str(new_text)
+            _apply_origin_with_baseline(
+                origins,
+                baselines,
+                name,
+                prev_value=prev_text,
+                new_value=new_text,
+            )
         else:
             raise business_error("UNKNOWN_FIELD", f"Поле {name!r} нельзя редактировать.", 422)
     if price is not None:
-        payload["price"] = validate_price(price)
-        origins["price"] = ORIGIN_USER
+        prev_price = _normalize_price_value(payload.get("price"))
+        validated_price = validate_price(price)
+        payload["price"] = validated_price
+        _apply_origin_with_baseline(
+            origins,
+            baselines,
+            "price",
+            prev_value=prev_price,
+            new_value=_normalize_price_value(validated_price),
+        )
     elif clear_price:
+        prev_price = _normalize_price_value(payload.get("price"))
         payload["price"] = None
-        origins["price"] = ORIGIN_USER
+        _apply_origin_with_baseline(
+            origins,
+            baselines,
+            "price",
+            prev_value=prev_price,
+            new_value=None,
+        )
     if category is not None:
-        payload["category"] = {
+        prev_category = _normalize_category_value(payload.get("category"))
+        next_category = {
             "code": str(category["code"]),
             "path": str(category.get("path") or category["code"]),
         }
-        origins["category"] = ORIGIN_USER
+        payload["category"] = next_category
+        _apply_origin_with_baseline(
+            origins,
+            baselines,
+            "category",
+            prev_value=prev_category,
+            new_value=_normalize_category_value(next_category),
+        )
+    if baselines:
+        payload["field_origin_baselines"] = baselines
+    else:
+        payload.pop("field_origin_baselines", None)
     if media is not None:
         payload["media"] = {"primary": media.get("primary"), "excluded": list(media.get("excluded") or [])}
 
@@ -88,17 +201,80 @@ def edit_card(
 
     # Курс читаем только при смене цены; при очистке цены price_display сбрасывается в None.
     snapshot = SnapshotExchangeRates.load_latest(session, current.processing_job_id) if price is not None else None
+    source_locale_for_edits = next(iter(locale_edits), None)
+    changed_locale_texts: dict[str, tuple[str, str]] = {}
+    for loc_code, edits in locale_edits.items():
+        for key in ("title", "description"):
+            if key in edits:
+                changed_locale_texts[key] = (str(edits[key] or ""), loc_code)
+    for key, text_val in changed_text_fields.items():
+        if key not in changed_locale_texts:
+            changed_locale_texts[key] = (text_val, source_locale_for_edits or detect_language(text_val))
+
+    changed_category_path: str | None = None
+    if category is not None and str(category.get("code") or "").upper() != "UNCATEGORIZED":
+        cat_path = str(category.get("path") or category.get("code") or "").strip()
+        if cat_path:
+            changed_category_path = cat_path
+
     for item in locales:
-        edits = locale_edits.get(item["locale"])
-        if edits:
+        item_locale = item["locale"]
+        item_fields: dict[str, Any] = item["fields"]
+        raw_pending = item_fields.get("pending_translations")
+        pending: dict[str, Any] = dict(raw_pending) if isinstance(raw_pending, dict) else {}
+
+        loc_edits = locale_edits.get(item_locale)
+        if loc_edits:
             for key in ("title", "description"):
-                if key in edits:
-                    item[key] = edits[key]
-            item["fields"]["user_edited"] = True
+                if key in loc_edits:
+                    item[key] = loc_edits[key]
+                    pending.pop(key, None)
+            item_fields["user_edited"] = True
+        else:
+            for key, (text_val, src_loc) in changed_locale_texts.items():
+                if text_val.strip():
+                    pending[key] = {"text": text_val, "source_locale": src_loc}
+                else:
+                    pending.pop(key, None)
+
+        if changed_attributes:
+            raw_loc_attrs = item_fields.get("attributes")
+            loc_attrs = dict(raw_loc_attrs) if isinstance(raw_loc_attrs, dict) else None
+            for attr_key, attr_val in changed_attributes.items():
+                if loc_attrs is not None:
+                    loc_attrs.pop(attr_key, None)
+                pending_key = f"attr:{attr_key}"
+                if attr_val and is_translatable_attribute(attr_key, attr_val):
+                    src_loc = source_locale_for_edits or detect_language(attr_val)
+                    if item_locale != src_loc:
+                        pending[pending_key] = {"text": attr_val, "source_locale": src_loc}
+                    else:
+                        pending.pop(pending_key, None)
+                else:
+                    pending.pop(pending_key, None)
+            if loc_attrs is not None:
+                if loc_attrs:
+                    item_fields["attributes"] = loc_attrs
+                else:
+                    item_fields.pop("attributes", None)
+
         if price is not None or clear_price:
-            item["fields"]["price_display"] = price_display(payload.get("price"), item["locale"], snapshot)
+            item_fields["price_display"] = price_display(payload.get("price"), item_locale, snapshot)
         if category is not None:
-            item["fields"].pop("category_path", None)
+            item_fields.pop("category_path", None)
+            if changed_category_path:
+                src_loc = source_locale_for_edits or detect_language(changed_category_path)
+                if item_locale != src_loc:
+                    pending["category_path"] = {"text": changed_category_path, "source_locale": src_loc}
+                else:
+                    pending.pop("category_path", None)
+            else:
+                pending.pop("category_path", None)
+
+        if pending:
+            item_fields["pending_translations"] = pending
+        else:
+            item_fields.pop("pending_translations", None)
 
     if card_fingerprint(payload, locales) == current.fingerprint:
         return VersionResult(current, created=False)

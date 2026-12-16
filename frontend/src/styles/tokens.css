@@ -1,0 +1,220 @@
+:root {
+  color-scheme: dark;
+  --bg: #0a0b0d;
+  --panel: #111317;
+  --panel-2: #171a20;
+  --line: #262a33;
+  --line-strong: #383e4b;
+  --text: #f3f4f6;
+  --muted: #9ca3af;
+  --accent: #f3f4f6;
+  --accent-hover: #e5e7eb;
+  --accent-soft: rgba(243, 244, 246, 0.1);
+  --accent-fg: #0a0b0d;
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.14);
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  /* Размеры контролов шапки: роли — главный акцент, утилиты и этапы — чуть компактнее */
+  --mp-shell-ctrl-border: 1px;
+  --mp-shell-ctrl-pad: calc(3px * var(--mantine-scale, 1));
+  --mp-shell-ctrl-inner: calc(26px * var(--mantine-scale, 1));
+  --mp-shell-ctrl-h: calc(
+    var(--mp-shell-ctrl-pad) * 2 + var(--mp-shell-ctrl-inner) + var(--mp-shell-ctrl-border) * 2
+  );
+  --mp-shell-util-pad: calc(2.5px * var(--mantine-scale, 1));
+  --mp-shell-util-inner: calc(20px * var(--mantine-scale, 1));
+  --mp-shell-util-h: calc(
+    var(--mp-shell-util-pad) * 2 + var(--mp-shell-util-inner) + var(--mp-shell-ctrl-border) * 2
+  );
+}
+
+@media (min-width: 840px) {
+  :root {
+    --mantine-scale: 1.2;
+  }
+}
+
+@media (min-width: 960px) {
+  :root {
+    --mantine-scale: 1.4;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f5f4;
+  --panel: #ffffff;
+  --panel-2: #f0f0ee;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --text: #111827;
+  --muted: #6b7280;
+  --accent: #111827;
+  --accent-hover: #1f2937;
+  --accent-soft: rgba(17, 24, 39, 0.08);
+  --accent-fg: #ffffff;
+  --success: #16a34a;
+  --success-soft: rgba(22, 163, 74, 0.12);
+  --warning: #d97706;
+  --warning-soft: rgba(217, 119, 6, 0.12);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  margin: 0;
+  min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mp-surface {
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  scroll-margin-top: 4.5rem;
+}
+
+.mp-surface-subtle {
+  background-color: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.mp-surface-clickable {
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.mp-surface-clickable:hover,
+.mp-surface-clickable:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.mp-shell-container {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding-top: 0;
+}
+
+:root[data-tg-webapp='true'] .mp-shell-container {
+  padding-top: 0;
+  padding-bottom: calc(
+    var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px) + 16px
+  );
+  padding-left: calc(
+    var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px) + 16px
+  );
+  padding-right: calc(
+    var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px) + 16px
+  );
+}
+
+@media (min-width: 768px) {
+  .mp-shell-container {
+    max-width: 960px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mp-shell-container {
+    max-width: 1400px;
+    min-height: 100dvh;
+    padding-top: 0;
+    padding-bottom: 48px;
+  }
+}
+
+/* Бейджи: текст остаётся внутри, без вертикального/горизонтального вылета */
+.mantine-Badge-root {
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.mantine-Badge-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+.mp-brand-logo {
+  transition: filter 120ms ease;
+}
+
+:root[data-theme='light'] .mp-brand-logo {
+  filter: invert(1);
+}
+
+.mantine-SegmentedControl-root {
+  background-color: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.mantine-SegmentedControl-indicator {
+  background-color: var(--panel);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+/* Mantine не даёт gap между label и input (margin только для description/error) */
+.mantine-InputWrapper-label {
+  margin-bottom: var(--mantine-spacing-xs);
+}
+
+.mantine-Input-input {
+  background-color: var(--panel-2);
+  border-color: var(--line);
+  color: var(--text);
+  touch-action: manipulation;
+}
+
+.mantine-Input-input:focus,
+.mantine-Input-input:focus-within {
+  border-color: var(--line-strong);
+}
+
+.mp-ai-tooltip {
+  background-color: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: calc(8px * var(--mantine-scale, 1));
+  padding: calc(5px * var(--mantine-scale, 1)) calc(10px * var(--mantine-scale, 1));
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme='light'] .mp-ai-tooltip {
+  background-color: var(--panel);
+  box-shadow: 0 6px 18px rgba(17, 24, 39, 0.1);
+}
+
+.mp-ai-tooltip-arrow {
+  border-color: var(--line-strong);
+}

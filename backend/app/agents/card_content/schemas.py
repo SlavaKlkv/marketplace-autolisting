@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Protocol
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from app.agents.contracts import AgentModel
 from app.services.content_profile import ContentProfileContract
@@ -59,6 +59,8 @@ class CategoryAssignment(AgentModel):
 
 class GeneratedCategory(AgentModel):
     """Схема ответа LLM при генерации категории, когда правила и веб-поиск не дали результата."""
+
+    model_config = ConfigDict(extra="ignore")
 
     path: str | None = Field(default=None, max_length=512)
     alternatives: list[str] = Field(default_factory=list, max_length=5)

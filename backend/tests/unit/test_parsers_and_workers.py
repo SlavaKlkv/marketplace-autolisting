@@ -76,16 +76,18 @@ async def test_telegram_bot_idle_when_token_missing() -> None:
     await run_bot(settings=settings, stop_event=stop_event)
 
 
-def test_telegram_bot_registers_start_and_fallback_handlers() -> None:
-    """Dispatcher должен отвечать и на /start, и на прочие сообщения."""
+def test_telegram_bot_registers_chat_first_handlers() -> None:
+    """Dispatcher регистрирует команды, текст, media и callback-роуты."""
     settings = Settings(
         telegram_bot_token="123:ABC",
         telegram_webapp_url="https://example.trycloudflare.com",
         telegram_mode="polling",
     )
     dispatcher = build_dispatcher(settings)
-    handler_counts = [len(router.message.handlers) for router in dispatcher.sub_routers]
-    assert sum(handler_counts) >= 2
+    message_handlers = sum(len(router.message.handlers) for router in dispatcher.sub_routers)
+    callback_handlers = sum(len(router.callback_query.handlers) for router in dispatcher.sub_routers)
+    assert message_handlers >= 5
+    assert callback_handlers >= 3
 
 
 async def test_configure_bot_menu_button_sets_webapp_for_https() -> None:
@@ -100,7 +102,24 @@ async def test_configure_bot_menu_button_sets_webapp_for_https() -> None:
     bot.set_chat_menu_button.assert_awaited_once()
     kwargs = bot.set_chat_menu_button.await_args.kwargs
     assert isinstance(kwargs["menu_button"], MenuButtonWebApp)
+    assert kwargs["menu_button"].text == "App"
     assert kwargs["menu_button"].web_app.url == "https://example.trycloudflare.com"
+
+
+async def test_configure_bot_menu_button_sets_per_chat_when_chat_id_given() -> None:
+    """С chat_id бот ставит и default, и чатовую кнопку App."""
+    bot = AsyncMock()
+    settings = Settings(
+        telegram_bot_token="123:ABC",
+        telegram_webapp_url="https://example.trycloudflare.com",
+        telegram_mode="polling",
+    )
+    await configure_bot_menu_button(bot, settings, chat_id=42)
+    assert bot.set_chat_menu_button.await_count == 2
+    default_call, chat_call = bot.set_chat_menu_button.await_args_list
+    assert "chat_id" not in default_call.kwargs
+    assert chat_call.kwargs["chat_id"] == 42
+    assert chat_call.kwargs["menu_button"].text == "App"
 
 
 async def test_configure_bot_menu_button_skips_non_https() -> None:

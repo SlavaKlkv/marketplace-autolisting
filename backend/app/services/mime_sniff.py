@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from app.errors import AppError, ErrorCategory, UploadErrorCode
+from app.services.source_formats import (
+    FORMAT_TO_MIME,
+    format_from_filename,
+    mime_for_format,
+    office_format_from_filename,
+)
 
 _SIGNATURE_RULES: tuple[tuple[bytes, str, tuple[str, ...]], ...] = (
     (b"%PDF", "PDF", ("application/pdf",)),
@@ -22,8 +28,17 @@ _SIGNATURE_RULES: tuple[tuple[bytes, str, tuple[str, ...]], ...] = (
 )
 
 
-def sniff_format(content: bytes, declared_mime: str | None) -> tuple[str, str]:
-    """Возвращает (format_code, detected_mime) или отклоняет несовместимый файл."""
+def sniff_format(
+    content: bytes,
+    declared_mime: str | None,
+    *,
+    filename: str | None = None,
+) -> tuple[str, str]:
+    """Возвращает (format_code, detected_mime) или отклоняет несовместимый файл.
+
+    `filename` уточняет текстовые форматы без magic bytes и подтип OOXML (DOCX/PPTX/XLSX),
+    когда заявленный MIME пуст или `application/octet-stream`.
+    """
     if not content:
         raise AppError(
             code=UploadErrorCode.INVALID_FILE.value,
@@ -48,7 +63,6 @@ def sniff_format(content: bytes, declared_mime: str | None) -> tuple[str, str]:
     for signature, format_code, allowed_mimes in _SIGNATURE_RULES:
         if content.startswith(signature):
             if declared and declared not in allowed_mimes and declared != "application/octet-stream":
-                # Для ZIP_OFFICE допускаем любой из office MIME
                 if format_code != "ZIP_OFFICE" or declared not in allowed_mimes:
                     if format_code != "ZIP_OFFICE":
                         raise AppError(
@@ -58,12 +72,18 @@ def sniff_format(content: bytes, declared_mime: str | None) -> tuple[str, str]:
                             http_status=415,
                             retryable=False,
                         )
+            if format_code == "ZIP_OFFICE":
+                return _resolve_office_format(declared, filename), _resolve_office_mime(declared, filename)
             detected = declared if declared in allowed_mimes else allowed_mimes[0]
-            return format_code if format_code != "ZIP_OFFICE" else _office_format(declared), detected
+            return format_code, detected
 
-    # Текстовые форматы без устойчивой бинарной сигнатуры
-    if declared in {"text/plain", "text/csv", "application/csv"}:
-        return ("TXT" if declared == "text/plain" else "CSV"), declared
+    # Текстовые форматы без устойчивой бинарной сигнатуры — MIME или расширение.
+    text_format = _resolve_text_format(declared, filename)
+    if text_format is not None:
+        mime = mime_for_format(text_format) or declared or "text/plain"
+        if text_format == "CSV" and declared == "application/csv":
+            mime = "text/csv"
+        return text_format, mime
 
     raise AppError(
         code=UploadErrorCode.UNSUPPORTED_FORMAT.value,
@@ -74,11 +94,30 @@ def sniff_format(content: bytes, declared_mime: str | None) -> tuple[str, str]:
     )
 
 
-def _office_format(declared: str) -> str:
+def _resolve_text_format(declared: str, filename: str | None) -> str | None:
+    if declared in {"text/plain", "text/csv", "application/csv"}:
+        return "TXT" if declared == "text/plain" else "CSV"
+    by_name = format_from_filename(filename)
+    if by_name in {"TXT", "CSV"}:
+        return by_name
+    return None
+
+
+def _resolve_office_format(declared: str, filename: str | None) -> str:
     if "wordprocessingml" in declared:
         return "DOCX"
     if "presentationml" in declared:
         return "PPTX"
     if "spreadsheetml" in declared:
         return "XLSX"
+    by_name = office_format_from_filename(filename)
+    if by_name is not None:
+        return by_name
     return "DOCX"
+
+
+def _resolve_office_mime(declared: str, filename: str | None) -> str:
+    format_code = _resolve_office_format(declared, filename)
+    if declared in FORMAT_TO_MIME.values():
+        return declared
+    return FORMAT_TO_MIME[format_code]

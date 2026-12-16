@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 import pytest
@@ -50,9 +50,10 @@ def storage_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.create_upload_session", create_session)
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.presign_multipart_part", presign_part)
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.complete_multipart_upload", complete_multipart)
-    monkeypatch.setattr("app.api.v1.uploads.S3StorageService.validate_quarantine_object", validate)
-    monkeypatch.setattr("app.api.v1.uploads.S3StorageService.get_object_bytes", get_bytes)
-    monkeypatch.setattr("app.api.v1.uploads.ClamAVScanner.scan_bytes", scan)
+    # complete → finalize_quarantine_object
+    monkeypatch.setattr("app.services.upload_finalize.S3StorageService.validate_quarantine_object", validate)
+    monkeypatch.setattr("app.services.upload_finalize.S3StorageService.get_object_bytes", get_bytes)
+    monkeypatch.setattr("app.services.upload_finalize.ClamAVScanner.scan_bytes", scan)
 
     return {
         "create_session": create_session,
@@ -108,6 +109,43 @@ def test_create_upload_session_and_complete(
     assert docs[0].content_sha256 == "a" * 64
 
 
+def test_complete_upload_idempotent_same_sha(
+    client: TestClient,
+    job: ProcessingJob,
+    session: Session,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Повтор complete с тем же content_sha256 возвращает существующий документ, без 500."""
+    first = client.post(
+        "/api/v1/uploads/complete",
+        json={
+            "job_id": str(job.id),
+            "object_key": "quarantine/job/sess-1/a.pdf",
+            "filename": "a.pdf",
+            "declared_mime_type": "application/pdf",
+            "expected_size_bytes": 12,
+        },
+    )
+    assert first.status_code == 200
+    first_id = first.json()["source_document_id"]
+
+    second = client.post(
+        "/api/v1/uploads/complete",
+        json={
+            "job_id": str(job.id),
+            "object_key": "quarantine/job/sess-2/a.pdf",
+            "filename": "a.pdf",
+            "declared_mime_type": "application/pdf",
+            "expected_size_bytes": 12,
+        },
+    )
+    assert second.status_code == 200
+    assert second.json()["source_document_id"] == first_id
+    docs = session.query(SourceDocument).filter_by(processing_job_id=job.id).all()
+    assert len(docs) == 1
+    assert docs[0].id == UUID(first_id)
+
+
 def test_create_upload_session_too_many_files(
     client: TestClient,
     job: ProcessingJob,
@@ -138,6 +176,48 @@ def test_create_upload_session_too_many_files(
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "TOO_MANY_FILES"
     storage_mocks["create_session"].assert_not_called()
+
+
+def test_create_upload_session_rejects_unsupported_extension(
+    client: TestClient,
+    job: ProcessingJob,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Неподдерживаемое расширение отклоняется до pre-signed/S3 (как формат фото до storage)."""
+    response = client.post(
+        "/api/v1/uploads/sessions",
+        json={
+            "job_id": str(job.id),
+            "filename": "unsupported-sample.svg",
+            "content_type": "image/svg+xml",
+            "size_bytes": 32,
+        },
+    )
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "UNSUPPORTED_FORMAT"
+    storage_mocks["create_session"].assert_not_called()
+
+
+def test_create_upload_session_resolves_mime_from_extension(
+    client: TestClient,
+    job: ProcessingJob,
+    storage_mocks: dict[str, MagicMock],
+) -> None:
+    """Пустой/octet-stream MIME для .txt подставляется по расширению до создания сессии."""
+    response = client.post(
+        "/api/v1/uploads/sessions",
+        json={
+            "job_id": str(job.id),
+            "filename": "notes.txt",
+            "content_type": "application/octet-stream",
+            "size_bytes": 5,
+        },
+    )
+    assert response.status_code == 200
+    storage_mocks["create_session"].assert_called_once()
+    kwargs = storage_mocks["create_session"].call_args.kwargs
+    assert kwargs["content_type"] == "text/plain"
+    assert kwargs["filename"] == "notes.txt"
 
 
 def test_multipart_presign_and_complete(

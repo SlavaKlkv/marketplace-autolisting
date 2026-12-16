@@ -158,11 +158,20 @@ class _Provider:
 
     def __init__(self, response: Any) -> None:
         self.response = response
+        self.calls = 0
 
     def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
-        assert schema_name == "TranslationResult"
+        self.calls += 1
+        assert schema_name in {"TranslationResult", "BatchTranslationResult"}
         if isinstance(self.response, Exception):
             raise self.response
+        if schema_name == "BatchTranslationResult":
+            target_language = payload["target_language"]
+            translated_items: dict[str, Any] = {}
+            for key, text in payload["items"].items():
+                item_payload = {"text": text, "target_language": target_language}
+                translated_items[key] = self.response(item_payload) if callable(self.response) else self.response
+            return {"items": translated_items}
         return {"text": self.response(payload) if callable(self.response) else self.response}
 
 
@@ -222,7 +231,7 @@ def test_readiness_checks() -> None:
             **base,
             "payload": {"fields": {}, "media": {"excluded": ["a", "b"]}},
             "category_code": "UNCATEGORIZED",
-            "locales": locales[:1],
+            "locales": [],
             "open_blocking_clarifications": 2,
             "approval_current": False,
         }
@@ -394,3 +403,110 @@ def test_listing_draft_uses_approved_locale_and_localized_category(session: Sess
     assert draft.title == "Beats 无线耳机 (ZH правка)"
     assert draft.description == "中文描述"
     assert draft.categories == ["电子产品 / 数码设备"]
+
+
+def test_build_locales_translates_bullets_and_attributes_preserving_brand() -> None:
+    """При наличии translator буллиты и текстовые атрибуты переводятся на целевую локаль, бренд и коды не меняются."""
+    payload = _payload(
+        {
+            "title": "Office Chair",
+            "description": "Ergonomic chair for office",
+            "brand": "ErgoMax",
+            "model_code": "EM-200",
+            "color": "Black",
+            "material": "Mesh",
+        }
+    )
+    translator = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+
+    ru_fields = locales["ru"]["fields"]
+    assert ru_fields["attributes"]["brand"] == "ErgoMax"
+    # model_code — identity fact, не дублируется в attributes
+    assert "model_code" not in ru_fields["attributes"]
+    assert payload["facts"]["model_code"] == "EM-200"
+    assert ru_fields["attributes"]["color"] == "[ru] Black"
+    assert ru_fields["attributes"]["material"] == "[ru] Mesh"
+    assert any("[ru] Black" in bullet for bullet in ru_fields["bullets"])
+    assert any("[ru] Mesh" in bullet for bullet in ru_fields["bullets"])
+
+    en_fields = locales["en"]["fields"]
+    assert en_fields["attributes"]["color"] == "Black"
+    assert en_fields["attributes"]["material"] == "Mesh"
+
+
+def test_batch_translation_uses_single_call_per_locale_and_lazy_ensure(session: Session, make_card: Any) -> None:
+    """Батч-перевод делает 1 вызов на локаль, а ensure_card_locale лениво достраивает и кеширует локаль."""
+    from app.services.card_versioning import ensure_card_locale, list_locales
+
+    provider = _Provider(lambda p: f"[{p['target_language']}] {p['text']}")
+    translator = ProviderTextTranslator(provider)
+    payload = _payload(
+        {
+            "title": "Office Chair",
+            "description": "Ergonomic chair for office",
+            "color": "Black",
+            "material": "Mesh",
+        }
+    )
+    only_ru = build_locales(payload, profile=load_profile(), translator=translator, target_locales=["ru"])
+    assert len(only_ru) == 1 and only_ru[0]["locale"] == "ru"
+    assert provider.calls == 1
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair", "color": "Black"})
+    # Удалим zh-CN, имитируя карточку, созданную только на одной локали.
+    for row in list(list_locales(session, card)):
+        if row.locale == "zh-CN":
+            session.delete(row)
+    session.flush()
+
+    provider.calls = 0
+    ensure_card_locale(session, card.card_id, "zh-CN", profile=load_profile(), translator=translator)
+    assert provider.calls == 1
+    assert any(row.locale == "zh-CN" for row in list_locales(session, card))
+
+    # Повторный вызов берёт локаль из кеша БД без обращения к модели.
+    ensure_card_locale(session, card.card_id, "zh-CN", profile=load_profile(), translator=translator)
+    assert provider.calls == 1
+
+
+def test_edit_card_marks_pending_translations_and_ensure_translates_only_changed_fields(
+    session: Session, make_card: Any
+) -> None:
+    """Правки в одной локали ставят pending_translations в других, а ensure_card_locale допереводит только их."""
+    from app.services.card_versioning import edit_card, ensure_card_locale, list_locales
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair", "color": "Black"})
+    en_before = next(row for row in list_locales(session, card) if row.locale == "en")
+    old_en_description = en_before.description
+
+    edited = edit_card(
+        session,
+        card.card_id,
+        field_edits={"title": "Новое кресло", "attributes": {"color": "Красный"}},
+        locale_edits={"ru": {"title": "Новое кресло"}},
+        category={"code": "MANUAL", "path": "Офисная мебель"},
+    )
+    assert edited.created is True
+
+    en_after_edit = next(row for row in list_locales(session, edited.card) if row.locale == "en")
+    pending = en_after_edit.fields.get("pending_translations")
+    assert isinstance(pending, dict)
+    assert set(pending.keys()) == {"title", "attr:color", "category_path"}
+
+    provider = _Provider(lambda p: f"[{p['target_language']}] {p['text']}")
+    translator = ProviderTextTranslator(provider)
+
+    ensure_card_locale(session, card.card_id, "en", profile=load_profile(), translator=translator)
+    assert provider.calls == 1
+
+    en_after_ensure = next(row for row in list_locales(session, edited.card) if row.locale == "en")
+    assert en_after_ensure.title == "[en] Новое кресло"
+    assert en_after_ensure.description == old_en_description
+    assert en_after_ensure.fields["attributes"]["color"] == "[en] Красный"
+    assert en_after_ensure.fields["category_path"] == "[en] Офисная мебель"
+    assert "pending_translations" not in en_after_ensure.fields
+
+    # Повторное переключение не дергает переводчик.
+    ensure_card_locale(session, card.card_id, "en", profile=load_profile(), translator=translator)
+    assert provider.calls == 1

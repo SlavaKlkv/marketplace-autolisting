@@ -104,6 +104,9 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
             if schema_name == "TranslationResult":
                 target = payload["target_language"]
                 return {"text": f"[{target}] {payload['text']}"}
+            if schema_name == "BatchTranslationResult":
+                target = payload["target_language"]
+                return {"items": {k: f"[{target}] {v}" for k, v in payload["items"].items()}}
             raise AssertionError(f"Unexpected schema: {schema_name}")
 
     monkeypatch.setattr("app.services.job_pipeline.cards.OpenRouterChatProvider", _FakeTextProvider)
@@ -125,9 +128,20 @@ def test_generate_cards_for_job_translates_locales_with_openrouter(
     )
     assert count == 1
     locales = {row.locale: row for row in session.execute(select(ProductCardLocale)).scalars()}
+    assert set(locales) == {"ru"}
     assert locales["ru"].title == "CHINT Выключатель дифференциального тока"
     assert locales["ru"].description == "Белый выключатель CHINT с фиолетовым переключателем"
     assert locales["ru"].original_title == "Leakage Circuit Breaker"
+
+    # Ленивый перевод остальных локалей по запросу.
+    from app.services.card_versioning import ensure_card_locale
+    from app.services.localization import ProviderTextTranslator
+
+    card_row = session.execute(select(ProductCard)).scalar_one()
+    translator = ProviderTextTranslator(_FakeTextProvider())
+    ensure_card_locale(session, card_row.card_id, "en", translator=translator)
+    ensure_card_locale(session, card_row.card_id, "zh-CN", translator=translator)
+    locales = {row.locale: row for row in session.execute(select(ProductCardLocale)).scalars()}
     assert locales["en"].title == "Leakage Circuit Breaker"
     assert locales["zh-CN"].title == "[zh-CN] Leakage Circuit Breaker"
 
@@ -162,7 +176,10 @@ def test_generate_cards_for_job_limits_parallel_model_requests(
                 return {"title": payload["facts"]["title"], "used_facts": ["title"]}
             return {"path": "Other", "alternatives": []}
 
-    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", lambda _settings: _Provider())
+    monkeypatch.setattr(
+        "app.services.job_pipeline.cards.build_text_provider",
+        lambda _settings, **_kwargs: _Provider(),
+    )
     monkeypatch.setattr("app.services.job_pipeline.cards.build_locales", lambda *_args, **_kwargs: [])
     settings = Settings(_env_file=None, openrouter_text_model="test", pipeline_max_cards=2)  # type: ignore[call-arg]
     count = generate_cards_for_job(
@@ -201,7 +218,10 @@ def test_generate_cards_for_job_pauses_instead_of_using_template(
             del prompt, schema_name, payload
             raise ProviderCycleExhausted("models unavailable")
 
-    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", lambda _settings: _UnavailableProvider())
+    monkeypatch.setattr(
+        "app.services.job_pipeline.cards.build_text_provider",
+        lambda _settings, **_kwargs: _UnavailableProvider(),
+    )
     settings = Settings(_env_file=None, openrouter_text_model="test", pipeline_max_cards=1)  # type: ignore[call-arg]
     with pytest.raises(ProviderCycleExhausted):
         generate_cards_for_job(
@@ -447,8 +467,12 @@ def test_text_uploaded_after_photo_matches_filename_sku(
 
     result = match_and_merge_job_products(session, job_id=job.id, new_product_ids=[text_product.id])
     assert result.auto_merged == 1
-    assert session.get(Product, text_product.id) is None
-    assert photo_product.source_product_code == "LAMP-12"
+    # Каталог (LAMP-12) — канон: photo-stub сливается в него, а не наоборот.
+    assert session.get(Product, photo_product.id) is None
+    assert session.get(Product, text_product.id) is not None
+    assert text_product.source_product_code == "LAMP-12"
+    media = session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalar_one()
+    assert media.product_id == text_product.id
 
 
 def test_pdf_embedded_image_attaches_to_single_product(

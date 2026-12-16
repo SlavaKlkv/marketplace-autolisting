@@ -49,6 +49,7 @@ describe('useVersionedCardAction', () => {
     });
 
     expect(result.current.status).toBe('Правка применена');
+    expect(result.current.statusTone).toBe('success');
   });
 
   it('показывает staleApproval для STALE_APPROVAL', async () => {
@@ -62,6 +63,25 @@ describe('useVersionedCardAction', () => {
     });
 
     expect(result.current.status).toMatch(/устарел|stale|обнови/i);
+    expect(result.current.statusTone).toBe('error');
+    expect(refreshJob).toHaveBeenCalledOnce();
+    expect(reloadCard).toHaveBeenCalledOnce();
+  });
+
+  it('перезагружает карточку при CLARIFICATION_STALE', async () => {
+    const { ApiError } = await import('../api/client');
+    const { result } = renderHook(() => useVersionedCardAction({ refreshJob, reloadCard }));
+
+    await act(async () => {
+      await result.current.runCardAction(async () => {
+        throw new ApiError(409, 'CLARIFICATION_STALE', 'Товары изменились. Обновите страницу.');
+      });
+    });
+
+    expect(result.current.status).toMatch(/изменились/i);
+    expect(result.current.statusTone).toBe('error');
+    expect(refreshJob).toHaveBeenCalledOnce();
+    expect(reloadCard).toHaveBeenCalledOnce();
   });
 
   it('показывает сообщение обычной ошибки', async () => {
@@ -74,5 +94,7 @@ describe('useVersionedCardAction', () => {
     });
 
     expect(result.current.status).toBe('сеть недоступна');
+    expect(result.current.statusTone).toBe('error');
+    expect(refreshJob).not.toHaveBeenCalled();
   });
 });

@@ -165,6 +165,85 @@ def answer_clarification(
     return item
 
 
+def clarifications_relevant_to_card(
+    items: list[UserClarification],
+    *,
+    card_id: UUID,
+    product_id: UUID | None,
+) -> list[UserClarification]:
+    """Оставляет уточнения, относящиеся к карточке: свой product/card scope или без scope.
+
+    Job-wide media/document-вопросы (привязка фото) остаются видимыми на любой карточке —
+    иначе их негде ответить. product_merge и полевые вопросы чужих товаров скрываем.
+    """
+    card_key = str(card_id)
+    product_key = str(product_id) if product_id is not None else None
+    relevant: list[UserClarification] = []
+    for item in items:
+        scope_ids = [str(value) for value in (item.scope_entity_ids or [])]
+        scope_type = (item.scope_type or "").lower()
+        if not scope_ids:
+            relevant.append(item)
+            continue
+        if scope_type == "card" and card_key in scope_ids:
+            relevant.append(item)
+            continue
+        if product_key is not None and product_key in scope_ids:
+            relevant.append(item)
+            continue
+        if item.target_field == "media" or scope_type in {"media", "document"}:
+            relevant.append(item)
+            continue
+    return relevant
+
+
+def _mark_merge_clarification_obsolete(session: Session, item: UserClarification) -> None:
+    """Закрывает устаревший product_merge без повторного слияния (товар уже исчез)."""
+    if item.status == ClarificationStatus.RESOLVED.value:
+        return
+    item.answer_text = item.answer_text or "obsolete_after_merge"
+    item.status = ClarificationStatus.RESOLVED.value
+    item.resolved_at = datetime.now(UTC)
+    if item.answered_at is None:
+        item.answered_at = item.resolved_at
+    session.flush()
+
+
+def _obsolete_merge_clarifications_for_product(
+    session: Session,
+    *,
+    processing_job_id: UUID,
+    removed_product_id: UUID,
+    keep_question_id: str,
+) -> None:
+    """После слияния закрывает другие OPEN product_merge, где участвовал удалённый товар."""
+    from app.models import ProductMatchCandidate
+
+    removed = str(removed_product_id)
+    open_items = [
+        item
+        for item in list_clarifications(session, processing_job_id)
+        if item.question_id != keep_question_id
+        and item.target_field == "product_merge"
+        and item.status != ClarificationStatus.RESOLVED.value
+        and removed in [str(value) for value in (item.scope_entity_ids or [])]
+    ]
+    for item in open_items:
+        scope = [str(value) for value in (item.scope_entity_ids or [])]
+        if len(scope) >= 2:
+            left_id, right_id = UUID(scope[0]), UUID(scope[1])
+            candidate = session.execute(
+                select(ProductMatchCandidate).where(
+                    ProductMatchCandidate.processing_job_id == processing_job_id,
+                    ProductMatchCandidate.left_entity_id == left_id,
+                    ProductMatchCandidate.right_entity_id == right_id,
+                )
+            ).scalar_one_or_none()
+            if candidate is not None and candidate.status == "OPEN":
+                candidate.status = "OBSOLETE"
+        _mark_merge_clarification_obsolete(session, item)
+
+
 def resolve_clarification(session: Session, question_id: str) -> UserClarification:
     """Закрывает отвеченное уточнение: ответ по полю становится подтверждённым USER_INPUT evidence."""
     item = get_clarification(session, question_id)
@@ -191,38 +270,93 @@ def resolve_clarification(session: Session, question_id: str) -> UserClarificati
         if selected["action"] == "merge":
             target = session.get(Product, left_id)
             duplicate = session.get(Product, right_id)
-            if target is None or duplicate is None or target.processing_job_id != item.processing_job_id:
+            # Один из товаров уже слит ранее — закрываем вопрос без ошибки «обновите страницу».
+            if target is None or duplicate is None:
+                if candidate is not None and candidate.status == "OPEN":
+                    candidate.status = "OBSOLETE"
+                _mark_merge_clarification_obsolete(session, item)
+                _sync_job(session, item.processing_job_id)
+                return item
+            if target.processing_job_id != item.processing_job_id:
                 raise _error("CLARIFICATION_STALE", "Товары изменились. Обновите страницу.")
             merge_products(session, target=target, duplicate=duplicate)
             if candidate is not None:
                 candidate.status = "USER_MERGED"
+            _obsolete_merge_clarifications_for_product(
+                session,
+                processing_job_id=item.processing_job_id,
+                removed_product_id=right_id,
+                keep_question_id=item.question_id,
+            )
         elif candidate is not None:
             candidate.status = "REJECTED"
     elif item.target_field == "media" and item.reason == "AMBIGUOUS_MEDIA_ASSOCIATION":
         from app.models import Product, ProductMedia
         from app.services.job_pipeline.matching import _sync_target_cards_media
 
-        valid_ids = {str(option.get("product_id")) for option in item.answer_options if isinstance(option, dict)}
-        if item.answer_text not in valid_ids:
-            raise _error("CLARIFICATION_INVALID_ANSWER", "Выберите товар из списка.", 422)
-        product_id = UUID(item.answer_text)
-        product = session.get(Product, product_id)
         scope_id = _single_uuid(item.scope_entity_ids)
-        if product is None or product.processing_job_id != item.processing_job_id or scope_id is None:
+        if scope_id is None:
             raise _error("CLARIFICATION_STALE", "Товар или фото изменились. Обновите страницу.")
         media_filter = (
             ProductMedia.id == scope_id if item.scope_type == "media" else ProductMedia.source_document_id == scope_id
         )
-        for media in session.execute(
-            select(ProductMedia).where(
-                ProductMedia.processing_job_id == item.processing_job_id,
-                media_filter,
-                ProductMedia.product_id.is_(None),
-            )
-        ).scalars():
-            media.product_id = product_id
-        session.flush()
-        _sync_target_cards_media(session, target_id=product_id, duplicate_id=product_id)
+        unassigned_media = list(
+            session.execute(
+                select(ProductMedia).where(
+                    ProductMedia.processing_job_id == item.processing_job_id,
+                    media_filter,
+                    ProductMedia.product_id.is_(None),
+                )
+            ).scalars()
+        )
+        if item.answer_text == "skip":
+            for media in unassigned_media:
+                meta = dict(media.metadata_json or {})
+                meta["ignored"] = True
+                media.metadata_json = meta
+            session.flush()
+        else:
+            valid_ids = {
+                str(option.get("product_id"))
+                for option in item.answer_options
+                if isinstance(option, dict) and option.get("product_id")
+            }
+            selected_raw = [part.strip() for part in item.answer_text.split(",") if part.strip()]
+            if not selected_raw or any(val not in valid_ids for val in selected_raw):
+                raise _error("CLARIFICATION_INVALID_ANSWER", "Выберите товар из списка.", 422)
+            selected_ids = list(dict.fromkeys(UUID(val) for val in selected_raw))
+            products_map = {
+                prod.id: prod
+                for prod in session.execute(
+                    select(Product).where(
+                        Product.processing_job_id == item.processing_job_id,
+                        Product.id.in_(selected_ids),
+                    )
+                ).scalars()
+            }
+            if len(products_map) != len(selected_ids):
+                raise _error("CLARIFICATION_STALE", "Товар или фото изменились. Обновите страницу.")
+            first_product_id = selected_ids[0]
+            for media in unassigned_media:
+                media.product_id = first_product_id
+                for extra_product_id in selected_ids[1:]:
+                    session.add(
+                        ProductMedia(
+                            processing_job_id=media.processing_job_id,
+                            product_id=extra_product_id,
+                            source_document_id=media.source_document_id,
+                            storage_key=media.storage_key,
+                            content_sha256=media.content_sha256,
+                            mime_type=media.mime_type,
+                            width=media.width,
+                            height=media.height,
+                            derived_from_media_id=media.id,
+                            metadata_json=dict(media.metadata_json or {}),
+                        )
+                    )
+            session.flush()
+            for target_product_id in selected_ids:
+                _sync_target_cards_media(session, target_id=target_product_id, duplicate_id=target_product_id)
     item.status = ClarificationStatus.RESOLVED.value
     item.resolved_at = datetime.now(UTC)
     if item.target_field:

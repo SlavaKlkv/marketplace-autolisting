@@ -42,6 +42,8 @@ interface JsonRequestOptions {
   body?: unknown;
   adminToken?: string;
   adminActor?: string;
+  /** Таймаут запроса в мс; по истечении — AbortError. */
+  timeoutMs?: number;
 }
 
 async function parseApiError(response: Response): Promise<ApiError> {
@@ -72,15 +74,30 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
   if (aiToken) {
     headers['X-AI-Token'] = aiToken;
   }
-  const response = await fetch(path, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
-  if (!response.ok) {
-    throw await parseApiError(response);
+  const controller = options.timeoutMs != null ? new AbortController() : null;
+  const timer =
+    controller && options.timeoutMs != null
+      ? window.setTimeout(() => controller.abort(), options.timeoutMs)
+      : null;
+  try {
+    const init: RequestInit = {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    };
+    if (controller) {
+      init.signal = controller.signal;
+    }
+    const response = await fetch(path, init);
+    if (!response.ok) {
+      throw await parseApiError(response);
+    }
+    return (await response.json()) as T;
+  } finally {
+    if (timer != null) {
+      window.clearTimeout(timer);
+    }
   }
-  return (await response.json()) as T;
 }
 
 /** Бинарная POST-загрузка файла в API (например, фотография карточки). */

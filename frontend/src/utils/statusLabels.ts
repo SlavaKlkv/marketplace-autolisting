@@ -40,8 +40,16 @@ export function getWorkflowStatusMeta(status: string, t: TFunction): StatusMeta 
       };
     case 'MATCHING':
       return { label: t('matchingProducts'), description: t('matchingProducts'), color: 'gray' };
+    case 'WEB_ENRICHMENT':
+      return { label: t('webEnrichment'), description: t('webEnrichment'), color: 'gray' };
     case 'GENERATING_CARDS':
       return { label: t('cardProgress'), description: t('cardProgress'), color: 'gray' };
+    case 'PAUSED':
+      return {
+        label: t('wfPausedLabel'),
+        description: t('wfPausedDesc'),
+        color: 'yellow',
+      };
     case 'AWAITING_CLARIFICATION':
     case 'WAITING_USER':
       return {

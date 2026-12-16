@@ -1,55 +1,34 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Anchor,
-  Badge,
-  Button,
-  Collapse,
-  Divider,
-  Group,
-  Image,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Textarea,
-  Tooltip,
-} from '@mantine/core';
+import { ActionIcon, Badge, Button, Divider, Group, Stack, Text } from '@mantine/core';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import {
-  acceptSuitableCandidates,
-  answerClarification,
-  decideFieldReview,
   deleteCardMedia,
   editCard,
-  fetchCardVersions,
   fetchFxRates,
-  moveCardMedia,
   refreshJobFxSnapshot,
   regenerateCard,
   reviewCard,
-  sendUserRequest,
   uploadCardMedia,
   type CardDetail,
-  type CardSummary,
   type CardLocale,
   type CardLocaleCode,
   type CardPublicationSummary,
-  type CardVersion,
+  type CardSummary,
   type FxRatesResponse,
   type MarketplaceReadinessReport,
   type MarketplaceStatus,
+  type RegeneratableCardField,
   type VersionGuard,
 } from '../../api/client';
-import { ListPagination } from '../ListPagination';
-import { useListPagination } from '../../hooks/useListPagination';
-import { getPublicationStatusMeta } from '../../utils/statusLabels';
+import { STATUS_BANNER_LONG_MS, STATUS_BANNER_SHORT_MS } from '../StatusBanner';
+import { CardClarificationsPanel } from './CardClarificationsPanel';
+import { CardMarketplacePanel } from './CardMarketplacePanel';
+import { CardMediaOrganizePanel } from './CardMediaOrganizePanel';
+import { CardReviewItemsPanel } from './CardReviewItemsPanel';
+import { CardVersionsPanel } from './CardVersionsPanel';
 import { ProductCardPreview, type CardEditPatch } from './ProductCardPreview';
-
-const REVIEW_ITEMS_PER_PAGE = 5;
-const CLARIFICATIONS_PER_PAGE = 5;
 
 /** Заменяет сырые технические имена полей («title», «price» и т.п.) в текстах проверок. */
 function humanizeCheckMessage(message: string, t: TFunction): string {
@@ -76,6 +55,7 @@ interface CardDetailSectionProps {
   locale: CardLocaleCode;
   onLocaleChange: (locale: CardLocaleCode) => void;
   activeLocale: CardLocale | undefined;
+  translatingLocales?: readonly CardLocaleCode[];
   busy: boolean;
   clarificationAnswers: Record<string, string>;
   onClarificationAnswerChange: (questionId: string, value: string) => void;
@@ -89,13 +69,17 @@ interface CardDetailSectionProps {
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
   onPreviousCard?: () => void;
   onNextCard?: () => void;
+  cardPosition?: number;
+  cardsTotal?: number;
   marketplaceStatus?: MarketplaceStatus | null;
   marketplacePublication?: CardPublicationSummary | null;
   marketplaceReadiness?: MarketplaceReadinessReport | null;
   onCheckMarketplaceReadiness?: () => void;
   onPublishToMarketplace?: () => void;
   onRefreshMarketplacePublication?: () => void;
-  publishingMarketplace?: boolean;
+  checkingMarketplaceReadiness?: boolean;
+  publishingToMarketplace?: boolean;
+  refreshingMarketplacePublication?: boolean;
 }
 
 export function CardDetailSection({
@@ -106,6 +90,7 @@ export function CardDetailSection({
   locale,
   onLocaleChange,
   activeLocale,
+  translatingLocales = [],
   busy,
   clarificationAnswers,
   onClarificationAnswerChange,
@@ -116,25 +101,54 @@ export function CardDetailSection({
   onAfterReview,
   onPreviousCard,
   onNextCard,
+  cardPosition,
+  cardsTotal,
   marketplaceStatus = null,
   marketplacePublication = null,
   marketplaceReadiness = null,
   onCheckMarketplaceReadiness,
   onPublishToMarketplace,
   onRefreshMarketplacePublication,
-  publishingMarketplace = false,
+  checkingMarketplaceReadiness = false,
+  publishingToMarketplace = false,
+  refreshingMarketplacePublication = false,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
     null,
   );
-  const [targetCardId, setTargetCardId] = useState<string | null>(null);
-  const [mediaToMove, setMediaToMove] = useState<string | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
-  const [versions, setVersions] = useState<CardVersion[]>([]);
-  const [loadingVersions, setLoadingVersions] = useState(false);
   const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
   const [fxLoading, setFxLoading] = useState(false);
+  const [fxNotice, setFxNotice] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+    durationMs: number;
+  } | null>(null);
+  const [regeneratingFields, setRegeneratingFields] = useState<RegeneratableCardField[]>([]);
+  const [regeneratingAll, setRegeneratingAll] = useState(false);
+  const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
+  const [isPreviewDirty, setIsPreviewDirty] = useState(false);
+  const [prevCardId, setPrevCardId] = useState(cardDetail.card_id);
+
+  if (prevCardId !== cardDetail.card_id) {
+    setPrevCardId(cardDetail.card_id);
+    setIsPreviewDirty(false);
+  }
+
+  useEffect(() => {
+    setRegeneratedField(null);
+    setFxNotice(null);
+  }, [cardDetail.card_id]);
+
+  useEffect(() => {
+    if (!regeneratedField) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setRegeneratedField(null);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [regeneratedField]);
 
   const cardPriceCurrency =
     typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
@@ -159,57 +173,38 @@ export function CardDetailSection({
 
   const handleRefreshFx = async (baseCurrency: string) => {
     setFxLoading(true);
+    setFxNotice(null);
     try {
       const targetBase = (baseCurrency || cardPriceCurrency || 'RUB').toUpperCase();
+      let snapshotResult: { new_versions: number; unchanged: number } | null = null;
       if (cardDetail.processing_job_id) {
-        await refreshJobFxSnapshot(cardDetail.processing_job_id).catch(() => undefined);
+        snapshotResult = await refreshJobFxSnapshot(cardDetail.processing_job_id);
+        if (snapshotResult.new_versions > 0) {
+          await onCardAction(async () => undefined);
+        }
       }
       const fresh = await fetchFxRates(targetBase);
       setFxData(fresh);
+      setFxNotice({
+        tone: 'success',
+        message: snapshotResult
+          ? t('fxRefreshed', {
+              newVersions: snapshotResult.new_versions,
+              unchanged: snapshotResult.unchanged,
+            })
+          : t('fxRatesUpdated'),
+        durationMs: snapshotResult ? STATUS_BANNER_LONG_MS : STATUS_BANNER_SHORT_MS,
+      });
     } catch {
-      // Игнорируем ошибку сети, оставляя текущие курсы
+      setFxNotice({
+        tone: 'error',
+        message: t('fxRefreshError'),
+        durationMs: STATUS_BANNER_SHORT_MS,
+      });
     } finally {
       setFxLoading(false);
     }
   };
-
-  useEffect(() => {
-    setVersions([]);
-    if (!versionsOpen) {
-      return;
-    }
-    let cancelled = false;
-    setLoadingVersions(true);
-    void fetchCardVersions(cardDetail.card_id)
-      .then((rows) => {
-        if (!cancelled) {
-          setVersions(rows);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setVersions([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingVersions(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cardDetail.card_id, cardDetail.version, versionsOpen]);
-  const reviewItemsPagination = useListPagination(
-    cardDetail.review_items,
-    REVIEW_ITEMS_PER_PAGE,
-    cardDetail.card_id,
-  );
-  const clarificationsPagination = useListPagination(
-    cardDetail.clarifications,
-    CLARIFICATIONS_PER_PAGE,
-    cardDetail.card_id,
-  );
 
   const runReview = (decision: 'APPROVED' | 'REJECTED') => {
     void (async () => {
@@ -237,7 +232,7 @@ export function CardDetailSection({
         expected_fingerprint: guard.fingerprint,
         ...patch,
       });
-    }, t('cardSaved'));
+    });
     return result !== false;
   };
 
@@ -274,6 +269,30 @@ export function CardDetailSection({
     }, t('mediaDeleted'));
   };
 
+  const handleRegenerateField = (field: RegeneratableCardField) => {
+    setRegeneratedField((current) => (current === field ? null : current));
+    setRegeneratingFields((current) => (current.includes(field) ? current : [...current, field]));
+    void Promise.resolve(
+      onCardAction(async () => {
+        await regenerateCard(cardDetail.card_id, {
+          expected_version: guard.version,
+          expected_fingerprint: guard.fingerprint,
+          fields: [field],
+          locale,
+        });
+      }),
+    )
+      .then((ok) => {
+        if (ok) {
+          setRegeneratedField(field);
+        }
+      })
+      .finally(() => setRegeneratingFields((current) => current.filter((item) => item !== field)));
+  };
+
+  const isFieldRegenerating = regeneratingFields.length > 0;
+  const globalBusy = (busy && !isFieldRegenerating) || regeneratingAll;
+
   const failedChecks = cardDetail.readiness.checks.filter((check) => !check.ok);
   const passedChecks = cardDetail.readiness.checks.filter((check) => check.ok);
   const showMarketSection = Boolean(
@@ -282,29 +301,45 @@ export function CardDetailSection({
     marketplacePublication ||
     marketplaceReadiness,
   );
-  const marketPubMeta = marketplacePublication
-    ? getPublicationStatusMeta(marketplacePublication.status, t)
-    : null;
   const isApproved = cardDetail.approval_status === 'APPROVED';
-  const marketDisconnected = marketplaceStatus?.connected === false;
 
   return (
-    <div className="mp-surface" style={{ padding: '24px' }}>
+    <div className="mp-surface mp-card-detail">
       <Stack gap="lg">
         <ProductCardPreview
           cardDetail={cardDetail}
           locale={locale}
           onLocaleChange={onLocaleChange}
           activeLocale={activeLocale}
-          busy={busy}
+          translatingLocales={translatingLocales}
+          busy={globalBusy}
           uploadProgress={uploadProgress}
-          onReview={runReview}
           onPreviousCard={onPreviousCard}
           onNextCard={onNextCard}
+          onDirtyChange={setIsPreviewDirty}
           onSaveEdit={handleSaveEdit}
+          onRegenerateField={handleRegenerateField}
+          regeneratingFields={regeneratingFields}
+          regeneratingAll={regeneratingAll}
+          regeneratedField={regeneratedField}
+          afterDescription={
+            <CardVersionsPanel
+              cardId={cardDetail.card_id}
+              cardVersion={cardDetail.version}
+              cardDetail={cardDetail}
+              guard={guard}
+              locale={locale}
+              busy={globalBusy}
+              regeneratingAll={regeneratingAll}
+              onRegeneratingAllChange={setRegeneratingAll}
+              onCardAction={onCardAction}
+            />
+          }
           fxRates={fxData?.rates ?? null}
           fxBase={fxData?.base ?? null}
           fxLoading={fxLoading}
+          fxNotice={fxNotice}
+          onDismissFxNotice={() => setFxNotice(null)}
           onRefreshFx={(base) => {
             void handleRefreshFx(base);
           }}
@@ -313,122 +348,14 @@ export function CardDetailSection({
           onDeletePhoto={handleDeletePhoto}
         />
 
-        <Group gap="xs" wrap="wrap">
-          <Button
-            size="xs"
-            variant="light"
-            disabled={busy}
-            loading={busy}
-            onClick={() =>
-              void onCardAction(async () => {
-                await regenerateCard(cardDetail.card_id, {
-                  expected_version: guard.version,
-                  expected_fingerprint: guard.fingerprint,
-                  fields: ['title', 'description'],
-                  locale,
-                });
-              }, t('cardRegenerated'))
-            }
-          >
-            {t('regenerateCard')}
-          </Button>
-          <Button
-            size="xs"
-            variant="subtle"
-            color="gray"
-            onClick={() => setVersionsOpen((prev) => !prev)}
-          >
-            {versionsOpen ? t('cardVersionsHide') : t('cardVersionsShow')}
-          </Button>
-        </Group>
-
-        <Collapse in={versionsOpen}>
-          <Stack gap="xs" className="mp-surface-subtle" p="sm">
-            <Text fw={600} size="sm">
-              {t('cardVersionsHeading')}
-            </Text>
-            {loadingVersions ? (
-              <Text size="xs" c="dimmed">
-                …
-              </Text>
-            ) : versions.length === 0 ? (
-              <Text size="xs" c="dimmed">
-                {t('cardVersionsEmpty')}
-              </Text>
-            ) : (
-              versions.map((ver) => (
-                <Group
-                  key={`${ver.from_version ?? 'init'}-${ver.to_version}-${ver.to_fingerprint}`}
-                  justify="space-between"
-                  gap="xs"
-                  wrap="wrap"
-                >
-                  <Group gap="xs">
-                    <Badge size="xs" variant="light" color="gray">
-                      {ver.from_version !== null ? `v${ver.from_version} → ` : ''}v{ver.to_version}
-                    </Badge>
-                    <Text size="xs">{ver.change_source}</Text>
-                  </Group>
-                  <Text size="xs" c="dimmed" ff="monospace">
-                    {ver.to_fingerprint.slice(0, 8)}
-                  </Text>
-                </Group>
-              ))
-            )}
-          </Stack>
-        </Collapse>
-
-        {otherCards.length > 0 && (
-          <Stack gap="xs">
-            <Text fw={600} size="sm">
-              {t('mediaOrganizeHeading')}
-            </Text>
-            <Select
-              label={t('mediaTargetCard')}
-              value={targetCardId}
-              onChange={setTargetCardId}
-              data={otherCards.map((card) => ({
-                value: card.card_id,
-                label: card.title || card.card_id,
-              }))}
-            />
-            {cardDetail.media.length > 0 && (
-              <Select
-                label={t('mediaToMove')}
-                value={mediaToMove}
-                onChange={setMediaToMove}
-                data={cardDetail.media.map((media, index) => ({
-                  value: media.id,
-                  label: `${t('mediaHeading')} #${index + 1}`,
-                }))}
-              />
-            )}
-            <Group gap="xs">
-              <Button
-                size="xs"
-                variant="default"
-                disabled={busy || !targetCardId || !mediaToMove}
-                onClick={() =>
-                  void onCardAction(() =>
-                    moveCardMedia(cardDetail.card_id, mediaToMove!, targetCardId!),
-                  )
-                }
-              >
-                {t('mediaMove')}
-              </Button>
-              {onMergeCards && (
-                <Button
-                  size="xs"
-                  variant="default"
-                  disabled={busy || !targetCardId}
-                  onClick={() => void onMergeCards(targetCardId!)}
-                >
-                  {t('cardsMerge')}
-                </Button>
-              )}
-            </Group>
-          </Stack>
-        )}
+        <CardMediaOrganizePanel
+          cardId={cardDetail.card_id}
+          media={cardDetail.media}
+          otherCards={otherCards}
+          busy={globalBusy}
+          onCardAction={onCardAction}
+          onMergeCards={onMergeCards}
+        />
 
         <Divider />
 
@@ -443,11 +370,11 @@ export function CardDetailSection({
             </Badge>
           </Group>
           {failedChecks.map((check) => (
-            <Group key={check.code} gap="xs" wrap="nowrap">
-              <Text size="xs" c="red" fw={700}>
+            <Group key={check.code} gap="xs" wrap="nowrap" align="flex-start">
+              <Text size="xs" c="red" fw={700} style={{ flexShrink: 0 }}>
                 !
               </Text>
-              <Text size="sm" c="red">
+              <Text size="sm" c="red" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 {humanizeCheckMessage(check.message || check.code, t)}
               </Text>
             </Group>
@@ -464,373 +391,93 @@ export function CardDetailSection({
         </Stack>
 
         {showMarketSection ? (
-          <Stack gap="xs" className="mp-surface-subtle" p="sm">
-            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-              <Text fw={600} size="sm">
-                {t('marketTitle')}
-              </Text>
-              <Group gap="xs">
-                {marketplaceStatus ? (
-                  <Badge
-                    color={marketplaceStatus.connected ? 'teal' : 'gray'}
-                    variant="light"
-                    size="xs"
-                  >
-                    {marketplaceStatus.connected ? t('marketConnected') : t('marketDisconnected')}
-                  </Badge>
-                ) : null}
-                {marketPubMeta ? (
-                  <Badge color={marketPubMeta.color} variant="light" size="sm">
-                    {marketPubMeta.label}
-                  </Badge>
-                ) : null}
-              </Group>
-            </Group>
-
-            {marketplaceStatus && !marketplaceStatus.connected ? (
-              <Text size="xs" c="dimmed">
-                {t('marketDisconnectedHint')}
-              </Text>
-            ) : null}
-
-            {!isApproved ? (
-              <Text size="xs" c="dimmed">
-                {t('marketPublishRequiresApproval')}
-              </Text>
-            ) : null}
-
-            <Group gap="xs" wrap="wrap">
-              {onCheckMarketplaceReadiness ? (
-                <Button
-                  size="xs"
-                  variant="default"
-                  disabled={busy || publishingMarketplace}
-                  loading={publishingMarketplace}
-                  onClick={onCheckMarketplaceReadiness}
-                >
-                  {t('marketCheckReadiness')}
-                </Button>
-              ) : null}
-              {onPublishToMarketplace ? (
-                <Tooltip label={t('marketDisconnectedHint')} disabled={!marketDisconnected}>
-                  <span title={marketDisconnected ? t('marketDisconnectedHint') : undefined}>
-                    <Button
-                      size="xs"
-                      color="blue"
-                      disabled={!isApproved || busy || publishingMarketplace || marketDisconnected}
-                      loading={publishingMarketplace}
-                      title={
-                        marketDisconnected
-                          ? t('marketDisconnectedHint')
-                          : !isApproved
-                            ? t('marketPublishRequiresApproval')
-                            : undefined
-                      }
-                      onClick={onPublishToMarketplace}
-                    >
-                      {t('marketPublishCard')}
-                    </Button>
-                  </span>
-                </Tooltip>
-              ) : null}
-              {onRefreshMarketplacePublication && marketplacePublication ? (
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  disabled={busy || publishingMarketplace}
-                  onClick={onRefreshMarketplacePublication}
-                >
-                  {t('marketRefreshStatus')}
-                </Button>
-              ) : null}
-            </Group>
-
-            {marketplaceReadiness ? (
-              <Alert
-                color={marketplaceReadiness.ready ? 'teal' : 'yellow'}
-                variant="light"
-                title={
-                  marketplaceReadiness.ready
-                    ? t('marketReadinessReady')
-                    : t('marketReadinessBlocked')
-                }
-              >
-                {marketplaceReadiness.issues.length > 0 ? (
-                  <Stack gap={4}>
-                    {marketplaceReadiness.issues.map((issue, idx) => (
-                      <Text key={`${issue.code}-${idx}`} size="xs">
-                        [{issue.code}] {issue.message}
-                      </Text>
-                    ))}
-                  </Stack>
-                ) : null}
-              </Alert>
-            ) : null}
-
-            {marketplacePublication ? (
-              <Stack gap={4}>
-                {marketplacePublication.listing_id ? (
-                  <Group gap="xs" wrap="wrap">
-                    <Text size="xs" fw={500}>
-                      {t('marketListingIdLabel')}: {marketplacePublication.listing_id}
-                    </Text>
-                    {marketplacePublication.listing_url ? (
-                      <Anchor
-                        href={marketplacePublication.listing_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        size="xs"
-                      >
-                        {t('marketOpenListing')}
-                      </Anchor>
-                    ) : null}
-                    {marketplacePublication.admin_url ? (
-                      <Anchor
-                        href={marketplacePublication.admin_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        size="xs"
-                      >
-                        {t('marketOpenAdmin')}
-                      </Anchor>
-                    ) : null}
-                  </Group>
-                ) : null}
-                {marketplacePublication.confirmed_via_readback ? (
-                  <Text size="xs" c="teal">
-                    ✓ {t('marketConfirmedReadback')}
-                  </Text>
-                ) : null}
-                {marketplacePublication.error_message ? (
-                  <Text size="xs" c="red">
-                    {marketplacePublication.error_message}
-                  </Text>
-                ) : null}
-                {marketplacePublication.issues.length > 0 ? (
-                  <Stack gap={2}>
-                    {marketplacePublication.issues.map((issue, idx) => (
-                      <Text key={`${issue.code}-${idx}`} size="xs" c="red">
-                        [{issue.code}] {issue.message}
-                      </Text>
-                    ))}
-                  </Stack>
-                ) : null}
-              </Stack>
-            ) : null}
-          </Stack>
+          <CardMarketplacePanel
+            isApproved={isApproved}
+            busy={globalBusy}
+            marketplaceStatus={marketplaceStatus}
+            marketplacePublication={marketplacePublication}
+            marketplaceReadiness={marketplaceReadiness}
+            onCheckMarketplaceReadiness={onCheckMarketplaceReadiness}
+            onPublishToMarketplace={onPublishToMarketplace}
+            onRefreshMarketplacePublication={onRefreshMarketplacePublication}
+            checkingMarketplaceReadiness={checkingMarketplaceReadiness}
+            publishingToMarketplace={publishingToMarketplace}
+            refreshingMarketplacePublication={refreshingMarketplacePublication}
+          />
         ) : null}
 
-        {/* Предложения по улучшению — показываем только когда есть кандидаты */}
-        {cardDetail.review_items.length > 0 ? (
-          <Stack gap="xs">
-            <Group justify="space-between" align="center">
-              <Text fw={600} size="sm">
-                {t('enrichmentHeading')}
-              </Text>
-              <Button
-                variant="default"
-                size="xs"
-                disabled={busy}
-                onClick={() =>
-                  void onCardAction(async () => {
-                    await acceptSuitableCandidates(cardDetail.card_id, guard);
-                  })
-                }
-              >
-                {t('acceptSuitable')}
-              </Button>
-            </Group>
-            {reviewItemsPagination.pageItems.map((item) => (
-              <Group
-                key={item.id}
-                justify="space-between"
-                className="mp-surface-subtle"
-                p="xs"
-                wrap="wrap"
-                gap="xs"
-              >
-                <Text size="sm" style={{ flex: 1, minWidth: 160 }}>
-                  {item.target_field}: {item.candidate_value ?? '—'}
-                </Text>
-                <Group gap="xs" wrap="nowrap">
-                  <Badge variant="light" color="gray" size="xs">
-                    {item.source_type ?? item.status}
-                  </Badge>
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    color="teal"
-                    disabled={busy || item.status === 'ACCEPTED'}
-                    onClick={() =>
-                      void onCardAction(async () => {
-                        await decideFieldReview(cardDetail.card_id, item.id, {
-                          ...guard,
-                          decision: 'ACCEPT',
-                        });
-                      })
-                    }
-                  >
-                    {t('fieldReviewAccept')}
-                  </Button>
-                  <Button
-                    size="compact-xs"
-                    variant="light"
-                    color="red"
-                    disabled={busy || item.status === 'REJECTED'}
-                    onClick={() =>
-                      void onCardAction(async () => {
-                        await decideFieldReview(cardDetail.card_id, item.id, {
-                          ...guard,
-                          decision: 'REJECT',
-                        });
-                      })
-                    }
-                  >
-                    {t('fieldReviewReject')}
-                  </Button>
-                </Group>
-              </Group>
-            ))}
-            <ListPagination
-              page={reviewItemsPagination.page}
-              totalPages={reviewItemsPagination.totalPages}
-              pageSize={reviewItemsPagination.pageSize}
-              totalItems={reviewItemsPagination.totalItems}
-              onChange={reviewItemsPagination.setPage}
-              onPageSizeChange={reviewItemsPagination.setPageSize}
-              ariaLabel={t('enrichmentHeading')}
-            />
-          </Stack>
-        ) : null}
+        <CardReviewItemsPanel
+          cardId={cardDetail.card_id}
+          reviewItems={cardDetail.review_items}
+          guard={guard}
+          busy={globalBusy}
+          onCardAction={onCardAction}
+        />
 
-        {/* Вопросы и правки */}
-        <Stack gap="xs">
-          <Text fw={600} size="sm">
-            {t('clarificationHeading')}
-          </Text>
-          {clarificationsPagination.pageItems.map((item) => {
-            const answer = clarificationAnswers[item.question_id] ?? '';
-            const options = item.answer_options.filter(
-              (option): option is { label: string; action?: string; product_id?: string } =>
-                typeof option === 'object' && option !== null && 'label' in option,
-            );
-            return (
-              <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
-                <Text size="sm">{item.question_text}</Text>
-                {item.scope_type === 'media' && (
-                  <Image
-                    src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`}
-                    alt={item.question_text}
-                    w={120}
-                    h={120}
-                    fit="contain"
-                  />
-                )}
-                {item.target_field === 'product_merge' && (
-                  <Group gap="xs">
-                    {(['left', 'right'] as const).map((side) => (
-                      <Image
-                        key={side}
-                        src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview?side=${side}`}
-                        alt={side === 'left' ? 'Первый товар' : 'Второй товар'}
-                        w={120}
-                        h={120}
-                        fit="contain"
-                        onError={(event) => {
-                          event.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ))}
-                  </Group>
-                )}
-                {options.length > 0 && (
-                  <Group gap="xs">
-                    {options.map((option) => {
-                      const value = option.action ?? option.product_id ?? '';
-                      return (
-                        <Button
-                          key={value}
-                          size="xs"
-                          variant="light"
-                          disabled={busy || !value || item.status === 'RESOLVED'}
-                          onClick={() =>
-                            void onCardAction(async () => {
-                              await answerClarification(item.question_id, {
-                                answer_text: value,
-                                question_version: item.question_version,
-                              });
-                              onClarificationAnswerClear(item.question_id);
-                            })
-                          }
-                        >
-                          {option.label}
-                        </Button>
-                      );
-                    })}
-                  </Group>
-                )}
-                {options.length === 0 && (
-                  <Group align="flex-end">
-                    <TextInput
-                      style={{ flex: 1 }}
-                      value={answer}
-                      onChange={(event) =>
-                        onClarificationAnswerChange(item.question_id, event.currentTarget.value)
-                      }
-                      placeholder={t('clarificationAnswerPlaceholder')}
-                    />
-                    <Button
-                      size="xs"
-                      disabled={!answer.trim() || busy}
-                      onClick={() =>
-                        void onCardAction(async () => {
-                          await answerClarification(item.question_id, {
-                            answer_text: answer,
-                            question_version: item.question_version,
-                          });
-                          onClarificationAnswerClear(item.question_id);
-                        })
-                      }
-                    >
-                      {t('sendAnswer')}
-                    </Button>
-                  </Group>
-                )}
-              </Stack>
-            );
-          })}
-          <ListPagination
-            page={clarificationsPagination.page}
-            totalPages={clarificationsPagination.totalPages}
-            pageSize={clarificationsPagination.pageSize}
-            totalItems={clarificationsPagination.totalItems}
-            onChange={clarificationsPagination.setPage}
-            onPageSizeChange={clarificationsPagination.setPageSize}
-            ariaLabel={t('clarificationHeading')}
-          />
-          <Textarea
-            label={t('freeRequestLabel')}
-            placeholder={t('freeRequestPlaceholder')}
-            minRows={2}
-            value={requestText}
-            onChange={(event) => onRequestTextChange(event.currentTarget.value)}
-          />
-          <Group>
-            <Button
-              disabled={!requestText.trim() || busy}
-              loading={busy}
-              onClick={() =>
-                void onCardAction(async () => {
-                  await sendUserRequest(cardDetail.card_id, { text: requestText });
-                  onRequestTextChange('');
-                }, t('requestSent'))
-              }
-            >
-              {t('sendRequest')}
-            </Button>
-          </Group>
-        </Stack>
+        <CardClarificationsPanel
+          cardId={cardDetail.card_id}
+          clarifications={cardDetail.clarifications}
+          clarificationAnswers={clarificationAnswers}
+          onClarificationAnswerChange={onClarificationAnswerChange}
+          onClarificationAnswerClear={onClarificationAnswerClear}
+          requestText={requestText}
+          onRequestTextChange={onRequestTextChange}
+          busy={globalBusy}
+          onCardAction={onCardAction}
+        />
       </Stack>
+
+      <div className="mp-card-review-section">
+        <div className="mp-card-review-bar">
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label={t('previousCard')}
+            disabled={globalBusy || isPreviewDirty || !onPreviousCard}
+            onClick={onPreviousCard}
+          >
+            <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
+              <path d="M6.5 1 1.5 6l5 5" />
+            </svg>
+          </ActionIcon>
+          <Button
+            className="mp-card-review-approve"
+            size="sm"
+            loading={globalBusy && !regeneratingAll}
+            disabled={globalBusy || isPreviewDirty}
+            variant={isPreviewDirty ? 'default' : 'filled'}
+            onClick={() => runReview('APPROVED')}
+          >
+            {t('approveCard')}
+          </Button>
+          <Button
+            size="sm"
+            color="red"
+            variant="light"
+            loading={globalBusy && !regeneratingAll}
+            disabled={globalBusy}
+            onClick={() => runReview('REJECTED')}
+          >
+            {t('rejectCard')}
+          </Button>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label={t('nextCard')}
+            disabled={globalBusy || isPreviewDirty || !onNextCard}
+            onClick={onNextCard}
+          >
+            <svg className="mp-card-review-chevron" viewBox="0 0 8 12" aria-hidden="true">
+              <path d="M1.5 1 6.5 6l-5 5" />
+            </svg>
+          </ActionIcon>
+        </div>
+        {cardPosition != null && cardsTotal != null && cardsTotal > 0 ? (
+          <Text className="mp-card-review-counter" size="xs" c="dimmed" ta="center">
+            {cardPosition}/{cardsTotal}
+          </Text>
+        ) : null}
+      </div>
     </div>
   );
 }

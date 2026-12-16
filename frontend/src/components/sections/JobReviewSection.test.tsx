@@ -55,6 +55,37 @@ describe('JobReviewSection', () => {
     vi.useRealTimers();
   });
 
+  it('показывает спиннер только у массовой публикации, пока она выполняется', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={cards}
+        selectedIds={['card-1']}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        marketplaceStatus={{
+          provider: 'woocommerce',
+          store_url: 'http://localhost:8081',
+          admin_url: 'http://localhost:8081/wp-admin/',
+          currency: 'RUB',
+          credentials: true,
+          connected: true,
+        }}
+        onBulkPublish={vi.fn()}
+        bulkPublishing
+      />,
+    );
+
+    const publish = screen.getByRole('button', { name: 'Опубликовать выбранные в магазин' });
+    expect(publish).toBeDisabled();
+    expect(publish).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByRole('button', { name: 'Одобрить выбранные' })).toBeEnabled();
+  });
+
   it('предлагает остановить активную обработку', () => {
     const onCancelProcessing = vi.fn();
     renderWithProviders(
@@ -121,9 +152,10 @@ describe('JobReviewSection', () => {
         onAIDecision={onAIDecision}
       />,
     );
-    expect(screen.getByText(/AI: 2/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Повторить запрос к AI' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Создать без AI' }));
+    expect(screen.getByText(/Круг обращения к AI: 2/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить с ИИ' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Продолжить без AI' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Продолжить без AI' }));
     expect(onAIDecision).toHaveBeenCalledOnce();
     expect(onAIDecision).toHaveBeenCalledWith('deterministic');
   });
@@ -152,6 +184,131 @@ describe('JobReviewSection', () => {
     expect(screen.getByText('Создано карточек: 2 из 113')).toBeInTheDocument();
   });
 
+  it('отображает индикатор 3 этапов и подсвечивает текущий этап', () => {
+    const { rerender } = renderWithProviders(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'PROCESSING', percent: 40 }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    const step1 = screen.getByRole('listitem', { name: /1\./ });
+    const step2 = screen.getByRole('listitem', { name: /2\./ });
+    const step3 = screen.getByRole('listitem', { name: /3\./ });
+    expect(step1).toHaveAttribute('data-stage-state', 'active');
+    expect(step2).toHaveAttribute('data-stage-state', 'pending');
+    expect(step3).toHaveAttribute('data-stage-state', 'pending');
+
+    rerender(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'MATCHING', percent: 100 }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('listitem', { name: /1\./ })).toHaveAttribute(
+      'data-stage-state',
+      'completed',
+    );
+    expect(screen.getByRole('listitem', { name: /2\./ })).toHaveAttribute(
+      'data-stage-state',
+      'active',
+    );
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Выполняется…')).toBeInTheDocument();
+    expect(screen.queryByText('Выполняется…')).not.toBeInTheDocument();
+
+    rerender(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'GENERATING_CARDS',
+          percent: 100,
+          cards_total: 1,
+          cards_expected: 5,
+        }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('listitem', { name: /3\./ })).toHaveAttribute(
+      'data-stage-state',
+      'active',
+    );
+  });
+
+  it('при PROCESSING + card_content показывает этап 3 и «Создание карточек»', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'PROCESSING',
+          current_stage: 'card_content',
+          percent: 100,
+          cards_total: 10,
+          cards_expected: 22,
+        }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('listitem', { name: /3\./ })).toHaveAttribute(
+      'data-stage-state',
+      'active',
+    );
+    expect(screen.getByRole('heading', { name: 'Создание карточек' })).toBeInTheDocument();
+    expect(screen.getByText('Создание карточек: 45%')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Извлекаем товары, фотографии и характеристики из каталога'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('скрывает прогресс-бар при достижении 100%', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={{ ...progress, workflow_status: 'READY_FOR_REVIEW', percent: 100 }}
+        cards={cards}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
   it('показывает человеческий статус, открывает карточку и делает bulk review', async () => {
     const onToggleSelection = vi.fn();
     const onOpenCard = vi.fn();
@@ -176,6 +333,8 @@ describe('JobReviewSection', () => {
     await waitFor(() => expect(screen.getByText(/50%/)).toBeInTheDocument(), { timeout: 2000 });
     expect(screen.queryByRole('button', { name: 'Проверить' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Открыта' })).not.toBeInTheDocument();
+    // Пустая цена — обязательное поле, не скрываем.
+    expect(screen.getByText('Цена: Не указана')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Камера'));
     expect(onOpenCard).toHaveBeenCalledWith('card-1');
@@ -454,5 +613,91 @@ describe('JobReviewSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Опубликовать выбранные в магазин' }));
     expect(onBulkPublish).toHaveBeenCalledOnce();
+  });
+
+  it('не дублирует заголовок бейджем и описанием на этапах MATCHING и GENERATING_CARDS', () => {
+    const { rerender } = renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'MATCHING',
+          percent: 50,
+          cards_total: 0,
+          is_terminal: false,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Сопоставление товаров')).toHaveLength(1);
+
+    rerender(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'GENERATING_CARDS',
+          percent: 60,
+          cards_total: 1,
+          cards_expected: 5,
+          is_terminal: false,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Создание карточек')).toHaveLength(1);
+    expect(screen.getByText('Создание карточек: 20%')).toBeInTheDocument();
+  });
+
+  it('сворачивает и разворачивает список карточек вместе с пагинацией', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={makeCards(15)}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+      />,
+    );
+
+    const collapseBtn = screen.getByRole('button', { name: 'Свернуть' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    const regionId = collapseBtn.getAttribute('aria-controls');
+    expect(regionId).toBeTruthy();
+
+    expect(screen.getByText('Товар 1')).toBeVisible();
+    expect(screen.getByRole('navigation', { name: 'Товары из каталога' })).toBeVisible();
+
+    fireEvent.click(collapseBtn);
+
+    const expandBtn = screen.getByRole('button', { name: 'Развернуть' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(regionId!)).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(expandBtn);
+
+    expect(screen.getByRole('button', { name: 'Свернуть' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText('Товар 1')).toBeVisible();
   });
 });

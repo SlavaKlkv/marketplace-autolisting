@@ -15,8 +15,19 @@ BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-10}"
 
 cd "$DEPLOY_DIR"
 
-if [[ ! -f .env.prod ]]; then
-  echo "[deploy] ERROR: .env.prod not found in $DEPLOY_DIR" >&2
+ENV_PROD="$DEPLOY_DIR/environments/docker/prod/.env"
+mkdir -p "$DEPLOY_DIR/environments/docker/prod"
+# Одноразовая миграция со старых путей
+if [[ ! -f "$ENV_PROD" && -f "$DEPLOY_DIR/environments/prod/.env" ]]; then
+  mv "$DEPLOY_DIR/environments/prod/.env" "$ENV_PROD"
+  echo "[deploy] migrated environments/prod/.env → environments/docker/prod/.env"
+elif [[ ! -f "$ENV_PROD" && -f "$DEPLOY_DIR/.env.prod" ]]; then
+  mv "$DEPLOY_DIR/.env.prod" "$ENV_PROD"
+  echo "[deploy] migrated .env.prod → environments/docker/prod/.env"
+fi
+
+if [[ ! -f "$ENV_PROD" ]]; then
+  echo "[deploy] ERROR: environments/docker/prod/.env not found in $DEPLOY_DIR" >&2
   exit 1
 fi
 
@@ -24,15 +35,16 @@ export IMAGE_REGISTRY IMAGE_TAG
 
 COMPOSE_CMD=(
   docker compose
+  --project-directory "$DEPLOY_DIR"
   -p mpa-prod
-  -f docker-compose.yml
-  -f docker-compose.prod.yml
-  --env-file .env.prod
+  -f environments/docker/base/docker-compose.yml
+  -f environments/docker/prod/docker-compose.yml
+  --env-file environments/docker/prod/.env
   --profile vps
 )
 
-# Запускаем контейнер ClamAV только когда CLAMAV_ENABLED=true в .env.prod
-CLAMAV_ENABLED_VAL="$(grep -E '^CLAMAV_ENABLED=' .env.prod | tail -n1 | cut -d= -f2- | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' || true)"
+# Запускаем контейнер ClamAV только когда CLAMAV_ENABLED=true в environments/docker/prod/.env
+CLAMAV_ENABLED_VAL="$(grep -E '^CLAMAV_ENABLED=' "$ENV_PROD" | tail -n1 | cut -d= -f2- | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' || true)"
 if [[ "${CLAMAV_ENABLED_VAL:-true}" == "true" || "${CLAMAV_ENABLED_VAL:-}" == "1" || "${CLAMAV_ENABLED_VAL:-}" == "yes" ]]; then
   COMPOSE_CMD+=(--profile clamav)
 else
@@ -68,7 +80,7 @@ backup_database() {
   mkdir -p "$DEPLOY_DIR/backups"
   set -a
   # shellcheck disable=SC1091
-  source "$DEPLOY_DIR/.env.prod"
+  source "$ENV_PROD"
   set +a
 
   local ts backup_file
@@ -138,7 +150,7 @@ rollback_to_previous() {
 sync_s3_config() {
   set -a
   # shellcheck disable=SC1091
-  source "$DEPLOY_DIR/.env.prod"
+  source "$ENV_PROD"
   set +a
 
   if [[ -n "${S3_ACCESS_KEY:-}" && -n "${S3_SECRET_KEY:-}" ]]; then

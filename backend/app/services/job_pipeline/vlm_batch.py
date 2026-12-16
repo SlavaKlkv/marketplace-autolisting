@@ -27,6 +27,7 @@ def execute_vlm_batch(
     *,
     filename: str,
     tier: Literal["standard", "heavy"] = "standard",
+    regions_out: dict[str, list[dict[str, Any]]] | None = None,
 ) -> list[VlmOutcome]:
     """Выполняет HTTP-вызовы VLM для батча (параллельно при размере > 1)."""
     extra_kwargs: dict[str, Any] = {"tier": tier} if tier == "heavy" else {}
@@ -40,9 +41,26 @@ def execute_vlm_batch(
                 page_number=page_no,
                 **extra_kwargs,
             )
+            if regions_out is not None:
+                regions = list(getattr(vlm, "last_image_regions", []) or [])
+                if regions:
+                    regions_out[locator] = regions
             return [(page_no, locator, products, None)]
         except Exception as exc:  # noqa: BLE001
             return [(page_no, locator, None, exc)]
+
+    def _call_one(
+        img_bytes: bytes, mime: str, page_no: int | None
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        products = vlm.extract_products_from_image(
+            img_bytes,
+            mime_type=mime,
+            filename=filename,
+            page_number=page_no,
+            **extra_kwargs,
+        )
+        regions = list(getattr(vlm, "last_image_regions", []) or [])
+        return products, regions
 
     results: list[VlmOutcome] = []
     with ThreadPoolExecutor(max_workers=len(batch)) as pool:
@@ -50,20 +68,16 @@ def execute_vlm_batch(
             (
                 page_no,
                 locator,
-                pool.submit(
-                    vlm.extract_products_from_image,
-                    img_bytes,
-                    mime_type=mime,
-                    filename=filename,
-                    page_number=page_no,
-                    **extra_kwargs,
-                ),
+                pool.submit(_call_one, img_bytes, mime, page_no),
             )
             for page_no, img_bytes, mime, locator in batch
         ]
         for page_no, locator, fut in futures:
             try:
-                results.append((page_no, locator, fut.result(), None))
+                products, regions = fut.result()
+                if regions_out is not None and regions:
+                    regions_out[locator] = regions
+                results.append((page_no, locator, products, None))
             except Exception as exc:  # noqa: BLE001
                 results.append((page_no, locator, None, exc))
     return results

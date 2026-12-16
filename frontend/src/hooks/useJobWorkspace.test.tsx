@@ -1,7 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useJobWorkspace } from './useJobWorkspace';
+import {
+  JobWorkspaceProvider,
+  useJobWorkspace,
+  useJobWorkspaceLiveProgress,
+} from './useJobWorkspace';
+
+function workspaceWrapper({ children }: { children: ReactNode }) {
+  return <JobWorkspaceProvider isActive>{children}</JobWorkspaceProvider>;
+}
 
 const fetchJobProgress = vi.fn();
 const fetchCards = vi.fn();
@@ -51,7 +60,7 @@ describe('useJobWorkspace', () => {
       },
     ]);
 
-    const { result } = renderHook(() => useJobWorkspace());
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
 
     await act(async () => {
       await result.current.loadJob(' job-1 ');
@@ -92,7 +101,7 @@ describe('useJobWorkspace', () => {
     });
     fetchCards.mockResolvedValue([card]);
 
-    const { result } = renderHook(() => useJobWorkspace());
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
 
     await act(async () => {
       await result.current.loadJob('job-1');
@@ -135,7 +144,7 @@ describe('useJobWorkspace', () => {
   it('сохраняет открытую карточку при обновлении списка после загрузки фото', async () => {
     fetchJobProgress.mockResolvedValue({ is_terminal: true, cards_total: 1 });
     fetchCards.mockResolvedValue([{ card_id: 'card-1' }]);
-    const { result } = renderHook(() => useJobWorkspace());
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
 
     await act(async () => {
       await result.current.loadJob('job-1');
@@ -151,7 +160,7 @@ describe('useJobWorkspace', () => {
   });
 
   it('игнорирует пустой job id и переключает выбор карточек', async () => {
-    const { result } = renderHook(() => useJobWorkspace());
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
 
     await act(async () => {
       await result.current.loadJob('   ');
@@ -166,13 +175,48 @@ describe('useJobWorkspace', () => {
     expect(result.current.selectedIds).toEqual(['c2']);
   });
 
+  it('считает READY_FOR_REVIEW терминальным статусом после applyWorkflowStatus', async () => {
+    fetchJobProgress.mockResolvedValue({
+      job_id: 'job-1',
+      workflow_status: 'GENERATING_CARDS',
+      processing_outcome: 'IN_PROGRESS',
+      stages_total: 3,
+      stages_succeeded: 2,
+      stages_failed: 0,
+      stages_running: 1,
+      percent: 50,
+      cards_total: 1,
+      cards_approved: 0,
+      open_clarifications: 0,
+      current_clarification_id: null,
+      is_terminal: false,
+    });
+    fetchCards.mockResolvedValue([]);
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
+
+    await act(async () => {
+      await result.current.loadJob('job-1');
+    });
+    act(() => {
+      result.current.applyWorkflowStatus('READY_FOR_REVIEW', 'COMPLETED');
+    });
+
+    expect(result.current.progress?.is_terminal).toBe(true);
+  });
+
   it('поллит прогресс по таймеру', async () => {
     fetchJobProgress.mockResolvedValue({ percent: 10 });
     fetchCards.mockResolvedValue([]);
 
-    const { result } = renderHook(() => useJobWorkspace());
+    const { result } = renderHook(
+      () => ({
+        workspace: useJobWorkspace(),
+        liveProgress: useJobWorkspaceLiveProgress(),
+      }),
+      { wrapper: workspaceWrapper },
+    );
     await act(async () => {
-      await result.current.loadJob('job-1');
+      await result.current.workspace.loadJob('job-1');
     });
 
     const callsAfterLoad = fetchJobProgress.mock.calls.length;
@@ -183,6 +227,6 @@ describe('useJobWorkspace', () => {
     });
 
     expect(fetchJobProgress.mock.calls.length).toBeGreaterThan(callsAfterLoad);
-    expect(result.current.progress?.percent).toBe(55);
+    expect(result.current.liveProgress?.percent).toBe(55);
   });
 });

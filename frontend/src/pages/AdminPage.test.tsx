@@ -32,12 +32,11 @@ describe('AdminPage', () => {
     fetchAdminBlocks.mockResolvedValue([]);
   });
 
-  it('рендерит диагностическую панель и поле токена', () => {
+  it('рендерит диагностическую панель без поля токена', () => {
     renderWithProviders(<AdminPage />);
-    expect(screen.getByText('Панель оператора')).toBeInTheDocument();
-    expect(screen.getByLabelText('Токен доступа')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'secret' } });
-    expect(screen.getByDisplayValue('secret')).toBeInTheDocument();
+    expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Токен доступа')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Показать загрузки' })).toBeInTheDocument();
   });
 
   it('загружает список задач и открывает детали', async () => {
@@ -72,13 +71,12 @@ describe('AdminPage', () => {
     fetchAdminPrices.mockResolvedValue([]);
 
     renderWithProviders(<AdminPage />);
-    fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'tok' } });
     fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
 
     await waitFor(() => expect(screen.getByText('job-7')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'job-7' }));
+    fireEvent.click(screen.getByRole('button', { name: /job-7/ }));
     await waitFor(() => expect(screen.getByText('Детали загрузки')).toBeInTheDocument());
-    expect(fetchAdminJob).toHaveBeenCalledWith('job-7', { token: 'tok' });
+    expect(fetchAdminJob).toHaveBeenCalledWith('job-7', {});
 
     fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
     await waitFor(() => expect(screen.queryByText('Детали загрузки')).not.toBeInTheDocument());

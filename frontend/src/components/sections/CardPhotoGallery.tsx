@@ -1,42 +1,17 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type DragEvent,
-  type KeyboardEvent,
-  type TouchEvent,
-} from 'react';
-import { createPortal } from 'react-dom';
-import { ActionIcon, Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Badge, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type { CardMedia } from '../../api/client';
-
-/** Главное фото всегда первым; относительный порядок остальных сохраняется. */
-function orderMedia(media: CardMedia[]): CardMedia[] {
-  const primary: CardMedia[] = [];
-  const rest: CardMedia[] = [];
-  for (const item of media) {
-    if (item.is_primary) {
-      primary.push(item);
-    } else {
-      rest.push(item);
-    }
-  }
-  return [...primary, ...rest];
-}
-
-function resolveDefaultMediaId(media: CardMedia[]): string | null {
-  if (media.length === 0) {
-    return null;
-  }
-  const ordered = orderMedia(media);
-  const primary = ordered.find((item) => item.is_primary && !item.is_excluded);
-  return (primary ?? ordered[0]).id;
-}
+import { useFileDropzone } from '../../hooks/useFileDropzone';
+import { useHorizontalTouchSwipe } from '../../hooks/useHorizontalTouchSwipe';
+import { StatusBanner } from '../StatusBanner';
+import { CardPhotoLightbox } from './cardPhotoGallery/CardPhotoLightbox';
+import {
+  isSupportedPhoto,
+  orderMedia,
+  resolveDefaultMediaId,
+} from './cardPhotoGallery/cardPhotoGalleryHelpers';
 
 interface CardPhotoGalleryProps {
   cardId: string;
@@ -59,16 +34,41 @@ export function CardPhotoGallery({
   onDeleteMedia,
 }: CardPhotoGalleryProps) {
   const { t } = useTranslation();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const touchStartXRef = useRef<number | null>(null);
+  const lightboxRef = useRef<HTMLDivElement | null>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement | null>(null);
   const prevMediaCountRef = useRef(media.length);
   const prevCardIdRef = useRef(cardId);
-  const [dragging, setDragging] = useState(false);
+  const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(() =>
     resolveDefaultMediaId(media),
   );
+
+  const takeSupportedPhotos = useCallback(
+    (incoming: File[]) => {
+      const accepted = incoming.filter(isSupportedPhoto);
+      const rejected = incoming.filter((file) => !isSupportedPhoto(file));
+      if (rejected.length > 0) {
+        setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+      }
+      if (accepted.length > 0) {
+        onUploadFiles(accepted);
+      }
+    },
+    [onUploadFiles],
+  );
+
+  const {
+    fileInputRef,
+    dragging,
+    openPicker,
+    handleInputChange,
+    handleDrop,
+    handleDragOver,
+    handleDragLeave,
+    handleActivatorKeyDown,
+  } = useFileDropzone({ busy, onFiles: takeSupportedPhotos });
 
   const orderedMedia = useMemo(() => orderMedia(media), [media]);
 
@@ -106,14 +106,41 @@ export function CardPhotoGallery({
     [orderedMedia, resolvedIndex],
   );
 
+  const gallerySwipe = useHorizontalTouchSwipe({
+    enabled: orderedMedia.length >= 2,
+    minDistance: 40,
+    onSwipeLeft: () => selectByOffset(1),
+    onSwipeRight: () => selectByOffset(-1),
+  });
+
   useEffect(() => {
     if (!lightboxOpen) {
       return;
     }
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    lightboxCloseRef.current?.focus();
+
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setLightboxOpen(false);
+      } else if (event.key === 'Tab') {
+        const focusable = lightboxRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled), [href], select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         selectByOffset(-1);
@@ -122,20 +149,23 @@ export function CardPhotoGallery({
         selectByOffset(1);
       }
     };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+      // Не возвращаем фокус на большую превью: после закрытия lightbox
+      // иначе остаётся видимый outline на зоне фото.
+      if (
+        previousFocus instanceof HTMLElement &&
+        previousFocus.isConnected &&
+        !previousFocus.classList.contains('mp-photo-zone')
+      ) {
+        previousFocus.focus();
+      } else if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
     };
   }, [lightboxOpen, selectByOffset]);
-
-  const openPicker = () => {
-    if (!busy) {
-      fileInputRef.current?.click();
-    }
-  };
 
   const openLightbox = () => {
     if (activeMedia) {
@@ -147,71 +177,11 @@ export function CardPhotoGallery({
     setLightboxOpen(false);
   };
 
-  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(event.currentTarget.files ?? []);
-    event.currentTarget.value = '';
-    if (selected.length > 0) {
-      onUploadFiles(selected);
-    }
-  };
-
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    if (busy) {
-      return;
-    }
-    const dropped = Array.from(event.dataTransfer.files ?? []);
-    if (dropped.length > 0) {
-      onUploadFiles(dropped);
-    }
-  };
-
-  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (!busy) {
-      setDragging(true);
-    }
-  };
-
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-  };
-
-  const handleEmptyZoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openPicker();
-    }
-  };
-
   const handlePreviewKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openLightbox();
     }
-  };
-
-  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    touchStartXRef.current = event.changedTouches[0]?.clientX ?? null;
-  };
-
-  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
-    const startX = touchStartXRef.current;
-    touchStartXRef.current = null;
-    if (startX == null || orderedMedia.length < 2) {
-      return;
-    }
-    const endX = event.changedTouches[0]?.clientX;
-    if (endX == null) {
-      return;
-    }
-    const delta = endX - startX;
-    if (Math.abs(delta) < 40) {
-      return;
-    }
-    selectByOffset(delta < 0 ? 1 : -1);
   };
 
   const markFailed = (id: string) => {
@@ -256,99 +226,37 @@ export function CardPhotoGallery({
     );
   };
 
-  const lightbox =
-    lightboxOpen && activeMedia
-      ? createPortal(
-          <div
-            className="mp-photo-lightbox-root"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('mediaLightboxAria')}
-          >
-            <div className="mp-photo-lightbox">
-              <ActionIcon
-                className="mp-photo-lightbox-close"
-                variant="subtle"
-                color="gray"
-                size="lg"
-                aria-label={t('mediaLightboxClose')}
-                onClick={closeLightbox}
-              >
-                ✕
-              </ActionIcon>
-
-              {orderedMedia.length > 1 ? (
-                <ActionIcon
-                  className="mp-photo-lightbox-nav mp-photo-lightbox-nav-prev"
-                  variant="subtle"
-                  color="gray"
-                  size="xl"
-                  aria-label={t('mediaLightboxPrev')}
-                  onClick={() => selectByOffset(-1)}
-                >
-                  ‹
-                </ActionIcon>
-              ) : null}
-
-              <div
-                className="mp-photo-lightbox-stage"
-                onTouchStart={handleTouchStart}
-                onTouchEnd={handleTouchEnd}
-              >
-                {canShowPreviewImage && activeMedia.content_url ? (
-                  <img
-                    className="mp-photo-lightbox-image"
-                    src={activeMedia.content_url}
-                    alt={activeMedia.storage_key}
-                    onError={() => markFailed(activeMedia.id)}
-                    draggable={false}
-                  />
-                ) : (
-                  <Text size="sm" c="dimmed">
-                    {activeMedia.storage_key}
-                  </Text>
-                )}
-                {activeMedia.is_primary ? (
-                  <Badge size="sm" variant="filled" className="mp-photo-primary-badge">
-                    {t('mediaPrimary')}
-                  </Badge>
-                ) : null}
-              </div>
-
-              {orderedMedia.length > 1 ? (
-                <ActionIcon
-                  className="mp-photo-lightbox-nav mp-photo-lightbox-nav-next"
-                  variant="subtle"
-                  color="gray"
-                  size="xl"
-                  aria-label={t('mediaLightboxNext')}
-                  onClick={() => selectByOffset(1)}
-                >
-                  ›
-                </ActionIcon>
-              ) : null}
-
-              <div className="mp-photo-lightbox-thumbs" role="list">
-                {orderedMedia.map((item, idx) => renderThumbButton(item, idx, 'lightbox-'))}
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
-
   return (
     <Stack gap="xs" className="mp-card-photo-col">
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/tiff"
+        accept="image/jpeg,image/png,image/webp,image/tiff,.jpg,.jpeg,.png,.webp,.tif,.tiff"
         multiple
         disabled={busy}
         aria-label={t('mediaGalleryAria')}
         onChange={handleInputChange}
         style={{ display: 'none' }}
       />
+
+      {rejectedFiles.length > 0 ? (
+        <StatusBanner
+          tone="error"
+          title={t('uploadUnsupportedTitle')}
+          onDismiss={() => setRejectedFiles([])}
+        >
+          <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
+            {rejectedFiles.map((name, index) => (
+              <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                {name}
+              </Text>
+            ))}
+          </Stack>
+          <Text size="sm" mt="xs">
+            {t('uploadUnsupportedHint')}
+          </Text>
+        </StatusBanner>
+      ) : null}
 
       {activeMedia ? (
         <div
@@ -423,7 +331,7 @@ export function CardPhotoGallery({
           data-dragging={dragging ? 'true' : 'false'}
           data-has-media="false"
           onClick={openPicker}
-          onKeyDown={handleEmptyZoneKeyDown}
+          onKeyDown={handleActivatorKeyDown}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
@@ -508,7 +416,24 @@ export function CardPhotoGallery({
         </>
       ) : null}
 
-      {lightbox}
+      {activeMedia ? (
+        <CardPhotoLightbox
+          open={lightboxOpen}
+          orderedMedia={orderedMedia}
+          activeMedia={activeMedia}
+          canShowPreviewImage={canShowPreviewImage}
+          lightboxRef={lightboxRef}
+          lightboxCloseRef={lightboxCloseRef}
+          onClose={closeLightbox}
+          onSelectOffset={selectByOffset}
+          onMarkFailed={markFailed}
+          swipeHandlers={{
+            onTouchStart: gallerySwipe.onTouchStart,
+            onTouchEnd: gallerySwipe.onTouchEnd,
+          }}
+          renderThumbButton={renderThumbButton}
+        />
+      ) : null}
     </Stack>
   );
 }

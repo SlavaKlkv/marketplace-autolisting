@@ -3,7 +3,6 @@ import './styles/theme.css';
 
 import {
   Container,
-  Group,
   MantineProvider,
   SegmentedControl,
   Stack,
@@ -15,7 +14,7 @@ import {
   type VariantColorsResolver,
 } from '@mantine/core';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
@@ -23,8 +22,18 @@ import { fetchMeta } from './api/client';
 import { AiAccessControl } from './components/AiAccessControl';
 import { BrandLogo } from './components/BrandLogo';
 import { ThemeToggle } from './components/ThemeToggle';
-import { AdminPage } from './pages/AdminPage';
-import { MiniAppPage } from './pages/MiniAppPage';
+import { AdminWorkspaceProvider } from './hooks/useAdminWorkspace';
+import { JobWorkspaceProvider } from './hooks/useJobWorkspace';
+
+const MiniAppPage = lazy(async () => {
+  const module = await import('./pages/MiniAppPage');
+  return { default: module.MiniAppPage };
+});
+
+const AdminPage = lazy(async () => {
+  const module = await import('./pages/AdminPage');
+  return { default: module.AdminPage };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -116,6 +125,7 @@ function ShellContent() {
   const [route, setRoute] = useState<AppRoute>(() =>
     resolveRouteFromPath(window.location.pathname),
   );
+  const [homeTrigger, setHomeTrigger] = useState(0);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -133,6 +143,12 @@ function ShellContent() {
     }
   };
 
+  const handleGoHome = () => {
+    handleRouteChange('miniapp');
+    setHomeTrigger((current) => current + 1);
+    window.scrollTo?.({ top: 0 });
+  };
+
   useEffect(() => {
     const tg = getTelegramContext();
     if (tg.languageCode && ['ru', 'en', 'zh-CN'].includes(tg.languageCode)) {
@@ -140,7 +156,11 @@ function ShellContent() {
     }
   }, [i18n]);
 
-  const { data: meta, refetch: refetchMeta } = useQuery({
+  const {
+    data: meta,
+    isLoading: isMetaLoading,
+    refetch: refetchMeta,
+  } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
   });
@@ -150,12 +170,19 @@ function ShellContent() {
   };
 
   return (
-    <Container className="mp-shell-container" size="lg" py="md">
+    <Container className="mp-shell-container" size="lg" pb="md">
       <Stack gap="md">
-        <div className="mp-shell-header">
-          <Group className="mp-shell-brand" gap="sm" align="center" wrap="nowrap">
+        <header className="mp-shell-header">
+          <a
+            href="/"
+            className="mp-shell-brand"
+            onClick={(event) => {
+              event.preventDefault();
+              handleGoHome();
+            }}
+          >
             <BrandLogo height={26} />
-            <div>
+            <div className="mp-shell-brand-text">
               <Title order={1} size="h3" lh={1.2}>
                 {t('appTitle')}
               </Title>
@@ -163,7 +190,7 @@ function ShellContent() {
                 {t('appSubtitle')}
               </Text>
             </div>
-          </Group>
+          </a>
 
           <SegmentedControl
             className="mp-shell-role"
@@ -178,7 +205,15 @@ function ShellContent() {
           />
 
           <div className="mp-shell-utils">
-            <AiAccessControl meta={meta} onTokenChanged={() => void refetchMeta()} />
+            <div className="mp-shell-settings">
+              <AiAccessControl
+                meta={meta}
+                isLoading={isMetaLoading}
+                onTokenChanged={() => void refetchMeta()}
+              />
+              <ThemeToggle />
+            </div>
+
             <SegmentedControl
               className="mp-shell-locale"
               aria-label={t('localeLabel')}
@@ -191,16 +226,20 @@ function ShellContent() {
                 { label: '中文', value: 'zh-CN' },
               ]}
             />
-            <ThemeToggle />
           </div>
-        </div>
+        </header>
 
-        <div hidden={route !== 'miniapp'}>
-          <MiniAppPage meta={meta} isActive={route === 'miniapp'} />
-        </div>
-        <div hidden={route !== 'admin'}>
-          <AdminPage environment={meta?.environment} />
-        </div>
+        <JobWorkspaceProvider isActive={route === 'miniapp'}>
+          <AdminWorkspaceProvider>
+            <Suspense fallback={null}>
+              {route === 'miniapp' ? (
+                <MiniAppPage meta={meta} isActive={route === 'miniapp'} homeTrigger={homeTrigger} />
+              ) : (
+                <AdminPage />
+              )}
+            </Suspense>
+          </AdminWorkspaceProvider>
+        </JobWorkspaceProvider>
       </Stack>
     </Container>
   );

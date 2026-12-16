@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import base64
 import logging
+import threading
 from types import TracebackType
 from typing import Any, Self
 
 import httpx
 
-from app.providers.vlm.parsing import _build_extraction_prompt, _parse_vlm_products_json
+from app.providers.usage import AIUsageInfo, extract_gemini_usage, extract_openrouter_usage
+from app.providers.vlm.parsing import _build_extraction_prompt, parse_vlm_page_json
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,13 @@ class OpenRouterVisionProvider:
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
+        self.last_usage: AIUsageInfo | None = None
+        self._thread_local = threading.local()
+
+    @property
+    def last_image_regions(self) -> list[dict[str, Any]]:
+        """Регионы изображений последнего VLM-вызова в текущем потоке."""
+        return list(getattr(self._thread_local, "image_regions", []) or [])
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -60,6 +69,7 @@ class OpenRouterVisionProvider:
         data_url: str,
         filename: str | None,
         page_number: int | None,
+        timeout_seconds: float | None = None,
     ) -> list[dict[str, Any]]:
         prompt = _build_extraction_prompt(filename, page_number)
         body = {
@@ -75,14 +85,16 @@ class OpenRouterVisionProvider:
                 }
             ],
         }
-        response = self._client.post(
-            self._url,
-            headers={
+        post_kwargs: dict[str, Any] = {
+            "headers": {
                 "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
             },
-            json=body,
-        )
+            "json": body,
+        }
+        if timeout_seconds is not None:
+            post_kwargs["timeout"] = timeout_seconds
+        response = self._client.post(self._url, **post_kwargs)
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
@@ -90,6 +102,7 @@ class OpenRouterVisionProvider:
             message = f"{exc}: {detail}" if detail else str(exc)
             raise httpx.HTTPStatusError(message, request=exc.request, response=exc.response) from exc
         data = response.json()
+        self.last_usage = extract_openrouter_usage(data, provider=self.provider_name, model_id=model)
         try:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -97,7 +110,8 @@ class OpenRouterVisionProvider:
             raise ValueError("Некорректный ответ OpenRouter VLM") from exc
         if not isinstance(content, str):
             raise ValueError("Контент ответа OpenRouter VLM должен быть строкой")
-        cleaned = _parse_vlm_products_json(content, model=model)
+        cleaned, regions = parse_vlm_page_json(content, model=model)
+        self._thread_local.image_regions = regions
         self.last_model_used = model
         return cleaned
 
@@ -109,6 +123,7 @@ class OpenRouterVisionProvider:
         filename: str | None = None,
         page_number: int | None = None,
         model_override: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> list[dict[str, Any]]:
         """Распознаёт товары на изображении; без model_override при сбое primary пробует fallback_model."""
         encoded = base64.b64encode(image_bytes).decode("ascii")
@@ -128,6 +143,7 @@ class OpenRouterVisionProvider:
                     data_url=data_url,
                     filename=filename,
                     page_number=page_number,
+                    timeout_seconds=timeout_seconds,
                 )
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
@@ -157,6 +173,13 @@ class GeminiVisionProvider:
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout_seconds)
         self.last_model_used: str | None = None
+        self.last_usage: AIUsageInfo | None = None
+        self._thread_local = threading.local()
+
+    @property
+    def last_image_regions(self) -> list[dict[str, Any]]:
+        """Регионы изображений последнего VLM-вызова в текущем потоке."""
+        return list(getattr(self._thread_local, "image_regions", []) or [])
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент, если он был создан самим провайдером."""
@@ -182,6 +205,7 @@ class GeminiVisionProvider:
         filename: str | None = None,
         page_number: int | None = None,
         model_override: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> list[dict[str, Any]]:
         """Распознаёт товары на изображении через прямой вызов Gemini API."""
         model = model_override or self._model
@@ -201,16 +225,22 @@ class GeminiVisionProvider:
                 "responseMimeType": "application/json",
             },
         }
-        response = self._client.post(
-            f"{self._base_url}/models/{model}:generateContent",
-            headers={
+        post_kwargs: dict[str, Any] = {
+            "headers": {
                 "x-goog-api-key": self._api_key,
                 "Content-Type": "application/json",
             },
-            json=body,
+            "json": body,
+        }
+        if timeout_seconds is not None:
+            post_kwargs["timeout"] = timeout_seconds
+        response = self._client.post(
+            f"{self._base_url}/models/{model}:generateContent",
+            **post_kwargs,
         )
         response.raise_for_status()
         data = response.json()
+        self.last_usage = extract_gemini_usage(data, provider=self.provider_name, model_id=model)
         try:
             parts = data["candidates"][0]["content"]["parts"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -223,6 +253,7 @@ class GeminiVisionProvider:
         ).strip()
         if not text:
             raise ValueError(f"Пустой ответ Gemini VLM ({model})")
-        cleaned = _parse_vlm_products_json(text, model=model)
+        cleaned, regions = parse_vlm_page_json(text, model=model)
+        self._thread_local.image_regions = regions
         self.last_model_used = model
         return cleaned

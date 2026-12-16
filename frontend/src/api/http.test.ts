@@ -72,6 +72,40 @@ describe('request', () => {
       message: 'Ошибка запроса: 502',
     });
   });
+
+  it('прерывает запрос по timeoutMs', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            const signal = init?.signal;
+            if (!signal) {
+              return;
+            }
+            if (signal.aborted) {
+              reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+              return;
+            }
+            signal.addEventListener(
+              'abort',
+              () => {
+                reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+              },
+              { once: true },
+            );
+          }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const pending = request('/api/v1/jobs/1/cancel', { method: 'POST', timeoutMs: 50 });
+      const expectation = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await vi.advanceTimersByTimeAsync(50);
+      await expectation;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('putToPresignedUrl', () => {

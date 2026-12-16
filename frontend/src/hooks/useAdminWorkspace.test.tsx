@@ -1,8 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
-import { useAdminWorkspace } from './useAdminWorkspace';
+import { AdminWorkspaceProvider, useAdminWorkspace } from './useAdminWorkspace';
+
+function adminWrapper({ children }: { children: ReactNode }) {
+  return <AdminWorkspaceProvider>{children}</AdminWorkspaceProvider>;
+}
 
 const fetchAdminJobs = vi.fn();
 const fetchAdminJob = vi.fn();
@@ -10,6 +15,7 @@ const fetchAdminEvidence = vi.fn();
 const fetchAdminPrices = vi.fn();
 const fetchAdminPages = vi.fn();
 const fetchAdminBlocks = vi.fn();
+const fetchQualityReport = vi.fn();
 const restartFailedScope = vi.fn();
 
 vi.mock('../api/client', () => ({
@@ -29,6 +35,7 @@ vi.mock('../api/client', () => ({
   fetchAdminPrices: (...args: unknown[]) => fetchAdminPrices(...args),
   fetchAdminPages: (...args: unknown[]) => fetchAdminPages(...args),
   fetchAdminBlocks: (...args: unknown[]) => fetchAdminBlocks(...args),
+  fetchQualityReport: (...args: unknown[]) => fetchQualityReport(...args),
   restartFailedScope: (...args: unknown[]) => restartFailedScope(...args),
 }));
 
@@ -37,24 +44,26 @@ describe('useAdminWorkspace', () => {
     vi.clearAllMocks();
     fetchAdminPages.mockResolvedValue([]);
     fetchAdminBlocks.mockResolvedValue([]);
+    fetchQualityReport.mockResolvedValue(null);
   });
 
   it('загружает список задач', async () => {
     fetchAdminJobs.mockResolvedValue([
       { id: 'job-1', workflow_status: 'DONE', processing_outcome: 'OK' },
     ]);
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
 
     act(() => {
-      result.current.setToken('secret');
+      result.current.setActor('ops');
     });
     await act(async () => {
       await result.current.loadJobs();
     });
 
-    expect(fetchAdminJobs).toHaveBeenCalledWith({ token: 'secret' });
+    expect(fetchAdminJobs).toHaveBeenCalledWith({ actor: 'ops' });
     expect(result.current.jobs).toHaveLength(1);
-    expect(result.current.status).toContain('1');
+    expect(result.current.jobsStatus?.message).toContain('1');
+    expect(result.current.jobsStatus?.tone).toBe('success');
   });
 
   it('открывает задачу и перезапускает failed scope', async () => {
@@ -74,7 +83,7 @@ describe('useAdminWorkspace', () => {
       restarted: [{ id: 's1', stage_name: 'parse', attempt: 2 }],
     });
 
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
     await act(async () => {
       await result.current.openJob('job-1');
     });
@@ -86,25 +95,29 @@ describe('useAdminWorkspace', () => {
       await result.current.restart();
     });
 
-    expect(restartFailedScope).toHaveBeenCalledWith(
-      'job-1',
-      { scope: 'failed' },
-      { token: undefined },
-    );
-    // restart после успеха перечитывает job — статус success сбрасывается в openJob
+    expect(restartFailedScope).toHaveBeenCalledWith('job-1', { scope: 'failed' }, {});
     expect(fetchAdminJob).toHaveBeenCalledTimes(2);
     expect(result.current.selectedJobId).toBe('job-1');
+    expect(result.current.detailStatus?.message).toContain('1');
+    expect(result.current.detailStatus?.tone).toBe('success');
+
+    act(() => {
+      result.current.closeJob();
+    });
+    expect(result.current.selectedJobId).toBeNull();
+    expect(result.current.detail).toBeNull();
+    expect(result.current.detailStatus).toBeNull();
   });
 
   it('пишет статус при ApiError', async () => {
     const { ApiError } = await import('../api/client');
     fetchAdminJobs.mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', 'нет доступа'));
 
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
     await act(async () => {
       await result.current.loadJobs();
     });
-    expect(result.current.status).toBe('нет доступа');
+    expect(result.current.jobsStatus).toEqual({ message: 'нет доступа', tone: 'error' });
   });
 
   it('loadingJobs остаётся false во время openJob', async () => {
@@ -117,7 +130,7 @@ describe('useAdminWorkspace', () => {
     fetchAdminEvidence.mockResolvedValue([]);
     fetchAdminPrices.mockResolvedValue([]);
 
-    const { result } = renderHook(() => useAdminWorkspace());
+    const { result } = renderHook(() => useAdminWorkspace(), { wrapper: adminWrapper });
 
     let openPromise!: Promise<void>;
     act(() => {

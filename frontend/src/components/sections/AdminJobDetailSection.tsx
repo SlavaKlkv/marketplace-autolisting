@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Badge, Button, Group, Stack, Tabs } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type {
@@ -7,35 +7,22 @@ import type {
   AdminJobDetail,
   AdminPageRow,
   AdminPrice,
-  AdminStageRun,
+  QualityReport,
 } from '../../api/client';
-import { getStatusColor, getWorkflowStatusMeta } from '../../utils/statusLabels';
-import { ListPagination } from '../ListPagination';
-import { useListPagination } from '../../hooks/useListPagination';
-
-const STAGES_PER_PAGE = 10;
-const ISSUES_PER_PAGE = 10;
-const EVIDENCE_PER_PAGE = 10;
-const PRICES_PER_PAGE = 10;
-const PAGES_PER_PAGE = 10;
-const BLOCKS_PER_PAGE = 10;
-
-function hasRestartableFailedStages(stages: AdminStageRun[]): boolean {
-  const latestByKey = new Map<string, AdminStageRun>();
-  for (const stage of stages) {
-    const key = `${stage.stage_name}:${stage.source_document_id ?? ''}:${stage.page_id ?? ''}`;
-    const existing = latestByKey.get(key);
-    if (!existing || stage.attempt > existing.attempt) {
-      latestByKey.set(key, stage);
-    }
-  }
-  for (const stage of latestByKey.values()) {
-    if (stage.status.toUpperCase() === 'FAILED') {
-      return true;
-    }
-  }
-  return false;
-}
+import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
+import { getWorkflowStatusMeta } from '../../utils/statusLabels';
+import { StatusBanner } from '../StatusBanner';
+import { AdminJobBlocksPanel } from './adminJobDetail/AdminJobBlocksPanel';
+import { AdminJobDetailHeader } from './adminJobDetail/AdminJobDetailHeader';
+import { AdminJobEvidencePanel } from './adminJobDetail/AdminJobEvidencePanel';
+import { AdminJobIssuesPanel } from './adminJobDetail/AdminJobIssuesPanel';
+import { AdminJobOverviewTab } from './adminJobDetail/AdminJobOverviewTab';
+import { AdminJobPagesPanel } from './adminJobDetail/AdminJobPagesPanel';
+import { AdminJobPricesPanel } from './adminJobDetail/AdminJobPricesPanel';
+import { AdminJobScrollableTabsList } from './adminJobDetail/AdminJobScrollableTabsList';
+import { AdminJobStagesPanel } from './adminJobDetail/AdminJobStagesPanel';
+import { hasRestartableFailedStages } from './adminJobDetail/formatHelpers';
+import { useAdminJobTabsScroll } from './adminJobDetail/useAdminJobTabsScroll';
 
 interface AdminJobDetailSectionProps {
   detail: AdminJobDetail | null;
@@ -43,7 +30,10 @@ interface AdminJobDetailSectionProps {
   prices: AdminPrice[];
   pages?: AdminPageRow[];
   blocks?: AdminBlock[];
+  qualityReport?: QualityReport | null;
   busy: boolean;
+  status?: AdminStatusNotice | null;
+  onDismissStatus?: () => void;
   onRestart: () => void;
   embedded?: boolean;
   onCollapse?: () => void;
@@ -55,22 +45,21 @@ export function AdminJobDetailSection({
   prices,
   pages = [],
   blocks = [],
+  qualityReport = null,
   busy,
+  status = null,
+  onDismissStatus,
   onRestart,
   embedded = false,
   onCollapse,
 }: AdminJobDetailSectionProps) {
   const { t } = useTranslation();
   const jobId = detail?.job.id ?? null;
+  const aiModels = detail?.ai_models ?? [];
   const stages = detail?.stages ?? [];
   const issues = detail?.issues ?? [];
 
-  const stagesPagination = useListPagination(stages, STAGES_PER_PAGE, jobId);
-  const issuesPagination = useListPagination(issues, ISSUES_PER_PAGE, jobId);
-  const evidencePagination = useListPagination(evidence, EVIDENCE_PER_PAGE, jobId);
-  const pricesPagination = useListPagination(prices, PRICES_PER_PAGE, jobId);
-  const pagesPagination = useListPagination(pages, PAGES_PER_PAGE, jobId);
-  const blocksPagination = useListPagination(blocks, BLOCKS_PER_PAGE, jobId);
+  const { tabsListRef, tabsScroll, scrollTabsBy } = useAdminJobTabsScroll(jobId);
 
   if (!detail) {
     return null;
@@ -86,32 +75,17 @@ export function AdminJobDetailSection({
 
   const content = (
     <Stack gap="md">
-      {embedded ? (
-        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-          <Title order={4} size="h5">
-            {t('adminJobDetailHeading')}
-          </Title>
-          {restartButton}
-        </Group>
-      ) : (
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-          <Stack gap={4} style={{ minWidth: 0, flex: 1 }}>
-            <Group gap="xs" align="center" wrap="wrap">
-              <Title order={3} size="h4">
-                {t('adminJobDetailHeading')}
-              </Title>
-              <Badge color={wfMeta.color} variant="light" size="sm">
-                {wfMeta.label}
-              </Badge>
-            </Group>
-            <Text size="xs" c="dimmed" ff="monospace" style={{ wordBreak: 'break-all' }}>
-              {detail.job.id}
-            </Text>
-          </Stack>
+      <AdminJobDetailHeader
+        detail={detail}
+        wfLabel={wfMeta.label}
+        wfColor={wfMeta.color}
+        embedded={embedded}
+        restartButton={restartButton}
+      />
 
-          {restartButton}
-        </Group>
-      )}
+      {status && onDismissStatus ? (
+        <StatusBanner message={status.message} tone={status.tone} onDismiss={onDismissStatus} />
+      ) : null}
 
       <Group gap="xs" wrap="wrap">
         {Object.entries(detail.counts).map(([key, value]) => (
@@ -124,296 +98,40 @@ export function AdminJobDetailSection({
         </Badge>
       </Group>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminStagesHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {detail.stages.length}
-            </Badge>
-          </Group>
-          {detail.stages.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminStagesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {stagesPagination.pageItems.map((stage) => (
-                <Group key={stage.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      {stage.stage_name}
-                    </Text>
-                    <Badge color={getStatusColor(stage.status)} variant="light" size="xs">
-                      {stage.status}
-                    </Badge>
-                    {stage.error_code ? (
-                      <Badge color="red" variant="outline" size="xs">
-                        {stage.error_code}
-                      </Badge>
-                    ) : null}
-                  </Group>
-                  <Text size="xs" c="dimmed">
-                    {t('adminAttemptLabel', { count: stage.attempt })}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={stagesPagination.page}
-                totalPages={stagesPagination.totalPages}
-                pageSize={stagesPagination.pageSize}
-                totalItems={stagesPagination.totalItems}
-                onChange={stagesPagination.setPage}
-                onPageSizeChange={stagesPagination.setPageSize}
-                ariaLabel={t('adminStagesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+      <Tabs defaultValue="overview" keepMounted={false}>
+        <AdminJobScrollableTabsList
+          tabsListRef={tabsListRef}
+          tabsScroll={tabsScroll}
+          scrollTabsBy={scrollTabsBy}
+          stagesCount={stages.length}
+          issuesCount={issues.length}
+          extractedCount={prices.length + evidence.length}
+          documentCount={pages.length + blocks.length}
+        />
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminIssuesHeading')}
-            </Text>
-            <Badge variant="light" color={detail.issues.length > 0 ? 'red' : 'gray'} size="xs">
-              {detail.issues.length}
-            </Badge>
-          </Group>
-          {detail.issues.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminIssuesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {issuesPagination.pageItems.map((issue) => (
-                <Group key={issue.id} align="flex-start" gap="xs" wrap="wrap">
-                  <Badge color={getStatusColor(issue.severity)} variant="light" size="xs">
-                    {issue.severity}
-                  </Badge>
-                  <Text
-                    size="sm"
-                    c={issue.severity === 'ERROR' ? 'red' : undefined}
-                    style={{ flex: 1, minWidth: 0, wordBreak: 'break-word' }}
-                  >
-                    {issue.code}: {issue.message}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={issuesPagination.page}
-                totalPages={issuesPagination.totalPages}
-                pageSize={issuesPagination.pageSize}
-                totalItems={issuesPagination.totalItems}
-                onChange={issuesPagination.setPage}
-                onPageSizeChange={issuesPagination.setPageSize}
-                ariaLabel={t('adminIssuesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+        <AdminJobOverviewTab qualityReport={qualityReport} aiModels={aiModels} />
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminEvidenceHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {evidence.length}
-            </Badge>
-          </Group>
-          {evidence.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminEvidenceEmpty')}
-            </Text>
-          ) : (
-            <>
-              {evidencePagination.pageItems.map((item) => (
-                <Group key={item.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      {item.target_field}
-                    </Text>
-                    <Badge
-                      color={getStatusColor(item.association_status)}
-                      variant="light"
-                      size="xs"
-                    >
-                      {item.association_status}
-                    </Badge>
-                    <Badge color="gray" variant="outline" size="xs">
-                      {item.source_type}
-                    </Badge>
-                  </Group>
-                  <Text size="xs" c="dimmed" style={{ wordBreak: 'break-word' }}>
-                    {item.normalized_candidate ?? item.raw_value ?? '—'}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={evidencePagination.page}
-                totalPages={evidencePagination.totalPages}
-                pageSize={evidencePagination.pageSize}
-                totalItems={evidencePagination.totalItems}
-                onChange={evidencePagination.setPage}
-                onPageSizeChange={evidencePagination.setPageSize}
-                ariaLabel={t('adminEvidenceHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+        <Tabs.Panel value="pipeline" pt="sm">
+          <Stack gap="md">
+            <AdminJobStagesPanel stages={stages} jobId={jobId} />
+            <AdminJobIssuesPanel issues={issues} jobId={jobId} />
+          </Stack>
+        </Tabs.Panel>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminPricesHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {prices.length}
-            </Badge>
-          </Group>
-          {prices.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminPricesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {pricesPagination.pageItems.map((price) => (
-                <Group key={price.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Text size="sm" fw={500}>
-                    {price.amount ?? '—'} {price.currency_code ?? ''}
-                  </Text>
-                  <Badge
-                    color={price.scope_confirmed ? 'teal' : 'yellow'}
-                    variant="light"
-                    size="xs"
-                  >
-                    {price.scope_confirmed ? t('adminScopeConfirmed') : t('adminScopeUnconfirmed')}
-                  </Badge>
-                </Group>
-              ))}
-              <ListPagination
-                page={pricesPagination.page}
-                totalPages={pricesPagination.totalPages}
-                pageSize={pricesPagination.pageSize}
-                totalItems={pricesPagination.totalItems}
-                onChange={pricesPagination.setPage}
-                onPageSizeChange={pricesPagination.setPageSize}
-                ariaLabel={t('adminPricesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+        <Tabs.Panel value="extracted" pt="sm">
+          <Stack gap="md">
+            <AdminJobEvidencePanel evidence={evidence} jobId={jobId} />
+            <AdminJobPricesPanel prices={prices} jobId={jobId} />
+          </Stack>
+        </Tabs.Panel>
 
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminPagesHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {pages.length}
-            </Badge>
-          </Group>
-          {pages.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminPagesEmpty')}
-            </Text>
-          ) : (
-            <>
-              {pagesPagination.pageItems.map((pageRow) => (
-                <Group key={pageRow.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      #{pageRow.page_number}
-                    </Text>
-                    <Badge
-                      color={getStatusColor(pageRow.processing_status)}
-                      variant="light"
-                      size="xs"
-                    >
-                      {pageRow.processing_status}
-                    </Badge>
-                    {pageRow.page_role ? (
-                      <Badge color="gray" variant="outline" size="xs">
-                        {pageRow.page_role}
-                      </Badge>
-                    ) : null}
-                  </Group>
-                  <Text size="xs" c="dimmed" ff="monospace">
-                    {pageRow.source_locator}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={pagesPagination.page}
-                totalPages={pagesPagination.totalPages}
-                pageSize={pagesPagination.pageSize}
-                totalItems={pagesPagination.totalItems}
-                onChange={pagesPagination.setPage}
-                onPageSizeChange={pagesPagination.setPageSize}
-                ariaLabel={t('adminPagesHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
-
-      <div className="mp-surface-subtle" style={{ padding: '14px' }}>
-        <Stack gap="xs">
-          <Group justify="space-between" align="center">
-            <Text fw={600} size="sm">
-              {t('adminBlocksHeading')}
-            </Text>
-            <Badge variant="light" color="gray" size="xs">
-              {blocks.length}
-            </Badge>
-          </Group>
-          {blocks.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              {t('adminBlocksEmpty')}
-            </Text>
-          ) : (
-            <>
-              {blocksPagination.pageItems.map((block) => (
-                <Group key={block.id} justify="space-between" align="center" wrap="wrap" gap="xs">
-                  <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500}>
-                      {block.block_family}/{block.block_type}
-                    </Text>
-                    {block.extraction_route ? (
-                      <Badge color="gray" variant="outline" size="xs">
-                        {block.extraction_route}
-                      </Badge>
-                    ) : null}
-                  </Group>
-                  <Text size="xs" c="dimmed" lineClamp={1} style={{ maxWidth: 260 }}>
-                    {block.raw_content ?? block.source_locator}
-                  </Text>
-                </Group>
-              ))}
-              <ListPagination
-                page={blocksPagination.page}
-                totalPages={blocksPagination.totalPages}
-                pageSize={blocksPagination.pageSize}
-                totalItems={blocksPagination.totalItems}
-                onChange={blocksPagination.setPage}
-                onPageSizeChange={blocksPagination.setPageSize}
-                ariaLabel={t('adminBlocksHeading')}
-              />
-            </>
-          )}
-        </Stack>
-      </div>
+        <Tabs.Panel value="document" pt="sm">
+          <Stack gap="md">
+            <AdminJobPagesPanel pages={pages} jobId={jobId} />
+            <AdminJobBlocksPanel blocks={blocks} jobId={jobId} />
+          </Stack>
+        </Tabs.Panel>
+      </Tabs>
 
       {onCollapse ? (
         <Button variant="default" size="xs" fullWidth onClick={onCollapse}>

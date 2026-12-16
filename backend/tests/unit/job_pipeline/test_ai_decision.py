@@ -106,7 +106,7 @@ def test_reconcile_closes_completed_files_without_waiting_for_staleness(
     )
     session.commit()
     job_id = job.id
-    with patch("app.workers.tasks.create_sync_engine_and_session") as factory:
+    with patch("app.workers.stages.reconcile.get_worker_sync_session_factory") as factory:
         factory.return_value = (
             type("Engine", (), {"dispose": lambda self: None})(),
             sessionmaker(session.get_bind(), expire_on_commit=False),
@@ -172,9 +172,7 @@ def test_pause_records_round_and_latest_stage(
     session.commit()
     with patch("app.workers.tasks.resume_card_generation_stage.apply_async") as schedule:
         _pause_for_ai_decision(session, job_id=job.id, document_id=document.id)
-    schedule.assert_called_once_with(
-        args=[str(job.id), str(document.id)], kwargs={"expected_ai_round": 1}, countdown=90
-    )
+    schedule.assert_called_once_with(args=[str(job.id), str(document.id)], kwargs={"expected_ai_round": 1})
     session.refresh(job)
     session.refresh(first)
     assert job.workflow_status == "AWAITING_AI_DECISION"
@@ -215,7 +213,7 @@ def test_reconcile_resumes_orphaned_stage(
     session.add(run)
     session.commit()
     run_id = run.id
-    with patch("app.workers.tasks.create_sync_engine_and_session") as factory:
+    with patch("app.workers.stages.reconcile.get_worker_sync_session_factory") as factory:
         factory.return_value = (
             type("Engine", (), {"dispose": lambda self: None})(),
             sessionmaker(session.get_bind(), expire_on_commit=False),

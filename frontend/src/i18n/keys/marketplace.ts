@@ -97,9 +97,14 @@ export const marketplaceKeys = {
     'zh-CN': '商品卡片已准备好发布到商店',
   },
   marketReadinessBlocked: {
-    ru: 'Перед публикацией нужно устранить замечания',
+    ru: 'Перед публикацией нужно исправить',
     en: 'Resolve issues before publishing',
     'zh-CN': '发布前请先解决以下问题',
+  },
+  marketReadinessSeeAbove: {
+    ru: 'См. замечания в блоке «Готовность к публикации» выше.',
+    en: 'See the issues in the “Ready to publish” section above.',
+    'zh-CN': '请查看上方「发布准备情况」中的问题。',
   },
   marketListingIdLabel: {
     ru: 'ID товара',
@@ -107,9 +112,9 @@ export const marketplaceKeys = {
     'zh-CN': '商品 ID',
   },
   marketConfirmedReadback: {
-    ru: 'Подтверждено чтением из магазина',
-    en: 'Confirmed via store read-back',
-    'zh-CN': '已通过商店回读确认',
+    ru: 'Подтверждено магазином',
+    en: 'Confirmed by store',
+    'zh-CN': '已由商店确认',
   },
   marketPublishRequiresApproval: {
     ru: 'Сначала одобрите карточку, затем публикуйте в магазин.',

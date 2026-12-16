@@ -17,11 +17,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.database import create_sync_engine_and_session
 from app.logging_config import configure_logging
 from app.models import OutboxEvent, ProcessingJob
 from app.schemas.enums import OutboxStatus, WorkflowStatus
 from app.workers.celery_app import celery_app
+from app.workers.worker_db import dispose_worker_sync_engine, get_worker_sync_session_factory
 
 logger = logging.getLogger(__name__)
 
@@ -108,21 +108,23 @@ def _publish_outbox_event(
     body: bytes,
     headers: dict[str, str],
 ) -> None:
-    """Публикует событие как Celery-задачу либо как сырой envelope в очередь/DLQ."""
+    """Публикует событие как Celery-задачу; без маппинга — только audit (без сырого AMQP).
+
+    Сырой envelope в Celery-очередь давал `Received and deleted unknown message`
+    (например `clarification.answered`): воркер глотал сообщение и ничего не делал.
+    """
     celery_call = _celery_call_for_event(event)
-    if celery_call is not None:
-        task_name, args = celery_call
-        celery_app.send_task(
-            task_name,
-            args=args,
-            queue=event.queue_name,
-            headers=headers,
+    if celery_call is None:
+        logger.info(
+            "outbox_event_without_celery_mapping",
+            extra={"event_type": event.event_type, "event_id": str(event.id)},
         )
         return
-    _publish_amqp(
-        settings,
-        queue_name=event.queue_name,
-        body=body,
+    task_name, args = celery_call
+    celery_app.send_task(
+        task_name,
+        args=args,
+        queue=event.queue_name,
         headers=headers,
     )
 
@@ -215,7 +217,7 @@ def run_dispatcher_loop(poll_interval_seconds: float = 2.0, stop_event: threadin
         signal.signal(signal.SIGINT, _handle_stop)
         signal.signal(signal.SIGTERM, _handle_stop)
 
-    engine, session_factory = create_sync_engine_and_session(settings.sync_database_url)
+    _, session_factory = get_worker_sync_session_factory()
     logger.info("OutboxDispatcher запущен (интервал опроса %.1f с).", poll_interval_seconds)
     try:
         while not event.is_set():
@@ -227,7 +229,7 @@ def run_dispatcher_loop(poll_interval_seconds: float = 2.0, stop_event: threadin
                     session.rollback()
             event.wait(timeout=poll_interval_seconds)
     finally:
-        engine.dispose()
+        dispose_worker_sync_engine()
     logger.info("OutboxDispatcher остановлен.")
 
 

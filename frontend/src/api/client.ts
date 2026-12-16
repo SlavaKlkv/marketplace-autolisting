@@ -8,7 +8,11 @@ export { fetchMeta } from './meta';
 export type { JobPayload, JobProgress, QualityReport } from './jobs';
 export {
   cancelJob,
+  pauseJob,
+  resumeJob,
+  stopJob,
   createJob,
+  confirmJobUploads,
   decideAIFallback,
   fetchJobProgress,
   fetchQualityReport,
@@ -52,12 +56,16 @@ export {
   deleteCardMedia,
   moveCardMedia,
   mergeCards,
+  ALL_REGENERATABLE_CARD_FIELDS,
   regenerateCard,
+  type RegeneratableCardField,
   decideFieldReview,
   acceptSuitableCandidates,
   answerClarification,
   sendUserRequest,
   fetchCardVersions,
+  restoreCardVersion,
+  ensureCardLocale,
   fetchFxRates,
   refreshJobFxSnapshot,
 } from './cards';

@@ -1,23 +1,40 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fetchCard, type CardDetail, type CardLocaleCode } from '../api/client';
+import { ensureCardLocale, fetchCard, type CardDetail, type CardLocaleCode } from '../api/client';
+
+const SUPPORTED_CARD_LOCALES: ReadonlySet<CardLocaleCode> = new Set(['ru', 'en', 'zh-CN']);
+
+function resolveInitialLocale(language: string | undefined): CardLocaleCode {
+  if (language && SUPPORTED_CARD_LOCALES.has(language as CardLocaleCode)) {
+    return language as CardLocaleCode;
+  }
+  return 'ru';
+}
 
 export function useCardDetail(activeCardId: string | null) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [locale, setLocale] = useState<CardLocaleCode>('ru');
+  const [locale, setLocale] = useState<CardLocaleCode>(() => resolveInitialLocale(i18n.language));
   const [requestText, setRequestText] = useState('');
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
+  const [translatingLocales, setTranslatingLocales] = useState<CardLocaleCode[]>([]);
+  const requestedLocalesRef = useRef<Set<string>>(new Set());
+  const activeCardIdRef = useRef<string | null>(activeCardId);
+  activeCardIdRef.current = activeCardId;
 
   useEffect(() => {
     if (!activeCardId) {
       setCardDetail(null);
       setClarificationAnswers({});
+      setTranslatingLocales([]);
+      requestedLocalesRef.current.clear();
       return;
     }
     setLoadError(null);
+    setTranslatingLocales([]);
+    requestedLocalesRef.current.clear();
     void fetchCard(activeCardId)
       .then((detail) => {
         setCardDetail(detail);
@@ -27,6 +44,46 @@ export function useCardDetail(activeCardId: string | null) {
         setLoadError(error instanceof Error ? error.message : t('uploadFailed'));
       });
   }, [activeCardId, t]);
+
+  useEffect(() => {
+    if (!cardDetail) {
+      return;
+    }
+    const targetLocaleEntry = cardDetail.locales.find((item) => item.locale === locale);
+    const pendingTranslations = targetLocaleEntry?.fields?.pending_translations;
+    const hasPendingTranslations =
+      Boolean(pendingTranslations) &&
+      typeof pendingTranslations === 'object' &&
+      !Array.isArray(pendingTranslations) &&
+      Object.keys(pendingTranslations as Record<string, unknown>).length > 0;
+    if (targetLocaleEntry && !hasPendingTranslations) {
+      return;
+    }
+    const targetCardId = cardDetail.card_id;
+    const targetLocale = locale;
+    const key = `${targetCardId}:${cardDetail.version}:${targetLocale}`;
+    if (requestedLocalesRef.current.has(key)) {
+      return;
+    }
+    requestedLocalesRef.current.add(key);
+    setTranslatingLocales((current) =>
+      current.includes(targetLocale) ? current : [...current, targetLocale],
+    );
+    void ensureCardLocale(targetCardId, targetLocale)
+      .then((updated) => {
+        setCardDetail((current) =>
+          current && current.card_id === updated.card_id ? updated : current,
+        );
+      })
+      .catch(() => {
+        requestedLocalesRef.current.delete(key);
+      })
+      .finally(() => {
+        if (activeCardIdRef.current === targetCardId) {
+          setTranslatingLocales((current) => current.filter((item) => item !== targetLocale));
+        }
+      });
+  }, [cardDetail, locale]);
 
   const activeLocale = useMemo(
     () => cardDetail?.locales.find((item) => item.locale === locale) ?? cardDetail?.locales[0],
@@ -64,6 +121,7 @@ export function useCardDetail(activeCardId: string | null) {
     locale,
     setLocale,
     activeLocale,
+    translatingLocales,
     guard,
     requestText,
     setRequestText,

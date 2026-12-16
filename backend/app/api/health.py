@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import text
 
 from app.config import Settings, get_settings
-from app.database import create_sync_engine_and_session
+from app.deps import borrow_sync_engine
 from app.schemas.common import ComponentHealth, HealthResponse
 
 router = APIRouter(tags=["health"])
@@ -37,17 +37,13 @@ class HealthCheckService:
 
     def _check_postgres(self) -> ComponentHealth:
         """Проверяет соединение с PostgreSQL через короткий запрос `SELECT 1`."""
-        engine = None
         try:
-            engine, _ = create_sync_engine_and_session(self._settings.sync_database_url)
+            engine = borrow_sync_engine(self._settings)
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return ComponentHealth(status="ok", detail="connected")
         except Exception:
             return ComponentHealth(status="degraded", detail="unavailable")
-        finally:
-            if engine is not None:
-                engine.dispose()
 
     def _check_redis(self) -> ComponentHealth:
         """Проверяет PING Redis без раскрытия URL."""

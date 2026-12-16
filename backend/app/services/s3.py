@@ -95,6 +95,31 @@ class S3StorageService:
             Bucket=self._settings.s3_quarantine_bucket,
             VersioningConfiguration={"Status": "Enabled"},
         )
+        self._ensure_source_retention_lifecycle()
+
+    def _ensure_source_retention_lifecycle(self) -> None:
+        """Настраивает TTL-удаление загруженных исходников в S3 по lifecycle-правилу."""
+        retention_days = self._settings.s3_source_retention_days
+        if retention_days <= 0:
+            return
+        try:
+            self._client.put_bucket_lifecycle_configuration(
+                Bucket=self._settings.s3_quarantine_bucket,
+                LifecycleConfiguration={
+                    "Rules": [
+                        {
+                            "ID": "expire-source-uploads",
+                            "Filter": {"Prefix": "quarantine/"},
+                            "Status": "Enabled",
+                            "Expiration": {"Days": retention_days},
+                            "NoncurrentVersionExpiration": {"NoncurrentDays": retention_days},
+                        }
+                    ]
+                },
+            )
+        except Exception:
+            # Некоторые S3-совместимые хранилища или локальные эмуляторы могут не поддерживать lifecycle.
+            return
 
     def create_upload_session(
         self,
@@ -240,6 +265,7 @@ class S3StorageService:
         key: str,
         declared_mime: str | None,
         expected_size: int | None = None,
+        filename: str | None = None,
     ) -> StoredObjectInfo:
         """Проверяет размер/сигнатуру и фиксирует VersionId + SHA-256."""
         try:
@@ -280,7 +306,8 @@ class S3StorageService:
             key=key,
             version_id=version_id,
         )
-        detected_format, detected_mime = sniff_format(payload, declared_mime)
+        # filename уточняет TXT/CSV и подтип OOXML, если MIME пуст.
+        detected_format, detected_mime = sniff_format(payload, declared_mime, filename=filename)
         digest = hashlib.sha256(payload).hexdigest()
         return StoredObjectInfo(
             bucket=self._settings.s3_quarantine_bucket,

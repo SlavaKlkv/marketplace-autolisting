@@ -6,8 +6,8 @@
 #   3. Собирает и публикует production-образы backend, frontend и clamav в GHCR с кешем Buildx.
 #   4. Синхронизирует compose/deploy/configs на VPS по SSH и выполняет deploy/scripts/deploy.sh
 #      (pre-deploy бэкап БД, pull образов, up -d --no-build, healthcheck, авто-откат при сбое).
-#      Файл `.env.prod` на VPS не трогает: его заливает разработчик/агент с машины через
-#      `make sync-env-prod` (параллельно с CI/CD после старта деплоя).
+#      Файл environments/docker/prod/.env на VPS не трогает: его заливает разработчик/агент с
+#      машины через `make sync-env-prod` (параллельно с CI/CD после старта деплоя).
 
 name: CD
 
@@ -164,16 +164,36 @@ jobs:
 
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p '${DEPLOY_PATH}'"
 
-          # `.env.prod` не в include — на сервере его не затираем (заливается локально через make sync-env-prod).
+          # Только docker/base + docker/prod compose; .env на сервере не трогаем
+          # (заливается локально через make sync-env-prod).
           rsync -az --delete \
             -e "ssh $SSH_OPTS" \
-            --include='docker-compose.yml' \
-            --include='docker-compose.prod.yml' \
+            --include='environments/' \
+            --include='environments/docker/' \
+            --include='environments/docker/base/' \
+            --include='environments/docker/base/***' \
+            --include='environments/docker/prod/' \
+            --include='environments/docker/prod/docker-compose.yml' \
+            --filter='P environments/docker/prod/.env' \
             --include='Makefile' \
             --include='configs/***' \
             --include='deploy/***' \
             --exclude='*' \
             ./ "${VPS_USER}@${VPS_HOST}:${DEPLOY_PATH}/"
+          # Миграция env со старого пути, затем убрать pre-docker layout.
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+          set -euo pipefail
+          DEPLOY_PATH='${DEPLOY_PATH}'
+          NEW_ENV="\$DEPLOY_PATH/environments/docker/prod/.env"
+          OLD_ENV="\$DEPLOY_PATH/environments/prod/.env"
+          if [[ ! -f "\$NEW_ENV" && -f "\$OLD_ENV" ]]; then
+            mkdir -p "\$DEPLOY_PATH/environments/docker/prod"
+            mv "\$OLD_ENV" "\$NEW_ENV"
+          fi
+          rm -f "\$DEPLOY_PATH/docker-compose.yml" "\$DEPLOY_PATH/docker-compose.prod.yml"
+          rm -rf "\$DEPLOY_PATH/environments/base" "\$DEPLOY_PATH/environments/dev" \
+                 "\$DEPLOY_PATH/environments/test" "\$DEPLOY_PATH/environments/prod"
+          EOF
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT }}

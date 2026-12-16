@@ -28,11 +28,29 @@ DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "manufacturer model code",
         "артикул производителя",
     ),
-    "source_product_code": ("артикул", "код", "код товара", "sku", "supplier sku", "vendor sku", "product code"),
+    "source_product_code": (
+        "артикул",
+        "код",
+        "код товара",
+        "sku",
+        "supplier sku",
+        "vendor sku",
+        "product code",
+        "variant_sku",
+        "variant sku",
+    ),
+    "parent_sku": ("parent_sku", "parent sku", "parent", "родитель", "parent product", "bundle_sku", "bundle sku"),
     "gtin": ("gtin", "ean", "штрихкод", "штрих-код", "barcode"),
-    "price": ("цена", "стоимость", "price"),
+    "price": ("цена", "стоимость", "price", "price usd", "price_usd", "price eur", "amount"),
     "currency": ("валюта", "currency"),
     "brand": ("бренд", "марка", "brand"),
+    "unit": ("ед", "ед. изм.", "единица", "unit", "uom"),
+    "color": ("цвет", "color", "colour"),
+    "dimensions": ("размер", "размеры", "dimensions", "size", "габариты", "case size"),
+    "material": ("материал", "material"),
+    "relation_type": ("relation", "relation_type", "связь", "тип связи"),
+    "quantity": ("quantity", "qty", "кол-во", "количество"),
+    "description": ("description", "note", "notes", "описание", "примечание", "комментарий"),
 }
 _COORDINATE_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
 _LOCATOR_ROW_COL_RE = re.compile(r"^(?P<table>.+):row=(?P<row>\d+):col=(?P<col>\d+)$")
@@ -55,6 +73,22 @@ def _as_dict(block: Any) -> dict[str, Any]:
     if isinstance(block, Mapping):
         return dict(block)
     return dataclasses.asdict(block)
+
+
+def _looks_like_key_value_headers(headers: list[str]) -> bool:
+    """Шапка «поле / значение» для pivot-листов.
+
+    Нужны оба маркера: иначе строка данных вроде «Название | Oppo K1» ошибочно
+    принимается за шапку (синоним title), а настоящая «Поле | Значение» теряется.
+    """
+    if len(headers) != 2:
+        return False
+    left, right = (header.strip().lower() for header in headers)
+    field_tokens = ("field", "поле", "attribute", "property", "ключ", "key", "label")
+    value_tokens = ("value", "значение", "source value", "val", "data")
+    left_is_field = any(token in left for token in field_tokens)
+    right_is_value = any(token in right for token in value_tokens)
+    return left_is_field and right_is_value
 
 
 def _column_index(letters: str) -> int:
@@ -93,6 +127,12 @@ def _attach_currency(row: dict[str, Any]) -> None:
     row["price"] = format(amount, "f")
 
 
+def _sync_derived_currency_locator(row: dict[str, Any], locators: dict[str, str]) -> None:
+    """Если currency выведен из price — локатор тот же, иначе evidence падает с KeyError."""
+    if "currency" in row and "currency" not in locators and "price" in locators:
+        locators["currency"] = locators["price"]
+
+
 def _cell_value(block: dict[str, Any], issues: list[dict[str, Any]]) -> str | None:
     """Значение ячейки с учётом формул: берётся кэш, без него — проблема и пропуск."""
     meta = block.get("metadata") or {}
@@ -119,11 +159,19 @@ class CatalogExtractionAgent:
         return self._lookup
 
     def map_header(self, header: str, header_mapping: dict[str, str] | None = None) -> str | None:
-        """Каноническое поле для заголовка: сначала подтверждённый mapping, затем синонимы."""
+        """Каноническое поле для заголовка: сначала подтверждённый mapping, затем синонимы.
+
+        `supplier_sku` / `price_usd` нормализуются так же, как `supplier sku` / `price usd`,
+        чтобы детерминированный путь не зависел от LLM-маппинга шапки.
+        """
         key = header.strip().lower()
-        if header_mapping and key in header_mapping:
-            return header_mapping[key]
-        return self._lookup.get(key)
+        key_spaced = key.replace("_", " ").replace("-", " ")
+        if header_mapping:
+            if key in header_mapping:
+                return header_mapping[key]
+            if key_spaced in header_mapping:
+                return header_mapping[key_spaced]
+        return self._lookup.get(key) or self._lookup.get(key_spaced)
 
     def extract_rows(
         self, blocks: list[Any], header_mapping: dict[str, str] | None = None
@@ -151,13 +199,101 @@ class CatalogExtractionAgent:
         result = TableExtraction()
         for table in sorted(cells):
             grid = cells[table]
-            header_row = header_rows.get(table, min(grid))
+            header_row = header_rows[table] if table in header_rows else self._detect_header_row(grid, header_mapping)
             headers = {col: str(block.get("raw_content", "")).strip() for col, block in grid[header_row].items()}
             if self._pivot_key_value_sheet(result, grid, header_row, headers, header_mapping, issues):
+                continue
+            if self._recover_misdetected_key_value_sheet(result, grid, header_mapping, issues):
                 continue
             for row_no in sorted(r for r in grid if r != header_row and r > header_row):
                 self._add_row(result, grid[row_no], headers, header_mapping, issues)
         return result, issues
+
+    def _row_header_texts(self, grid: dict[int, dict[int, dict[str, Any]]], row_no: int) -> list[str]:
+        """Непустые тексты ячеек строки слева направо."""
+        texts: list[str] = []
+        for col in sorted(grid.get(row_no, {})):
+            text = str(grid[row_no][col].get("raw_content") or "").strip()
+            if text:
+                texts.append(text)
+        return texts
+
+    def _detect_header_row(
+        self,
+        grid: dict[int, dict[int, dict[str, Any]]],
+        header_mapping: dict[str, str] | None,
+    ) -> int:
+        """Ищет строку шапки по синонимам; пропускает баннер вроде «Supplier catalog | Version».
+
+        Явная шапка «Поле | Значение» важнее строки данных «Название | Oppo K1»,
+        иначе XLSX без `is_header_row` сворачивает атрибуты в отдельные товары.
+        """
+        for row_no in sorted(grid)[:12]:
+            texts = self._row_header_texts(grid, row_no)
+            if _looks_like_key_value_headers(texts):
+                return row_no
+        best_row = min(grid)
+        best_score = -1
+        for row_no in sorted(grid)[:12]:
+            mapped = 0
+            for block in grid[row_no].values():
+                text = str(block.get("raw_content") or "").strip()
+                if text and self.map_header(text, header_mapping):
+                    mapped += 1
+            if mapped > best_score:
+                best_score = mapped
+                best_row = row_no
+            if mapped >= 3:
+                break
+        return best_row
+
+    def _collect_key_value_pairs(
+        self,
+        grid: dict[int, dict[int, dict[str, Any]]],
+        *,
+        left: int,
+        right: int,
+        row_numbers: list[int],
+        header_mapping: dict[str, str] | None,
+        issues: list[dict[str, Any]],
+    ) -> tuple[list[tuple[str, str, str]], int]:
+        """Собирает пары (label, value, locator) и число известных labels."""
+        pairs: list[tuple[str, str, str]] = []
+        known_labels = 0
+        for row_no in row_numbers:
+            left_block = grid[row_no].get(left)
+            right_block = grid[row_no].get(right)
+            if left_block is None or right_block is None:
+                continue
+            label = _cell_value(left_block, issues)
+            value = _cell_value(right_block, issues)
+            if not label or not value:
+                continue
+            if _looks_like_key_value_headers([label, value]):
+                continue
+            if self.map_header(label, header_mapping):
+                known_labels += 1
+            pairs.append((label, value, str(right_block.get("source_locator"))))
+        return pairs, known_labels
+
+    def _append_pivoted_product(
+        self,
+        result: TableExtraction,
+        pairs: list[tuple[str, str, str]],
+        header_mapping: dict[str, str] | None,
+    ) -> None:
+        """Добавляет одну карточку из списка пар поле→значение."""
+        row: dict[str, Any] = {}
+        locators: dict[str, str] = {}
+        for label, value, locator in pairs:
+            field = self.map_header(label, header_mapping) or label
+            row[field] = value
+            locators[field] = locator
+        _attach_currency(row)
+        _sync_derived_currency_locator(row, locators)
+        if row:
+            result.rows.append(row)
+            result.locators.append(locators)
 
     def _pivot_key_value_sheet(
         self,
@@ -176,34 +312,73 @@ class CatalogExtractionAgent:
         if len(columns) != 2:
             return False
         left, right = columns
-        if self.map_header(headers[left], header_mapping) or self.map_header(headers[right], header_mapping):
+        header_texts = [headers[left], headers[right]]
+        # Шапка «Поле|Значение» — pivot; «Название|SKU» как колонки каталога — нет.
+        if not _looks_like_key_value_headers(header_texts):
+            if self.map_header(headers[left], header_mapping) or self.map_header(headers[right], header_mapping):
+                return False
+        # Баннер «Supplier catalog | Version» даёт ровно 2 колонки в первой строке,
+        # но ниже обычная широкая таблица — такой лист нельзя сворачивать в pivot.
+        data_rows = [row for row in grid if row != header_row and row > header_row]
+        wide_rows = 0
+        for row_no in data_rows:
+            filled = 0
+            for block in grid[row_no].values():
+                if str(block.get("raw_content") or "").strip():
+                    filled += 1
+                    if filled > 2:
+                        wide_rows += 1
+                        break
+        if wide_rows >= 2:
             return False
-        pairs: list[tuple[str, str, str]] = []
-        known_labels = 0
-        for row_no in sorted(row for row in grid if row != header_row and row > header_row):
-            left_block = grid[row_no].get(left)
-            right_block = grid[row_no].get(right)
-            if left_block is None or right_block is None:
-                continue
-            label = _cell_value(left_block, issues)
-            value = _cell_value(right_block, issues)
-            if not label or not value:
-                continue
-            if self.map_header(label, header_mapping):
-                known_labels += 1
-            pairs.append((label, value, str(right_block.get("source_locator"))))
+        pairs, known_labels = self._collect_key_value_pairs(
+            grid,
+            left=left,
+            right=right,
+            row_numbers=sorted(data_rows),
+            header_mapping=header_mapping,
+            issues=issues,
+        )
         if known_labels < 2:
             return False
-        row: dict[str, Any] = {}
-        locators: dict[str, str] = {}
-        for label, value, locator in pairs:
-            field = self.map_header(label, header_mapping) or label
-            row[field] = value
-            locators[field] = locator
-        _attach_currency(row)
-        if row:
-            result.rows.append(row)
-            result.locators.append(locators)
+        self._append_pivoted_product(result, pairs, header_mapping)
+        return True
+
+    def _recover_misdetected_key_value_sheet(
+        self,
+        result: TableExtraction,
+        grid: dict[int, dict[int, dict[str, Any]]],
+        header_mapping: dict[str, str] | None,
+        issues: list[dict[str, Any]],
+    ) -> bool:
+        """Pivot, если шапкой ошибочно взяли «Название | Oppo K1», а слева идут labels полей."""
+        col_counts: dict[int, int] = {}
+        for row_cells in grid.values():
+            for col, block in row_cells.items():
+                if str(block.get("raw_content") or "").strip():
+                    col_counts[col] = col_counts.get(col, 0) + 1
+        if len(col_counts) != 2:
+            return False
+        left, right = sorted(col_counts)
+        # Широкие «хвосты» — не attribute-list.
+        wide_rows = 0
+        for row_cells in grid.values():
+            filled = sum(1 for block in row_cells.values() if str(block.get("raw_content") or "").strip())
+            if filled > 2:
+                wide_rows += 1
+        if wide_rows >= 2:
+            return False
+        pairs, known_labels = self._collect_key_value_pairs(
+            grid,
+            left=left,
+            right=right,
+            row_numbers=sorted(grid),
+            header_mapping=header_mapping,
+            issues=issues,
+        )
+        if known_labels < 2:
+            return False
+        self._append_pivoted_product(result, pairs, header_mapping)
         return True
 
     def extract_labeled_rows(
@@ -260,12 +435,58 @@ class CatalogExtractionAgent:
             locators[field] = str(block.get("source_locator"))
         if not row or self._is_repeated_header(row, header_mapping):
             return
+        # Если в таблице нет отдельной колонки title, но есть description/note — выделяем title до разделителя
+        if not row.get("title"):
+            desc_entry = next(
+                (
+                    (k, str(v).strip())
+                    for k, v in row.items()
+                    if k.lower() in {"description", "note", "notes", "описание", "примечание", "комментарий"}
+                    and isinstance(v, str)
+                    and v.strip()
+                ),
+                None,
+            )
+            if desc_entry is not None:
+                desc_key, raw_desc = desc_entry
+                first_line = raw_desc.splitlines()[0].strip()
+                title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
+                if title_part and len(title_part) <= 180:
+                    row["title"] = title_part
+                    if desc_key in locators:
+                        locators["title"] = locators[desc_key]
+                if not row.get("description"):
+                    row["description"] = raw_desc
+                    if desc_key in locators:
+                        locators["description"] = locators[desc_key]
+        _attach_currency(row)
+        _sync_derived_currency_locator(row, locators)
         result.rows.append(row)
         result.locators.append(locators)
 
     def _is_repeated_header(self, row: dict[str, Any], header_mapping: dict[str, str] | None) -> bool:
-        """Повтор шапки: каждое значение само является заголовком своей колонки."""
-        return all(self.map_header(str(value), header_mapping) == field for field, value in row.items())
+        """Повтор шапки: значения снова выглядят как названия колонок (supplier_sku/name/…)."""
+        if not row:
+            return False
+        matches = 0
+        for field, value in row.items():
+            text = str(value).strip()
+            if not text:
+                continue
+            mapped = self.map_header(text, header_mapping)
+            if (
+                mapped == field
+                or mapped is not None
+                and text.casefold().replace(" ", "_")
+                in {
+                    field.casefold(),
+                    str(mapped).casefold(),
+                }
+            ):
+                matches += 1
+            elif text.casefold() in {field.casefold(), "supplier_sku", "model_code", "name", "title", "price"}:
+                matches += 1
+        return matches >= max(2, (len(row) + 1) // 2)
 
     def run(
         self,
@@ -279,8 +500,10 @@ class CatalogExtractionAgent:
         known_fields = set(DEFAULT_HEADER_SYNONYMS) | set((header_mapping or {}).values())
         for row, locators in zip(extraction.rows, extraction.locators, strict=True):
             for field, value in row.items():
-                if field in known_fields:
-                    self._add_evidence(result, field, value, locators[field])
+                if field not in known_fields:
+                    continue
+                locator = locators.get(field) or next(iter(locators.values()), "")
+                self._add_evidence(result, field, value, locator)
         for raw in blocks:
             block = _as_dict(raw)
             family = block.get("block_family")

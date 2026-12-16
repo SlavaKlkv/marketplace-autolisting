@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     """Параметры запуска API, воркеров, хранилищ и лимитов обработки."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Хост: environments/host/.env; в Docker переменные уже в окружении контейнера.
+        env_file=("environments/host/.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -45,6 +46,7 @@ class Settings(BaseSettings):
     s3_quarantine_bucket: str = "autolisting-quarantine"
     s3_storage_bucket: str = "autolisting-storage"
     s3_presigned_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    s3_source_retention_days: int = Field(default=30, ge=0, le=3650)
     multipart_threshold_mib: int = Field(default=100, ge=5)
 
     # Антивирусная проверка ClamAV до допуска файла в pipeline
@@ -75,6 +77,7 @@ class Settings(BaseSettings):
     # Stage 4: SAFE_ENRICHMENT — allow/deny-листы доменов (через запятую), поиск и лимиты загрузки
     enrichment_search_api_key: str = ""
     enrichment_search_url: str = "https://api.tavily.com/search"
+    enrichment_searxng_url: str = ""
     enrichment_search_timeout_seconds: float = Field(default=10.0, gt=0)
     enrichment_domain_allowlist: str = ""
     enrichment_domain_denylist: str = ""
@@ -86,12 +89,16 @@ class Settings(BaseSettings):
     match_auto_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
     match_review_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
 
+    # Кросс-документное сопоставление товаров из разных файлов одной задачи
+    # (слияние дублей по SKU/GTIN/названию/фото и SKU-reconcile медиа). По умолчанию выключено.
+    product_match_enabled: bool = False
+
     # Stage 5: профили контента, внутренняя админ-панель и валютные курсы
     content_profile_code: str = "default"
     content_profiles_dir: str = "/app/configs/content_profiles"
     currencies_dir: str = "/app/configs/currencies"
     currency_catalog_code: str = "default"
-    # Пустой токен: в dev/test админ-API открыт, в prod закрыт; при заданном — заголовок X-Admin-Token
+    # Пустой токен: админ-API открыт во всех окружениях; при заданном — заголовок X-Admin-Token
     admin_api_token: str = ""
     # Токен доступа к облачным LLM/VLM (заголовок X-AI-Token). В prod пустой = AI закрыт (базовый режим).
     ai_access_token: str = ""
@@ -111,6 +118,8 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_webapp_url: str = "http://localhost:5173"
     telegram_mode: Literal["polling", "webhook", "disabled"] = "polling"
+    # Лимит скачивания через Bot API getFile (обычно 20 MiB; local Bot API — выше)
+    telegram_bot_download_limit_mib: int = Field(default=20, ge=1)
 
     # Облачные VLM: Gemini API и OpenRouter (приоритетная цепочка с авто-подбором free-моделей)
     gemini_api_key: str = ""
@@ -127,8 +136,11 @@ class Settings(BaseSettings):
         "gemini:gemini-4-hydrogen"
     )
     openrouter_discover_free: bool = True
+    openrouter_discover_free_limit: int = Field(default=3, ge=0)
     openrouter_models_cache_seconds: int = Field(default=900, ge=60)
     openrouter_auto_free_fallback: bool = True
+    openrouter_auto_free_attempts: int = Field(default=1, ge=0)
+    openrouter_free_timeout_seconds: float = Field(default=30.0, gt=0)
     llm_cooldown_seconds: float = Field(default=30.0, ge=1.0)
     llm_timeout_cooldown_seconds: float = Field(default=90.0, ge=1.0)
     llm_request_timeout_seconds: float = Field(default=60.0, gt=0)

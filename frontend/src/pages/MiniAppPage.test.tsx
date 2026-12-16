@@ -104,6 +104,26 @@ describe('MiniAppPage', () => {
       ],
       review_items: [],
       media: [],
+      sources: [
+        {
+          document_id: 'doc-1',
+          filename: 'catalog.pdf',
+          source_format: 'PDF',
+          mime_type: 'application/pdf',
+          extraction_routes: ['LLM'],
+          total_pages: 5,
+          locations: [
+            {
+              locator: 'page=2',
+              page_number: 2,
+              sheet_name: null,
+              preview_url: '/api/v1/cards/card-1/sources/doc-1/preview?page=2',
+            },
+          ],
+          preview_url: '/api/v1/cards/card-1/sources/doc-1/preview',
+          can_preview: true,
+        },
+      ],
       clarifications: [],
       readiness: { ready: true, checks: [] },
       approval_current: true,
@@ -140,7 +160,7 @@ describe('MiniAppPage', () => {
     fireEvent.click(screen.getByText('Товар'));
     await waitFor(() => expect(screen.getByText('Карточка товара')).toBeInTheDocument());
     expect(screen.queryByText('Проверка карточек')).not.toBeInTheDocument();
-    expect(screen.getByText('Из каталога')).toBeInTheDocument();
+    expect(screen.getByText('Источник')).toBeInTheDocument();
     expect(screen.getByText('Без категории')).toBeInTheDocument();
     expect(screen.queryByText('WooCommerce')).not.toBeInTheDocument();
 
@@ -226,5 +246,113 @@ describe('MiniAppPage', () => {
 
     expect(screen.getByText(/ONLY-PDF/)).toBeInTheDocument();
     expect(screen.getByText(/до 11 МБ/)).toBeInTheDocument();
+  });
+
+  it('циклически переключает карточки по стрелкам вперёд и назад', async () => {
+    const jobId = '00000000-0000-0000-0000-000000000001';
+    fetchCards.mockResolvedValue([
+      {
+        card_id: 'card-1',
+        version: 1,
+        fingerprint: 'fp-1',
+        approval_status: 'PENDING',
+        processing_job_id: jobId,
+        category_code: null,
+        category_path: null,
+        title: 'Товар 1',
+        price: null,
+      },
+      {
+        card_id: 'card-2',
+        version: 1,
+        fingerprint: 'fp-2',
+        approval_status: 'PENDING',
+        processing_job_id: jobId,
+        category_code: null,
+        category_path: null,
+        title: 'Товар 2',
+        price: null,
+      },
+    ]);
+    fetchCard.mockImplementation(async (cardId: string) => ({
+      card_id: cardId,
+      version: 1,
+      fingerprint: `fp-${cardId}`,
+      approval_status: 'PENDING',
+      processing_job_id: jobId,
+      category_code: null,
+      category_path: null,
+      title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+      price: null,
+      payload: {},
+      field_origins: {},
+      locales: [
+        {
+          locale: 'ru',
+          title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+          description: 'd',
+          original_title: '商品',
+          original_description: '描述',
+          original_language: 'zh',
+          is_original: false,
+          origin_label: '',
+          fields: {},
+        },
+      ],
+      review_items: [],
+      media: [],
+      sources: [
+        {
+          document_id: 'doc-1',
+          filename: 'catalog.pdf',
+          source_format: 'PDF',
+          mime_type: 'application/pdf',
+          extraction_routes: ['LLM'],
+          total_pages: 5,
+          locations: [
+            {
+              locator: 'page=2',
+              page_number: 2,
+              sheet_name: null,
+              preview_url: '/api/v1/cards/card-1/sources/doc-1/preview?page=2',
+            },
+          ],
+          preview_url: '/api/v1/cards/card-1/sources/doc-1/preview',
+          can_preview: true,
+        },
+      ],
+      clarifications: [],
+      readiness: { ready: true, checks: [] },
+      approval_current: true,
+    }));
+
+    renderWithProviders(<MiniAppPage />);
+    fireEvent.click(screen.getByText('Открыть по id загрузки'));
+    fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: jobId } });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+
+    await waitFor(() => expect(screen.getByText('Товар 1')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Товар 1'));
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    try {
+      // На первой карточке стрелка «назад» активна и переносит на последнюю карточку, сохраняя скролл.
+      const prevButton = screen.getByRole('button', { name: 'Предыдущая карточка' });
+      expect(prevButton).toBeEnabled();
+      fireEvent.click(prevButton);
+      await waitFor(() => expect(screen.getByText('2/2')).toBeInTheDocument());
+      expect(scrollToSpy).not.toHaveBeenCalled();
+
+      // На последней карточке стрелка «вперёд» активна и переносит на первую карточку, сохраняя скролл.
+      const nextButton = screen.getByRole('button', { name: 'Следующая карточка' });
+      await waitFor(() => expect(nextButton).toBeEnabled());
+      fireEvent.click(nextButton);
+      await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+      expect(scrollToSpy).not.toHaveBeenCalled();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
   });
 });

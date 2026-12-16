@@ -1,17 +1,13 @@
-import { Stack, Text } from '@mantine/core';
+import { Stack } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 
-import type { MetaPayload } from '../api/meta';
 import { AdminAuthSection } from '../components/sections/AdminAuthSection';
+import { AdminDiagnosticsSection } from '../components/sections/AdminDiagnosticsSection';
 import { AdminJobDetailSection } from '../components/sections/AdminJobDetailSection';
 import { AdminJobsListSection } from '../components/sections/AdminJobsListSection';
 import { useAdminWorkspace } from '../hooks/useAdminWorkspace';
 
-interface AdminPageProps {
-  environment?: MetaPayload['environment'];
-}
-
-export function AdminPage({ environment }: AdminPageProps) {
+export function AdminPage() {
   const admin = useAdminWorkspace();
   const isDesktop = useMediaQuery('(min-width: 960px)') ?? false;
   const jobBusy = admin.loadingJob || admin.restarting;
@@ -22,15 +18,8 @@ export function AdminPage({ environment }: AdminPageProps) {
 
   return (
     <Stack gap="md">
-      <AdminAuthSection
-        token={admin.token}
-        onTokenChange={admin.setToken}
-        actor={admin.actor}
-        onActorChange={admin.setActor}
-        busy={admin.loadingJobs}
-        onLoadJobs={() => void admin.loadJobs()}
-        environment={environment}
-      />
+      <AdminAuthSection actor={admin.actor} onActorChange={admin.setActor} />
+      <AdminDiagnosticsSection />
 
       <div className="mp-admin-workspace" data-has-detail={showSideDetail ? 'true' : 'false'}>
         <AdminJobsListSection
@@ -41,7 +30,14 @@ export function AdminPage({ environment }: AdminPageProps) {
           prices={admin.prices}
           pages={admin.pages}
           blocks={admin.blocks}
+          qualityReport={admin.qualityReport}
           busy={jobBusy}
+          loadingJobs={admin.loadingJobs}
+          status={admin.jobsStatus}
+          onDismissStatus={() => admin.setJobsStatus(null)}
+          detailStatus={admin.detailStatus}
+          onDismissDetailStatus={() => admin.setDetailStatus(null)}
+          onLoadJobs={() => void admin.loadJobs()}
           onOpenJob={(jobId) => void admin.openJob(jobId)}
           onCloseJob={admin.closeJob}
           onRestart={() => void admin.restart()}
@@ -55,21 +51,16 @@ export function AdminPage({ environment }: AdminPageProps) {
               prices={admin.prices}
               pages={admin.pages}
               blocks={admin.blocks}
+              qualityReport={admin.qualityReport}
               busy={jobBusy}
+              status={admin.detailStatus}
+              onDismissStatus={() => admin.setDetailStatus(null)}
               onRestart={() => void admin.restart()}
               onCollapse={admin.closeJob}
             />
           </div>
         ) : null}
       </div>
-
-      {admin.status ? (
-        <div className="mp-surface-subtle" style={{ padding: '10px 14px' }}>
-          <Text size="xs" c="dimmed">
-            {admin.status}
-          </Text>
-        </div>
-      ) : null}
     </Stack>
   );
 }

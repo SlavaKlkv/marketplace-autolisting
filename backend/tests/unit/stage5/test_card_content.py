@@ -358,8 +358,47 @@ def test_provider_prompt_specifies_target_language_and_brand_preservation() -> N
     )
     prompt_text, req_payload = captured[0]
     assert "русском языке (ru)" in prompt_text
+    assert "для маркетплейсов" in prompt_text
+    assert "без рекламных штампов" in prompt_text
     assert "брендов" in prompt_text
+    assert "Поле title" in prompt_text
+    assert "НЕ включай в title бренд" in prompt_text
+    assert "Поле description" in prompt_text
+    assert "Без тавтологии" in prompt_text
+    assert "не дублируй в нём артикул" in prompt_text
     assert req_payload["locale"] == "ru"
+
+    generator.generate(
+        facts={"title": "Leakage Circuit Breaker"},
+        fields=["title"],
+        profile=load_profile(),
+        locale="ru",
+    )
+    title_only_prompt, _ = captured[1]
+    assert "Поле title" in title_only_prompt
+    assert "Поле description" not in title_only_prompt
+
+    generator.generate(
+        facts={"title": "Leakage Circuit Breaker"},
+        fields=["description"],
+        profile=load_profile(),
+        locale="ru",
+    )
+    description_only_prompt, _ = captured[2]
+    assert "Поле description" in description_only_prompt
+    assert "Поле title" not in description_only_prompt
+
+
+def test_source_context_is_excluded_from_attributes_but_kept_in_facts() -> None:
+    """Скрытое поле source_context помогает генерации текста, но не попадает в характеристики карточки."""
+    facts = {
+        **FACTS,
+        "source_context": "Собственная пресс-форма, встроенная интеллектуальная подсветка с защитой от запотевания",
+    }
+    result = CardContentAgent(load_profile()).run(_input(facts))
+    payload = result.card.payload
+    assert "source_context" in payload["facts"]
+    assert "source_context" not in payload["fields"]["attributes"]
 
 
 def test_resolve_category_prefers_web_enrichment_over_llm_and_sets_origin() -> None:

@@ -58,41 +58,61 @@ describe('App shell', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'MP AutoListing' })).toBeInTheDocument();
-    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeInTheDocument(),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Светлая тема' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
-    fireEvent.click(screen.getByText('Оператор'));
-    expect(screen.getByText('Панель оператора')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Дашборд'));
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('EN'));
-    expect(screen.getByText('Operator panel')).toBeInTheDocument();
+    expect(screen.getByText('Processing monitor')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('中文'));
-    expect(screen.getByText('运营面板')).toBeInTheDocument();
+    expect(screen.getByText('处理监控')).toBeInTheDocument();
   });
 
   it('открывает admin-маршрут по pathname /admin', async () => {
     window.history.pushState({}, '', '/admin');
     const { render } = await import('@testing-library/react');
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Панель оператора')).toBeVisible());
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeVisible());
   });
 
-  it('сохраняет состояние вкладок при переключении между Продавцом и Оператором', async () => {
+  it('сохраняет состояние вкладок при переключении между Мастером и Дашбордом', async () => {
     const { render } = await import('@testing-library/react');
     render(<App />);
 
-    fireEvent.click(screen.getByText('Оператор'));
-    const tokenInput = screen.getByLabelText('Токен доступа');
-    fireEvent.change(tokenInput, { target: { value: 'secret-token' } });
+    fireEvent.click(screen.getByText('Дашборд'));
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeInTheDocument());
+    const actorInput = screen.getByLabelText('Оператор (опционально)');
+    fireEvent.change(actorInput, { target: { value: 'ops-1' } });
 
-    fireEvent.click(screen.getByText('Продавец'));
-    expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible();
-    expect(screen.getByText('Панель оператора')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Мастер'));
+    await waitFor(() => expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible());
+    expect(screen.queryByText('Мониторинг обработок')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Оператор'));
-    expect(screen.getByLabelText('Токен доступа')).toHaveValue('secret-token');
+    fireEvent.click(screen.getByText('Дашборд'));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Оператор (опционально)')).toHaveValue('ops-1'),
+    );
+  });
+
+  it('возвращает на главную начальную страницу при нажатии на бренд', async () => {
+    window.history.pushState({}, '', '/admin');
+    const { render } = await import('@testing-library/react');
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeVisible());
+
+    const brandLink = screen.getByRole('link', { name: /MP AutoListing/i });
+    fireEvent.click(brandLink);
+
+    expect(window.location.pathname).toBe('/');
+    await waitFor(() => expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible());
+    expect(screen.queryByText('Мониторинг обработок')).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,4 @@
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -12,13 +11,16 @@ import {
   Textarea,
   Title,
 } from '@mantine/core';
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
+import { useFileDropzone } from '../../hooks/useFileDropzone';
 import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
-import { ListPagination } from '../ListPagination';
 import { useListPagination } from '../../hooks/useListPagination';
+import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
+import { ListPagination } from '../ListPagination';
+import { STATUS_BANNER_EXTENDED_MS, StatusBanner } from '../StatusBanner';
 
 const FILES_PER_PAGE = 5;
 const RECENT_UPLOADS_PER_PAGE = 5;
@@ -54,14 +56,13 @@ function fileExtension(name: string): string {
   return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : 'FILE';
 }
 
-function supportedFormat(file: File, formats: string[]): boolean {
-  const extension = fileExtension(file.name);
-  const format = extension === 'JPG' ? 'JPEG' : extension === 'TIF' ? 'TIFF' : extension;
-  return formats.includes(format);
-}
-
 function fileKey(file: File, index: number): string {
   return `${file.name}-${file.size}-${file.lastModified}-${index}`;
+}
+
+/** Идентичность для защиты от дублей в списке: имя (без регистра) + размер. */
+function fileIdentity(file: File): string {
+  return `${file.name.toLowerCase()}\0${file.size}`;
 }
 
 export function MiniAppUploadSection({
@@ -80,70 +81,64 @@ export function MiniAppUploadSection({
   onLoadJob,
 }: MiniAppUploadSectionProps) {
   const { t } = useTranslation();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
+  const [duplicateFiles, setDuplicateFiles] = useState<string[]>([]);
   const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
   const [showOpenByCode, setShowOpenByCode] = useState(false);
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
   const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
+  const acceptAttr = sourceFormatsAcceptAttribute(formats);
+  // Актуальный список без stale closure: быстрые повторные add не видят устаревший `files`.
+  const filesRef = useRef(files);
+  filesRef.current = files;
 
-  const appendFiles = (incomingList: FileList | File[] | null) => {
-    if (!incomingList) {
-      return;
-    }
-    const incoming = Array.from(incomingList);
-    if (incoming.length === 0) {
-      return;
-    }
-    const accepted = incoming.filter((file) => supportedFormat(file, formats));
-    const rejected = incoming.filter((file) => !supportedFormat(file, formats));
-    if (rejected.length > 0) {
-      setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
-    }
-    if (accepted.length > 0) {
-      onFilesChange([...files, ...accepted]);
-    }
-  };
+  const appendFiles = useCallback(
+    (incoming: File[]) => {
+      if (incoming.length === 0) {
+        return;
+      }
+      // Фильтр по расширению нужен для drag-and-drop: `accept` действует только на file picker.
+      const accepted = incoming.filter((file) => isSupportedSourceFormat(file, formats));
+      const rejected = incoming.filter((file) => !isSupportedSourceFormat(file, formats));
+      if (rejected.length > 0) {
+        setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+      }
 
-  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    appendFiles(event.currentTarget.files);
-    event.currentTarget.value = '';
-  };
+      const current = filesRef.current;
+      const known = new Set(current.map(fileIdentity));
+      const uniqueAccepted: File[] = [];
+      const duplicates: string[] = [];
+      for (const file of accepted) {
+        const identity = fileIdentity(file);
+        if (known.has(identity)) {
+          duplicates.push(file.name);
+          continue;
+        }
+        known.add(identity);
+        uniqueAccepted.push(file);
+      }
+      if (duplicates.length > 0) {
+        setDuplicateFiles((currentDuplicates) => [...currentDuplicates, ...duplicates]);
+      }
+      if (uniqueAccepted.length > 0) {
+        const next = [...current, ...uniqueAccepted];
+        filesRef.current = next;
+        onFilesChange(next);
+      }
+    },
+    [formats, onFilesChange],
+  );
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    if (busy) {
-      return;
-    }
-    appendFiles(event.dataTransfer.files);
-  };
-
-  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (!busy) {
-      setDragging(true);
-    }
-  };
-
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-  };
-
-  const openPicker = () => {
-    if (!busy) {
-      fileInputRef.current?.click();
-    }
-  };
-
-  const handleDropzoneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openPicker();
-    }
-  };
+  const {
+    fileInputRef,
+    dragging,
+    openPicker,
+    handleInputChange,
+    handleDrop,
+    handleDragOver,
+    handleDragLeave,
+    handleActivatorKeyDown: handleDropzoneKeyDown,
+  } = useFileDropzone({ busy, onFiles: appendFiles });
 
   const removeFile = (index: number) => {
     onFilesChange(files.filter((_, fileIndex) => fileIndex !== index));
@@ -152,6 +147,7 @@ export function MiniAppUploadSection({
   const clearFiles = () => {
     onFilesChange([]);
     setRejectedFiles([]);
+    setDuplicateFiles([]);
   };
 
   return (
@@ -175,6 +171,7 @@ export function MiniAppUploadSection({
               ref={fileInputRef}
               type="file"
               multiple
+              accept={acceptAttr || undefined}
               onChange={handleInputChange}
               disabled={busy}
               aria-label={t('uploadFilesLabel')}
@@ -193,7 +190,14 @@ export function MiniAppUploadSection({
               onDrop={handleDrop}
               aria-label={t('dropzoneAction')}
             >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <svg
+                className="mp-dropzone-icon"
+                width="28"
+                height="28"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
                 <path
                   d="M12 16V4m0 0-4 4m4-4 4 4"
                   stroke="currentColor"
@@ -243,15 +247,12 @@ export function MiniAppUploadSection({
             </Stack>
 
             {rejectedFiles.length > 0 ? (
-              <Alert
-                color="red"
-                variant="light"
+              <StatusBanner
+                tone="error"
                 title={t('uploadUnsupportedTitle')}
-                withCloseButton
-                onClose={() => setRejectedFiles([])}
-                role="alert"
+                onDismiss={() => setRejectedFiles([])}
               >
-                <Stack gap={2}>
+                <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
                   {rejectedFiles.map((name, index) => (
                     <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
                       {name}
@@ -261,7 +262,24 @@ export function MiniAppUploadSection({
                 <Text size="sm" mt="xs">
                   {t('uploadUnsupportedHint')}
                 </Text>
-              </Alert>
+              </StatusBanner>
+            ) : null}
+
+            {duplicateFiles.length > 0 ? (
+              <StatusBanner
+                tone="warning"
+                title={t('uploadDuplicateTitle')}
+                durationMs={STATUS_BANNER_EXTENDED_MS}
+                onDismiss={() => setDuplicateFiles([])}
+              >
+                <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
+                  {duplicateFiles.map((name, index) => (
+                    <Text key={`${name}-${index}`} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                      {name}
+                    </Text>
+                  ))}
+                </Stack>
+              </StatusBanner>
             ) : null}
 
             {files.length > 0 ? (
@@ -331,7 +349,12 @@ export function MiniAppUploadSection({
                 component="button"
                 type="button"
                 size="xs"
-                onClick={() => setShowInstructions((open) => !open)}
+                onClick={(event) => {
+                  if (showInstructions) {
+                    event.currentTarget.blur();
+                  }
+                  setShowInstructions((open) => !open);
+                }}
               >
                 {t('instructionsToggle')}
               </Anchor>
@@ -412,7 +435,12 @@ export function MiniAppUploadSection({
           type="button"
           size="xs"
           c="dimmed"
-          onClick={() => setShowOpenByCode((open) => !open)}
+          onClick={(event) => {
+            if (showOpenByCode) {
+              event.currentTarget.blur();
+            }
+            setShowOpenByCode((open) => !open);
+          }}
         >
           {showOpenByCode ? t('hideOpenOther') : t('openOtherUpload')}
         </Anchor>

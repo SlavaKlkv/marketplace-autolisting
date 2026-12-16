@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
+import re
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -47,20 +48,58 @@ _LOCALE_NAMES: dict[str, str] = {
 }
 
 
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+# Составные фразы, в которых отдельные слова не должны ложно срабатывать на другую категорию
+_COMPOUND_EXCLUSIONS: dict[str, tuple[str, ...]] = {
+    "iron": ("cast iron", "cast-iron"),
+    "vacuum": ("vacuum insulated", "double-wall vacuum", "vacuum-insulated"),
+    "desk": ("desktop",),
+    "laptop": ("laptop briefcase", "laptop bag", "laptop sleeve", "for laptop"),
+    "charger": ("+ charger", "with charger", "batteries + charger"),
+}
+
+
+def _keyword_matches(word: str, text: str) -> bool:
+    """Проверяет совпадение ключевого слова с учётом границ слов (для CJK — подстрока) и составных исключений."""
+    needle = word.lower().strip()
+    if not needle or not text:
+        return False
+    cleaned = text
+    for phrase in _COMPOUND_EXCLUSIONS.get(needle, ()):
+        if phrase in cleaned:
+            cleaned = cleaned.replace(phrase, " ")
+    if _CJK_RE.search(needle):
+        return needle in cleaned
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", cleaned) is not None
+
+
 def categorize(
     facts: Mapping[str, Any],
     profile: ContentProfileContract,
     *,
     locale: str = "ru",
 ) -> CategoryAssignment:
-    """Категория по внутренней схеме: правило с наибольшим числом совпавших ключевых слов."""
-    haystack = " ".join(str(facts.get(key, "")) for key in ("title", "description", "category")).lower()
+    """Категория по внутренней схеме: границы слов, исключения составных фраз и приоритет заголовка."""
+    title_text = str(facts.get("title", "")).lower()
+    category_text = str(facts.get("category", "")).lower()
+    desc_text = str(facts.get("description", "")).lower()
+    full_haystack = f"{title_text} {category_text} {desc_text}".strip()
+
     best: tuple[int, CategoryAssignment] | None = None
     for rule in profile.config.categories:
-        matched = [word for word in rule.keywords if word.lower() in haystack]
-        if matched and (best is None or len(matched) > best[0]):
+        matched: list[str] = []
+        score = 0
+        for word in rule.keywords:
+            if _keyword_matches(word, title_text) or _keyword_matches(word, category_text):
+                matched.append(word)
+                # Многословные фразы и совпадения в заголовке имеют более высокий вес
+                score += 4 if " " in word else 3
+            elif _keyword_matches(word, desc_text) or _keyword_matches(word, full_haystack):
+                matched.append(word)
+                score += 2 if " " in word else 1
+        if matched and (best is None or score > best[0]):
             best = (
-                len(matched),
+                score,
                 CategoryAssignment(
                     code=rule.code,
                     path=rule.path_for_locale(locale),
@@ -138,6 +177,35 @@ def enrich_category_from_web(
     return suggestions
 
 
+def _normalize_generated_category_payload(raw: Any) -> dict[str, Any]:
+    """Нормализует ответ LLM для категории: принимает синонимы ключа пути и игнорирует лишние поля."""
+    if not isinstance(raw, Mapping):
+        return {}
+    path_value: Any = raw.get("path")
+    if not path_value:
+        for alias in ("category_path", "category", "breadcrumb", "name"):
+            candidate = raw.get(alias)
+            if isinstance(candidate, str) and candidate.strip():
+                path_value = candidate.strip()
+                break
+    raw_alts = raw.get("alternatives")
+    alternatives: list[str] = []
+    if isinstance(raw_alts, list):
+        for item in raw_alts:
+            if isinstance(item, str) and item.strip():
+                alternatives.append(item.strip())
+            elif isinstance(item, Mapping):
+                alt_path = item.get("path") or item.get("category_path") or item.get("category")
+                if isinstance(alt_path, str) and alt_path.strip():
+                    alternatives.append(alt_path.strip())
+    elif isinstance(raw_alts, str) and raw_alts.strip():
+        alternatives.append(raw_alts.strip())
+    return {
+        "path": path_value.strip() if isinstance(path_value, str) and path_value.strip() else None,
+        "alternatives": alternatives[:5],
+    }
+
+
 def generate_category_with_llm(
     facts: Mapping[str, Any],
     provider: ModelProvider,
@@ -148,8 +216,9 @@ def generate_category_with_llm(
     language_name = _LOCALE_NAMES.get(locale, locale)
     prompt = (
         f"Определи подходящую категорию маркетплейса для товара на {language_name} "
-        "в формате иерархического пути через ' / ' (например: 'Электроника / Аксессуары / Кабели'). "
-        "Опирайся только на переданные факты товара. При необходимости укажи до 3 альтернатив в alternatives."
+        "в формате иерархического пути через ' / ' (формат: 'Категория / Подкатегория / Тип товара'). "
+        "Верни JSON с полями `path` (строка пути) и `alternatives` (список до 3 альтернативных путей). "
+        "Категория не обязана входить в заранее заданную схему: подбери наиболее точную категорию по фактам товара."
     )
     try:
         raw = provider.generate_structured(
@@ -157,7 +226,7 @@ def generate_category_with_llm(
             schema_name="GeneratedCategory",
             payload={"facts": dict(facts), "locale": locale},
         )
-        parsed = GeneratedCategory.model_validate(raw)
+        parsed = GeneratedCategory.model_validate(_normalize_generated_category_payload(raw))
     except (ValidationError, httpx.HTTPError, ValueError, RuntimeError) as exc:
         logger.warning("Ошибка LLM-генерации категории, возврат к fallback: %s", exc)
         return None

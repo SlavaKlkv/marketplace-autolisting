@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.agents.catalog_extraction import _as_dict, _cell_position
+from app.agents.catalog_extraction import _as_dict, _cell_position, _looks_like_key_value_headers
 from app.logging_config import get_logger
 from app.providers.contracts import ModelProvider
 
@@ -94,6 +94,25 @@ def extract_table_preview(
     return headers, sample_rows
 
 
+def _blocks_for_product_sheets(blocks: list[Any]) -> list[Any]:
+    """Оставляет ячейки каталога/прайса; Variants/Components не гоняем в LLM-маппинг шапки."""
+    from app.services.job_pipeline.sheet_roles import NON_PRODUCT_SHEET_ROLES, sheet_role_from_hint
+
+    filtered: list[Any] = []
+    saw_sheet = False
+    for raw in blocks:
+        block = _as_dict(raw)
+        meta = block.get("metadata") or {}
+        if meta.get("sheet"):
+            saw_sheet = True
+        hint = meta.get("sheet_role_hint")
+        if hint and sheet_role_from_hint(str(hint)) in NON_PRODUCT_SHEET_ROLES:
+            continue
+        filtered.append(raw)
+    # DOCX/PDF без sheet metadata — не фильтруем
+    return filtered if saw_sheet else blocks
+
+
 def infer_header_mapping(
     blocks: list[Any],
     *,
@@ -105,8 +124,12 @@ def infer_header_mapping(
     if provider is None:
         return {}
 
-    headers, sample_rows = extract_table_preview(blocks, max_sample_rows=max_sample_rows)
+    mapping_blocks = _blocks_for_product_sheets(blocks)
+    headers, sample_rows = extract_table_preview(mapping_blocks, max_sample_rows=max_sample_rows)
     if not headers:
+        return {}
+    if _looks_like_key_value_headers(headers):
+        logger.info("table_header_mapping_skipped_key_value_sheet", headers=headers)
         return {}
 
     unmapped = [header for header in headers if header.strip().lower() not in known_lookup]

@@ -120,6 +120,8 @@ def test_attributes_from_facts_keeps_arbitrary_fields() -> None:
         "Мощность": "36W",
         "IP": "IP65",
         "empty": "   ",
+        "_sheet_role": "unknown",
+        "sheet_role_hint": "catalog",
     }
     attrs = attributes_from_facts(facts)
     assert attrs == {"brand": "QIXIN", "Мощность": "36W", "IP": "IP65"}
@@ -168,7 +170,14 @@ def test_continue_after_parse_extracts_products_from_plain_text(monkeypatch: pyt
                 return {"text": f"[{payload['target_language']}] {payload['text']}"}
             raise AssertionError(f"Unexpected schema: {schema_name}")
 
+    def _fake_provider(_settings: object, *, tier: str = "standard", **_kwargs: object) -> _FakeOpenRouter:
+        del tier
+        return _FakeOpenRouter()
+
+    # Изолируем и text-extract, и card-gen от Redis/реального OpenRouter.
     monkeypatch.setattr("app.services.job_pipeline.cards.OpenRouterChatProvider", _FakeOpenRouter)
+    monkeypatch.setattr("app.services.job_pipeline.cards.build_text_provider", _fake_provider)
+    monkeypatch.setattr("app.services.job_pipeline.runner.build_text_provider", _fake_provider)
 
     with factory() as session:
         job = ProcessingJob(

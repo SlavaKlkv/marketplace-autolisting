@@ -1,0 +1,2 @@
+export const INITIAL_VISIBLE_VERSIONS = 5;
+export const MAX_VERSION_HISTORY = 20;

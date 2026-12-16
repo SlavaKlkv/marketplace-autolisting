@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.domain.card_fingerprint import card_fingerprint, to_jsonable
@@ -12,6 +13,41 @@ from app.models import ProductCard, ProductCardChange, ProductCardLocale
 from app.schemas.domain import ProductCardVersionContract
 from app.schemas.enums import ApprovalStatus
 from app.services.card_versioning.workflow import refresh_job_review_status
+
+MAX_CARD_VERSION_HISTORY = 20
+
+
+def prune_old_versions(
+    session: Session,
+    card_id: UUID,
+    *,
+    max_versions: int = MAX_CARD_VERSION_HISTORY,
+) -> int:
+    """Удаляет самые старые версии карточки сверх лимита, сохраняя актуальную."""
+    if max_versions < 1:
+        return 0
+    cards = list(
+        session.execute(
+            select(ProductCard).where(ProductCard.card_id == card_id).order_by(ProductCard.version.desc())
+        ).scalars()
+    )
+    if len(cards) <= max_versions:
+        return 0
+    stale = [card for card in cards[max_versions:] if not card.is_latest]
+    if not stale:
+        return 0
+    stale_ids = [card.id for card in stale]
+    cutoff_version = max(card.version for card in stale)
+    session.execute(delete(ProductCardLocale).where(ProductCardLocale.product_card_id.in_(stale_ids)))
+    session.execute(delete(ProductCard).where(ProductCard.id.in_(stale_ids)))
+    session.execute(
+        delete(ProductCardChange).where(
+            ProductCardChange.card_id == card_id,
+            ProductCardChange.to_version <= cutoff_version,
+        )
+    )
+    session.flush()
+    return len(stale)
 
 
 def apply_payload_columns(card: ProductCard, payload: dict[str, Any]) -> None:
@@ -131,5 +167,6 @@ def spawn_version(
         )
     )
     session.flush()
+    prune_old_versions(session, current.card_id)
     refresh_job_review_status(session, current.processing_job_id)
     return new

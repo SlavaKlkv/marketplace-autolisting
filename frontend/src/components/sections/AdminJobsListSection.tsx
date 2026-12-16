@@ -2,7 +2,10 @@ import { Badge, Button, Group, Stack, Text, TextInput, Title } from '@mantine/co
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
+import { StatusBanner } from '../StatusBanner';
+import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
 
 import type {
   AdminBlock,
@@ -11,7 +14,9 @@ import type {
   AdminJobRow,
   AdminPageRow,
   AdminPrice,
+  QualityReport,
 } from '../../api/client';
+import { formatDateTime } from '../../utils/formatDateTime';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
 
@@ -25,7 +30,14 @@ interface AdminJobsListSectionProps {
   prices: AdminPrice[];
   pages?: AdminPageRow[];
   blocks?: AdminBlock[];
+  qualityReport?: QualityReport | null;
   busy: boolean;
+  loadingJobs?: boolean;
+  status?: AdminStatusNotice | null;
+  onDismissStatus?: () => void;
+  detailStatus?: AdminStatusNotice | null;
+  onDismissDetailStatus?: () => void;
+  onLoadJobs?: () => void;
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
   onRestart: () => void;
@@ -39,12 +51,19 @@ export function AdminJobsListSection({
   prices,
   pages = [],
   blocks = [],
+  qualityReport = null,
   busy,
+  loadingJobs = false,
+  status = null,
+  onDismissStatus,
+  detailStatus = null,
+  onDismissDetailStatus,
+  onLoadJobs,
   onOpenJob,
   onCloseJob,
   onRestart,
 }: AdminJobsListSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(JOBS_PER_PAGE);
   const [jobIdInput, setJobIdInput] = useState('');
@@ -87,7 +106,16 @@ export function AdminJobsListSection({
               </Badge>
             ) : null}
           </Group>
+          {onLoadJobs ? (
+            <Button size="sm" loading={loadingJobs} onClick={onLoadJobs}>
+              {t('adminLoadJobs')}
+            </Button>
+          ) : null}
         </Group>
+
+        {status && onDismissStatus ? (
+          <StatusBanner message={status.message} tone={status.tone} onDismiss={onDismissStatus} />
+        ) : null}
 
         <form
           onSubmit={(event) => {
@@ -127,6 +155,7 @@ export function AdminJobsListSection({
             <Stack gap="xs">
               {pageJobs.map((job) => {
                 const wfMeta = getWorkflowStatusMeta(job.workflow_status, t);
+                const createdLabel = formatDateTime(job.created_at, i18n.language);
                 const isSelected = selectedJobId === job.id;
                 const isExpanded = detail?.job.id === job.id;
                 return (
@@ -151,6 +180,7 @@ export function AdminJobsListSection({
                         }
                         if (isExpanded) {
                           onCloseJob();
+                          event.currentTarget.blur();
                         } else {
                           onOpenJob(job.id);
                         }
@@ -160,6 +190,7 @@ export function AdminJobsListSection({
                           event.preventDefault();
                           if (isExpanded) {
                             onCloseJob();
+                            event.currentTarget.blur();
                           } else {
                             onOpenJob(job.id);
                           }
@@ -168,29 +199,41 @@ export function AdminJobsListSection({
                       style={{
                         width: '100%',
                         display: 'block',
-                        padding: '12px 14px 6px',
+                        padding: '12px 14px',
                         textAlign: 'left',
                         cursor: 'pointer',
                         userSelect: 'text',
                       }}
                     >
-                      <Text size="sm" fw={600} ff="monospace" style={{ wordBreak: 'break-all' }}>
-                        {job.id}
-                      </Text>
-                    </div>
-
-                    <div style={{ padding: '2px 14px 12px' }}>
-                      <Stack gap={4}>
-                        <Group gap={6} wrap="wrap">
-                          <Badge color={wfMeta.color} variant="light" size="xs">
-                            {wfMeta.label}
-                          </Badge>
-                        </Group>
-                        {job.error_summary ? (
-                          <Text size="xs" c="red" lineClamp={2}>
-                            {job.error_summary}
+                      <Stack gap={8}>
+                        <Group gap={6} align="center" justify="space-between" wrap="nowrap">
+                          <Text
+                            size="sm"
+                            fw={600}
+                            ff="monospace"
+                            style={{ wordBreak: 'break-all', minWidth: 0, flex: 1 }}
+                          >
+                            {job.id}
                           </Text>
-                        ) : null}
+                          <CopyIdButton value={job.id} />
+                        </Group>
+                        <Stack gap={4}>
+                          <Group gap={6} wrap="wrap" align="center">
+                            <Badge color={wfMeta.color} variant="light" size="xs">
+                              {wfMeta.label}
+                            </Badge>
+                            {createdLabel ? (
+                              <Text size="xs" c="dimmed">
+                                {createdLabel}
+                              </Text>
+                            ) : null}
+                          </Group>
+                          {job.error_summary ? (
+                            <Text size="xs" c="red" lineClamp={2}>
+                              {job.error_summary}
+                            </Text>
+                          ) : null}
+                        </Stack>
                       </Stack>
                     </div>
 
@@ -202,7 +245,10 @@ export function AdminJobsListSection({
                           prices={prices}
                           pages={pages}
                           blocks={blocks}
+                          qualityReport={qualityReport}
                           busy={busy}
+                          status={detailStatus}
+                          onDismissStatus={onDismissDetailStatus}
                           onRestart={onRestart}
                           embedded
                           onCollapse={onCloseJob}

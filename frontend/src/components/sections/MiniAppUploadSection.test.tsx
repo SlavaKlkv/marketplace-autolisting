@@ -127,6 +127,107 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
   });
 
+  it('не добавляет дубликаты по имени и размеру и показывает предупреждение', () => {
+    const onFilesChange = vi.fn();
+    const existing = new File(['same'], 'rbfgbvsrg.webp', { type: 'image/webp' });
+    const duplicate = new File(['same'], 'rbfgbvsrg.webp', { type: 'image/webp' });
+    const fresh = new File(['other'], 'oppo-k1-photo-01.jpg', { type: 'image/jpeg' });
+    const props = {
+      formats: ['WEBP', 'JPEG'],
+      limits,
+      files: [existing] as File[],
+      onFilesChange,
+      instructions: '',
+      onInstructionsChange: vi.fn(),
+      busy: false,
+      onSubmit: vi.fn(),
+      recentUploads: [],
+      onOpenRecent: vi.fn(),
+      jobInput: '',
+      onJobInputChange: vi.fn(),
+      onLoadJob: vi.fn(),
+    };
+    renderWithProviders(<MiniAppUploadSection {...props} />);
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [duplicate, fresh] },
+    });
+
+    expect(onFilesChange).toHaveBeenCalledWith([existing, fresh]);
+    expect(screen.getByRole('status')).toHaveTextContent('rbfgbvsrg.webp');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Эти файлы уже в списке — повторно не добавлены',
+    );
+    expect(screen.getByRole('status')).not.toHaveTextContent(
+      'Одинаковые файлы (имя и размер) добавляются только один раз.',
+    );
+  });
+
+  it('считает дублем то же имя без учёта регистра и не даёт гонке stale props', () => {
+    const onFilesChange = vi.fn();
+    const first = new File(['a'], 'Photo.JPG', { type: 'image/jpeg' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['JPEG']}
+        limits={limits}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText('Каталог или прайс-лист');
+    fireEvent.change(input, { target: { files: [first] } });
+    expect(onFilesChange).toHaveBeenCalledWith([first]);
+
+    // Второй вызов до rerender с обновлённым props.files — ref уже знает первый файл.
+    const again = new File(['a'], 'photo.jpg', { type: 'image/jpeg' });
+    fireEvent.change(input, { target: { files: [again] } });
+    expect(onFilesChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('photo.jpg');
+  });
+
+  it('внутри одной порции оставляет только первый файл-дубликат', () => {
+    const onFilesChange = vi.fn();
+    const first = new File(['same'], 'dup.webp', { type: 'image/webp' });
+    const second = new File(['same'], 'dup.webp', { type: 'image/webp' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['WEBP']}
+        limits={limits}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.drop(
+      screen.getByText('Перетащите каталог или прайс-лист сюда').closest('[role="button"]')!,
+      {
+        dataTransfer: { files: [first, second] },
+      },
+    );
+
+    expect(onFilesChange).toHaveBeenCalledWith([first]);
+    expect(screen.getByRole('status')).toHaveTextContent('dup.webp');
+  });
+
   it('при перетаскивании добавляет только поддерживаемые форматы и не блокирует отправку', () => {
     const onFilesChange = vi.fn();
     const jpeg = new File(['image'], 'photo.JPG', { type: 'image/jpeg' });

@@ -198,8 +198,10 @@ def test_field_review_endpoints(client: TestClient, session: Session, make_card:
     card = make_card()
     weight = _candidate(session, card, "weight", "12 кг")
     warranty = _candidate(session, card, "warranty", "2 года")
+    _candidate(session, card, "price", "")  # пустая заглушка missing-field — не в review_items
     detail = client.get(f"/api/v1/cards/{card.card_id}").json()
     items = {i["target_field"]: i for i in detail["review_items"]}
+    assert "price" not in items
     assert items["weight"]["publisher_domain"] == "example.com" and items["weight"]["source_type"] == "EXTERNAL_WEB"
 
     accepted = client.post(
@@ -242,9 +244,26 @@ def test_clarification_endpoints(
         target_field="color",
         answer_options=["чёрный", "белый"],
     )
+    foreign_product = uuid4()
+    create_clarification(
+        session,
+        processing_job_id=job.id,
+        question_id="q-foreign-merge",
+        scope_type="product",
+        scope_entity_ids=[str(foreign_product), str(uuid4())],
+        question_text="Чужой merge?",
+        target_field="product_merge",
+        is_blocking=False,
+        answer_options=[
+            {"action": "merge", "label": "merge"},
+            {"action": "keep_separate", "label": "keep"},
+        ],
+    )
     session.commit()
     open_items = client.get("/api/v1/cards/clarifications", params={"job_id": str(job.id)}).json()
-    assert open_items[0]["question_id"] == "q-color" and open_items[0]["answer_options"] == ["чёрный", "белый"]
+    by_id = {item["question_id"]: item for item in open_items}
+    assert set(by_id) == {"q-color", "q-foreign-merge"}
+    assert by_id["q-color"]["answer_options"] == ["чёрный", "белый"]
     detail = client.get(f"/api/v1/cards/{card.card_id}").json()
     assert [c["question_id"] for c in detail["clarifications"]] == ["q-color"]
     assert {c["code"]: c["ok"] for c in detail["readiness"]["checks"]}["clarifications"] is False
@@ -257,6 +276,8 @@ def test_clarification_endpoints(
     assert answered["status"] == "RESOLVED" and answered["answer_text"] == "чёрный"
     assert client.post("/api/v1/cards/clarifications/q-color/answer", json={"answer_text": "чёрный"}).status_code == 200
     assert client.post("/api/v1/cards/clarifications/none/answer", json={"answer_text": "x"}).status_code == 404
+    # После ответа вопрос больше не показывается в карточке.
+    assert client.get(f"/api/v1/cards/{card.card_id}").json()["clarifications"] == []
     events = session.query(OutboxEvent).filter(OutboxEvent.event_type == "clarification.answered").all()
     assert len(events) == 1  # идемпотентный ключ
     resolved = client.get("/api/v1/cards/clarifications", params={"job_id": str(job.id), "status": "RESOLVED"}).json()

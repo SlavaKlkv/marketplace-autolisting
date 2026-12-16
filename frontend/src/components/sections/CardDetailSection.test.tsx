@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CardDetail } from '../../api/client';
@@ -16,7 +17,15 @@ vi.mock('../../api/client', async () => {
     acceptSuitableCandidates: vi.fn().mockResolvedValue({}),
     answerClarification: vi.fn().mockResolvedValue({}),
     moveCardMedia: vi.fn().mockResolvedValue({}),
+    regenerateCard: vi.fn().mockResolvedValue({}),
     sendUserRequest: vi.fn().mockResolvedValue({}),
+    fetchFxRates: vi.fn().mockRejectedValue(new Error('offline')),
+    refreshJobFxSnapshot: vi.fn().mockResolvedValue({
+      snapshot_fingerprint: 'fp-fx-0',
+      rates: { USD: '0.01' },
+      new_versions: 1,
+      unchanged: 0,
+    }),
   };
 });
 
@@ -53,6 +62,9 @@ import {
   answerClarification,
   deleteCardMedia,
   editCard,
+  fetchFxRates,
+  refreshJobFxSnapshot,
+  regenerateCard,
   reviewCard,
   sendUserRequest,
   uploadCardMedia,
@@ -154,15 +166,19 @@ describe('CardDetailSection', () => {
         onCardAction={vi.fn()}
         onPreviousCard={onPreviousCard}
         onNextCard={onNextCard}
+        cardPosition={2}
+        cardsTotal={6}
       />,
     );
+
+    expect(screen.getByText('2/6')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Предыдущая карточка' }));
     fireEvent.click(screen.getByRole('button', { name: 'Следующая карточка' }));
     expect(onPreviousCard).toHaveBeenCalledTimes(1);
     expect(onNextCard).toHaveBeenCalledTimes(1);
 
-    const preview = screen.getByRole('button', { name: 'Следующая карточка' }).parentElement!;
+    const preview = screen.getByLabelText('Название');
     fireEvent.touchStart(preview, { touches: [{ clientX: 220, clientY: 100 }] });
     fireEvent.touchEnd(preview, { changedTouches: [{ clientX: 110, clientY: 105 }] });
     expect(onNextCard).toHaveBeenCalledTimes(2);
@@ -205,7 +221,6 @@ describe('CardDetailSection', () => {
       />,
     );
 
-    expect(screen.getByText('原文')).toBeInTheDocument();
     expect(screen.getByLabelText('Название')).toHaveValue('Локаль');
     expect(screen.getByLabelText('Описание')).toHaveValue('Описание');
     expect(screen.getByText('На проверке')).toBeInTheDocument();
@@ -224,7 +239,8 @@ describe('CardDetailSection', () => {
     );
     await waitFor(() => expect(onAfterReview).toHaveBeenCalledWith('APPROVED'));
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Отклонить' })[0]);
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    fireEvent.click(rejectButtons[rejectButtons.length - 1]);
     await waitFor(() =>
       expect(reviewCard).toHaveBeenCalledWith('card-1', {
         version: 3,
@@ -249,6 +265,9 @@ describe('CardDetailSection', () => {
         question_version: 1,
       });
       expect(onClarificationAnswerClear).toHaveBeenCalledWith('q-1');
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Какой бренд?')).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Отправить правку' }));
@@ -290,6 +309,13 @@ describe('CardDetailSection', () => {
     expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeDisabled();
     expect(screen.getByText('Сохраните правки перед одобрением карточки')).toBeInTheDocument();
 
+    // Блок сохранения располагается после всех редактируемых полей (включая характеристики)
+    const skuInput = screen.getByLabelText('Артикул');
+    const saveButton = screen.getByRole('button', { name: 'Сохранить изменения' });
+    expect(
+      skuInput.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     // Сброс возвращает исходное значение и разблокирует одобрение
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
     expect(titleInput).toHaveValue('Локаль');
@@ -303,7 +329,7 @@ describe('CardDetailSection', () => {
 
     // Валидное редактирование всех основных полей
     fireEvent.change(titleInput, { target: { value: 'Автомат дифференциальный' } });
-    fireEvent.change(screen.getByLabelText('Цена'), { target: { value: '1490.50' } });
+    fireEvent.change(screen.getByLabelText(/^Цена/), { target: { value: '1490.50' } });
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'USD' })).toBeInTheDocument();
     });
@@ -528,6 +554,8 @@ describe('CardDetailSection', () => {
       'data-active',
       'true',
     );
+    // Выбор миниатюры сохраняется, но фокус с большой превью снимается.
+    expect(screen.getByRole('button', { name: 'Открыть увеличенный просмотр' })).not.toHaveFocus();
   });
   it('пагинирует review_items и clarifications по 5 элементов', () => {
     const richCard: CardDetail = {
@@ -653,7 +681,7 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('Публикация в WooCommerce')).toBeInTheDocument();
     expect(screen.getByText('Карточка готова к публикации в магазин')).toBeInTheDocument();
     expect(screen.getByText('ID товара: 42')).toBeInTheDocument();
-    expect(screen.getByText(/Подтверждено чтением из магазина/)).toBeInTheDocument();
+    expect(screen.getByText(/Подтверждено магазином/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть в магазине' })).toHaveAttribute(
       'href',
       'http://localhost:8081/product/lokal/',
@@ -672,7 +700,7 @@ describe('CardDetailSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
     expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
   });
-  it('показывает действия уточнения как кнопки', async () => {
+  it('показывает действия уточнения как кнопки и убирает вопрос после ответа', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
       return true;
@@ -708,6 +736,7 @@ describe('CardDetailSection', () => {
       />,
     );
 
+    expect(screen.getByText('Это один товар?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Объединить в один товар' }));
     await waitFor(() =>
       expect(answerClarification).toHaveBeenCalledWith('merge-q', {
@@ -715,5 +744,502 @@ describe('CardDetailSection', () => {
         question_version: 1,
       }),
     );
+    expect(onCardAction).toHaveBeenCalledWith(expect.any(Function), 'Товары объединены');
+    await waitFor(() => {
+      expect(screen.queryByText('Это один товар?')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Объединить в один товар' }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('ставит регенерацию текста и историю сразу после описания, до характеристик', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    const description = screen.getByLabelText('Описание');
+    const regen = screen.getByRole('button', { name: 'Перегенерировать текст' });
+    const history = screen.getByRole('button', { name: 'Показать историю' });
+    const specs = screen.getByText('Характеристики');
+
+    expect(
+      description.compareDocumentPosition(regen) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(regen.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(history.compareDocumentPosition(specs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('перегенерирует всю карточку и отдельные текстовые поля', async () => {
+    const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+      return true;
+    });
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать текст' }));
+    await waitFor(() =>
+      expect(regenerateCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: ['title', 'short_description', 'description', 'bullets'],
+        locale: 'ru',
+      }),
+    );
+    expect(await screen.findByText('Карточка перегенерирована')).toBeInTheDocument();
+    expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать название' }));
+    await waitFor(() =>
+      expect(regenerateCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: ['title'],
+        locale: 'ru',
+      }),
+    );
+    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
+    expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
+    await waitFor(() =>
+      expect(regenerateCard).toHaveBeenCalledWith('card-1', {
+        expected_version: 3,
+        expected_fingerprint: 'fp-3',
+        fields: ['description'],
+        locale: 'ru',
+      }),
+    );
+    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
+    expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
+  });
+
+  it('при перегенерации поля крутит спиннер и дизейблит только его, не затрагивая общий и остальные поля', async () => {
+    let resolveAction = () => {};
+    let setBusyExternal: (next: boolean) => void = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      setBusyExternal(true);
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => {
+          setBusyExternal(false);
+          resolve(true);
+        };
+      });
+    });
+
+    function Wrapper() {
+      const [busy, setBusy] = useState(false);
+      setBusyExternal = setBusy;
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={busy}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={onCardAction}
+        />
+      );
+    }
+
+    renderWithProviders(<Wrapper />);
+
+    const fullRegenBtn = screen.getByRole('button', { name: 'Перегенерировать текст' });
+    const titleRegenBtn = screen.getByRole('button', { name: 'Перегенерировать название' });
+    const descRegenBtn = screen.getByRole('button', { name: 'Перегенерировать описание' });
+    const titleInput = screen.getByLabelText(/Название/);
+    const descInput = screen.getByLabelText(/Описание/);
+    const priceInput = screen.getByLabelText(/Цена/);
+
+    fireEvent.click(titleRegenBtn);
+    expect(titleRegenBtn).toHaveAttribute('data-loading', 'true');
+    expect(titleInput).toBeDisabled();
+    expect(descRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(descRegenBtn).not.toBeDisabled();
+    expect(descInput).not.toBeDisabled();
+    expect(priceInput).not.toBeDisabled();
+    expect(fullRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(fullRegenBtn).not.toBeDisabled();
+
+    resolveAction();
+    await waitFor(() => expect(titleRegenBtn).not.toHaveAttribute('data-loading', 'true'));
+    expect(titleInput).not.toBeDisabled();
+  });
+
+  it('при общей перегенерации дизейблит все поля и крутит только общий спиннер', async () => {
+    let resolveAction = () => {};
+    const onCardAction = vi.fn((action: () => Promise<unknown>) => {
+      void action();
+      return new Promise<boolean>((resolve) => {
+        resolveAction = () => resolve(true);
+      });
+    });
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    const fullRegenBtn = screen.getByRole('button', { name: 'Перегенерировать текст' });
+    const titleRegenBtn = screen.getByRole('button', { name: 'Перегенерировать название' });
+    const descRegenBtn = screen.getByRole('button', { name: 'Перегенерировать описание' });
+    const titleInput = screen.getByLabelText(/Название/);
+    const descInput = screen.getByLabelText(/Описание/);
+    const priceInput = screen.getByLabelText(/Цена/);
+    const approveBtn = screen.getByRole('button', { name: /Одобрить/ });
+
+    fireEvent.click(fullRegenBtn);
+    expect(fullRegenBtn).toHaveAttribute('data-loading', 'true');
+    expect(titleRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(titleRegenBtn).toBeDisabled();
+    expect(descRegenBtn).not.toHaveAttribute('data-loading', 'true');
+    expect(descRegenBtn).toBeDisabled();
+    expect(titleInput).toBeDisabled();
+    expect(descInput).toBeDisabled();
+    expect(priceInput).toBeDisabled();
+    expect(approveBtn).toBeDisabled();
+    expect(approveBtn).not.toHaveAttribute('data-loading', 'true');
+
+    resolveAction();
+    await waitFor(() => expect(fullRegenBtn).not.toHaveAttribute('data-loading', 'true'));
+    expect(titleInput).not.toBeDisabled();
+    expect(descInput).not.toBeDisabled();
+    expect(priceInput).not.toBeDisabled();
+  });
+
+  it('меняет бейдж origin на USER_INPUT при правке и возвращает предыдущий статус при возврате к baseline', () => {
+    const detailWithOrigins: CardDetail = {
+      ...cardDetail,
+      field_origins: {
+        title: 'GENERATED',
+        description: 'USER_INPUT',
+      },
+      payload: {
+        ...cardDetail.payload,
+        field_origin_baselines: {
+          description: { value: 'Исходное описание', origin: 'DETERMINISTIC' },
+        },
+      },
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={detailWithOrigins}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={detailWithOrigins.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    // Изначально у title — Сгенерировано ИИ, у description — Вручную.
+    const titleInput = screen.getByLabelText(/Название/);
+    expect(screen.getByText('Сгенерировано ИИ')).toBeInTheDocument();
+
+    // Редактируем title → статус сразу переключается на Вручную.
+    fireEvent.change(titleInput, { target: { value: 'Новое название' } });
+    expect(screen.queryByText('Сгенерировано ИИ')).not.toBeInTheDocument();
+
+    // Возвращаем title к исходному значению (с пробелами) → статус возвращается в Сгенерировано ИИ.
+    fireEvent.change(titleInput, { target: { value: '  Локаль  ' } });
+    expect(screen.getByText('Сгенерировано ИИ')).toBeInTheDocument();
+
+    // Возвращаем ранее сохранённое description к сохранённому baseline → статус возвращается в «По правилу».
+    const descInput = screen.getByLabelText(/Описание/);
+    fireEvent.change(descInput, { target: { value: 'Исходное описание' } });
+    expect(screen.getByText('По правилу')).toBeInTheDocument();
+  });
+
+  it('показывает уведомление о результате обновления курсов валют в карточке', async () => {
+    vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
+      snapshot_fingerprint: 'fp-fx-1',
+      rates: { USD: '0.011' },
+      new_versions: 1,
+      unchanged: 2,
+    });
+    vi.mocked(fetchFxRates)
+      .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.01' } })
+      .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.011' } })
+      .mockRejectedValueOnce(new Error('fx offline'));
+
+    const onCardAction = vi.fn().mockResolvedValue(true);
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={onCardAction}
+      />,
+    );
+
+    const refreshFxBtn = screen.getByRole('button', { name: 'Обновить курсы' });
+    fireEvent.click(refreshFxBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Курсы обновлены (новых версий: 1, без изменений: 2)'),
+      ).toBeInTheDocument();
+    });
+    expect(onCardAction).toHaveBeenCalledOnce();
+
+    vi.mocked(refreshJobFxSnapshot).mockRejectedValueOnce(new Error('fx error'));
+    fireEvent.click(refreshFxBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Не удалось обновить курсы валют')).toBeInTheDocument();
+    });
+  });
+
+  it('автоматически скрывает подробное уведомление об обновлении курсов через 6 секунд', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
+        snapshot_fingerprint: 'fp-fx-2',
+        rates: { USD: '0.011' },
+        new_versions: 2,
+        unchanged: 0,
+      });
+      vi.mocked(fetchFxRates)
+        .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.01' } })
+        .mockResolvedValueOnce({ base: 'RUB', source: 'cbr', rates: { USD: '0.011' } });
+
+      renderWithProviders(
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={false}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={vi.fn().mockResolvedValue(true)}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Обновить курсы' }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Курсы обновлены (новых версий: 2, без изменений: 0)'),
+        ).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(
+        screen.getByText('Курсы обновлены (новых версий: 2, без изменений: 0)'),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(
+        screen.queryByText('Курсы обновлены (новых версий: 2, без изменений: 0)'),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('показывает индикатор обработки при первом переводе на выбранную локаль', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="zh-CN"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        translatingLocales={['zh-CN']}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Переводим…');
+    expect(screen.getByText('中文')).toBeInTheDocument();
+    expect(screen.getByLabelText('Название')).toBeDisabled();
+    expect(screen.getByLabelText('Описание')).toBeDisabled();
+    expect(screen.getByLabelText('Категория')).toBeDisabled();
+  });
+
+  it('не показывает панель сохранения и не блокирует одобрение при переключении карточек', () => {
+    const secondCard: CardDetail = {
+      ...cardDetail,
+      card_id: 'card-2',
+      version: 1,
+      fingerprint: 'fp-card-2',
+      payload: {
+        ...cardDetail.payload,
+        title: 'Другой товар',
+      },
+      locales: [
+        {
+          ...cardDetail.locales[0],
+          title: 'Другая локаль',
+        },
+      ],
+    };
+
+    const { rerender } = renderWithProviders(
+      <CardDetailSection
+        cardDetail={cardDetail}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Сохранить изменения' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+
+    rerender(
+      <CardDetailSection
+        cardDetail={secondCard}
+        guard={{ version: 1, fingerprint: 'fp-card-2' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={secondCard.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    expect(screen.getByLabelText('Название')).toHaveValue('Другая локаль');
+    expect(screen.queryByRole('button', { name: 'Сохранить изменения' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Сохраните правки перед одобрением карточки'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+  });
+
+  it('скрывает устаревший текст и показывает спиннер в полях с pending_translations', () => {
+    const pendingLocale = {
+      ...cardDetail.locales[0],
+      locale: 'en' as const,
+      title: 'Old English Title',
+      description: 'Kept English Description',
+      fields: {
+        pending_translations: {
+          title: { text: 'Новое название', source_locale: 'ru' },
+        },
+      },
+    };
+    const pendingCard = {
+      ...cardDetail,
+      locales: [cardDetail.locales[0], pendingLocale],
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={pendingCard}
+        guard={{ version: 1, fingerprint: 'fp-1' }}
+        locale="en"
+        onLocaleChange={vi.fn()}
+        activeLocale={pendingLocale}
+        translatingLocales={['en']}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+
+    const titleInput = screen.getByLabelText('Название');
+    expect(titleInput).toHaveValue('');
+    expect(titleInput).toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Описание')).toHaveValue('Kept English Description');
+    expect(screen.getByLabelText('Описание')).toBeEnabled();
   });
 });

@@ -1,27 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Group, Stack } from '@mantine/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Group, Stack } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import {
   bulkReviewCards,
   cancelJob,
+  pauseJob,
+  resumeJob,
+  stopJob,
   decideAIFallback,
   mergeCards,
   skipFileRetries,
   type MetaPayload,
 } from '../api/client';
+import { StatusBanner } from '../components/StatusBanner';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
 import { useCardDetail } from '../hooks/useCardDetail';
 import { useFileUpload } from '../hooks/useFileUpload';
-import { useJobWorkspace } from '../hooks/useJobWorkspace';
+import { readMiniAppDeepLink, useJobWorkspace } from '../hooks/useJobWorkspace';
 import { useMarketplacePublishing } from '../hooks/useMarketplacePublishing';
 import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
 
 interface MiniAppPageProps {
   meta?: MetaPayload;
   isActive?: boolean;
+  homeTrigger?: number;
 }
 
 const DEFAULT_FORMATS = [
@@ -37,7 +42,7 @@ const DEFAULT_FORMATS = [
   'XLSX',
 ];
 
-export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
+export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppPageProps) {
   const { t } = useTranslation();
   const formats = meta?.supported_formats ?? DEFAULT_FORMATS;
   const limits = meta?.limits ?? {
@@ -48,18 +53,59 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
     multipart_threshold_mib: 100,
   };
 
-  const workspace = useJobWorkspace(isActive);
+  const workspace = useJobWorkspace();
   const upload = useFileUpload();
   const market = useMarketplacePublishing(workspace.jobId, isActive);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
+  const [forceUploadView, setForceUploadView] = useState(false);
+  const lastHomeTriggerRef = useRef(homeTrigger);
+  const deepLinkAppliedRef = useRef(false);
+
+  useEffect(() => {
+    if (homeTrigger === lastHomeTriggerRef.current) {
+      return;
+    }
+    lastHomeTriggerRef.current = homeTrigger;
+    setUploadError(null);
+    market.setPublishError(null);
+    setForceUploadView(false);
+    workspace.resetWorkspace();
+  }, [homeTrigger, market, workspace]);
+
+  useEffect(() => {
+    if (!isActive || deepLinkAppliedRef.current || typeof window === 'undefined') {
+      return;
+    }
+    const { jobId, view, cardId } = readMiniAppDeepLink();
+    if (!jobId) {
+      deepLinkAppliedRef.current = true;
+      return;
+    }
+    deepLinkAppliedRef.current = true;
+    if (view === 'upload') {
+      setForceUploadView(true);
+    }
+    void workspace
+      .loadJob(jobId)
+      .then(() => {
+        workspace.rememberJob(jobId);
+        if (cardId) {
+          workspace.setActiveCardId(cardId);
+        }
+      })
+      .catch((error: unknown) => {
+        setUploadError(error instanceof Error ? error.message : String(error));
+      });
+  }, [isActive, workspace]);
 
   const {
     cardDetail,
     locale,
     setLocale,
     activeLocale,
+    translatingLocales,
     guard,
     requestText,
     setRequestText,
@@ -70,11 +116,34 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
     loadError,
   } = useCardDetail(workspace.activeCardId);
 
+  const cardDetailContainerRef = useRef<HTMLDivElement | null>(null);
+  const hasScrolledOnOpenRef = useRef(false);
+
   useEffect(() => {
-    if (workspace.activeCardId) {
-      window.scrollTo?.({ top: 0 });
+    if (!workspace.activeCardId) {
+      hasScrolledOnOpenRef.current = false;
+      return;
     }
-  }, [workspace.activeCardId]);
+    if (!cardDetail || cardDetail.card_id !== workspace.activeCardId) {
+      return;
+    }
+    if (hasScrolledOnOpenRef.current) {
+      return;
+    }
+    hasScrolledOnOpenRef.current = true;
+
+    const cardEl = cardDetailContainerRef.current;
+    if (!cardEl) {
+      window.scrollTo?.({ top: 0 });
+      return;
+    }
+
+    const header = document.querySelector<HTMLElement>('.mp-shell-header');
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    const cardTop = cardEl.getBoundingClientRect().top + window.scrollY;
+    const targetTop = Math.max(0, Math.round(cardTop - headerBottom - 8));
+    window.scrollTo?.({ top: targetTop });
+  }, [workspace.activeCardId, cardDetail]);
 
   const { refreshJobData } = workspace;
   const refreshJob = useCallback(async () => {
@@ -90,13 +159,21 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
   const handleUpload = () => {
     setUploadError(null);
     const snapshot = [...upload.files];
+    const existingJobId =
+      forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD'
+        ? workspace.jobId || undefined
+        : undefined;
     void upload
-      .submitUpload(async (jobId) => {
-        workspace.rememberUpload(jobId, snapshot);
-        workspace.setJobInput(jobId);
-        await workspace.loadJob(jobId);
-        upload.setFiles([]);
-      })
+      .submitUpload(
+        async (jobId) => {
+          workspace.rememberUpload(jobId, snapshot);
+          workspace.setJobInput(jobId);
+          setForceUploadView(false);
+          await workspace.loadJob(jobId);
+          upload.setFiles([]);
+        },
+        { existingJobId },
+      )
       .catch((error: unknown) => {
         setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
       });
@@ -143,14 +220,61 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
     }
   }, [workspace]);
 
+  const handlePauseProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void pauseJob(workspace.jobId)
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
+        return workspace.refreshJobData();
+      })
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleResumeProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void resumeJob(workspace.jobId)
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
+        return workspace.refreshJobData();
+      })
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
+  const handleStopProcessing = () => {
+    if (!workspace.jobId || cancelling) return;
+    setCancelling(true);
+    void stopJob(workspace.jobId)
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
+        return workspace.refreshJobData();
+      })
+      .catch((error: unknown) =>
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
+      )
+      .finally(() => setCancelling(false));
+  };
+
   const handleCancelProcessing = () => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
     void cancelJob(workspace.jobId)
-      .then(() => workspace.refreshJobData())
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
+      .then((job) => {
+        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome || 'CANCELLED');
+        return workspace.refreshJobData();
+      })
+      .catch((error: unknown) => {
+        // Таймаут / сеть: всё равно пробуем обновить статус — Redis-флаг мог успеть встать.
+        void workspace.refreshJobData();
+        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+      })
       .finally(() => setCancelling(false));
   };
 
@@ -181,20 +305,28 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
     (card) => card.card_id === workspace.activeCardId,
   );
   const navigateCard = (direction: -1 | 1) => {
-    const nextCard = workspace.cards[activeCardIndex + direction];
-    if (nextCard && !busy) {
+    const total = workspace.cards.length;
+    if (busy || activeCardIndex < 0 || total <= 1) {
+      return;
+    }
+    const nextIndex = (activeCardIndex + direction + total) % total;
+    const nextCard = workspace.cards[nextIndex];
+    if (nextCard) {
       workspace.setActiveCardId(nextCard.card_id);
     }
   };
 
   const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
-  const currentStep = !hasActiveJob
-    ? 1
-    : workspace.progress?.workflow_status === 'CANCELLED'
-      ? 2
-      : workspace.cards.length > 0 || workspace.progress?.is_terminal
-        ? 3
-        : 2;
+  const awaitingUpload =
+    forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD';
+  const currentStep =
+    !hasActiveJob || awaitingUpload
+      ? 1
+      : workspace.progress?.workflow_status === 'CANCELLED'
+        ? 2
+        : workspace.cards.length > 0 || workspace.progress?.is_terminal
+          ? 3
+          : 2;
 
   const steps = [
     { num: 1, label: t('stepUpload') },
@@ -220,23 +352,22 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
       </Group>
 
       {errorMessage ? (
-        <Alert
-          color="red"
-          variant="light"
-          withCloseButton
-          onClose={() => {
+        <StatusBanner
+          message={errorMessage}
+          tone="error"
+          onDismiss={() => {
             setUploadError(null);
             market.setPublishError(null);
           }}
-        >
-          {errorMessage}
-        </Alert>
+        />
       ) : null}
 
       {actions.status ? (
-        <Alert color="gray" variant="light">
-          {actions.status}
-        </Alert>
+        <StatusBanner
+          message={actions.status}
+          tone={actions.statusTone}
+          onDismiss={() => actions.setStatus()}
+        />
       ) : null}
 
       {currentStep === 1 ? (
@@ -267,47 +398,58 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
               ← {t('backToCatalog')}
             </Button>
           </Group>
-          <CardDetailSection
-            cardDetail={cardDetail}
-            otherCards={workspace.cards.filter((card) => card.card_id !== cardDetail.card_id)}
-            onMergeCards={async (targetCardId) => {
-              try {
-                await mergeCards(cardDetail.card_id, targetCardId);
-                workspace.setActiveCardId(null);
-                await workspace.refreshJobData();
-                workspace.setActiveCardId(targetCardId);
-              } catch (error) {
-                setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+          <div ref={cardDetailContainerRef}>
+            <CardDetailSection
+              cardDetail={cardDetail}
+              otherCards={workspace.cards.filter((card) => card.card_id !== cardDetail.card_id)}
+              onMergeCards={async (targetCardId) => {
+                try {
+                  await mergeCards(cardDetail.card_id, targetCardId);
+                  workspace.setActiveCardId(null);
+                  await workspace.refreshJobData();
+                  workspace.setActiveCardId(targetCardId);
+                } catch (error) {
+                  setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+                }
+              }}
+              guard={guard}
+              locale={locale}
+              onLocaleChange={setLocale}
+              activeLocale={activeLocale}
+              translatingLocales={translatingLocales}
+              busy={busy}
+              clarificationAnswers={clarificationAnswers}
+              onClarificationAnswerChange={setClarificationAnswer}
+              onClarificationAnswerClear={clearClarificationAnswer}
+              requestText={requestText}
+              onRequestTextChange={setRequestText}
+              onCardAction={actions.runCardAction}
+              onAfterReview={handleAfterReview}
+              onPreviousCard={
+                activeCardIndex >= 0 && workspace.cards.length > 1
+                  ? () => navigateCard(-1)
+                  : undefined
               }
-            }}
-            guard={guard}
-            locale={locale}
-            onLocaleChange={setLocale}
-            activeLocale={activeLocale}
-            busy={busy}
-            clarificationAnswers={clarificationAnswers}
-            onClarificationAnswerChange={setClarificationAnswer}
-            onClarificationAnswerClear={clearClarificationAnswer}
-            requestText={requestText}
-            onRequestTextChange={setRequestText}
-            onCardAction={actions.runCardAction}
-            onAfterReview={handleAfterReview}
-            onPreviousCard={activeCardIndex > 0 ? () => navigateCard(-1) : undefined}
-            onNextCard={
-              activeCardIndex >= 0 && activeCardIndex < workspace.cards.length - 1
-                ? () => navigateCard(1)
-                : undefined
-            }
-            marketplaceStatus={market.marketplaceStatus}
-            marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
-            marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
-            onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
-            onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
-            onRefreshMarketplacePublication={() =>
-              void market.refreshPublication(cardDetail.card_id)
-            }
-            publishingMarketplace={market.publishing}
-          />
+              onNextCard={
+                activeCardIndex >= 0 && workspace.cards.length > 1
+                  ? () => navigateCard(1)
+                  : undefined
+              }
+              cardPosition={activeCardIndex >= 0 ? activeCardIndex + 1 : undefined}
+              cardsTotal={workspace.cards.length > 0 ? workspace.cards.length : undefined}
+              marketplaceStatus={market.marketplaceStatus}
+              marketplacePublication={market.publicationsByCard[cardDetail.card_id] ?? null}
+              marketplaceReadiness={market.readinessByCard[cardDetail.card_id] ?? null}
+              onCheckMarketplaceReadiness={() => void market.checkReadiness(cardDetail.card_id)}
+              onPublishToMarketplace={() => void market.publishSingle(cardDetail.card_id)}
+              onRefreshMarketplacePublication={() =>
+                void market.refreshPublication(cardDetail.card_id)
+              }
+              checkingMarketplaceReadiness={market.checkingReadiness}
+              publishingToMarketplace={market.publishingSingleId === cardDetail.card_id}
+              refreshingMarketplacePublication={market.refreshingId === cardDetail.card_id}
+            />
+          </div>
         </Stack>
       ) : (
         <Stack gap="md">
@@ -327,7 +469,6 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
             </Button>
           </Group>
           <JobReviewSection
-            progress={workspace.progress}
             cards={workspace.cards}
             selectedIds={workspace.selectedIds}
             onToggleSelection={workspace.toggleCardSelection}
@@ -336,6 +477,9 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
             onOpenCard={workspace.setActiveCardId}
             busy={busy}
             onBulkReview={handleBulkReview}
+            onPauseProcessing={handlePauseProcessing}
+            onResumeProcessing={handleResumeProcessing}
+            onStopProcessing={handleStopProcessing}
             onCancelProcessing={handleCancelProcessing}
             onSkipFileRetries={handleSkipFileRetries}
             onAIDecision={handleAIDecision}
@@ -344,7 +488,7 @@ export function MiniAppPage({ meta, isActive = true }: MiniAppPageProps) {
             bulkPublishSummary={market.bulkSummary}
             onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
             onDismissPublishSummary={() => market.setBulkSummary(null)}
-            publishing={market.publishing}
+            bulkPublishing={market.bulkPublishing}
             onJobUpdated={() => void workspace.refreshJobData()}
           />
         </Stack>

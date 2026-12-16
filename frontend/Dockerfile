@@ -14,6 +14,7 @@ FROM deps AS dev
 
 COPY --chown=node:node index.html vite.config.ts tsconfig.json eslint.config.js .prettierrc playwright.config.ts ./
 COPY --chown=node:node e2e ./e2e
+COPY --chown=node:node public ./public
 COPY --chown=node:node src ./src
 
 RUN chown -R node:node /app
@@ -29,6 +30,7 @@ FROM deps AS test
 
 COPY --chown=node:node index.html vite.config.ts tsconfig.json eslint.config.js .prettierrc playwright.config.ts ./
 COPY --chown=node:node e2e ./e2e
+COPY --chown=node:node public ./public
 COPY --chown=node:node src ./src
 COPY --chown=node:node docker-checks.sh /app/docker-checks.sh
 

@@ -3,6 +3,7 @@
 from collections import defaultdict
 from typing import Any
 
+from app.domain.identity import enrich_row_identity
 from app.domain.normalization import (
     normalize_currency,
     normalize_gtin,
@@ -21,6 +22,8 @@ _VARIANT_FIELDS = (
     "price_qualifier",
     "price_basis",
 )
+# Служебные ключи пайплайна (роли листов и т.п.) — не товарные характеристики.
+_INTERNAL_ROW_KEYS: frozenset[str] = frozenset({"sheet_role_hint"})
 
 
 def _blank(value: Any) -> bool:
@@ -28,10 +31,25 @@ def _blank(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
-def _product_key(model: str | None, gtin: str | None, title_norm: str, index: int) -> str:
-    """Строит ключ товара по приоритету: модель, GTIN, название, номер строки."""
+def _is_product_attribute_key(key: str) -> bool:
+    """True для ключей, которые можно показывать/хранить как атрибуты товара."""
+    return not key.startswith("_") and key not in _INTERNAL_ROW_KEYS
+
+
+def _product_key(
+    model: str | None,
+    gtin: str | None,
+    title_norm: str,
+    index: int,
+    *,
+    source_product_code: str | None = None,
+) -> str:
+    """Строит ключ товара: модель → SKU поставщика → GTIN → название → номер строки."""
     if model:
         return f"model:{model}"
+    code = None if source_product_code is None else str(source_product_code).strip()
+    if code:
+        return f"sku:{code.casefold()}"
     if gtin:
         return f"gtin:{gtin}"
     if title_norm:
@@ -45,8 +63,8 @@ def _row_attributes(row: dict[str, Any]) -> dict[str, Any]:
     attrs: dict[str, Any] = {}
     explicit = row.get("attributes")
     if isinstance(explicit, dict):
-        attrs.update({k: v for k, v in explicit.items() if not _blank(v)})
-    attrs.update({k: v for k, v in row.items() if k not in known and not _blank(v)})
+        attrs.update({k: v for k, v in explicit.items() if _is_product_attribute_key(k) and not _blank(v)})
+    attrs.update({k: v for k, v in row.items() if k not in known and _is_product_attribute_key(k) and not _blank(v)})
     return attrs
 
 
@@ -87,20 +105,30 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
     for index, row in enumerate(rows):
         if all(_blank(v) for v in row.values()):
             continue
+        enrich_row_identity(row)
         model = normalize_model_code(row.get("model_code"))
         gtin = normalize_gtin(row.get("gtin"))
         title_norm = normalize_title(row.get("title"))
+        source_code = None if _blank(row.get("source_product_code")) else str(row.get("source_product_code")).strip()
         has_identity = any(not _blank(row.get(f)) for f in _IDENTITY_FIELDS)
         if not has_identity and last_key is not None:
             _merge_continuation(products[last_key], index, row)
             continue
-        key = _product_key(model, gtin, title_norm, index)
+        key = _product_key(model, gtin, title_norm, index, source_product_code=source_code)
+        # Один SKU на разных листах (Products + Price List) — один товар, порядок листов не важен.
+        if source_code:
+            for existing in products.values():
+                existing_code = existing.get("source_product_code")
+                if existing_code and str(existing_code).casefold() == source_code.casefold():
+                    key = existing["key"]
+                    break
         variant = _build_variant(index, row, gtin)
         product = products.setdefault(
             key,
             {
                 "key": key,
                 "model_code": model,
+                "source_product_code": source_code,
                 "title_raw": variant["title_raw"],
                 "title_normalized": title_norm,
                 "row_indexes": [],
@@ -108,6 +136,10 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
                 "attribute_conflicts": [],
             },
         )
+        if product.get("source_product_code") is None and source_code:
+            product["source_product_code"] = source_code
+        if product["model_code"] is None and model:
+            product["model_code"] = model
         if product["title_raw"] is None and variant["title_raw"]:
             product["title_raw"], product["title_normalized"] = variant["title_raw"], title_norm
         product["row_indexes"].append(index)
@@ -165,9 +197,9 @@ def detect_conflicts(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _variant_conflicts(
     product_key: str, code: str, first: dict[str, Any], other: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Сравнивает две строки с одним кодом позиции: GTIN, цена и валюта должны совпадать."""
+    """Сравнивает две строки с одним кодом позиции по всем коммерческим полям и атрибутам."""
     result: list[dict[str, Any]] = []
-    for field in ("gtin", "price_amount", "price_currency"):
+    for field in ("gtin", "title_raw", "price_amount", "price_currency", "price_qualifier", "price_basis"):
         if first[field] != other[field]:
             result.append(
                 {
@@ -176,6 +208,21 @@ def _variant_conflicts(
                     "code": code,
                     "field": field,
                     "values": [first[field], other[field]],
+                }
+            )
+    first_attrs = first.get("attributes") or {}
+    other_attrs = other.get("attributes") or {}
+    for attr_key in sorted(set(first_attrs) | set(other_attrs)):
+        left_val = first_attrs.get(attr_key)
+        right_val = other_attrs.get(attr_key)
+        if left_val != right_val:
+            result.append(
+                {
+                    "type": "VARIANT_ATTRIBUTE_CONFLICT",
+                    "product": product_key,
+                    "code": code,
+                    "field": attr_key,
+                    "values": [left_val, right_val],
                 }
             )
     return result

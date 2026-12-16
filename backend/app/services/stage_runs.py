@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import ProcessingStageRun
@@ -32,5 +32,29 @@ def load_stage_runs(session: Session, job_id: UUID) -> list[ProcessingStageRun]:
 
 
 def load_latest_stage_attempts(session: Session, job_id: UUID) -> list[ProcessingStageRun]:
-    """Последние попытки этапов задачи."""
-    return latest_stage_attempts(load_stage_runs(session, job_id))
+    """Последние попытки этапов задачи без загрузки полной истории."""
+    ranked = (
+        select(
+            ProcessingStageRun.id.label("run_id"),
+            func.row_number()
+            .over(
+                partition_by=[
+                    ProcessingStageRun.stage_name,
+                    ProcessingStageRun.source_document_id,
+                    ProcessingStageRun.page_id,
+                ],
+                order_by=[ProcessingStageRun.attempt.desc(), ProcessingStageRun.created_at.desc()],
+            )
+            .label("rn"),
+        )
+        .where(ProcessingStageRun.processing_job_id == job_id)
+        .subquery()
+    )
+    return list(
+        session.execute(
+            select(ProcessingStageRun)
+            .join(ranked, ProcessingStageRun.id == ranked.c.run_id)
+            .where(ranked.c.rn == 1)
+            .order_by(ProcessingStageRun.created_at, ProcessingStageRun.stage_name, ProcessingStageRun.attempt)
+        ).scalars()
+    )

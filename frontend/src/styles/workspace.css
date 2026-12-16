@@ -1,0 +1,335 @@
+.mp-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  /* Зона сохраняет примерную пропорцию 3:1.9 (ширина : высота) на всех вьюпортах;
+     на узких экранах растёт по содержимому, чтобы ничего не обрезалось. */
+  width: 100%;
+  aspect-ratio: 3 / 1.9;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--panel-2);
+  cursor: pointer;
+  text-align: center;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+/* На узких экранах зона невысокая — иконка и зазоры компактнее, чтобы контент помещался. */
+.mp-dropzone-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+@media (min-width: 900px) {
+  .mp-dropzone {
+    /* Зона на всю ширину контейнера; пропорция 3:1.9 задаёт высоту. */
+    width: 100%;
+    padding: 32px 24px;
+    gap: 10px;
+  }
+
+  .mp-dropzone-icon {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.mp-upload-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.mp-recent-panel[data-empty='true'] {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .mp-upload-layout > .mp-surface {
+    padding: 24px 28px !important;
+  }
+}
+
+@media (min-width: 960px) {
+  .mp-upload-layout {
+    grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  }
+
+  .mp-recent-panel[data-empty='true'] {
+    display: block;
+  }
+}
+
+.mp-cards-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 860px) {
+  .mp-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+/* Панель оператора: на десктопе master-detail (список слева, детали справа). */
+.mp-admin-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .mp-admin-workspace[data-has-detail='true'] {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  }
+
+  .mp-admin-side-detail {
+    position: sticky;
+    top: 16px;
+  }
+}
+
+.mp-dropzone:hover,
+.mp-dropzone[data-dragging='true'] {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.mp-dropzone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mp-step-chip {
+  display: inline-flex;
+  align-items: center;
+  /* Вторичная навигация внутри роли — компактнее переключателя ролей */
+  min-height: var(--mp-shell-util-h);
+  gap: calc(6px * var(--mantine-scale, 1));
+  padding: calc(4px * var(--mantine-scale, 1)) calc(10px * var(--mantine-scale, 1));
+  border-radius: 999px;
+  font-size: calc(11.5px * var(--mantine-scale, 1));
+  font-weight: 500;
+  line-height: 1.2;
+  border: 1px solid var(--line);
+  background-color: var(--panel);
+  color: var(--muted);
+  box-sizing: border-box;
+}
+
+.mp-step-chip[data-state='active'] {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--text);
+}
+
+.mp-step-chip[data-state='done'] {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.mp-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(17px * var(--mantine-scale, 1));
+  height: calc(17px * var(--mantine-scale, 1));
+  border-radius: 999px;
+  font-size: calc(10px * var(--mantine-scale, 1));
+  font-weight: 700;
+  background-color: var(--panel-2);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.mp-step-chip[data-state='active'] .mp-step-num {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.mp-step-chip[data-state='done'] .mp-step-num {
+  background-color: var(--success-soft);
+  color: var(--success);
+}
+
+.mp-recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background-color: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.mp-recent-row:hover {
+  border-color: var(--line-strong);
+}
+
+.mp-recent-row[data-selected='true'] {
+  border-color: var(--accent);
+}
+
+.mp-recent-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Горизонтально прокручиваемая панель вкладок с индикаторами скрытых вкладок */
+.mp-tabs-scroll-wrap {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mp-tabs-scroll-list {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mp-tabs-scroll-list::-webkit-scrollbar {
+  display: none;
+}
+
+.mp-tabs-scroll-list[data-scroll-left='true'] {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 40px);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 40px);
+}
+
+.mp-tabs-scroll-list[data-scroll-right='true'] {
+  -webkit-mask-image: linear-gradient(270deg, transparent 0%, #000 40px);
+  mask-image: linear-gradient(270deg, transparent 0%, #000 40px);
+}
+
+.mp-tabs-scroll-list[data-scroll-left='true'][data-scroll-right='true'] {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent 100%
+  );
+}
+
+.mp-tabs-scroll-btn {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text);
+  background: transparent;
+}
+
+.mp-tabs-scroll-btn--left {
+  left: 0;
+  padding-right: 12px;
+}
+
+.mp-tabs-scroll-btn--right {
+  right: 0;
+  padding-left: 12px;
+}
+
+.mp-tabs-scroll-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background-color: var(--panel-2);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+:root[data-theme='light'] .mp-tabs-scroll-icon {
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.14);
+}
+
+.mp-tabs-scroll-btn:hover .mp-tabs-scroll-icon,
+.mp-tabs-scroll-btn:focus-visible .mp-tabs-scroll-icon {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.mp-tabs-scroll-btn:focus-visible {
+  outline: none;
+}
+
+.mp-summary-badge {
+  height: auto;
+  min-height: var(--badge-height);
+  max-width: 100%;
+  padding-block: 3px;
+}
+
+.mp-summary-badge .mantine-Badge-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+/* Кнопка сводки: без loader-мерцания, плавная реакция на обновление */
+.mp-quality-refresh-btn {
+  min-width: 10.5rem;
+  transition:
+    opacity 200ms ease,
+    color 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.mp-quality-refresh-btn[data-busy='true'] {
+  opacity: 0.48;
+  cursor: wait;
+}
+
+.mp-quality-refresh-btn[data-feedback='upToDate'] {
+  color: var(--muted);
+  border-color: var(--line);
+  background-color: transparent;
+}
+
+.mp-quality-refresh-btn[data-feedback='updated'] {
+  /* Как у teal light-бейджей («Одобрено»), не яркий --success */
+  color: var(--mantine-color-teal-light-color);
+  border-color: color-mix(in srgb, var(--mantine-color-teal-6) 40%, var(--line));
+  background-color: var(--mantine-color-teal-light);
+}

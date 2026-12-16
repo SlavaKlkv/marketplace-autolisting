@@ -85,17 +85,9 @@ def require_admin(
     x_admin_token: str | None = Header(default=None),
     x_admin_actor: str | None = Header(default=None),
 ) -> str:
-    """Доступ админ-панели: токен `X-Admin-Token`; без настроенного токена открыт только вне prod."""
+    """Доступ админ-панели: при заданном `ADMIN_API_TOKEN` нужен заголовок `X-Admin-Token`; иначе открыт всем."""
     if not settings.admin_api_token:
-        if settings.environment == "prod":
-            raise AppError(
-                code="ADMIN_DISABLED",
-                message="Админ-панель отключена: не задан ADMIN_API_TOKEN.",
-                category=ErrorCategory.AUTH_CONFIG,
-                http_status=403,
-                retryable=False,
-            )
-        return x_admin_actor or "dev-admin"
+        return x_admin_actor or "open-admin"
     if not x_admin_token or not hmac.compare_digest(x_admin_token, settings.admin_api_token):
         raise AppError(
             code="ADMIN_FORBIDDEN",

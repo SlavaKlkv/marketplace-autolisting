@@ -14,14 +14,14 @@ export const navigationKeys = {
     'zh-CN': '快速生成商品卡',
   },
   navMiniApp: {
-    ru: 'Продавец',
-    en: 'Seller',
-    'zh-CN': '卖家端',
+    ru: 'Мастер',
+    en: 'Wizard',
+    'zh-CN': '向导',
   },
   navAdmin: {
-    ru: 'Оператор',
-    en: 'Operator',
-    'zh-CN': '运营端',
+    ru: 'Дашборд',
+    en: 'Dashboard',
+    'zh-CN': '仪表盘',
   },
   miniAppHeading: {
     ru: 'Загрузите каталог или прайс-лист',
@@ -34,14 +34,14 @@ export const navigationKeys = {
     'zh-CN': '处理文件、生成并完善商品卡，经您确认后发布到平台。',
   },
   adminHeading: {
-    ru: 'Панель оператора',
-    en: 'Operator panel',
-    'zh-CN': '运营面板',
+    ru: 'Мониторинг обработок',
+    en: 'Processing monitor',
+    'zh-CN': '处理监控',
   },
   adminDescription: {
-    ru: 'Статус обработок, проблемы и повтор шагов с ошибкой.',
-    en: 'Processing status, issues, and retries for failed steps.',
-    'zh-CN': '查看处理状态、问题，并重试失败步骤。',
+    ru: 'Статусы загрузок, шаги пайплайна, использование ИИ, качество извлечения и перезапуск упавших этапов.',
+    en: 'Upload statuses, pipeline steps, AI usage, extraction quality, and retries for failed stages.',
+    'zh-CN': '上传状态、流水线步骤、AI 使用情况、提取质量以及失败阶段重试。',
   },
   uploadFilesLabel: {
     ru: 'Каталог или прайс-лист',
@@ -73,15 +73,21 @@ export const navigationKeys = {
     en: 'You can upload the remaining files.',
     'zh-CN': '其余文件仍可上传。',
   },
+  uploadDuplicateTitle: {
+    ru: 'Эти файлы уже в списке — повторно не добавлены',
+    en: 'These files are already in the list — not added again',
+    'zh-CN': '以下文件已在列表中，未再次添加',
+  },
+
   taskInstructionsLabel: {
     ru: 'Пожелания к карточкам',
     en: 'Notes for cards',
     'zh-CN': '生成要求',
   },
   taskInstructionsPlaceholder: {
-    ru: 'Например: выделить бренд, пропускать архивные модели, названия писать короче',
-    en: 'e.g. highlight brand name, skip discontinued SKUs, keep titles concise',
-    'zh-CN': '例如：突出品牌名、跳过停产款、标题简洁',
+    ru: 'Например: короткие заголовки, деловой стиль, в буллитах — размеры и комплектация',
+    en: 'e.g. concise titles, business tone, dimensions and contents in bullet points',
+    'zh-CN': '例如：标题简洁、商务风格、要点中列出尺寸和配置',
   },
   uploadSubmit: {
     ru: 'Создать карточки',
@@ -129,6 +135,99 @@ export const navigationKeys = {
     ru: 'Как в системе',
     en: 'System theme',
     'zh-CN': '跟随系统',
+  },
+
+  // Индикатор доступа к AI в шапке
+  aiStatusLoading: {
+    ru: '…',
+    en: '…',
+    'zh-CN': '…',
+  },
+  aiStatusOn: {
+    ru: 'вкл',
+    en: 'on',
+    'zh-CN': '开启',
+  },
+  aiStatusOff: {
+    ru: 'выкл',
+    en: 'off',
+    'zh-CN': '关闭',
+  },
+  aiStatusUnavailable: {
+    ru: 'недоступен',
+    en: 'unavailable',
+    'zh-CN': '不可用',
+  },
+  aiTooltipLoading: {
+    ru: 'Статус AI загружается…',
+    en: 'Loading AI status…',
+    'zh-CN': '正在加载 AI 状态…',
+  },
+  aiTooltipOn: {
+    ru: 'Облачные AI-модели активны',
+    en: 'Cloud AI models are active',
+    'zh-CN': '云端 AI 模型已启用',
+  },
+  aiTooltipOff: {
+    ru: 'Базовый режим без облачных AI-моделей',
+    en: 'Basic mode without cloud AI models',
+    'zh-CN': '基础模式（未启用云端 AI 模型）',
+  },
+  aiTooltipUnavailable: {
+    ru: 'Не удалось получить статус AI с сервера',
+    en: 'Failed to fetch AI status from server',
+    'zh-CN': '无法从服务器获取 AI 状态',
+  },
+  aiTooltipClose: {
+    ru: 'Закрыть подсказку',
+    en: 'Close tooltip',
+    'zh-CN': '关闭提示',
+  },
+  aiModalTitle: {
+    ru: 'Доступ к AI-моделям',
+    en: 'AI model access',
+    'zh-CN': 'AI 模型访问权限',
+  },
+  aiModalDescLoading: {
+    ru: 'Получаем статус AI с сервера… Токен можно сохранить уже сейчас.',
+    en: 'Fetching AI status from server… You can save your token now.',
+    'zh-CN': '正在从服务器获取 AI 状态… 您现在就可以保存令牌。',
+  },
+  aiModalDescUnavailable: {
+    ru: 'Не удалось получить статус AI с сервера. Токен всё равно можно сохранить — он применится после восстановления связи.',
+    en: 'Failed to fetch AI status from server. You can still save your token — it will apply once connection is restored.',
+    'zh-CN': '无法从服务器获取 AI 状态。您仍可保存令牌，恢复连接后将自动生效。',
+  },
+  aiModalDescOff: {
+    ru: 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.',
+    en: 'Basic mode is active (native parser, OCR, and deterministic generation without cloud AI). Enter an access token to enable AI models.',
+    'zh-CN':
+      '当前为基础模式（本地解析、OCR 与确定性生成，未启用云端 AI）。请输入访问令牌以启用 AI 模型。',
+  },
+  aiModalInvalidToken: {
+    ru: 'Сохранённый токен не подошёл. Проверьте значение и сохраните снова.',
+    en: 'The saved token is invalid. Please check the value and save again.',
+    'zh-CN': '已保存的令牌无效，请检查后重新保存。',
+  },
+  aiModalTokenLabel: {
+    ru: 'Токен доступа',
+    en: 'Access token',
+    'zh-CN': '访问令牌',
+  },
+  aiModalTokenPlaceholder: {
+    ru: 'Введите AI_ACCESS_TOKEN',
+    en: 'Enter AI_ACCESS_TOKEN',
+    'zh-CN': '输入 AI_ACCESS_TOKEN',
+  },
+  aiModalReset: {
+    ru: 'Сбросить',
+    en: 'Reset',
+    'zh-CN': '重置',
+  },
+  aiModalSave: {
+    ru: 'Сохранить',
+    en: 'Save',
+    'zh-CN': '保存',
   },
 
   // Шаги сценария продавца
@@ -199,5 +298,30 @@ export const navigationKeys = {
     ru: 'Назад к загрузке',
     en: 'Back to upload',
     'zh-CN': '返回上传',
+  },
+  errorBoundaryEyebrow: {
+    ru: 'Ошибка рендеринга',
+    en: 'Render error',
+    'zh-CN': '渲染错误',
+  },
+  errorBoundaryTitle: {
+    ru: 'Произошла ошибка интерфейса',
+    en: 'Something went wrong in the interface',
+    'zh-CN': '界面发生错误',
+  },
+  errorBoundaryFallback: {
+    ru: 'Неизвестная ошибка интерфейса',
+    en: 'Unknown interface error',
+    'zh-CN': '未知界面错误',
+  },
+  errorBoundaryReload: {
+    ru: 'Перезагрузить',
+    en: 'Reload',
+    'zh-CN': '重新加载',
+  },
+  errorBoundaryContinue: {
+    ru: 'Попробовать продолжить',
+    en: 'Try to continue',
+    'zh-CN': '尝试继续',
   },
 } satisfies LocaleDictionary;

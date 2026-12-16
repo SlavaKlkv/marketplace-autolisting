@@ -269,3 +269,130 @@ def test_text_router_heavy_tier_skips_free_models_and_reactive_escalation() -> N
     assert router_std.generate_structured(prompt="p", schema_name="S", payload={}) == {"ok": True}
     # free-b:free пропущена: после сломанного JSON от free-a:free сразу эскалировали в paid-a.
     assert calls == ["free-a:free", "paid-a"]
+
+
+def test_text_router_retries_failed_free_after_cooldown() -> None:
+    """Упавшая free после истечения cooldown снова пробуется (обычный half-open) — до paid не доходит."""
+    calls: list[str] = []
+
+    class _FakeOR:
+        def __init__(self, *, model: str, **_kwargs: Any) -> None:
+            self._model = model
+
+        def generate_structured(self, **_kwargs: Any) -> dict[str, Any]:
+            calls.append(self._model)
+            if self._model.endswith(":free"):
+                raise httpx.HTTPStatusError(
+                    "429",
+                    request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+                    response=httpx.Response(429, request=httpx.Request("POST", "https://example.test")),
+                )
+            return {"title": "ok"}
+
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:free-a:free,openrouter:free-b:free,openrouter:paid-a",
+        openrouter_cls=_FakeOR,
+        request_limit_redis_url=None,
+        cooldown_seconds=0.01,
+    )
+    first = router.generate_structured(prompt="p", schema_name="S", payload={})
+    assert first == {"title": "ok"}
+    assert calls == ["free-a:free", "free-b:free", "paid-a"]
+
+    calls.clear()
+    time.sleep(0.02)  # cooldown free истёк — half-open снова пробует free
+    second = router.generate_structured(prompt="p", schema_name="S", payload={})
+    assert second == {"title": "ok"}
+    assert calls == ["free-a:free", "free-b:free", "paid-a"]
+
+
+def test_text_router_keeps_priority_then_discover_then_auto_free() -> None:
+    """Порядок: TEXT_MODEL_PRIORITY как есть, затем discovery (cap), затем openrouter/free."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/models")
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "vendor/a:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "vendor/b:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "vendor/c:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "vendor/d:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                    {
+                        "id": "explicit:free",
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                        "pricing": {"prompt": "0", "completion": "0"},
+                    },
+                ]
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:explicit:free,openrouter:paid-a",
+        discover_free=True,
+        discover_free_limit=3,
+        auto_free_fallback=True,
+        auto_free_attempts=1,
+        client=client,
+    )
+    assert [(c.provider, c.model) for c in router.build_candidates()] == [
+        ("openrouter", "explicit:free"),
+        ("openrouter", "paid-a"),
+        ("openrouter", "vendor/a:free"),
+        ("openrouter", "vendor/b:free"),
+        ("openrouter", "vendor/c:free"),
+        ("openrouter", "openrouter/free"),
+    ]
+    router.close()
+    client.close()
+
+
+def test_text_router_drops_auto_free_after_failed_attempts() -> None:
+    """openrouter/free исчезает из кандидатов после исчерпания auto_free_attempts."""
+    calls: list[str] = []
+
+    class _FlakyOR:
+        def __init__(self, *, model: str, **_kwargs: Any) -> None:
+            self._model = model
+
+        def generate_structured(self, **_kwargs: Any) -> dict[str, Any]:
+            calls.append(self._model)
+            raise httpx.HTTPStatusError(
+                "429",
+                request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
+                response=httpx.Response(429, request=httpx.Request("POST", "https://example.test")),
+            )
+
+    router = ResilientTextRouter(
+        openrouter_api_key="or-key",
+        model_priority="openrouter:paid-a",
+        openrouter_cls=_FlakyOR,
+        request_limit_redis_url=None,
+        auto_free_fallback=True,
+        auto_free_attempts=1,
+        discover_free=False,
+    )
+    with pytest.raises(ProviderCycleExhausted):
+        router.generate_structured(prompt="p", schema_name="S", payload={})
+    assert calls == ["paid-a", "openrouter/free"]
+    assert all(c.model != "openrouter/free" for c in router.build_candidates())

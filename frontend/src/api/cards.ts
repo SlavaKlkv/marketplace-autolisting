@@ -69,12 +69,33 @@ export interface ReadinessReport {
   checks: { code: string; ok: boolean; message: string }[];
 }
 
+export interface CardSourceLocation {
+  locator: string;
+  page_number: number | null;
+  sheet_name: string | null;
+  preview_url: string | null;
+}
+
+export interface CardSource {
+  document_id: string;
+  filename: string;
+  source_format: string | null;
+  mime_type: string | null;
+  extraction_routes: string[];
+  total_pages: number;
+  locations: CardSourceLocation[];
+  preview_url: string | null;
+  file_url?: string | null;
+  can_preview: boolean;
+}
+
 export interface CardDetail extends CardSummary {
   payload: Record<string, unknown>;
   field_origins: Record<string, string>;
   locales: CardLocale[];
   review_items: FieldReviewItem[];
   media: CardMedia[];
+  sources?: CardSource[];
   clarifications: Clarification[];
   readiness: ReadinessReport;
   approval_current: boolean;
@@ -96,6 +117,7 @@ export interface CardVersion {
   change_source: string;
   from_fingerprint: string | null;
   to_fingerprint: string;
+  created_at: string;
 }
 
 export interface FxRefreshResponse {
@@ -108,7 +130,10 @@ export interface FxRefreshResponse {
 export const fetchCards = (jobId: string) =>
   request<CardSummary[]>(`/api/v1/cards?job_id=${encodeURIComponent(jobId)}`);
 
-export const fetchCard = (cardId: string) => request<CardDetail>(`/api/v1/cards/${cardId}`);
+export const fetchCard = (cardId: string, version?: number) => {
+  const query = version !== undefined ? `?version=${encodeURIComponent(String(version))}` : '';
+  return request<CardDetail>(`/api/v1/cards/${cardId}${query}`);
+};
 
 export const reviewCard = (
   cardId: string,
@@ -167,12 +192,21 @@ export const mergeCards = (cardId: string, targetCardId: string) =>
     body: { target_card_id: targetCardId },
   });
 
+export type RegeneratableCardField = 'title' | 'short_description' | 'description' | 'bullets';
+
+export const ALL_REGENERATABLE_CARD_FIELDS: readonly RegeneratableCardField[] = [
+  'title',
+  'short_description',
+  'description',
+  'bullets',
+];
+
 export const regenerateCard = (
   cardId: string,
   body: {
     expected_version: number;
     expected_fingerprint: string;
-    fields: string[];
+    fields: RegeneratableCardField[];
     locale?: CardLocaleCode;
   },
 ) => request<EditResult>(`/api/v1/cards/${cardId}/regenerate`, { method: 'POST', body });
@@ -207,6 +241,26 @@ export const sendUserRequest = (cardId: string, body: { text: string }) =>
 
 export const fetchCardVersions = (cardId: string) =>
   request<CardVersion[]>(`/api/v1/cards/${cardId}/versions`);
+
+export const restoreCardVersion = (
+  cardId: string,
+  sourceVersion: number,
+  body: {
+    expected_version: number;
+    expected_fingerprint: string;
+    fields?: string[];
+    locale?: CardLocaleCode;
+  },
+) =>
+  request<EditResult>(`/api/v1/cards/${cardId}/versions/${sourceVersion}/restore`, {
+    method: 'POST',
+    body,
+  });
+
+export const ensureCardLocale = (cardId: string, locale: CardLocaleCode) =>
+  request<CardDetail>(`/api/v1/cards/${cardId}/locales/${encodeURIComponent(locale)}`, {
+    method: 'POST',
+  });
 
 export interface FxRatesResponse {
   base: string;

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -295,6 +296,87 @@ describe('ListPagination', () => {
       fireEvent.change(input, { target: { value: '   ' } });
       fireEvent.blur(input);
       expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('сохранение положения скролла', () => {
+    it('компенсирует сдвиг панели пагинации при переключении страниц', () => {
+      const scrollBySpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      let currentTop = 520;
+
+      function Controlled() {
+        const [page, setPage] = useState(1);
+        return (
+          <ListPagination
+            page={page}
+            totalPages={5}
+            pageSize={5}
+            totalItems={24}
+            onChange={(nextPage) => {
+              // На 5-й странице меньше карточек — панель уезжает вверх; при возврате — вниз.
+              currentTop = nextPage === 5 ? 360 : 520;
+              setPage(nextPage);
+            }}
+            ariaLabel="Список товаров"
+          />
+        );
+      }
+
+      const { container } = renderWithProviders(<Controlled />);
+      const nav = container.querySelector('nav')!;
+      vi.spyOn(nav, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: currentTop }) as DOMRect,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Страница 5' }));
+      expect(scrollBySpy).toHaveBeenCalledWith({ top: -160, behavior: 'instant' });
+
+      scrollBySpy.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'Страница 4' }));
+      expect(scrollBySpy).toHaveBeenCalledWith({ top: 160, behavior: 'instant' });
+
+      scrollBySpy.mockRestore();
+    });
+
+    it('компенсирует сдвиг панели пагинации при смене размера страницы', () => {
+      const scrollBySpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      let currentTop = 500;
+
+      function Controlled() {
+        const [page, setPage] = useState(1);
+        const [pageSize, setPageSize] = useState(5);
+        return (
+          <ListPagination
+            page={page}
+            totalPages={Math.ceil(24 / pageSize)}
+            pageSize={pageSize}
+            totalItems={24}
+            onChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              currentTop = nextSize === 10 ? 820 : 500;
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+            ariaLabel="Список товаров"
+          />
+        );
+      }
+
+      const { container } = renderWithProviders(<Controlled />);
+      const nav = container.querySelector('nav')!;
+      vi.spyOn(nav, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: currentTop }) as DOMRect,
+      );
+
+      const select = screen.getByRole('combobox', { name: 'Записей на странице' });
+      expect(screen.getByRole('option', { name: '100' })).toBeInTheDocument();
+      select.focus();
+      expect(select).toHaveFocus();
+      fireEvent.change(select, { target: { value: '10' } });
+      expect(select).not.toHaveFocus();
+      expect(scrollBySpy).toHaveBeenCalledWith({ top: 320, behavior: 'instant' });
+
+      scrollBySpy.mockRestore();
     });
   });
 });

@@ -1,25 +1,68 @@
-import { Badge, Button, Group, Modal, PasswordInput, Stack, Text } from '@mantine/core';
-import { useState } from 'react';
+import {
+  Button,
+  CloseButton,
+  Group,
+  Modal,
+  PasswordInput,
+  Popover,
+  Stack,
+  Text,
+} from '@mantine/core';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { getStoredAiToken, setStoredAiToken } from '../api/http';
 import type { MetaPayload } from '../api/meta';
 
 interface AiAccessControlProps {
   meta: MetaPayload | undefined;
+  isLoading?: boolean;
   onTokenChanged: () => void;
 }
 
-/** Индикатор режима AI (AI включён / Базовый режим) и окно ввода токена доступа для устройства. */
-export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) {
+type AiStatusTone = 'loading' | 'unavailable' | 'on' | 'off';
+
+/** Индикатор режима AI (вкл / выкл / недоступен) и окно ввода токена доступа для устройства. */
+export function AiAccessControl({ meta, isLoading = false, onTokenChanged }: AiAccessControlProps) {
+  const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   const [draft, setDraft] = useState(() => getStoredAiToken());
+  const [hintHovered, setHintHovered] = useState(false);
+  const [hintPinned, setHintPinned] = useState(false);
+  const hintTimerRef = useRef<number | null>(null);
 
-  if (!meta) {
-    return null;
-  }
+  const clearHintTimer = () => {
+    if (hintTimerRef.current !== null) {
+      window.clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = null;
+    }
+  };
 
-  const required = Boolean(meta.ai_access_required);
-  const authorized = meta.ai_access_authorized !== false;
+  useEffect(() => clearHintTimer, []);
+
+  const openHintOnTap = () => {
+    clearHintTimer();
+    setHintPinned(true);
+    hintTimerRef.current = window.setTimeout(() => {
+      setHintPinned(false);
+      setHintHovered(false);
+      hintTimerRef.current = null;
+    }, 5000);
+  };
+
+  const closeHint = () => {
+    clearHintTimer();
+    setHintPinned(false);
+    setHintHovered(false);
+  };
+
+  // Бейдж всегда в шапке: без meta (загрузка / API недоступен) не прячем его.
+  const metaReady = Boolean(meta);
+  const loading = !metaReady && isLoading;
+  const unavailable = !metaReady && !loading;
+  const required = Boolean(meta?.ai_access_required);
+  const authorized = meta ? meta.ai_access_authorized !== false : true;
+  const aiActive = metaReady && authorized;
   const hasStored = Boolean(getStoredAiToken());
 
   const handleSave = () => {
@@ -35,71 +78,145 @@ export function AiAccessControl({ meta, onTokenChanged }: AiAccessControlProps) 
     setOpened(false);
   };
 
+  const statusTone: AiStatusTone = loading
+    ? 'loading'
+    : unavailable
+      ? 'unavailable'
+      : authorized
+        ? 'on'
+        : 'off';
+  const statusLabel = loading
+    ? t('aiStatusLoading')
+    : unavailable
+      ? t('aiStatusUnavailable')
+      : authorized
+        ? t('aiStatusOn')
+        : t('aiStatusOff');
+  const title = loading
+    ? t('aiTooltipLoading')
+    : unavailable
+      ? t('aiTooltipUnavailable')
+      : authorized
+        ? t('aiTooltipOn')
+        : t('aiTooltipOff');
+
+  const pillContent = (
+    <>
+      <span className={`mp-shell-ai-dot mp-shell-ai-dot--${statusTone}`} aria-hidden="true" />
+      <span className="mp-shell-ai-label">AI</span>
+    </>
+  );
+
+  const ariaLabel = `AI: ${statusLabel} — ${title}`;
+
   return (
     <span className="mp-shell-ai">
-      <Badge
-        component="button"
-        type="button"
-        variant="light"
-        color={authorized ? 'teal' : 'yellow'}
-        size="sm"
-        tt="none"
-        className="mp-shell-ai-badge"
-        style={{ cursor: 'pointer', border: 'none' }}
-        onClick={() => {
-          setDraft(getStoredAiToken());
-          setOpened(true);
-        }}
-        title={authorized ? 'Облачные AI-модели активны' : 'Базовый режим без облачных AI-моделей'}
-      >
-        {authorized ? 'AI: вкл' : 'Без AI'}
-      </Badge>
-
-      <Modal
-        opened={opened}
-        onClose={() => setOpened(false)}
-        title="Доступ к AI-моделям"
-        size="sm"
-        centered
-      >
-        <Stack gap="sm">
-          <Text size="sm" c="dimmed">
-            {authorized
-              ? 'Облачные AI-модели (VLM и генерация карточек) активны для этого устройства.'
-              : 'Сейчас работает базовый режим (нативный парсер, OCR и детерминированная генерация без облачных AI). Введите токен доступа, чтобы включить AI-модели.'}
-          </Text>
-          {required && hasStored && !authorized ? (
-            <Text size="xs" c="red">
-              Сохранённый токен не подошёл. Проверьте значение и сохраните снова.
-            </Text>
-          ) : null}
-          <PasswordInput
-            label="Токен доступа"
-            placeholder="Введите AI_ACCESS_TOKEN"
-            value={draft}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                handleSave();
-              }
-            }}
-          />
-          <Group justify="space-between" mt="xs">
-            <Button
-              variant="subtle"
-              color="gray"
-              size="xs"
-              onClick={handleClear}
-              disabled={!hasStored}
+      {aiActive ? (
+        <Popover
+          opened={hintHovered || hintPinned}
+          onChange={(nextOpened) => {
+            if (!nextOpened) {
+              closeHint();
+            }
+          }}
+          withArrow
+          position="bottom"
+          offset={6}
+          classNames={{ dropdown: 'mp-ai-tooltip', arrow: 'mp-ai-tooltip-arrow' }}
+        >
+          <Popover.Target>
+            <span
+              className="mp-shell-ai-pill"
+              aria-label={ariaLabel}
+              tabIndex={0}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse') {
+                  setHintHovered(true);
+                }
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType === 'mouse') {
+                  setHintHovered(false);
+                }
+              }}
+              onClick={openHintOnTap}
             >
-              Сбросить
-            </Button>
-            <Button size="xs" onClick={handleSave}>
-              Сохранить
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+              {pillContent}
+            </span>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <Group gap={6} wrap="nowrap" align="center">
+              <span>{title}</span>
+              {hintPinned ? (
+                <CloseButton size="xs" aria-label={t('aiTooltipClose')} onClick={closeHint} />
+              ) : null}
+            </Group>
+          </Popover.Dropdown>
+        </Popover>
+      ) : (
+        <button
+          type="button"
+          className="mp-shell-ai-pill mp-shell-ai-pill--interactive"
+          onClick={() => {
+            setDraft(getStoredAiToken());
+            setOpened(true);
+          }}
+          aria-label={ariaLabel}
+          title={title}
+        >
+          {pillContent}
+        </button>
+      )}
+
+      {!aiActive ? (
+        <Modal
+          opened={opened}
+          onClose={() => setOpened(false)}
+          title={t('aiModalTitle')}
+          size="sm"
+          centered
+        >
+          <Stack gap="sm">
+            <Text size="sm" c="dimmed">
+              {loading
+                ? t('aiModalDescLoading')
+                : unavailable
+                  ? t('aiModalDescUnavailable')
+                  : t('aiModalDescOff')}
+            </Text>
+            {required && hasStored && !authorized ? (
+              <Text size="xs" c="red">
+                {t('aiModalInvalidToken')}
+              </Text>
+            ) : null}
+            <PasswordInput
+              label={t('aiModalTokenLabel')}
+              placeholder={t('aiModalTokenPlaceholder')}
+              value={draft}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  handleSave();
+                }
+              }}
+            />
+            <Group justify="space-between" mt="xs">
+              <Button
+                variant="subtle"
+                color="gray"
+                size="xs"
+                onClick={handleClear}
+                disabled={!hasStored}
+              >
+                {t('aiModalReset')}
+              </Button>
+              <Button size="xs" onClick={handleSave}>
+                {t('aiModalSave')}
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+      ) : null}
     </span>
   );
 }

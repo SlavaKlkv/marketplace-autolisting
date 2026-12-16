@@ -5,13 +5,12 @@ from __future__ import annotations
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.card_content import GENERATED_TEXT_FIELDS, CardContentAgent
 from app.api.v1.cards import mappers
-from app.api.v1.cards.router import router
 from app.api.v1.cards.schemas import (
     CardDetail,
     CardSummary,
@@ -23,6 +22,7 @@ from app.api.v1.cards.schemas import (
     LocaleOut,
     MediaOut,
     RegenerateRequest,
+    RestoreVersionRequest,
     UserRequestBody,
 )
 from app.api.v1.stage5_deps import get_card_agent, get_content_profile
@@ -33,8 +33,11 @@ from app.schemas.enums import ApprovalStatus
 from app.services import card_versioning as versioning
 from app.services.clarification import answer_clarification, create_clarification, resolve_clarification
 from app.services.content_profile import ContentProfileContract
+from app.services.occ_guard import ObservedCardGuard, compute_card_etag, parse_if_match
 from app.services.outbox import enqueue_outbox_event
 from app.services.readiness import ReadinessReport
+
+router = APIRouter(prefix="/cards", tags=["cards"])
 
 
 @router.get("", response_model=list[CardSummary])
@@ -58,6 +61,7 @@ def list_cards(
 @router.get("/{card_id}", response_model=CardDetail)
 def get_card(
     card_id: UUID,
+    response: Response,
     version: int | None = Query(default=None, ge=1),
     session: Session = Depends(get_sync_session),
     profile: ContentProfileContract = Depends(get_content_profile),
@@ -68,6 +72,9 @@ def get_card(
         if version is not None
         else versioning.get_latest_card(session, card_id)
     )
+    fields = card.payload.get("fields") if isinstance(card.payload, dict) else None
+    etag = compute_card_etag(str(card.card_id), card.version, fields if isinstance(fields, dict) else None)
+    response.headers["ETag"] = f'"{etag}"'
     return mappers.detail(session, card, profile)
 
 
@@ -85,9 +92,32 @@ def card_versions(card_id: UUID, session: Session = Depends(get_sync_session)) -
             change_source=row.change_source,
             from_fingerprint=row.from_fingerprint,
             to_fingerprint=row.to_fingerprint,
+            created_at=row.created_at,
         )
         for row in rows
     ]
+
+
+@router.post("/{card_id}/versions/{source_version}/restore", response_model=EditResponse)
+def restore_card_version_route(
+    card_id: UUID,
+    source_version: int,
+    body: RestoreVersionRequest,
+    session: Session = Depends(get_sync_session),
+) -> EditResponse:
+    """Подставляет в актуальную карточку всю историческую версию или выбранные поля."""
+    result = versioning.restore_card_version(
+        session,
+        card_id,
+        source_version=source_version,
+        expected_version=body.expected_version,
+        expected_fingerprint=body.expected_fingerprint,
+        fields=body.fields,
+        locale=body.locale,
+        actor=body.actor,
+    )
+    session.commit()
+    return EditResponse(created_new_version=result.created, card=mappers.summary(result.card))
 
 
 @router.get("/{card_id}/locales", response_model=list[LocaleOut])
@@ -95,6 +125,20 @@ def card_locales(card_id: UUID, session: Session = Depends(get_sync_session)) ->
     """Локали актуальной версии (ru/en/zh-CN) с оригиналом и меткой «Оригинал»."""
     card = versioning.get_latest_card(session, card_id)
     return [mappers.locale_out(versioning.locale_to_dict(row)) for row in versioning.list_locales(session, card)]
+
+
+@router.post("/{card_id}/locales/{locale}", response_model=CardDetail)
+def ensure_card_locale(
+    card_id: UUID,
+    locale: str,
+    session: Session = Depends(get_sync_session),
+    profile: ContentProfileContract = Depends(get_content_profile),
+    agent: CardContentAgent = Depends(get_card_agent),
+) -> CardDetail:
+    """Лениво создаёт и кеширует запрошенную локаль карточки, если её ещё нет."""
+    card = versioning.ensure_card_locale(session, card_id, locale, profile=profile, agent=agent)
+    session.commit()
+    return mappers.detail(session, card, profile)
 
 
 @router.get("/{card_id}/media", response_model=list[MediaOut])
@@ -115,8 +159,23 @@ def card_readiness(
 
 
 @router.patch("/{card_id}", response_model=EditResponse)
-def edit_card(card_id: UUID, body: EditCardRequest, session: Session = Depends(get_sync_session)) -> EditResponse:
-    """Правка полей/локалей/цены/категории/медиа → новая версия `PENDING`; устаревший `expected_*` → 409."""
+def edit_card(
+    card_id: UUID,
+    body: EditCardRequest,
+    response: Response,
+    session: Session = Depends(get_sync_session),
+    if_match: str | None = Header(default=None, alias="If-Match"),
+) -> EditResponse:
+    """Правка полей/локалей/цены/категории/медиа → новая версия `PENDING`; устаревший `expected_*`/`If-Match` → 409."""
+    parsed_etag = parse_if_match(if_match)
+    if parsed_etag is not None:
+        current = versioning.get_latest_card(session, card_id)
+        current_fields = current.payload.get("fields") if isinstance(current.payload, dict) else None
+        ObservedCardGuard(expected_versions={str(card_id): parsed_etag}).validate(
+            str(card_id),
+            current.version,
+            current_fields if isinstance(current_fields, dict) else None,
+        )
     locale_edits: dict[str, dict[str, Any]] | None = None
     if body.locale_edits:
         parsed: dict[str, dict[str, Any]] = {}
@@ -139,6 +198,13 @@ def edit_card(card_id: UUID, body: EditCardRequest, session: Session = Depends(g
         actor=body.actor,
     )
     session.commit()
+    updated_fields = result.card.payload.get("fields") if isinstance(result.card.payload, dict) else None
+    new_etag = compute_card_etag(
+        str(result.card.card_id),
+        result.card.version,
+        updated_fields if isinstance(updated_fields, dict) else None,
+    )
+    response.headers["ETag"] = f'"{new_etag}"'
     return mappers.edit_response(result)
 
 

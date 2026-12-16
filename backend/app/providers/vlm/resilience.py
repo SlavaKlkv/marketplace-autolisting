@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import threading
@@ -46,6 +47,7 @@ class OpenRouterFreeModelDiscovery:
         timeout_seconds: float = 15.0,
         client: httpx.Client | None = None,
         require_vision: bool = True,
+        models_redis_url: str | None = None,
     ) -> None:
         self._api_key = api_key
         self._models_url = models_url
@@ -56,6 +58,15 @@ class OpenRouterFreeModelDiscovery:
         self._lock = threading.Lock()
         self._cached_models: list[str] = []
         self._cached_at: float | None = None
+        self._redis = None
+        self._redis_key = f"mpa:vlm:openrouter_free_models:{models_url}:vision={1 if require_vision else 0}"
+        if models_redis_url:
+            try:
+                from app.services.redis_client import get_redis_client
+
+                self._redis = get_redis_client(models_redis_url, socket_connect_timeout=0.5, socket_timeout=0.5)
+            except Exception:  # noqa: BLE001
+                self._redis = None
 
     def close(self) -> None:
         """Закрывает внутренний HTTP-клиент при наличии."""
@@ -89,6 +100,24 @@ class OpenRouterFreeModelDiscovery:
             if not force_refresh and self._cached_at is not None and now - self._cached_at < self._cache_seconds:
                 return list(self._cached_models)
 
+        if not force_refresh and self._redis is not None:
+            try:
+                raw = self._redis.get(self._redis_key)
+                if raw:
+                    payload = json.loads(raw)
+                    if isinstance(payload, list):
+                        models = [str(item) for item in payload]
+                        with self._lock:
+                            self._cached_models = models
+                            self._cached_at = now
+                        return list(models)
+            except Exception:  # noqa: BLE001
+                pass
+
+        with self._lock:
+            if not force_refresh and self._cached_at is not None and now - self._cached_at < self._cache_seconds:
+                return list(self._cached_models)
+
             try:
                 response = self._client.get(
                     self._models_url,
@@ -108,6 +137,11 @@ class OpenRouterFreeModelDiscovery:
                         discovered.append(model_id)
                 self._cached_models = discovered
                 self._cached_at = now
+                if self._redis is not None and discovered:
+                    try:
+                        self._redis.set(self._redis_key, json.dumps(discovered), ex=self._cache_seconds)
+                    except Exception:  # noqa: BLE001
+                        pass
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Не удалось получить список VLM OpenRouter (%s): %s", self._models_url, exc)
             return list(self._cached_models)
@@ -160,7 +194,7 @@ class ModelCooldownTracker:
             self._probing.discard(key)
 
     def try_acquire_probe(self, key: str) -> bool:
-        """Разрешает обращение к модели: всегда для здоровой, и 1 поток (half-open) после cooldown."""
+        """Разрешает обращение: здоровой — всегда; после cooldown — 1 half-open поток."""
         now = time.monotonic()
         with self._lock:
             if self._fail_counts.get(key, 0) == 0:

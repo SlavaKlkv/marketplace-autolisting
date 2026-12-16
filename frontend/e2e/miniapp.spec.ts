@@ -16,7 +16,8 @@ test('загрузка задачи показывает прогресс, сп�
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
-  await expect(page.getByText('100%')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toBeHidden();
+  await expect(page.getByText('100%')).toBeHidden();
   const backToUpload = page.getByRole('button', { name: '← Назад к загрузке', exact: true });
   await expect(backToUpload).toBeVisible();
   const backBox = await backToUpload.boundingBox();
@@ -30,8 +31,12 @@ test('загрузка задачи показывает прогресс, сп�
   await expect(page.getByRole('textbox', { name: 'Название', exact: true })).toHaveValue(
     'E2E Товар',
   );
-  await expect(page.getByText('Оригинал', { exact: true })).toBeVisible();
-  await expect(page.getByText('E2E Product')).toBeVisible();
+  const sourcesToggle = page.getByRole('button', { name: /Источник/ });
+  await expect(sourcesToggle).toBeVisible();
+  await expect(sourcesToggle).toHaveAttribute('aria-expanded', 'false');
+  await sourcesToggle.click();
+  await expect(page.getByText('catalog_e2e.pdf')).toBeVisible();
+  await expect(page.getByText('Распознано ИИ')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Описание', exact: true })).toHaveValue(
     'Описание e2e',
   );
@@ -88,7 +93,7 @@ test('ожидание карточек поясняет внутренний п
   await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
 });
 
-test('при сбое AI предлагает решение и продолжает только после выбора', async ({
+test('при сбое AI показывает одну кнопку «Продолжить без AI» и продолжает после выбора', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -131,16 +136,18 @@ test('при сбое AI предлагает решение и продолжа
   await page.getByText('Открыть по id загрузки').click();
   await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
-  await expect(page.getByText(/AI: 2/)).toBeVisible();
+  await expect(page.getByText(/Круг обращения к AI: 2/)).toBeVisible();
   await expect(page.getByText('Создание карточек: 2%')).toBeVisible();
   await expect(page.getByText('Создано карточек: 2 из 113')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить с ИИ' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Продолжить без AI' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile.png') });
   await page.getByRole('button', { name: 'Тёмная тема' }).click();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile-dark.png') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: testInfo.outputPath('ai-decision-desktop-dark.png') });
-  await page.getByRole('button', { name: 'Создать без AI' }).click();
-  await expect(page.getByText(/AI: 2/)).not.toBeVisible();
+  await page.getByRole('button', { name: 'Продолжить без AI' }).click();
+  await expect(page.getByText(/Круг обращения к AI: 2/)).not.toBeVisible();
   expect(receivedDecision).toBe('deterministic');
 });
 
@@ -167,4 +174,65 @@ test('неподдерживаемые файлы отмечаются сраз�
   await expect(page.getByText('Каталог или прайс-лист (1)')).toBeVisible();
   await expect(page.getByText('catalog.pdf')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
+});
+
+test('повтор того же файла не добавляет дубль и показывает предупреждение', async ({
+  page,
+}, testInfo) => {
+  const pdfBuffer = Buffer.from('%PDF-1.4\n%%EOF');
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles([{ name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer }]);
+  await expect(page.getByText('Каталог или прайс-лист (1)')).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'catalog.pdf', mimeType: 'application/pdf', buffer: pdfBuffer },
+    {
+      name: 'extra.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\nextra\n%%EOF'),
+    },
+  ]);
+
+  const status = page.getByRole('status');
+  await expect(status).toContainText('catalog.pdf');
+  await expect(status).toContainText('уже в списке');
+  await expect(page.getByText('Каталог или прайс-лист (2)')).toBeVisible();
+  await expect(page.getByText('extra.pdf')).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: testInfo.outputPath('upload-dedupe-desktop.png'), fullPage: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({
+    path: testInfo.outputPath('upload-dedupe-desktop-dark.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: testInfo.outputPath('upload-dedupe-mobile-dark.png'),
+    fullPage: true,
+  });
+});
+
+test('dropzone держит пропорцию 3:1.9 на разных вьюпортах и не обрезает содержимое', async ({
+  page,
+}) => {
+  const dropzone = page.locator('.mp-dropzone');
+  await expect(dropzone).toBeVisible();
+
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const info = await dropzone.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { ratio: r.width / r.height, overflow: el.scrollHeight - el.clientHeight };
+    });
+    // Пропорция 3:1.9 (ширина : высота) на любом вьюпорте, без искажений.
+    expect(info.ratio).toBeCloseTo(3 / 1.9, 1);
+    expect(info.overflow).toBeLessThanOrEqual(1);
+  }
 });

@@ -13,6 +13,46 @@ export const statusKeys = {
     en: 'Cancel processing',
     'zh-CN': '取消处理',
   },
+  pauseProcessing: {
+    ru: 'Пауза',
+    en: 'Pause',
+    'zh-CN': '暂停',
+  },
+  pauseProcessingHint: {
+    ru: 'Временно приостановить обработку. Потом можно продолжить с того же места.',
+    en: 'Temporarily pause processing. You can resume from the same place later.',
+    'zh-CN': '暂时暂停处理。之后可从同一位置继续。',
+  },
+  resumeProcessing: {
+    ru: 'Продолжить',
+    en: 'Resume',
+    'zh-CN': '继续',
+  },
+  stopProcessing: {
+    ru: 'Остановить',
+    en: 'Stop',
+    'zh-CN': '停止',
+  },
+  stopProcessingHint: {
+    ru: 'Прервать обработку и сохранить уже созданные карточки для проверки.',
+    en: 'Stop processing and keep already created cards for review.',
+    'zh-CN': '中断处理并保留已创建的商品卡以供核对。',
+  },
+  cancelProcessingHint: {
+    ru: 'Полностью отменить задачу. Уже созданные карточки не перейдут к проверке.',
+    en: 'Cancel the job entirely. Existing cards will not go to review.',
+    'zh-CN': '彻底取消任务。已创建的商品卡不会进入核对。',
+  },
+  wfPausedLabel: {
+    ru: 'На паузе',
+    en: 'Paused',
+    'zh-CN': '已暂停',
+  },
+  wfPausedDesc: {
+    ru: 'Обработка поставлена на паузу. Можно продолжить или остановить с сохранением готовых карточек.',
+    en: 'Processing is paused. You can resume or stop while keeping created cards.',
+    'zh-CN': '处理已暂停。您可以继续处理，或停止并保留已生成的商品卡。',
+  },
   aiDecisionTitle: {
     ru: 'AI временно недоступен',
     en: 'AI is temporarily unavailable',
@@ -24,14 +64,14 @@ export const statusKeys = {
     'zh-CN': 'AI 模型暂时不可用。',
   },
   aiDecisionDescription: {
-    ru: 'Циклов обращения к AI: {{rounds}}. Повторим автоматически. При желании можно создать оставшиеся карточки из данных каталога без AI.',
-    en: 'AI cycles: {{rounds}}. We will retry automatically. You can create the remaining cards from catalog data without AI.',
-    'zh-CN': 'AI 请求轮数：{{rounds}}。系统将自动重试。您也可以使用目录数据生成剩余商品卡。',
+    ru: 'Круг обращения к AI: {{rounds}}. Повтор запущен автоматически — можно не ждать и продолжить без AI.',
+    en: 'AI round: {{rounds}}. Retry is running automatically — you can continue without AI instead.',
+    'zh-CN': 'AI 请求轮次：{{rounds}}。正在自动重试，您也可以不使用 AI 继续生成商品卡。',
   },
   aiDecisionDeterministic: {
-    ru: 'Создать без AI',
-    en: 'Create without AI',
-    'zh-CN': '不使用 AI 生成',
+    ru: 'Продолжить без AI',
+    en: 'Continue without AI',
+    'zh-CN': '不使用 AI 继续',
   },
   processingHeading: {
     ru: 'Обработка файлов',
@@ -81,6 +121,13 @@ export const statusKeys = {
   overallProgress: { ru: 'Общий прогресс', en: 'Overall progress', 'zh-CN': '总体进度' },
   fileProgress: { ru: 'Обработка файлов', en: 'File processing', 'zh-CN': '文件处理' },
   matchingProducts: { ru: 'Сопоставление товаров', en: 'Matching products', 'zh-CN': '商品匹配' },
+  webEnrichment: { ru: 'Обогащение из сети', en: 'Web enrichment', 'zh-CN': '网络信息补充' },
+  matchingInProgress: { ru: 'Выполняется…', en: 'In progress…', 'zh-CN': '进行中…' },
+  matchingWaitingCards: {
+    ru: 'Объединяем совпадения и готовим товары к созданию карточек…',
+    en: 'Merging duplicate products and preparing cards…',
+    'zh-CN': '正在合并重复商品并准备生成商品卡…',
+  },
   incompleteSources: {
     ru: 'Часть файлов не удалось обработать. Карточки созданы по доступным данным; набор может быть неполным.',
     en: 'Some files could not be processed. Cards use available data and the set may be incomplete.',

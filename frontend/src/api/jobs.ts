@@ -59,11 +59,37 @@ export const createJob = (body: {
   expected_files?: number;
 }) => request<JobPayload>('/api/v1/jobs', { method: 'POST', body });
 
+const JOB_CONTROL_TIMEOUT_MS = 8_000;
+
+export const pauseJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/pause`, {
+    method: 'POST',
+    timeoutMs: JOB_CONTROL_TIMEOUT_MS,
+  });
+
+export const resumeJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/resume`, {
+    method: 'POST',
+    timeoutMs: JOB_CONTROL_TIMEOUT_MS,
+  });
+
+export const stopJob = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/stop`, {
+    method: 'POST',
+    timeoutMs: JOB_CONTROL_TIMEOUT_MS,
+  });
+
 export const cancelJob = (jobId: string) =>
-  request<JobPayload>(`/api/v1/jobs/${jobId}/cancel`, { method: 'POST' });
+  request<JobPayload>(`/api/v1/jobs/${jobId}/cancel`, {
+    method: 'POST',
+    timeoutMs: JOB_CONTROL_TIMEOUT_MS,
+  });
 
 export const skipFileRetries = (jobId: string) =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/skip-file-retries`, { method: 'POST' });
+
+export const confirmJobUploads = (jobId: string) =>
+  request<JobPayload>(`/api/v1/jobs/${jobId}/confirm-uploads`, { method: 'POST' });
 
 export const decideAIFallback = (jobId: string, decision: 'retry_ai' | 'deterministic') =>
   request<JobPayload>(`/api/v1/jobs/${jobId}/ai-decision`, {

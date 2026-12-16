@@ -7,20 +7,29 @@ from io import BytesIO
 from app.errors import AppError, ErrorCategory, UploadErrorCode
 from app.parsers.limits import ParserResourceLimits, ensure_size_within_limit
 from app.parsers.registry import ParsedBlock
+from app.parsers.xlsx_streaming import parse_xlsx_streaming
 from app.parsers.zip_guard import open_safe_zip
 
 
 class XlsxParser:
-    """Читает значения ячеек; формулы не исполняются, скрытые/merged помечаются в metadata."""
+    """Читает значения ячеек; формулы не исполняются, крупные книги читаются потоково."""
 
     supported_mime_types = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",)
 
-    def __init__(self, limits: ParserResourceLimits) -> None:
+    def __init__(self, limits: ParserResourceLimits, *, streaming_threshold_bytes: int = 5 * 1024 * 1024) -> None:
         self._limits = limits
+        self._streaming_threshold_bytes = max(1, streaming_threshold_bytes)
 
     def parse(self, content: bytes, *, mime_type: str, source_name: str) -> list[ParsedBlock]:
-        """Разбирает каждый лист; ошибка листа изолируется."""
+        """Разбирает каждый лист; при превышении порога размера переключается в потоковый режим."""
         ensure_size_within_limit(content, self._limits)
+        if len(content) >= self._streaming_threshold_bytes:
+            return parse_xlsx_streaming(
+                content,
+                limits=self._limits,
+                mime_type=mime_type,
+                source_name=source_name,
+            )
         archive = open_safe_zip(content, self._limits)
         archive.close()
 
@@ -180,12 +189,7 @@ def _build_merge_map(sheet: object) -> dict[str, str]:
 
 
 def _guess_sheet_role(sheet_name: str) -> str:
-    """Грубая эвристика роли листа для CatalogProfile / последующей сегментации."""
-    lowered = sheet_name.strip().lower()
-    price_tokens = ("price", "прайс", "цен", "prices", "price_list", "прайс-лист")
-    catalog_tokens = ("catalog", "каталог", "products", "товар", "sku", "items")
-    if any(token in lowered for token in price_tokens):
-        return "price_list"
-    if any(token in lowered for token in catalog_tokens):
-        return "catalog"
-    return "unknown"
+    """Роль листа для сегментации строк (каталог / прайс / варианты / компоненты)."""
+    from app.services.job_pipeline.sheet_roles import guess_sheet_role
+
+    return guess_sheet_role(sheet_name).value

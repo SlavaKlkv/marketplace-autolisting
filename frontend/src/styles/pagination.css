@@ -2,11 +2,11 @@
 .mp-pagination {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: calc(8px * var(--mantine-scale, 1));
   width: 100%;
   min-width: 0;
-  padding-top: 0.625rem;
-  margin-top: 0.25rem;
+  padding-top: calc(10px * var(--mantine-scale, 1));
+  margin-top: calc(4px * var(--mantine-scale, 1));
   border-top: 1px solid var(--line);
   color: var(--muted);
 }
@@ -16,30 +16,30 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.375rem 0.75rem;
+  gap: calc(6px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
   width: 100%;
 }
 
 .mp-pagination-per-page {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: calc(8px * var(--mantine-scale, 1));
   margin: 0;
-  font-size: 0.75rem;
+  font-size: calc(12px * var(--mantine-scale, 1));
   font-weight: 500;
   color: var(--muted);
 }
 
 .mp-pagination-per-page select {
   width: auto;
-  height: 1.875rem;
-  padding: 0 0.5rem;
-  border-radius: 0.5rem;
+  height: calc(30px * var(--mantine-scale, 1));
+  padding: 0 calc(8px * var(--mantine-scale, 1));
+  border-radius: calc(8px * var(--mantine-scale, 1));
   border: 1px solid var(--line);
   background-color: var(--panel-2);
   color: var(--text);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: calc(12px * var(--mantine-scale, 1));
   font-weight: 600;
   cursor: pointer;
 }
@@ -71,22 +71,22 @@
   align-items: center;
   justify-content: center;
   flex-wrap: nowrap;
-  gap: 0.375rem;
+  gap: calc(6px * var(--mantine-scale, 1));
   max-width: 100%;
 }
 
 .mp-pagination-page {
-  min-width: 2.25rem;
-  height: 2.25rem;
+  min-width: calc(34px * var(--mantine-scale, 1));
+  height: calc(34px * var(--mantine-scale, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   border: 1px solid var(--line);
-  border-radius: 0.625rem;
-  padding: 0 0.6875rem;
+  border-radius: calc(9px * var(--mantine-scale, 1));
+  padding: 0 calc(9px * var(--mantine-scale, 1));
   font-family: inherit;
-  font-size: 0.8125rem;
+  font-size: calc(12px * var(--mantine-scale, 1));
   line-height: 1;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -104,11 +104,11 @@
 
 .mp-pagination[data-size='xs'] .mp-pagination-page,
 .mp-pagination[data-size='xs'] .mp-pagination-jump-submit {
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0 0.5rem;
-  font-size: 0.75rem;
-  border-radius: 0.5rem;
+  min-width: calc(32px * var(--mantine-scale, 1));
+  height: calc(32px * var(--mantine-scale, 1));
+  padding: 0 calc(8px * var(--mantine-scale, 1));
+  font-size: calc(12px * var(--mantine-scale, 1));
+  border-radius: calc(8px * var(--mantine-scale, 1));
 }
 
 .mp-pagination[data-size='md'] .mp-pagination-page,
@@ -117,8 +117,8 @@
 .mp-pagination[data-size='lg'] .mp-pagination-jump-submit,
 .mp-pagination[data-size='xl'] .mp-pagination-page,
 .mp-pagination[data-size='xl'] .mp-pagination-jump-submit {
-  min-width: 2.375rem;
-  height: 2.375rem;
+  min-width: calc(34px * var(--mantine-scale, 1));
+  height: calc(34px * var(--mantine-scale, 1));
 }
 
 button.mp-pagination-page:hover:not(:disabled) {
@@ -134,8 +134,8 @@ button.mp-pagination-page:hover:not(:disabled) {
 }
 
 .mp-pagination-chevron {
-  width: 0.5rem;
-  height: 0.75rem;
+  width: calc(7px * var(--mantine-scale, 1));
+  height: calc(10px * var(--mantine-scale, 1));
   display: block;
   flex-shrink: 0;
   fill: none;
@@ -168,18 +168,19 @@ button.mp-pagination-page:hover:not(:disabled) {
 }
 
 .mp-pagination-ellipsis {
-  padding: 0 0.25rem;
+  padding: 0 calc(4px * var(--mantine-scale, 1));
   color: var(--muted);
   font-weight: 700;
 }
 
 .mp-pagination-jump-trigger {
-  height: 2.25rem;
-  min-width: 1.25rem;
+  height: calc(34px * var(--mantine-scale, 1));
+  min-width: calc(18px * var(--mantine-scale, 1));
   border: 0;
-  border-radius: 0.625rem;
+  border-radius: calc(9px * var(--mantine-scale, 1));
   background: transparent;
   font: inherit;
+  font-size: calc(12px * var(--mantine-scale, 1));
   font-weight: 700;
   cursor: pointer;
 }
@@ -197,7 +198,7 @@ button.mp-pagination-page:hover:not(:disabled) {
 .mp-pagination-jump-form {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: calc(4px * var(--mantine-scale, 1));
   margin: 0;
   max-width: 100%;
 }
@@ -205,23 +206,23 @@ button.mp-pagination-page:hover:not(:disabled) {
 .mp-pagination-page-input {
   min-width: 3ch;
   max-width: 8ch;
-  padding-inline: 0.25rem;
+  padding-inline: calc(4px * var(--mantine-scale, 1));
   cursor: text;
   appearance: textfield;
 }
 
 .mp-pagination-jump-submit {
-  min-width: 2.25rem;
-  height: 2.25rem;
+  min-width: calc(36px * var(--mantine-scale, 1));
+  height: calc(36px * var(--mantine-scale, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   border: 1px solid var(--accent);
-  border-radius: 0.625rem;
-  padding: 0 0.5rem;
+  border-radius: calc(9px * var(--mantine-scale, 1));
+  padding: 0 calc(8px * var(--mantine-scale, 1));
   font: inherit;
-  font-size: 0.875rem;
+  font-size: calc(13px * var(--mantine-scale, 1));
   font-weight: 700;
   background-color: var(--accent);
   color: var(--accent-fg);
@@ -236,8 +237,8 @@ button.mp-pagination-page:hover:not(:disabled) {
 }
 
 .mp-pagination-jump-check {
-  width: 0.75rem;
-  height: 0.625rem;
+  width: calc(12px * var(--mantine-scale, 1));
+  height: calc(10px * var(--mantine-scale, 1));
   display: block;
   flex-shrink: 0;
   fill: none;
@@ -250,27 +251,27 @@ button.mp-pagination-page:hover:not(:disabled) {
 /* Адаптация под узкие экраны Telegram Mini App */
 @media (max-width: 430px) {
   .mp-pagination-pages {
-    gap: 0.25rem;
+    gap: calc(4px * var(--mantine-scale, 1));
   }
 
   .mp-pagination-page,
   .mp-pagination[data-size='xs'] .mp-pagination-page,
   .mp-pagination-jump-submit,
   .mp-pagination[data-size='xs'] .mp-pagination-jump-submit {
-    min-width: 2.125rem;
-    height: 2.125rem;
-    padding: 0 0.4375rem;
+    min-width: calc(32px * var(--mantine-scale, 1));
+    height: calc(32px * var(--mantine-scale, 1));
+    padding: 0 calc(7px * var(--mantine-scale, 1));
   }
 
   .mp-pagination-page-input {
     /* 16px предотвращает автозум iOS WebView при фокусе на поле ввода */
-    font-size: 1rem;
-    padding-inline: 0.25rem;
+    font-size: calc(16px * var(--mantine-scale, 1));
+    padding-inline: calc(4px * var(--mantine-scale, 1));
   }
 }
 
 @media (pointer: coarse) {
   .mp-pagination-page-input {
-    font-size: 1rem;
+    font-size: calc(16px * var(--mantine-scale, 1));
   }
 }

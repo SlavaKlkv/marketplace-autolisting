@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../test-utils';
@@ -7,41 +7,21 @@ import { AdminJobDetailSection } from './AdminJobDetailSection';
 import { AdminJobsListSection } from './AdminJobsListSection';
 
 describe('Admin sections', () => {
-  it('AdminAuthSection передаёт токен и загружает jobs', () => {
-    const onTokenChange = vi.fn();
-    const onLoadJobs = vi.fn();
+  it('AdminAuthSection передаёт актора', () => {
+    const onActorChange = vi.fn();
 
-    renderWithProviders(
-      <AdminAuthSection
-        token=""
-        onTokenChange={onTokenChange}
-        busy={false}
-        onLoadJobs={onLoadJobs}
-      />,
-    );
+    renderWithProviders(<AdminAuthSection actor="" onActorChange={onActorChange} />);
 
-    expect(screen.getByPlaceholderText('Токен')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Токен доступа'), { target: { value: 'tok' } });
-    expect(onTokenChange).toHaveBeenCalledWith('tok');
-    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
-    expect(onLoadJobs).toHaveBeenCalledOnce();
-  });
-
-  it('AdminAuthSection в DEV показывает пояснение у плейсхолдера токена', () => {
-    renderWithProviders(
-      <AdminAuthSection
-        token=""
-        onTokenChange={vi.fn()}
-        busy={false}
-        onLoadJobs={vi.fn()}
-        environment="dev"
-      />,
-    );
-
-    expect(screen.getByPlaceholderText('Токен (в DEV можно оставить пустым)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Токен доступа')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Показать загрузки' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Оператор (опционально)'), {
+      target: { value: 'ops' },
+    });
+    expect(onActorChange).toHaveBeenCalledWith('ops');
   });
 
   it('AdminJobsListSection показывает empty, открывает по ID и из карточки списка, сворачивает inline-детали', () => {
+    const onLoadJobs = vi.fn();
     const onOpenJob = vi.fn();
     const onCloseJob = vi.fn();
     const onRestart = vi.fn();
@@ -53,12 +33,15 @@ describe('Admin sections', () => {
         evidence={[]}
         prices={[]}
         busy={false}
+        onLoadJobs={onLoadJobs}
         onOpenJob={onOpenJob}
         onCloseJob={onCloseJob}
         onRestart={onRestart}
       />,
     );
     expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
+    expect(onLoadJobs).toHaveBeenCalledOnce();
     const jobIdInput = screen.getByLabelText('ID загрузки') as HTMLInputElement;
     expect(jobIdInput).toBeInTheDocument();
     fireEvent.change(jobIdInput, { target: { value: 'job-1' } });
@@ -75,9 +58,16 @@ describe('Admin sections', () => {
       processing_outcome: 'COMPLETED',
       external_user_id: null,
       error_summary: 'Stage timed out',
-      created_at: null,
+      created_at: '2026-12-15T12:34:00Z',
       updated_at: null,
     };
+    const expectedCreatedLabel = new Intl.DateTimeFormat('ru', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(job9.created_at));
 
     rerender(
       <AdminJobsListSection
@@ -94,19 +84,25 @@ describe('Admin sections', () => {
     );
     expect(screen.getByText('Stage timed out')).toBeInTheDocument();
     expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
+    expect(screen.getByText(expectedCreatedLabel)).toBeInTheDocument();
     expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
     // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
     expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
-    // Нижняя половина карточки (бейджи / ошибка) не кликабельна
-    fireEvent.click(screen.getByText('Stage timed out'));
-    expect(onOpenJob).toHaveBeenCalledTimes(1);
-    // Двойной и тройной клик по ID в карточке не открывает детали (позволяет выделять текст)
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
-    expect(onOpenJob).toHaveBeenCalledTimes(1);
-    // Верхняя половина карточки (одиночный клик по ID загрузки) открывает детали
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
-    expect(onOpenJob).toHaveBeenCalledWith('job-9');
+    // Вся область карточки кликабельна, включая бейдж статуса и текст ошибки
+    fireEvent.click(screen.getByText('Готово к проверке'), { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledTimes(2);
+    expect(onOpenJob).toHaveBeenLastCalledWith('job-9');
+    fireEvent.click(screen.getByText('Stage timed out'), { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledTimes(3);
+    // Двойной и тройной клик по карточке не открывает детали (позволяет выделять текст)
+    const jobCardButton = screen.getByRole('button', { name: /job-9/ });
+    fireEvent.click(jobCardButton, { detail: 2 });
+    fireEvent.click(jobCardButton, { detail: 3 });
+    expect(onOpenJob).toHaveBeenCalledTimes(3);
+    // Одиночный клик по ID загрузки также открывает детали
+    fireEvent.click(jobCardButton, { detail: 1 });
+    expect(onOpenJob).toHaveBeenCalledTimes(4);
+    expect(onOpenJob).toHaveBeenLastCalledWith('job-9');
     expect(jobIdInput).toHaveValue('');
 
     rerender(
@@ -135,11 +131,15 @@ describe('Admin sections', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
     expect(onCloseJob).toHaveBeenCalledOnce();
     // Двойной и тройной клик при раскрытой карточке также не сворачивают её
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 2 });
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 3 });
+    const expandedCardButton = screen.getByRole('button', { name: /job-9/ });
+    fireEvent.click(expandedCardButton, { detail: 2 });
+    fireEvent.click(expandedCardButton, { detail: 3 });
     expect(onCloseJob).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'job-9' }), { detail: 1 });
+    expandedCardButton.focus();
+    expect(expandedCardButton).toHaveFocus();
+    fireEvent.click(expandedCardButton, { detail: 1 });
     expect(onCloseJob).toHaveBeenCalledTimes(2);
+    expect(expandedCardButton).not.toHaveFocus();
   });
 
   it('AdminJobsListSection пагинирует список загрузок по 10 элементов', () => {
@@ -254,13 +254,17 @@ describe('Admin sections', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
+    expect(onRestart).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Пайплайн/ }));
     expect(screen.getByText('parse')).toBeInTheDocument();
     expect(screen.getAllByText('FAILED').length).toBeGreaterThan(0);
     expect(screen.getByText('X: broken')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Данные/ }));
     expect(screen.getByText('12.5 USD')).toBeInTheDocument();
     expect(screen.getByText('Подтверждена')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
-    expect(onRestart).toHaveBeenCalledOnce();
   });
 
   it('AdminJobDetailSection скрывает кнопку «Повторить с ошибками», если нет актуальных FAILED-этапов', () => {
@@ -406,7 +410,8 @@ describe('Admin sections', () => {
       />,
     );
 
-    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(4);
+    fireEvent.click(screen.getByRole('tab', { name: /Пайплайн/ }));
+    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(2);
     expect(screen.getByText('stage-name-1')).toBeInTheDocument();
     expect(screen.queryByText('stage-name-11')).not.toBeInTheDocument();
     fireEvent.click(
@@ -422,6 +427,8 @@ describe('Admin sections', () => {
     );
     expect(screen.getByText('W11: issue-msg-11')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('tab', { name: /Данные/ }));
+    expect(screen.getAllByText(/^Показаны 1–/)).toHaveLength(2);
     expect(screen.getByText('field-1')).toBeInTheDocument();
     expect(screen.queryByText('field-13')).not.toBeInTheDocument();
     fireEvent.click(
@@ -436,5 +443,287 @@ describe('Admin sections', () => {
       within(screen.getByLabelText('Цены')).getByRole('button', { name: 'Страница 2' }),
     );
     expect(screen.getByText('111 RUB')).toBeInTheDocument();
+  });
+
+  it('AdminJobDetailSection показывает использованные модели ИИ, токены и цену для платных моделей', () => {
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-ai-1',
+            workflow_status: 'COMPLETED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { cards: 3 },
+          ai_usage_calls: 5,
+          ai_models: [
+            {
+              provider: 'openrouter',
+              model_id: 'openai/gpt-4o-mini',
+              calls: 3,
+              input_tokens: 1200,
+              output_tokens: 450,
+              is_paid: true,
+              cost_amount: '0.012500',
+              cost_estimated: false,
+              currency_code: 'USD',
+            },
+            {
+              provider: 'openrouter',
+              model_id: 'google/gemini-2.5-flash:free',
+              calls: 2,
+              input_tokens: 5000,
+              output_tokens: 1500,
+              is_paid: false,
+              cost_amount: null,
+              cost_estimated: false,
+              currency_code: 'USD',
+            },
+          ],
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Модели ИИ')).toBeInTheDocument();
+    expect(screen.getByText('openai/gpt-4o-mini')).toBeInTheDocument();
+    expect(screen.getByText('1200 / 450 ток.')).toBeInTheDocument();
+    expect(screen.getByText('$0.0125')).toBeInTheDocument();
+    expect(screen.getByText('google/gemini-2.5-flash:free')).toBeInTheDocument();
+    expect(screen.getByText('5000 / 1500 ток.')).toBeInTheDocument();
+  });
+
+  it('AdminJobsListSection копирует ID загрузки без открытия карточки', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const onOpenJob = vi.fn();
+
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[
+          {
+            id: '05bdfa31-c34a-4bd6-94e8-c33372ed2782',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+        ]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={onOpenJob}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const copyBtn = screen.getByRole('button', { name: 'Скопировать ID загрузки' });
+    fireEvent.click(copyBtn);
+
+    expect(writeText).toHaveBeenCalledWith('05bdfa31-c34a-4bd6-94e8-c33372ed2782');
+    expect(onOpenJob).not.toHaveBeenCalled();
+  });
+
+  it('AdminJobsListSection копирует ID через execCommand fallback, если navigator.clipboard недоступен или отклоняет запрос', async () => {
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    const { rerender } = renderWithProviders(
+      <AdminJobsListSection
+        jobs={[
+          {
+            id: '05bdfa31-c34a-4bd6-94e8-c33372ed2782',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+        ]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать ID загрузки' }));
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+
+    execCommand.mockClear();
+    const failingWriteText = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: failingWriteText },
+      configurable: true,
+    });
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[
+          {
+            id: '11111111-2222-3333-4444-555555555555',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+        ]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Скопировать ID загрузки|Скопировано/ }));
+    await waitFor(() => {
+      expect(failingWriteText).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555');
+      expect(execCommand).toHaveBeenCalledWith('copy');
+    });
+  });
+
+  it('AdminJobDetailSection не сжимает вкладки и бейджи счётчиков в горизонтальном списке', () => {
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-tabs-1',
+            workflow_status: 'REVIEW_REQUIRED',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: { documents: 1 },
+          ai_usage_calls: 2,
+          stages: [
+            {
+              id: 's1',
+              stage_name: 'parse',
+              status: 'COMPLETED',
+              attempt: 1,
+              source_document_id: null,
+              page_id: null,
+              error_code: null,
+              error_message: null,
+              cache_hit: false,
+            },
+          ],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const pipelineTab = screen.getByRole('tab', { name: /Пайплайн/ });
+    expect(pipelineTab).toHaveStyle({ flexShrink: '0' });
+    expect(within(pipelineTab).getByText('1')).toBeInTheDocument();
+  });
+
+  it('AdminJobDetailSection показывает индикаторы прокрутки вкладок при переполнении', () => {
+    renderWithProviders(
+      <AdminJobDetailSection
+        detail={{
+          job: {
+            id: 'job-tabs-scroll',
+            workflow_status: 'READY_FOR_REVIEW',
+            processing_outcome: 'COMPLETED',
+            external_user_id: null,
+            error_summary: null,
+            created_at: null,
+            updated_at: null,
+          },
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const tablist = screen.getByRole('tablist');
+    const scrollByMock = vi.fn();
+    Object.defineProperty(tablist, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(tablist, 'scrollWidth', { configurable: true, value: 460 });
+    Object.defineProperty(tablist, 'scrollLeft', {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+    Object.defineProperty(tablist, 'scrollBy', { configurable: true, value: scrollByMock });
+
+    fireEvent(window, new Event('resize'));
+
+    const rightBtn = screen.getByRole('button', { name: 'Прокрутить вкладки вправо' });
+    expect(rightBtn).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Прокрутить вкладки влево' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(rightBtn);
+    expect(scrollByMock).toHaveBeenCalledWith({ left: 195, behavior: 'smooth' });
+
+    Object.defineProperty(tablist, 'scrollLeft', {
+      configurable: true,
+      writable: true,
+      value: 160,
+    });
+    fireEvent.scroll(tablist);
+
+    expect(
+      screen.queryByRole('button', { name: 'Прокрутить вкладки вправо' }),
+    ).not.toBeInTheDocument();
+    const leftBtn = screen.getByRole('button', { name: 'Прокрутить вкладки влево' });
+    expect(leftBtn).toBeInTheDocument();
+
+    fireEvent.click(leftBtn);
+    expect(scrollByMock).toHaveBeenCalledWith({ left: -195, behavior: 'smooth' });
   });
 });

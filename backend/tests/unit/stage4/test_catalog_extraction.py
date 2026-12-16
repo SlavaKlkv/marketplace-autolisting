@@ -37,7 +37,8 @@ def test_csv_blocks_to_evidence() -> None:
     assert by_field[("currency", "руб.")].normalized_candidate == "RUB"
     assert by_field[("title", "Стул  офисный")].normalized_candidate == "Стул офисный"
     assert result.evidence_locators[str(gtin.id)] == "catalog.csv:row=1:col=2"
-    # «Цвет» не входит в известные поля → не evidence; невалидные значения → issues
+    # «Цвет» → каноническое color; невалидные значения → issues
+    assert by_field[("color", "чёрный")].normalized_candidate == "чёрный"
     assert not any(e.target_field == "Цвет" for e in result.evidence)
     invalid = {(i["field"], i["raw"]) for i in result.issues if i["type"] == "INVALID_VALUE"}
     assert invalid == {("gtin", "123"), ("price", "abc"), ("currency", "???")}
@@ -52,9 +53,9 @@ def test_extract_rows_keeps_unknown_columns_for_structuring() -> None:
         "gtin": GTIN,
         "price": "1 200,50",
         "currency": "руб.",
-        "Цвет": "чёрный",
+        "color": "чёрный",
     }
-    assert extraction.locators[0]["Цвет"] == "catalog.csv:row=1:col=5"
+    assert extraction.locators[0]["color"] == "catalog.csv:row=1:col=5"
     assert len(extraction.rows) == 2
 
 
@@ -157,7 +158,13 @@ def test_text_blocks_extract_labelled_values() -> None:
     )
     result = CatalogExtractionAgent().run(JOB, [block])
     got = {(e.target_field, e.normalized_candidate) for e in result.evidence}
-    assert got == {("source_product_code", "AB-1"), ("gtin", GTIN), ("price", "1990")}
+    # «Примечание» → каноническое description
+    assert got == {
+        ("source_product_code", "AB-1"),
+        ("gtin", GTIN),
+        ("price", "1990"),
+        ("description", "не поле"),
+    }
     assert all(loc == "t.txt:chars:0-80" for loc in result.evidence_locators.values())
 
 
@@ -215,14 +222,58 @@ def test_docx_key_value_sheet_becomes_one_product() -> None:
         {
             "model_code": "SYN-FMT-001",
             "title": "Bathroom vanity cabinet",
-            "Dimensions": "800 x 450 x 500 mm",
-            "Material": "MDF",
-            "Color": "Matte grey",
+            "dimensions": "800 x 450 x 500 mm",
+            "material": "MDF",
+            "color": "Matte grey",
             "price": "240.00",
             "currency": "USD",
         }
     ]
     assert extraction.locators[0]["title"].endswith(":row=2:col=1")
+
+
+def _xlsx_cell(sheet: str, row: int, col_letter: str, text: str) -> dict[str, object]:
+    """Ячейка как у XlsxParser: без is_header_row, только coordinate."""
+    return {
+        "block_family": "table",
+        "block_type": "cell",
+        "source_locator": f"характеристики.xlsx:sheet={sheet}:cell={col_letter}{row}",
+        "raw_content": text,
+        "metadata": {
+            "sheet": sheet,
+            "coordinate": f"{col_letter}{row}",
+            "extraction_route": "DETERMINISTIC",
+        },
+    }
+
+
+def test_xlsx_pole_znachenie_sheet_pivots_without_header_metadata() -> None:
+    """XLSX «Поле|Значение»: без is_header_row не брать «Название|товар» как шапку."""
+    rows = [
+        (1, "Поле", "Значение"),
+        (2, "Название", "Oppo K1"),
+        (3, "Артикул", "SMA-OPP-OPP-127"),
+        (4, "Бренд", "Oppo"),
+        (5, "Цена", "299.99 USD"),
+        (6, "Цвет", "нет в источнике"),
+        (7, "Гарантия", "1 month warranty"),
+    ]
+    blocks = [
+        cell
+        for row_no, left, right in rows
+        for cell in (_xlsx_cell("Список", row_no, "A", left), _xlsx_cell("Список", row_no, "B", right))
+    ]
+    extraction, issues = CatalogExtractionAgent().extract_rows(blocks)
+    assert issues == []
+    assert len(extraction.rows) == 1
+    row = extraction.rows[0]
+    assert row["title"] == "Oppo K1"
+    assert row["source_product_code"] == "SMA-OPP-OPP-127"
+    assert row["brand"] == "Oppo"
+    assert row["price"] == "299.99"
+    assert row["currency"] == "USD"
+    assert row["color"] == "нет в источнике"
+    assert row.get("Гарантия") == "1 month warranty"
 
 
 def test_labeled_slide_and_text_become_product_rows() -> None:
@@ -249,7 +300,7 @@ def test_labeled_slide_and_text_become_product_rows() -> None:
     assert rows[1]["model_code"] == "TXT-A"
     assert rows[1]["price"] == "12.50"
     assert rows[1]["currency"] == "EUR"
-    assert rows[1]["Note"] == "ignore this"
+    assert rows[1]["description"] == "ignore this"
 
 
 def test_model_code_is_normalized() -> None:
