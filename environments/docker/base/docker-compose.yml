@@ -219,6 +219,13 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    # Воркер не поднимает HTTP-порт, поэтому проверяем, что процесс диспетчера жив.
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c "import pathlib,os,sys; n=sys.argv[1]; x=sys.argv[2] if len(sys.argv)>2 else ''''; skip={str(os.getpid()), str(os.getppid())}; cs=[p.read_text(errors=''ignore'') for p in pathlib.Path(''/proc'').glob(''[0-9]*/cmdline'') if p.parent.name not in skip]; sys.exit(0 if any(n in c and (not x or x in c) for c in cs) else 1)" app.workers.outbox_dispatcher']
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     stop_grace_period: 15s
 
   worker-catalog:
@@ -247,6 +254,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Воркер не поднимает HTTP-порт: проверяем, что процесс celery worker жив.
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c "import pathlib,os,sys; n=sys.argv[1]; x=sys.argv[2] if len(sys.argv)>2 else ''''; skip={str(os.getpid()), str(os.getppid())}; cs=[p.read_text(errors=''ignore'') for p in pathlib.Path(''/proc'').glob(''[0-9]*/cmdline'') if p.parent.name not in skip]; sys.exit(0 if any(n in c and (not x or x in c) for c in cs) else 1)" celery catalog_processing']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     stop_grace_period: 30s
 
   worker-model-io:
@@ -274,6 +288,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c "import pathlib,os,sys; n=sys.argv[1]; x=sys.argv[2] if len(sys.argv)>2 else ''''; skip={str(os.getpid()), str(os.getppid())}; cs=[p.read_text(errors=''ignore'') for p in pathlib.Path(''/proc'').glob(''[0-9]*/cmdline'') if p.parent.name not in skip]; sys.exit(0 if any(n in c and (not x or x in c) for c in cs) else 1)" celery model_io']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     stop_grace_period: 30s
 
   celery-beat:
@@ -296,6 +316,12 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c "import pathlib,os,sys; n=sys.argv[1]; x=sys.argv[2] if len(sys.argv)>2 else ''''; skip={str(os.getpid()), str(os.getppid())}; cs=[p.read_text(errors=''ignore'') for p in pathlib.Path(''/proc'').glob(''[0-9]*/cmdline'') if p.parent.name not in skip]; sys.exit(0 if any(n in c and (not x or x in c) for c in cs) else 1)" celery beat']
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     stop_grace_period: 15s
 
   telegram-bot:
@@ -307,6 +333,12 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c "import pathlib,os,sys; n=sys.argv[1]; x=sys.argv[2] if len(sys.argv)>2 else ''''; skip={str(os.getpid()), str(os.getppid())}; cs=[p.read_text(errors=''ignore'') for p in pathlib.Path(''/proc'').glob(''[0-9]*/cmdline'') if p.parent.name not in skip]; sys.exit(0 if any(n in c and (not x or x in c) for c in cs) else 1)" app.channels.telegram_bot']
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     stop_grace_period: 15s
 
   frontend:
