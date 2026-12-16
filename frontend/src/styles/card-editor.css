@@ -1,4 +1,4 @@
-/* Пропорция карточки товара на маркетплейсах — 3:4 (ширина : высота). */
+/* Пустая dropzone — пропорция карточки 3:4; с фото зона следует за фото без обрезки. */
 .mp-photo-zone {
   position: relative;
   display: flex;
@@ -27,6 +27,8 @@
   border-color: var(--line);
   padding: 0;
   cursor: zoom-in;
+  /* Высота следует за фото: без пустых полей и без обрезки. */
+  aspect-ratio: auto;
 }
 
 .mp-photo-zone:hover,
@@ -45,10 +47,10 @@
   opacity: 0.72;
 }
 
-/* Превью вписывается в зону 3:4 целиком, без обрезки по краям; фон зоны — подложка. */
+/* Превью вписывается в ширину колонки целиком, без обрезки; высота — по фото. */
 .mp-photo-preview {
   width: 100%;
-  height: 100%;
+  height: auto;
   max-width: 100%;
   object-fit: contain;
   display: block;
