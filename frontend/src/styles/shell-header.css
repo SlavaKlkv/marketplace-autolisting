@@ -57,6 +57,16 @@
   min-width: 0;
 }
 
+/* В Telegram заголовок и подпись дублируют нативную шапку Mini App — оставляем только логотип */
+:root[data-tg-webapp='true'] .mp-shell-brand-text {
+  display: none;
+}
+
+:root[data-tg-webapp='true'] .mp-shell-brand {
+  gap: 0;
+  min-height: var(--mp-shell-util-h);
+}
+
 .mp-shell-utils {
   grid-area: utils;
   display: flex;

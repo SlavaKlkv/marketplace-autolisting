@@ -115,4 +115,18 @@ describe('App shell', () => {
     await waitFor(() => expect(screen.getByText('Загрузите каталог или прайс-лист')).toBeVisible());
     expect(screen.queryByText('Мониторинг обработок')).not.toBeInTheDocument();
   });
+
+  it('в Telegram-окружении оставляет у ссылки-бренда доступное имя при скрытом тексте', async () => {
+    document.documentElement.setAttribute('data-tg-webapp', 'true');
+    try {
+      const { render } = await import('@testing-library/react');
+      render(<App />);
+
+      const brandLink = screen.getByRole('link', { name: 'MP AutoListing' });
+      expect(brandLink).toHaveAttribute('aria-label', 'MP AutoListing');
+      expect(brandLink.querySelector('.mp-shell-brand-text')).not.toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-tg-webapp');
+    }
+  });
 });
