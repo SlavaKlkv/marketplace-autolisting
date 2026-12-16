@@ -176,6 +176,7 @@ function ShellContent() {
           <a
             href="/"
             className="mp-shell-brand"
+            aria-label={t('appTitle')}
             onClick={(event) => {
               event.preventDefault();
               handleGoHome();

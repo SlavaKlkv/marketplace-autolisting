@@ -90,6 +90,16 @@ export function getTelegramContext(): TelegramWebAppContext {
     };
   }
 
+  // SDK telegram-web-app.js загружается и в обычном браузере: объект WebApp есть всегда,
+  // а настоящий Telegram распознаётся по непустому initData.
+  if (!webApp.initData) {
+    return {
+      isTelegramEnvironment: false,
+      initData: '',
+      languageCode: null,
+    };
+  }
+
   webApp.ready?.();
   webApp.expand?.();
 
