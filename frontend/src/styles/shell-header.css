@@ -294,22 +294,6 @@
   border-radius: 7px;
 }
 
-/*
-  Mantine FloatingIndicator рассчитывает координаты в физических CSS-пикселях.
-  С CSS zoom html (1.35) инлайн-размеры индикатора умножаются ещё раз, поэтому
-  в шапке скрываем его и выделяем активный сегмент заливкой, чтобы он совпадал
-  с контролом один-в-один.
-*/
-.mp-shell-role .mantine-FloatingIndicator-root {
-  display: none;
-}
-
-.mp-shell-role .mantine-SegmentedControl-control[data-active='true'] {
-  border-radius: 7px;
-  background-color: var(--panel);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-}
-
 .mp-shell-role .mantine-SegmentedControl-label {
   height: 100%;
   font-size: calc(14px * var(--mantine-scale, 1));
