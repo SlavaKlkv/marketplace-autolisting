@@ -164,6 +164,12 @@ def test_ingest_text_as_document(session: Session, monkeypatch: pytest.MonkeyPat
 
             return ScanStatus.CLEAN
 
+        def scan_bytes_detailed(self, _payload: bytes) -> object:
+            from app.schemas.enums import ScanStatus
+            from app.services.clamav import ScanResult
+
+            return ScanResult(ScanStatus.CLEAN)
+
     monkeypatch.setattr("app.channels.chat_ingest.S3StorageService", FakeStorage)
     monkeypatch.setattr("app.services.upload_finalize.S3StorageService", FakeStorage)
     monkeypatch.setattr("app.services.upload_finalize.ClamAVScanner", FakeScanner)

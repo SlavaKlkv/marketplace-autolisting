@@ -147,11 +147,12 @@ async def upload_card_media(
             retryable=False,
         ) from exc
 
-    scan_status = scanner.scan_bytes(content)
+    scan_result = scanner.scan_bytes_detailed(content)
+    scan_status = scan_result.status
     if scan_status != ScanStatus.CLEAN:
         raise AppError(
             code=scan_status.value,
-            message=rejection_message_for_scan(scan_status),
+            message=rejection_message_for_scan(scan_status, scan_result.limit_reason),
             category=ErrorCategory.UPLOAD_VALIDATION,
             http_status=422,
             retryable=False,

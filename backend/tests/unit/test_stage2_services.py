@@ -45,6 +45,30 @@ def test_clamav_scan_limit_exceeded() -> None:
     assert scanner.scan_bytes(b"x" * (2 * 1024 * 1024)) == ScanStatus.SCAN_LIMIT_EXCEEDED
 
 
+def test_clamav_parse_limit_reason_specific_messages() -> None:
+    """Причина из Heuristics.Limits.Exceeded.* даёт конкретное сообщение, а не общее."""
+    from app.services.clamav import rejection_message_for_scan
+
+    result = ClamAVScanner._parse_response_detailed(b"stream: Heuristics.Limits.Exceeded.MaxFiles FOUND\0")
+    assert result.status == ScanStatus.SCAN_LIMIT_EXCEEDED
+    assert result.limit_reason == "MaxFiles"
+    msg = rejection_message_for_scan(result.status, result.limit_reason)
+    assert "объект" in msg and "изображен" in msg
+
+    scan_size = ClamAVScanner._parse_response_detailed(b"stream: Heuristics.Limits.Exceeded.MaxScanSize FOUND\0")
+    assert scan_size.limit_reason == "MaxScanSize"
+
+    time_limit = ClamAVScanner._parse_response_detailed(b"stream: Heuristics.Limits.Exceeded.MaxScanTime FOUND\0")
+    assert time_limit.limit_reason == "MaxScanTime"
+
+    generic = ClamAVScanner._parse_response_detailed(b"stream: Heuristics.Limits.Exceeded FOUND\0")
+    assert generic.limit_reason is None
+    assert "превышен лимит" in rejection_message_for_scan(generic.status, generic.limit_reason)
+
+    stream_size = ClamAVScanner._parse_response_detailed(b"INSTREAM SIZE LIMIT EXCEEDED\0")
+    assert stream_size.limit_reason == "MaxFileSize"
+
+
 def test_ai_budget_blocks_when_exceeded(monkeypatch: pytest.MonkeyPatch) -> None:
     """Исчерпание бюджета блокирует резервирование до вызова модели."""
     job_id = uuid4()

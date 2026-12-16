@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ProcessingJob, SourceDocument
 from app.schemas.enums import ScanStatus
+from app.services.clamav import ScanResult
 from app.services.s3 import StoredObjectInfo, UploadSessionInfo
 from tests.unit.stage5.conftest import override_settings
 
@@ -45,7 +46,7 @@ def storage_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
         )
     )
     get_bytes = MagicMock(return_value=b"%PDF-1.4")
-    scan = MagicMock(return_value=ScanStatus.CLEAN)
+    scan = MagicMock(return_value=ScanResult(ScanStatus.CLEAN))
 
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.create_upload_session", create_session)
     monkeypatch.setattr("app.api.v1.uploads.S3StorageService.presign_multipart_part", presign_part)
@@ -53,7 +54,7 @@ def storage_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
     # complete → finalize_quarantine_object
     monkeypatch.setattr("app.services.upload_finalize.S3StorageService.validate_quarantine_object", validate)
     monkeypatch.setattr("app.services.upload_finalize.S3StorageService.get_object_bytes", get_bytes)
-    monkeypatch.setattr("app.services.upload_finalize.ClamAVScanner.scan_bytes", scan)
+    monkeypatch.setattr("app.services.upload_finalize.ClamAVScanner.scan_bytes_detailed", scan)
 
     return {
         "create_session": create_session,
@@ -261,7 +262,7 @@ def test_complete_upload_rejects_non_clean_scan(
     message_fragment: str,
 ) -> None:
     """Non-CLEAN скан → 422, код статуса и различимое сообщение без verified VersionId."""
-    storage_mocks["scan"].return_value = scan_status
+    storage_mocks["scan"].return_value = ScanResult(scan_status)
     response = client.post(
         "/api/v1/uploads/complete",
         json={

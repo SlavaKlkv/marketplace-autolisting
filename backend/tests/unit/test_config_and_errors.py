@@ -16,7 +16,7 @@ def test_settings_defaults_and_cors_list() -> None:
     assert settings.max_files_per_task == 20
     assert settings.max_pdf_pages == 500
     assert settings.multipart_threshold_mib == 20
-    assert settings.clamav_timeout_seconds == 300
+    assert settings.clamav_timeout_seconds == 600
     assert settings.external_search_enabled is True
     assert settings.ai_attribute_generation_enabled is False
     assert settings.cors_origin_list == ["http://localhost:5173", "http://127.0.0.1:5173"]

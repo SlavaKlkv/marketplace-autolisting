@@ -131,9 +131,9 @@ lint-host-frontend: ## Линт/типы frontend на хосте (eslint, prett
 
 lint-host: lint-host-backend lint-host-frontend ## Быстрый линт на хосте (параллельный путь к make lint)
 
-clamav-smoke: ## Проверить сборку и конфигурацию clamd.conf (AlertExceedsMax, StreamMaxLength) в образе ClamAV
+clamav-smoke: ## Проверить сборку и конфигурацию clamd.conf (AlertExceedsMax, StreamMaxLength, MaxFiles) в образе ClamAV
 	$(COMPOSE_TEST) --profile clamav build clamav
-	$(COMPOSE_TEST) --profile clamav run --rm --entrypoint clamconf clamav -n | grep -E "AlertExceedsMax|StreamMaxLength|MaxFileSize|MaxScanSize"
+	$(COMPOSE_TEST) --profile clamav run --rm --entrypoint clamconf clamav -n | grep -E "AlertExceedsMax|StreamMaxLength|MaxFileSize|MaxScanSize|MaxFiles"
 	$(COMPOSE_TEST) --profile clamav down -v --remove-orphans
 
 check: test ## Алиас: полный прогон TEST-окружения

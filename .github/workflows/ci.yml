@@ -63,7 +63,7 @@ jobs:
       - run: make compose-config
 
   clamav:
-    name: clamav smoke (AlertExceedsMax, StreamMaxLength)
+    name: clamav smoke (AlertExceedsMax, StreamMaxLength, MaxFiles)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
