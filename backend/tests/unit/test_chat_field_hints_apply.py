@@ -121,6 +121,14 @@ def test_apply_hints_description_and_title(session: Session) -> None:
     fields = (latest.payload or {}).get("fields") or {}
     assert fields.get("title") == "Новое название"
     assert fields.get("description") == "Новое описание для витрины"
+    # Правка из чата попадает в видимую строку локали, которую показывает UI.
+    from app.services.card_versioning.queries import list_locales
+
+    locales = list_locales(session, latest)
+    assert locales, "у карточки должна быть строка локали"
+    original = next((row for row in locales if row.is_original), locales[0])
+    assert original.title == "Новое название"
+    assert original.description == "Новое описание для витрины"
 
 
 def test_session_clarification_and_pending_hints() -> None:

@@ -507,6 +507,26 @@ def edit_card(
             category_changed=category is not None,
         )
 
+    if not locales and (field_edits or locale_edits):
+        # У карточки нет строк локалей — строим видимую строку из актуального payload,
+        # иначе правка из чата/Mini App не попадёт в то, что показывает UI.
+        from app.services.content_profile import default_content_profile
+        from app.services.localization import build_locales
+
+        try:
+            built = build_locales(payload, profile=default_content_profile())
+        except Exception:  # noqa: BLE001 - сборка локалей не должна ломать правку
+            built = []
+        locales = list(built)
+        # build_locales читает payload.fields до применения правки, поэтому
+        # переносим изменённые тексты в исходную строку локали вручную.
+        original_row = next((item for item in locales if item.get("is_original")), None)
+        if original_row is not None and fields:
+            for key in ("title", "description"):
+                if key in fields:
+                    original_row[key] = fields[key]
+            original_row.setdefault("fields", {})["user_edited"] = True
+
     if card_fingerprint(payload, locales) == current.fingerprint:
         return VersionResult(current, created=False)
     new = spawn_version(

@@ -29,7 +29,7 @@ from app.marketplace.woocommerce.adapter import build_woocommerce_adapter
 from app.models import ExportArtifact, ProcessingJob, ProductCard
 from app.schemas.enums import ApprovalStatus, ClarificationStatus
 from app.services import card_versioning as versioning
-from app.services.card_versioning.queries import current_locales
+from app.services.card_versioning.queries import current_locales, list_locales, locale_to_dict
 from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS
 from app.services.card_versioning.versions import spawn_version
 from app.services.clarification import list_clarifications
@@ -146,10 +146,22 @@ def _apply_hints_to_card(session: Session, card_id: UUID, hints: ChatFieldHints)
     if hints.description:
         field_edits["description"] = hints.description
     if field_edits:
+        # Правки из чата должны попадать и в видимую строку локали: Mini App
+        # показывает `product_card_locales`, а не только payload.fields.
+        current = versioning.get_latest_card(session, card_id)
+        locales = [locale_to_dict(row) for row in list_locales(session, current)]
+        locale_edits: dict[str, dict[str, Any]] = {}
+        for item in locales:
+            if item.get("is_original"):
+                locale_edits[item["locale"]] = dict(field_edits)
+                break
+        if not locale_edits and locales:
+            locale_edits[locales[0]["locale"]] = dict(field_edits)
         versioning.edit_card(
             session,
             card_id,
             field_edits=field_edits,
+            locale_edits=locale_edits,
             change_source="CHAT_FIELD_HINTS",
         )
         changed = True

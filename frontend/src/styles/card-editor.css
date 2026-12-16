@@ -934,7 +934,16 @@
 /* В полноэкранном Telegram верх занят плавающими кнопками «Закрыть/⌄/⋯», а снизу —
    системный индикатор: плавающие баннер статуса и панель сохранения уводим за их пределы. */
 :root[data-tg-fullscreen='true'] .mp-status-banner[data-floating='true'] {
-  top: calc(var(--mp-tg-top-inset, 0px) + 16px);
+  /* Уведомление не должно вылезать над шапкой/кнопками Telegram: прижимаем его
+     к нижней границе шапки, а не к верху окна. */
+  top: calc(var(--mp-tg-top-inset, 0px) + var(--mp-tg-header-h, 0px) + 12px);
+}
+
+/* В обычном (не fullscreen) Telegram шапка sticky с верхним инсетом = 0,
+   поэтому баннер ставим сразу под её реальной высотой. */
+:root[data-tg-webapp='true']:not([data-tg-fullscreen='true'])
+  .mp-status-banner[data-floating='true'] {
+  top: calc(var(--mp-tg-header-h, 0px) + 12px);
 }
 
 :root[data-tg-fullscreen='true'] .mp-save-bar[data-mode='floating'],

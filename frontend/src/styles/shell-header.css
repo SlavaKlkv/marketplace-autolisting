@@ -40,7 +40,27 @@
    (список карточек, карточка товара — на них нет чипов этапов, которые были видны на
    главной). Шапка «прилипает» ровно под плавающими кнопками Telegram. */
 :root[data-tg-fullscreen='true'] .mp-shell-header {
+  /* Шапка «прилипает» сразу под плавающими кнопками Telegram: верхний инсет
+     (safe-area + content-safe-area) уже отдан контейнеру, поэтому sticky-offset
+     равен ему, а не нулю — иначе при прокрутке шапка уезжает под кнопки. */
+  top: var(--mp-tg-top-inset, 0px);
   padding-top: 8px;
+}
+
+/* Верхняя зона Telegram (статус-бар + плавающие кнопки «Закрыть/⌄/⋯») —
+   непроницаемый щит: лежит поверх прокручиваемого контента, поэтому клики и
+   свайпы по полосе кнопок не попадают в элементы под ней. Шапка остаётся
+   интерактивной: щит заканчивается на её верхней границе. */
+:root[data-tg-fullscreen='true'] .mp-tg-top-guard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--mp-tg-top-inset, 0px);
+  z-index: 90;
+  pointer-events: auto;
+  touch-action: none;
+  background: transparent;
 }
 
 .mp-shell-brand {

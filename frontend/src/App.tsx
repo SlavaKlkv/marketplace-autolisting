@@ -14,7 +14,7 @@ import {
   type VariantColorsResolver,
 } from '@mantine/core';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
@@ -132,6 +132,7 @@ function ShellContent() {
     jobId: string;
     seq: number;
   } | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -181,10 +182,32 @@ function ShellContent() {
     void i18n.changeLanguage(value);
   };
 
+  useEffect(() => {
+    // В fullscreen шапка встаёт на строку плавающих кнопок Telegram: выставляем
+    // её реальную высоту в CSS-переменную, чтобы баннеры/линзы не прятались под неё.
+    const header = headerRef.current;
+    if (!header) {
+      return undefined;
+    }
+    const syncHeaderHeight = () => {
+      const height = Math.round(header.getBoundingClientRect().height);
+      document.documentElement.style.setProperty('--mp-tg-header-h', `${height}px`);
+    };
+    syncHeaderHeight();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', syncHeaderHeight);
+      return () => window.removeEventListener('resize', syncHeaderHeight);
+    }
+    const observer = new ResizeObserver(syncHeaderHeight);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <Container className="mp-shell-container" size="lg" pb="md">
+      <div className="mp-tg-top-guard" aria-hidden="true" />
       <Stack gap="md">
-        <header className="mp-shell-header">
+        <header className="mp-shell-header" ref={headerRef}>
           <a
             href="/"
             className="mp-shell-brand"
