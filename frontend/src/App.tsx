@@ -23,6 +23,7 @@ import { AiAccessControl } from './components/AiAccessControl';
 import { BrandLogo } from './components/BrandLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AdminWorkspaceProvider } from './hooks/useAdminWorkspace';
+import { useEscapeBlur } from './hooks/useEscapeBlur';
 import { JobWorkspaceProvider, writeMiniAppDeepLinkJob } from './hooks/useJobWorkspace';
 
 const MiniAppPage = lazy(async () => {
@@ -122,6 +123,7 @@ function resolveRouteFromPath(pathname: string): AppRoute {
 
 function ShellContent() {
   const { t, i18n } = useTranslation();
+  useEscapeBlur();
   const [route, setRoute] = useState<AppRoute>(() =>
     resolveRouteFromPath(window.location.pathname),
   );
