@@ -22,8 +22,10 @@ from app.providers.vlm import iter_pdf_pages_jpeg
 from app.services.clarification import create_clarification
 from app.services.job_pipeline.image_segmentation import (
     crop_image_region,
+    crop_is_card_ready,
     looks_like_text_crop,
     match_region_to_products,
+    pad_to_card_aspect,
     trim_text_margins,
 )
 from app.services.job_pipeline.media_gallery import suppress_pipeline_archive_media
@@ -197,13 +199,22 @@ def _store_segmented_region(
     if cropped is None:
         return None
     # Коллаж: VLM может захватить поля/подписи рядом с фото — ужимаем до фото.
-    trimmed = trim_text_margins(cropped)
-    if trimmed is not None:
-        cropped = trimmed
+    # На студийном (однотонном) фоне поля — часть композиции карточки 3:4:
+    # обрезав их плотно по товару, получаем «определённый» фон с торцами
+    # по краю, поэтому такой кроп не ужимаем.
+    if not crop_is_card_ready(cropped):
+        trimmed = trim_text_margins(cropped)
+        if trimmed is not None:
+            cropped = trimmed
     # VLM иногда кадрирует текстовую колонку/коллаж вместо фото — такой кроп
     # нельзя ставить в галерею, даже если промпт просил отделить текст.
     if looks_like_text_crop(cropped):
         return None
+    # Карточка показывает фото в портрете 3:4: кроп на однотонном фоне
+    # доводим до 3:4, чтобы товар не упирался в края зоны.
+    padded = pad_to_card_aspect(cropped)
+    if padded is not None:
+        cropped = padded
     try:
         fmt, image_mime = sniff_format(cropped, None)
         meta = extract_image_metadata(cropped)

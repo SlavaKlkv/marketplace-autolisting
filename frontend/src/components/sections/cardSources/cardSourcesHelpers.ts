@@ -17,10 +17,17 @@ export interface StructuredTableRow {
   cells: string[];
 }
 
+export interface StructuredBlock {
+  kind: 'paragraph' | 'image';
+  text?: string;
+  image_index?: number | null;
+}
+
 export interface StructuredSection {
   title: string | null;
   paragraphs: string[];
   tables: string[][][];
+  blocks?: StructuredBlock[];
 }
 
 export interface StructuredPreviewData {
@@ -38,6 +45,8 @@ export interface StructuredPreviewData {
   lines: string[];
   total_lines: number;
   sections: StructuredSection[];
+  /** Абсолютные URL картинок документа по `image_index` из `blocks`. */
+  images?: string[];
   truncated: boolean;
 }
 

@@ -10,9 +10,49 @@ import {
   Table,
   Text,
 } from '@mantine/core';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { PreviewTarget, StructuredPreviewData } from './cardSourcesHelpers';
+import type {
+  PreviewTarget,
+  StructuredBlock,
+  StructuredPreviewData,
+  StructuredSection,
+} from './cardSourcesHelpers';
+
+function SourceImage({ src, alt, errorLabel }: { src: string; alt: string; errorLabel: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <Text size="xs" c="dimmed" style={{ padding: '6px 0' }}>
+        {errorLabel}
+      </Text>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      style={{
+        display: 'block',
+        maxWidth: '100%',
+        maxHeight: '50vh',
+        margin: '4px auto',
+        objectFit: 'contain',
+        borderRadius: 8,
+      }}
+    />
+  );
+}
+
+function sectionBlocks(section: StructuredSection): StructuredBlock[] {
+  if (section.blocks && section.blocks.length > 0) {
+    return section.blocks;
+  }
+  return section.paragraphs.map((text) => ({ kind: 'paragraph' as const, text }));
+}
 
 interface CardSourcePreviewModalProps {
   preview: PreviewTarget | null;
@@ -207,11 +247,33 @@ export function CardSourcePreviewModal({
                         {section.title}
                       </Text>
                     ) : null}
-                    {section.paragraphs.map((p, pIdx) => (
-                      <Text key={pIdx} size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                        {p}
-                      </Text>
-                    ))}
+                    {sectionBlocks(section).map((block, blockIdx) => {
+                      if (block.kind !== 'image') {
+                        return (
+                          <Text key={`p-${blockIdx}`} size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+                            {block.text}
+                          </Text>
+                        );
+                      }
+                      const imageUrl =
+                        block.image_index != null
+                          ? structuredData.images?.[block.image_index]
+                          : undefined;
+                      if (!imageUrl) {
+                        return null;
+                      }
+                      return (
+                        <SourceImage
+                          key={`img-${blockIdx}`}
+                          src={imageUrl}
+                          alt={t('cardSourceImageAlt', {
+                            index: (block.image_index ?? 0) + 1,
+                            filename: structuredData.filename,
+                          })}
+                          errorLabel={t('cardSourceImageError')}
+                        />
+                      );
+                    })}
                     {section.tables.map((tbl, tIdx) => (
                       <Table key={tIdx} withTableBorder withColumnBorders striped fz="xs">
                         <Table.Tbody>

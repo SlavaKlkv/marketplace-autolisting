@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -296,3 +297,65 @@ def test_build_source_preview_data_for_csv_and_text() -> None:
     )
     assert txt_preview.kind == "text"
     assert txt_preview.lines == ["Line 1", "Line 2"]
+
+
+def _make_docx_with_image_bytes() -> bytes:
+    """Собирает минимальный DOCX: абзац текста и одна PNG-картинка."""
+    import base64
+    import io
+
+    from docx import Document
+    from docx.shared import Inches
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    doc = Document()
+    doc.add_paragraph("Артикул: T-001")
+    doc.add_paragraph("200 USD")
+    doc.add_picture(io.BytesIO(png), width=Inches(1))
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def test_build_source_preview_data_for_docx_exposes_images_and_blocks() -> None:
+    from app.api.v1.cards.source_preview import build_source_preview_data, extract_document_image
+
+    data = _make_docx_with_image_bytes()
+    preview = build_source_preview_data(
+        data,
+        filename="shoes.docx",
+        source_format="DOCX",
+        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_url="/api/v1/cards/c1/sources/d1/preview",
+        images_base_url="/api/v1/cards/c1/sources/d1",
+        download_url="/api/v1/cards/c1/sources/d1/preview?download=true",
+    )
+    assert preview.kind == "document"
+    assert preview.images == ["/api/v1/cards/c1/sources/d1/images/0"]
+    section = preview.sections[0]
+    assert any(block.kind == "image" for block in section.blocks)
+    image_blocks = [block for block in section.blocks if block.kind == "image"]
+    assert image_blocks[0].image_index == 0
+    assert section.paragraphs == ["Артикул: T-001", "200 USD"]
+
+    from docx import Document
+
+    extracted = extract_document_image(Document(io.BytesIO(data)), 0)
+    assert extracted is not None
+    blob, mime = extracted
+    assert mime == "image/png"
+    assert blob.startswith(b"\x89PNG")
+
+
+def test_extract_document_image_returns_none_for_missing_index() -> None:
+    import io
+
+    from docx import Document
+
+    from app.api.v1.cards.source_preview import extract_document_image
+
+    data = _make_docx_with_image_bytes()
+    doc = Document(io.BytesIO(data))
+    assert extract_document_image(doc, 5) is None

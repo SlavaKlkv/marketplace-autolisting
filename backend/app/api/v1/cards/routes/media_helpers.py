@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from urllib.parse import quote
 from uuid import UUID
@@ -96,6 +97,50 @@ def assert_card_source_document(session: Session, card: ProductCard, document_id
     return doc
 
 
+def resolve_document_image_index(doc: SourceDocument, index: int) -> int:
+    """Проверяет, что для документа запрошен допустимый номер картинки."""
+    fmt = (doc.source_format or "").upper()
+    if fmt in {"PDF", "TXT", "MD", "CSV", "TSV", "JSON", "XML"} or index < 0:
+        raise media_not_found()
+    return index
+
+
+def extract_embedded_image(
+    data: bytes,
+    *,
+    source_format: str,
+    mime_type: str,
+    index: int,
+) -> tuple[bytes, str] | None:
+    """Достаёт картинку из байтов документа DOCX/XLSX/PPTX; None, если её нет."""
+    from app.api.v1.cards.source_preview import extract_document_image
+
+    fmt = (source_format or "").upper()
+    mime = (mime_type or "").lower()
+    doc: object | None = None
+    workbook = None
+    if fmt == "DOCX" or "wordprocessingml" in mime:
+        from docx import Document
+
+        doc = Document(io.BytesIO(data))
+    elif fmt in {"XLSX", "XLS"} or "spreadsheet" in mime:
+        import openpyxl
+
+        workbook = openpyxl.load_workbook(io.BytesIO(data), read_only=False, data_only=True)
+        doc = workbook
+    elif fmt == "PPTX" or "presentationml" in mime:
+        from pptx import Presentation
+
+        doc = Presentation(io.BytesIO(data))
+    if doc is None:
+        return None
+    try:
+        return extract_document_image(doc, index)
+    finally:
+        if workbook is not None:
+            workbook.close()
+
+
 def resolve_source_preview_key(
     session: Session,
     doc: SourceDocument,
@@ -148,6 +193,15 @@ def source_preview_response(
             "Cache-Control": "private, max-age=3600",
             "Content-Disposition": disposition,
         },
+    )
+
+
+def document_image_response(data: bytes, mime_type: str) -> Response:
+    """Собирает HTTP-ответ картинки, извлечённой из документа."""
+    return Response(
+        content=data,
+        media_type=mime_type,
+        headers={"Cache-Control": "private, max-age=3600"},
     )
 
 
