@@ -32,8 +32,8 @@ fail-closed; в pipeline допускаются только verified `VersionId
 </p>
 
 <p align="center">
-  <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога" width="320">
-  <img src="docs/assets/card-preview.png" alt="MP AutoListing: карточка товара Beats Studio Pro (Black)" width="320">
+  <img src="docs/assets/ui-preview.png" alt="MP AutoListing: загрузка каталога — Mini App, файл laptop.pdf добавлен" width="320">
+  <img src="docs/assets/card-preview.png" alt="MP AutoListing: дашборд — детали загрузки и покрытие качества" width="320">
 </p>
 
 ## Ключевые инварианты
