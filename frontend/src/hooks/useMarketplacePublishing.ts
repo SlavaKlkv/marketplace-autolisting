@@ -22,7 +22,10 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
     Record<string, MarketplaceReadinessReport>
   >({});
   const [bulkSummary, setBulkSummary] = useState<BulkPublishResponse | null>(null);
-  const [publishing, setPublishing] = useState(false);
+  const [checkingReadiness, setCheckingReadiness] = useState(false);
+  const [publishingSingleId, setPublishingSingleId] = useState<string | null>(null);
+  const [bulkPublishing, setBulkPublishing] = useState(false);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,7 +77,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
 
   const checkReadiness = useCallback(
     async (cardId: string): Promise<MarketplaceReadinessReport | null> => {
-      setPublishing(true);
+      setCheckingReadiness(true);
       setPublishError(null);
       try {
         const report = await checkCardReadiness(cardId);
@@ -84,7 +87,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         setPublishError(error instanceof Error ? error.message : String(error));
         return null;
       } finally {
-        setPublishing(false);
+        setCheckingReadiness(false);
       }
     },
     [],
@@ -92,7 +95,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
 
   const publishSingle = useCallback(
     async (cardId: string): Promise<CardPublicationSummary | null> => {
-      setPublishing(true);
+      setPublishingSingleId(cardId);
       setPublishError(null);
       try {
         const result = await publishCard(cardId);
@@ -102,7 +105,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         setPublishError(error instanceof Error ? error.message : String(error));
         return null;
       } finally {
-        setPublishing(false);
+        setPublishingSingleId((current) => (current === cardId ? null : current));
       }
     },
     [],
@@ -113,7 +116,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
       if (cardIds.length === 0) {
         return null;
       }
-      setPublishing(true);
+      setBulkPublishing(true);
       setPublishError(null);
       try {
         const response = await publishCardsBulk(cardIds);
@@ -130,7 +133,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         setPublishError(error instanceof Error ? error.message : String(error));
         return null;
       } finally {
-        setPublishing(false);
+        setBulkPublishing(false);
       }
     },
     [],
@@ -138,7 +141,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
 
   const refreshPublication = useCallback(
     async (cardId: string): Promise<CardPublicationSummary | null> => {
-      setPublishing(true);
+      setRefreshingId(cardId);
       setPublishError(null);
       try {
         const result = await refreshCardPublication(cardId);
@@ -148,7 +151,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         setPublishError(error instanceof Error ? error.message : String(error));
         return null;
       } finally {
-        setPublishing(false);
+        setRefreshingId((current) => (current === cardId ? null : current));
       }
     },
     [],
@@ -159,7 +162,10 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
     publicationsByCard,
     readinessByCard,
     bulkSummary,
-    publishing,
+    checkingReadiness,
+    publishingSingleId,
+    bulkPublishing,
+    refreshingId,
     publishError,
     setBulkSummary,
     setPublishError,

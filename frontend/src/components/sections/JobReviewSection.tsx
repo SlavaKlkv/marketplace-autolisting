@@ -54,7 +54,7 @@ interface JobReviewSectionProps {
   bulkPublishSummary?: BulkPublishResponse | null;
   onBulkPublish?: () => void;
   onDismissPublishSummary?: () => void;
-  publishing?: boolean;
+  bulkPublishing?: boolean;
   onJobUpdated?: () => void;
 }
 
@@ -79,7 +79,7 @@ export function JobReviewSection({
   bulkPublishSummary = null,
   onBulkPublish,
   onDismissPublishSummary,
-  publishing = false,
+  bulkPublishing = false,
   onJobUpdated,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
@@ -208,9 +208,9 @@ export function JobReviewSection({
                         color="blue"
                         variant="light"
                         disabled={
-                          selectedIds.length === 0 || busy || publishing || marketDisconnected
+                          selectedIds.length === 0 || busy || bulkPublishing || marketDisconnected
                         }
-                        loading={publishing}
+                        loading={bulkPublishing}
                         title={marketDisconnected ? t('marketDisconnectedHint') : undefined}
                         onClick={onBulkPublish}
                       >

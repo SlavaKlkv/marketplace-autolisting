@@ -445,7 +445,9 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
               onRefreshMarketplacePublication={() =>
                 void market.refreshPublication(cardDetail.card_id)
               }
-              publishingMarketplace={market.publishing}
+              checkingMarketplaceReadiness={market.checkingReadiness}
+              publishingToMarketplace={market.publishingSingleId === cardDetail.card_id}
+              refreshingMarketplacePublication={market.refreshingId === cardDetail.card_id}
             />
           </div>
         </Stack>
@@ -486,7 +488,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
             bulkPublishSummary={market.bulkSummary}
             onBulkPublish={() => void market.bulkPublish(workspace.selectedIds)}
             onDismissPublishSummary={() => market.setBulkSummary(null)}
-            publishing={market.publishing}
+            bulkPublishing={market.bulkPublishing}
             onJobUpdated={() => void workspace.refreshJobData()}
           />
         </Stack>

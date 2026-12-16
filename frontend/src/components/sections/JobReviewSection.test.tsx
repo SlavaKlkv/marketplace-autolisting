@@ -55,6 +55,37 @@ describe('JobReviewSection', () => {
     vi.useRealTimers();
   });
 
+  it('показывает спиннер только у массовой публикации, пока она выполняется', () => {
+    renderWithProviders(
+      <JobReviewSection
+        progress={progress}
+        cards={cards}
+        selectedIds={['card-1']}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        marketplaceStatus={{
+          provider: 'woocommerce',
+          store_url: 'http://localhost:8081',
+          admin_url: 'http://localhost:8081/wp-admin/',
+          currency: 'RUB',
+          credentials: true,
+          connected: true,
+        }}
+        onBulkPublish={vi.fn()}
+        bulkPublishing
+      />,
+    );
+
+    const publish = screen.getByRole('button', { name: 'Опубликовать выбранные в магазин' });
+    expect(publish).toBeDisabled();
+    expect(publish).toHaveAttribute('data-loading', 'true');
+    expect(screen.getByRole('button', { name: 'Одобрить выбранные' })).toBeEnabled();
+  });
+
   it('предлагает остановить активную обработку', () => {
     const onCancelProcessing = vi.fn();
     renderWithProviders(
