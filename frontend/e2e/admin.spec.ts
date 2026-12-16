@@ -29,6 +29,32 @@ test('загрузка списка задач и открытие диагно�
   await expect(page.getByText(/10\.00 USD/)).toBeVisible();
 });
 
+test('правая панель деталей скроллится сама, страница не растёт под неё', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.getByRole('button', { name: 'Показать загрузки' }).click();
+  await page.getByRole('button', { name: fixtures.jobId }).click();
+  await expect(page.getByText('Детали загрузки')).toBeVisible();
+
+  const detail = page.locator('.mp-admin-side-detail');
+  await expect(detail).toBeVisible();
+  const before = await detail.evaluate((el) => ({
+    overflowY: getComputedStyle(el).overflowY,
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+  }));
+
+  expect(before.overflowY).toBe('auto');
+  // Панель ограничена высотой вьюпорта, а не растёт по содержимому.
+  expect(before.clientHeight).toBeLessThanOrEqual(600);
+  expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
+
+  await detail.evaluate((el) => {
+    el.scrollTop = 200;
+  });
+  const after = await detail.evaluate((el) => el.scrollTop);
+  expect(after).toBeGreaterThan(0);
+});
+
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
   await page.getByRole('button', { name: 'Показать загрузки' }).click();
   await page.getByRole('button', { name: fixtures.jobId }).click();
