@@ -13,6 +13,7 @@ import { StatusBanner } from '../StatusBanner';
 import { CardSaveBar } from './CardSaveBar';
 import { CardSourcesPanel } from './CardSourcesPanel';
 import type { CardEditPatch } from './productCardDraft';
+import { readLocalizedCategorySuggestions } from './productCard/categorySuggestions';
 import { ProductCardMainFields } from './productCard/ProductCardMainFields';
 import { ProductCardPreviewHeader } from './productCard/ProductCardPreviewHeader';
 import { ProductCardSpecsFields } from './productCard/ProductCardSpecsFields';
@@ -173,6 +174,7 @@ export function ProductCardPreview({
 
       <ProductCardSpecsFields
         cardDetail={cardDetail}
+        localizedCategorySuggestions={readLocalizedCategorySuggestions(activeLocale)}
         draft={editor.draft}
         setDraft={editor.setDraft}
         busy={busy}

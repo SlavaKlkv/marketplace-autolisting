@@ -191,6 +191,34 @@ def _add_bullet_and_attribute_translations(
                 batch[f"attr:{key}"] = (value, attr_lang)
 
 
+def _category_suggestion_entries(payload: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Список вариантов категории из `payload.category.suggestions` (только словари)."""
+    category = payload.get("category")
+    if not isinstance(category, Mapping):
+        return []
+    raw = category.get("suggestions")
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [item for item in raw if isinstance(item, Mapping)]
+
+
+def _add_category_suggestion_translations(
+    payload: Mapping[str, Any],
+    batch: dict[str, tuple[str, str]],
+    *,
+    locale: str,
+    fallback_language: str,
+) -> None:
+    """Добавляет в batch пути вариантов категории, язык которых отличается от целевого."""
+    for idx, item in enumerate(_category_suggestion_entries(payload)):
+        path = str(item.get("path") or "").strip()
+        if not path:
+            continue
+        path_lang = detect_language(path) or fallback_language
+        if path_lang != locale:
+            batch[f"category_suggestion:{idx}"] = (path, path_lang)
+
+
 def _collect_translation_batch(
     ctx: _LocaleContext,
     *,
@@ -225,6 +253,7 @@ def _collect_translation_batch(
         cat_lang = detect_language(raw_category_path)
         if cat_lang != locale:
             batch["category_path"] = (raw_category_path, cat_lang)
+    _add_category_suggestion_translations(ctx.payload, batch, locale=locale, fallback_language=ctx.language)
     return batch
 
 
@@ -271,6 +300,18 @@ def _resolve_title_description(
             description = desc_tr
             extra["translation_status"] = "TRANSLATED"
     return title, description
+
+
+def _localized_category_suggestion_paths(
+    payload: Mapping[str, Any], translated_batch: Mapping[str, str]
+) -> dict[str, str]:
+    """Переведённые пути вариантов категории в формате `{индекс: путь}`."""
+    localized: dict[str, str] = {}
+    for idx, _item in enumerate(_category_suggestion_entries(payload)):
+        translated = translated_batch.get(f"category_suggestion:{idx}")
+        if isinstance(translated, str) and translated.strip():
+            localized[str(idx)] = translated.strip()
+    return localized
 
 
 def _localized_attributes(ctx: _LocaleContext, translated_batch: Mapping[str, str]) -> dict[str, str]:
@@ -378,6 +419,9 @@ def _build_locale_row(
     )
     if category_path:
         extra["category_path"] = category_path
+    localized_suggestions = _localized_category_suggestion_paths(ctx.payload, translated_batch)
+    if localized_suggestions:
+        extra["category_suggestions"] = localized_suggestions
     return {
         "locale": locale,
         "title": title,
