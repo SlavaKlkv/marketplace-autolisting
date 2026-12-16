@@ -41,6 +41,7 @@ interface AdminJobsListSectionProps {
   onOpenJob: (jobId: string) => void;
   onCloseJob: () => void;
   onRestart: () => void;
+  onOpenInWizard?: (jobId: string) => void;
 }
 
 export function AdminJobsListSection({
@@ -62,6 +63,7 @@ export function AdminJobsListSection({
   onOpenJob,
   onCloseJob,
   onRestart,
+  onOpenInWizard,
 }: AdminJobsListSectionProps) {
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
@@ -250,6 +252,7 @@ export function AdminJobsListSection({
                           status={detailStatus}
                           onDismissStatus={onDismissDetailStatus}
                           onRestart={onRestart}
+                          onOpenInWizard={onOpenInWizard}
                           embedded
                           onCollapse={onCloseJob}
                         />

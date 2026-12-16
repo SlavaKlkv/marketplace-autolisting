@@ -77,6 +77,11 @@ export const adminKeys = {
     en: 'Retry failed steps',
     'zh-CN': '重试失败步骤',
   },
+  adminOpenInWizard: {
+    ru: 'Открыть в мастере',
+    en: 'Open in wizard',
+    'zh-CN': '在向导中打开',
+  },
   adminStagesHeading: {
     ru: 'Шаги обработки',
     en: 'Processing steps',

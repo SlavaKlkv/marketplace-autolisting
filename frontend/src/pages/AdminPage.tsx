@@ -41,6 +41,7 @@ export function AdminPage() {
           onOpenJob={(jobId) => void admin.openJob(jobId)}
           onCloseJob={admin.closeJob}
           onRestart={() => void admin.restart()}
+          onOpenInWizard={admin.openInWizard}
         />
 
         {showSideDetail && admin.detail ? (
@@ -56,6 +57,7 @@ export function AdminPage() {
               status={admin.detailStatus}
               onDismissStatus={() => admin.setDetailStatus(null)}
               onRestart={() => void admin.restart()}
+              onOpenInWizard={admin.openInWizard}
               onCollapse={admin.closeJob}
             />
           </div>

@@ -27,6 +27,8 @@ interface MiniAppPageProps {
   meta?: MetaPayload;
   isActive?: boolean;
   homeTrigger?: number;
+  /** ID загрузки, открываемой из дашборда; каждый переход приходит отдельным объектом. */
+  openJobRequest?: { jobId: string; seq: number } | null;
 }
 
 const DEFAULT_FORMATS = [
@@ -42,7 +44,12 @@ const DEFAULT_FORMATS = [
   'XLSX',
 ];
 
-export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppPageProps) {
+export function MiniAppPage({
+  meta,
+  isActive = true,
+  homeTrigger = 0,
+  openJobRequest = null,
+}: MiniAppPageProps) {
   const { t } = useTranslation();
   const formats = meta?.supported_formats ?? DEFAULT_FORMATS;
   const limits = meta?.limits ?? {
@@ -61,6 +68,7 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
   const [decidingAI, setDecidingAI] = useState(false);
   const [forceUploadView, setForceUploadView] = useState(false);
   const lastHomeTriggerRef = useRef(homeTrigger);
+  const lastOpenRequestSeqRef = useRef<number | null>(null);
   const deepLinkAppliedRef = useRef(false);
 
   useEffect(() => {
@@ -73,6 +81,18 @@ export function MiniAppPage({ meta, isActive = true, homeTrigger = 0 }: MiniAppP
     setForceUploadView(false);
     workspace.resetWorkspace();
   }, [homeTrigger, market, workspace]);
+
+  useEffect(() => {
+    if (!openJobRequest || openJobRequest.seq === lastOpenRequestSeqRef.current) {
+      return;
+    }
+    lastOpenRequestSeqRef.current = openJobRequest.seq;
+    setUploadError(null);
+    setForceUploadView(false);
+    void workspace.loadJob(openJobRequest.jobId).catch((error: unknown) => {
+      setUploadError(error instanceof Error ? error.message : String(error));
+    });
+  }, [openJobRequest, workspace]);
 
   useEffect(() => {
     if (!isActive || deepLinkAppliedRef.current || typeof window === 'undefined') {

@@ -9,7 +9,7 @@ interface AdminJobDetailHeaderProps {
   wfLabel: string;
   wfColor: string;
   embedded: boolean;
-  restartButton: React.ReactNode;
+  actions?: React.ReactNode;
 }
 
 export function AdminJobDetailHeader({
@@ -17,7 +17,7 @@ export function AdminJobDetailHeader({
   wfLabel,
   wfColor,
   embedded,
-  restartButton,
+  actions,
 }: AdminJobDetailHeaderProps) {
   const { t } = useTranslation();
 
@@ -27,7 +27,7 @@ export function AdminJobDetailHeader({
         <Title order={4} size="h5">
           {t('adminJobDetailHeading')}
         </Title>
-        {restartButton}
+        {actions}
       </Group>
     );
   }
@@ -51,7 +51,7 @@ export function AdminJobDetailHeader({
         </Group>
       </Stack>
 
-      {restartButton}
+      {actions}
     </Group>
   );
 }
