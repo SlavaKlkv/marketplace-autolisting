@@ -31,11 +31,13 @@
   );
 }
 
-/* В fullscreen Telegram нативной шапки нет — кнопки «Закрыть/⌄/⋯» плавают поверх контента,
-   поэтому резервируем под них всю content-safe-area (обычно ~56px) плюс небольшой зазор. */
+/* В fullscreen Telegram нативной шапки нет: сверху плавают кнопки «Закрыть/⌄/⋯».
+   По схеме Telegram (ContentSafeAreaInset explained) content-safe-area.top отсчитывается
+   уже от нижнего края плавающих кнопок и НЕ включает статус-бар — поэтому складываем:
+   safe-area (статус-бар/вырез) + content-safe-area (панель кнопок) + небольшой зазор. */
 :root[data-tg-fullscreen='true'] .mp-shell-header {
   padding-top: calc(
-    var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 56px
+    var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 8px
   );
 }
 
