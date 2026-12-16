@@ -18,6 +18,29 @@ describe('getTelegramContext', () => {
     });
   });
 
+  it('в обычном браузере со SDK не считается Telegram-окружением при пустом initData', () => {
+    const ready = vi.fn();
+    Object.defineProperty(window, 'Telegram', {
+      configurable: true,
+      value: {
+        WebApp: {
+          initData: '',
+          initDataUnsafe: {},
+          ready,
+          expand: vi.fn(),
+        },
+      },
+    });
+
+    expect(getTelegramContext()).toEqual({
+      isTelegramEnvironment: false,
+      initData: '',
+      languageCode: null,
+    });
+    expect(ready).not.toHaveBeenCalled();
+    expect(document.documentElement.getAttribute('data-tg-webapp')).toBeNull();
+  });
+
   it('читает WebApp, разворачивает и применяет safe area без requestFullscreen', () => {
     const ready = vi.fn();
     const expand = vi.fn();
