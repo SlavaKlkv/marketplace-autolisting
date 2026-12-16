@@ -20,6 +20,16 @@ const EXPORTS_PER_PAGE = 5;
 /** Сколько держать краткий статус на кнопке сводки после ручного обновления. */
 export const QUALITY_REFRESH_FEEDBACK_MS = 1800;
 
+function triggerDownload(url: string, filename?: string) {
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.rel = 'noopener noreferrer';
+  if (filename) anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
 interface JobToolsPanelProps {
   jobId: string;
   isTerminal: boolean;
@@ -174,7 +184,13 @@ export function JobToolsPanel({ jobId, isTerminal, busy, onJobUpdated }: JobTool
     void getExportDownloadUrl(artifactId)
       .then((res) => {
         if (res.download_url) {
-          window.open(res.download_url, '_blank', 'noopener,noreferrer');
+          // Отдельная вкладка показывает сырой JSON/CSV вместо скачивания — уводим файл через download-ссылку
+          const artifact = exportsList.find((item) => item.id === artifactId);
+          const format = artifact?.format?.toLowerCase();
+          triggerDownload(
+            res.download_url,
+            format ? `export-${artifact?.template_code ?? 'export'}.${format}` : undefined,
+          );
         }
       })
       .catch(() => undefined)

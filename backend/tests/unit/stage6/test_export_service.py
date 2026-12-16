@@ -11,11 +11,13 @@ from app.errors import AppError
 from app.export.checksum import sha256_hex
 from app.export.mapping import UNCLASSIFIED, ListingMapping, parse_mapping
 from app.export.service import (
+    JSON_CONTENT_TYPE,
     BuiltArtifact,
     ExportContext,
     ExportService,
     FxRateSnapshot,
     S3ExportStorage,
+    _attachment_disposition,
     export_card_from_orm,
 )
 from app.models import ExportArtifact, ProcessingJob, ProductCard, ProductCardLocale
@@ -193,9 +195,31 @@ def test_service_without_storage_fails_cleanly(session: Session, job: Processing
 
 
 def test_download_url_uses_storage(storage: FakeStorage) -> None:
-    """Ссылка строится по storage_key артефакта."""
-    url = ExportService(storage).download_url(ExportArtifact(storage_key="exports/x.json"))
+    """Ссылка строится по storage_key артефакта и передаёт имя файла с типом содержимого."""
+    calls: list[dict[str, object]] = []
+
+    class _RecordingStorage(FakeStorage):
+        def download_url(self, *, key: str, filename: str | None = None, content_type: str | None = None) -> str:
+            calls.append({"key": key, "filename": filename, "content_type": content_type})
+            return super().download_url(key=key)
+
+    from datetime import UTC, datetime
+
+    artifact = ExportArtifact(
+        template_code="default_woocommerce",
+        format="JSON",
+        storage_key="exports/x.json",
+        created_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC),
+    )
+    url = ExportService(_RecordingStorage()).download_url(artifact)
     assert url == "https://s3.test/exports/x.json?sig=1"
+    assert calls == [
+        {
+            "key": "exports/x.json",
+            "filename": "default_woocommerce-2026-12-17.json",
+            "content_type": None,
+        }
+    ]
 
 
 def test_mapping_change_changes_template_fingerprint(job: ProcessingJob, mapping: ListingMapping) -> None:
@@ -253,4 +277,46 @@ def test_s3_export_storage_delegates() -> None:
         "content_type": "text/csv",
         "metadata": {"sha256": "abc"},
     }
-    assert calls["get"] == {"bucket": "bucket", "key": "k"}
+    assert calls["get"] == {
+        "bucket": "bucket",
+        "key": "k",
+        "content_disposition": None,
+        "content_type": None,
+    }
+
+
+def test_s3_export_storage_passes_attachment_disposition() -> None:
+    """Имя файла и content_type из артефакта становятся attachment-ответом ссылки.
+
+    Иначе браузер открывает JSON/CSV в новой вкладке вместо скачивания.
+    """
+    calls: dict[str, object] = {}
+
+    class _S3:
+        def put_object_bytes(self, **kwargs: object) -> None:
+            calls["put"] = kwargs
+
+        def presigned_get_url(self, **kwargs: object) -> str:
+            calls["get"] = kwargs
+            return "https://signed"
+
+    storage = S3ExportStorage(_S3(), "bucket")  # type: ignore[arg-type]
+    url = storage.download_url(
+        key="exports/k.json", filename="default_woocommerce-2026-12-17.json", content_type=JSON_CONTENT_TYPE
+    )
+    assert url == "https://signed"
+    get = calls["get"]
+    assert isinstance(get, dict)
+    assert get["bucket"] == "bucket"
+    assert get["key"] == "exports/k.json"
+    assert get["content_type"] == JSON_CONTENT_TYPE
+    disposition = str(get["content_disposition"])
+    assert disposition.startswith('attachment; filename="default_woocommerce-2026-12-17.json"')
+
+
+def test_attachment_disposition_keeps_non_ascii_name() -> None:
+    """RFC 5987 filename* сохраняет кириллицу и убирает путь/кавычки."""
+    disposition = _attachment_disposition('папка/экспорт "заказ".csv')
+    assert disposition.startswith('attachment; filename=" .csv"')
+    assert "/" not in disposition.split(";", 1)[1].split("filename*=")[0].split("=", 1)[1]
+    assert "filename*=UTF-8''%D1%8D%D0%BA%D1%81%D0%BF%D0%BE%D1%80%D1%82" in disposition

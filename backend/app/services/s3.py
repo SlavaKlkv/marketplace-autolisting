@@ -243,11 +243,27 @@ class S3StorageService:
                 retryable=True,
             ) from exc
 
-    def presigned_get_url(self, *, bucket: str, key: str) -> str:
-        """Формирует временную ссылку на скачивание объекта."""
+    def presigned_get_url(
+        self,
+        *,
+        bucket: str,
+        key: str,
+        content_disposition: str | None = None,
+        content_type: str | None = None,
+    ) -> str:
+        """Формирует временную ссылку на скачивание объекта.
+
+        ``content_disposition``/``content_type`` подписываются как response-оверрайды: браузер
+        получает ``attachment`` и имя файла, а не открывает JSON/CSV прямо на странице.
+        """
+        params: dict[str, str] = {"Bucket": bucket, "Key": key}
+        if content_disposition:
+            params["ResponseContentDisposition"] = content_disposition
+        if content_type:
+            params["ResponseContentType"] = content_type
         return self._presign_client.generate_presigned_url(
             "get_object",
-            Params={"Bucket": bucket, "Key": key},
+            Params=params,
             ExpiresIn=self._settings.s3_presigned_ttl_seconds,
         )
 
