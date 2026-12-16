@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     s3_storage_bucket: str = "autolisting-storage"
     s3_presigned_ttl_seconds: int = Field(default=900, ge=60, le=3600)
     s3_source_retention_days: int = Field(default=30, ge=0, le=3650)
-    multipart_threshold_mib: int = Field(default=100, ge=5)
+    multipart_threshold_mib: int = Field(default=20, ge=5)
 
     # Антивирусная проверка ClamAV до допуска файла в pipeline
     clamav_host: str = "clamav"
