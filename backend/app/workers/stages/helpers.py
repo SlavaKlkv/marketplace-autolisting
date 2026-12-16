@@ -20,6 +20,14 @@ MAX_FILE_ROUNDS = 3
 STALE_GENERATION_MINUTES = 15
 # После последнего принятого файла, если declared expected_files больше факта.
 MISSING_UPLOAD_GRACE_MINUTES = 3
+# Задача старше этого срока закрывается принудительно (сутки), чтобы не висеть вечно.
+JOB_MAX_WALL_MINUTES = 24 * 60
+# SCANNING/AWAITING_UPLOAD: пользователь так и не загрузил файлы.
+UPLOAD_DEADLINE_MINUTES = 30
+# AWAITING_AI_DECISION/PAUSED: ожидание пользователя, а не подвисший процесс (7 суток).
+WAITING_DEADLINE_MINUTES = 7 * 24 * 60
+# Потерянный воркер: stage-run не обновлялся дольше этого порога.
+WORKER_LOST_MINUTES = 15
 
 
 def _count_job_cards(session: Session, job_id: UUID) -> int:
