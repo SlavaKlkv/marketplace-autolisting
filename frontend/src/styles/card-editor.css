@@ -393,7 +393,9 @@
   align-items: center;
   gap: calc(4px * var(--mantine-scale, 1));
   margin: 20px -16px -16px;
-  padding: calc(12px * var(--mantine-scale, 1)) 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  /* bottom-запас: системный индикатор/свайп-зона Telegram + env(safe-area-inset-bottom) */
+  padding: calc(12px * var(--mantine-scale, 1)) 16px
+    calc(12px + var(--mp-tg-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px));
   background-color: color-mix(in srgb, var(--panel) 92%, transparent);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
@@ -404,7 +406,8 @@
 @media (min-width: 640px) {
   .mp-card-review-section {
     margin: 24px -24px -24px;
-    padding: calc(12px * var(--mantine-scale, 1)) 24px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: calc(12px * var(--mantine-scale, 1)) 24px
+      calc(12px + var(--mp-tg-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -889,4 +892,15 @@
   .mp-save-bar[data-mode='inline-announce'] {
     animation: none;
   }
+}
+
+/* В полноэкранном Telegram верх занят плавающими кнопками «Закрыть/⌄/⋯», а снизу —
+   системный индикатор: плавающие баннер статуса и панель сохранения уводим за их пределы. */
+:root[data-tg-fullscreen='true'] .mp-status-banner[data-floating='true'] {
+  top: calc(var(--mp-tg-top-inset, 0px) + 16px);
+}
+
+:root[data-tg-fullscreen='true'] .mp-save-bar[data-mode='floating'],
+:root[data-tg-fullscreen='true'] .mp-save-bar[data-mode='exiting'] {
+  bottom: calc(var(--mp-tg-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
 }
