@@ -38,36 +38,43 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
             return {"status": "cancelled", "job_id": job_id}
         if job.workflow_status != WorkflowStatus.MATCHING.value:
             return {"status": "superseded", "job_id": job_id}
-        # 1) Жёсткая идентичность (SKU/GTIN) — независимо от порядка файлов и шума model_code.
-        identity_collapsed = collapse_exact_identity_duplicates(session, job_id=job_uuid)
-        if identity_collapsed:
-            logger.info("finalize_identity_collapse", job_id=job_id, merged=identity_collapsed)
-            session.commit()
+        # Кросс-файловое сопоставление товаров из разных документов задачи — за флагом
+        # `product_match_enabled`; при выключенном задача только генерирует карточки.
+        identity_collapsed = 0
+        if settings.product_match_enabled:
+            # 1) Жёсткая идентичность (SKU/GTIN) — независимо от порядка файлов и шума model_code.
+            identity_collapsed = collapse_exact_identity_duplicates(session, job_id=job_uuid)
+            if identity_collapsed:
+                logger.info("finalize_identity_collapse", job_id=job_id, merged=identity_collapsed)
+                session.commit()
+        else:
+            logger.info("finalize_product_match_skipped", job_id=job_id)
         product_ids = list(
             session.execute(
                 select(Product.id).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
             ).scalars()
         )
-        # 2) Fuzzy / filename / LLM — для оставшихся пар без точного SKU.
-        if len(product_ids) > 1:
-            match_summary = match_and_merge_job_products(
-                session,
-                job_id=job_uuid,
-                new_product_ids=product_ids[1:],
-                provider=build_text_provider(settings),
-            )
-            match_summary.identity_collapsed = identity_collapsed
-            session.commit()
-        # 3) Фото с SKU в имени → media каталожного товара, ложные photo-карточки suppress.
-        reconcile = reconcile_sku_named_media(session, job_id=job_uuid)
-        if reconcile.media_relinked or reconcile.products_suppressed:
-            logger.info(
-                "finalize_media_reconcile",
-                job_id=job_id,
-                media_relinked=reconcile.media_relinked,
-                products_suppressed=reconcile.products_suppressed,
-            )
-            session.commit()
+        if settings.product_match_enabled:
+            # 2) Fuzzy / filename / LLM — для оставшихся пар без точного SKU.
+            if len(product_ids) > 1:
+                match_summary = match_and_merge_job_products(
+                    session,
+                    job_id=job_uuid,
+                    new_product_ids=product_ids[1:],
+                    provider=build_text_provider(settings),
+                )
+                match_summary.identity_collapsed = identity_collapsed
+                session.commit()
+            # 3) Фото с SKU в имени → media каталожного товара, ложные photo-карточки suppress.
+            reconcile = reconcile_sku_named_media(session, job_id=job_uuid)
+            if reconcile.media_relinked or reconcile.products_suppressed:
+                logger.info(
+                    "finalize_media_reconcile",
+                    job_id=job_id,
+                    media_relinked=reconcile.media_relinked,
+                    products_suppressed=reconcile.products_suppressed,
+                )
+                session.commit()
         document_id = session.execute(
             select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
         ).scalar_one_or_none()

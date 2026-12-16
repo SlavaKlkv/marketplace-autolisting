@@ -156,11 +156,12 @@ def continue_after_parse(
     doc_mime = document.detected_mime_type or document.declared_mime_type or ""
     if doc_mime.lower().startswith("image/"):
         filename_sku = filename_sku_from_original_name(document.original_filename)
-        sku_media_target = find_catalog_product_for_image_filename(
-            session,
-            job_id=job_id,
-            filename=document.original_filename,
-        )
+        if settings.product_match_enabled:
+            sku_media_target = find_catalog_product_for_image_filename(
+                session,
+                job_id=job_id,
+                filename=document.original_filename,
+            )
         if sku_media_target is not None:
             # Каталог уже знает этот SKU — фото только media, без отдельного товара/VLM-карточки.
             rows = []
@@ -371,14 +372,21 @@ def continue_after_parse(
         session, job_id=job_id, document_id=document_id, stage_name="product_matching", input_fp=input_fp
     )
     commit_if_enabled(session, commit_progress)
-    match_summary = match_and_merge_job_products(
-        session, job_id=job_id, new_product_ids=created_product_ids, provider=text_provider
-    )
-    finish_stage(
-        match_run,
-        status=StageRunStatus.SUCCEEDED,
-        checkpoint={"auto_merged": match_summary.auto_merged, "conflicts": match_summary.conflicts},
-    )
+    if settings.product_match_enabled:
+        match_summary = match_and_merge_job_products(
+            session, job_id=job_id, new_product_ids=created_product_ids, provider=text_provider
+        )
+        finish_stage(
+            match_run,
+            status=StageRunStatus.SUCCEEDED,
+            checkpoint={"auto_merged": match_summary.auto_merged, "conflicts": match_summary.conflicts},
+        )
+    else:
+        finish_stage(
+            match_run,
+            status=StageRunStatus.SKIPPED,
+            checkpoint={"reason": "product_match_disabled"},
+        )
     analyze_job_anomalies(
         session,
         job_id=job_id,

@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     match_auto_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
     match_review_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
 
+    # Кросс-документное сопоставление товаров из разных файлов одной задачи
+    # (слияние дублей по SKU/GTIN/названию/фото и SKU-reconcile медиа). По умолчанию выключено.
+    product_match_enabled: bool = False
+
     # Stage 5: профили контента, внутренняя админ-панель и валютные курсы
     content_profile_code: str = "default"
     content_profiles_dir: str = "/app/configs/content_profiles"
