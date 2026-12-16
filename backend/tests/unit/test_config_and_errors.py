@@ -15,7 +15,7 @@ def test_settings_defaults_and_cors_list() -> None:
     assert settings.max_task_size_gib == 1
     assert settings.max_files_per_task == 20
     assert settings.max_pdf_pages == 500
-    assert settings.multipart_threshold_mib == 100
+    assert settings.multipart_threshold_mib == 20
     assert settings.clamav_timeout_seconds == 300
     assert settings.external_search_enabled is True
     assert settings.ai_attribute_generation_enabled is False

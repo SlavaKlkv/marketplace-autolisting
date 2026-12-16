@@ -146,4 +146,65 @@ describe('putToPresignedUrl', () => {
       putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x'])),
     ).rejects.toThrow('S3 PUT failed: 403');
   });
+
+  it('повторяет PUT после сетевого обрыва и возвращает ETag', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('fetch failed'))
+        .mockResolvedValueOnce({ ok: true, headers: new Headers({ ETag: '"ok"' }) });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const promise = putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x']));
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(promise).resolves.toBe('"ok"');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('повторяет PUT после 5xx, но не после 4xx', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, status: 502, headers: new Headers() })
+        .mockResolvedValueOnce({ ok: true, headers: new Headers({ ETag: '"ok"' }) });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const promise = putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x']));
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(promise).resolves.toBe('"ok"');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      const forbidden = vi
+        .fn()
+        .mockResolvedValue({ ok: false, status: 403, headers: new Headers() });
+      vi.stubGlobal('fetch', forbidden);
+      await expect(
+        putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x'])),
+      ).rejects.toThrow('S3 PUT failed: 403');
+      expect(forbidden).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('бросает последнюю сетевую ошибку после исчерпания попыток', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const promise = putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x']));
+      const expectation = expect(promise).rejects.toThrow('fetch failed');
+      await vi.advanceTimersByTimeAsync(500 + 1000);
+      await expectation;
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

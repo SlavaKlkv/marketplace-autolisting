@@ -134,19 +134,73 @@ export function resolvePresignedUploadUrl(uploadUrl: string): string {
   return uploadUrl;
 }
 
-/** Прямой PUT в pre-signed URL (S3), вне JSON API. */
+const S3_PUT_MAX_ATTEMPTS = 3;
+const S3_PUT_RETRY_DELAY_MS = 500;
+
+function isRetryableS3Status(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+function isRetryableS3Error(error: unknown): boolean {
+  if (error instanceof TypeError) {
+    return true;
+  }
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return true;
+  }
+  if (error instanceof Error && 'retryable' in error) {
+    return Boolean((error as Error & { retryable?: boolean }).retryable);
+  }
+  return false;
+}
+
+/** Прямой PUT в pre-signed URL (S3), вне JSON API; с ретраями на сетевых обрывах и 5xx. */
 export async function putToPresignedUrl(
   uploadUrl: string,
   headers: Record<string, string>,
   body: Blob,
 ): Promise<string | null> {
-  const put = await fetch(resolvePresignedUploadUrl(uploadUrl), {
-    method: 'PUT',
-    headers,
-    body,
-  });
-  if (!put.ok) {
-    throw new Error(`S3 PUT failed: ${put.status}`);
+  const url = resolvePresignedUploadUrl(uploadUrl);
+  return retryAsync(
+    async () => {
+      const put = await fetch(url, { method: 'PUT', headers, body });
+      if (!put.ok) {
+        const error = Object.assign(new Error(`S3 PUT failed: ${put.status}`), {
+          retryable: isRetryableS3Status(put.status),
+        });
+        throw error;
+      }
+      return put.headers.get('ETag');
+    },
+    S3_PUT_MAX_ATTEMPTS,
+    isRetryableS3Error,
+    S3_PUT_RETRY_DELAY_MS,
+  );
+}
+
+/** Пауза между попытками повтора (экспортируется для переиспользования). */
+export function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/** Повторяет асинхронную операцию до `attempts` раз с линейной паузой. */
+export async function retryAsync<T>(
+  operation: () => Promise<T>,
+  attempts: number,
+  shouldRetry: (error: unknown) => boolean,
+  delayMs = 500,
+): Promise<T> {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (!shouldRetry(error) || attempt >= attempts) {
+        throw error;
+      }
+      await delay(delayMs * attempt);
+    }
   }
-  return put.headers.get('ETag');
+  throw lastError ?? new Error('Operation failed');
 }

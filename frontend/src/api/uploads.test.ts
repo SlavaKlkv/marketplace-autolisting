@@ -127,6 +127,54 @@ describe('uploads API', () => {
     });
   });
 
+  it('uploadFileForSession повторяет часть multipart после обрыва', async () => {
+    const partSize = 8 * 1024 * 1024;
+    const bytes = new Uint8Array(partSize + 100);
+    const file = new File([bytes], 'big.bin', { type: 'application/octet-stream' });
+    const session: UploadSessionPayload = {
+      upload_session_id: 's1',
+      object_key: 'k',
+      bucket: 'b',
+      upload_url: '',
+      headers: {},
+      multipart: true,
+      upload_id: 'up-1',
+    };
+
+    vi.useFakeTimers();
+    try {
+      // Первая попытка части 1 падает по сети, повторная — успешна.
+      mockedRequest
+        .mockResolvedValueOnce({ upload_url: 'https://s3/p1', headers: {} })
+        .mockResolvedValueOnce({ upload_url: 'https://s3/p1-retry', headers: {} })
+        .mockResolvedValueOnce({ upload_url: 'https://s3/p2', headers: {} })
+        .mockResolvedValueOnce({ ok: true });
+      mockedPut
+        .mockRejectedValueOnce(new TypeError('fetch failed'))
+        .mockResolvedValueOnce('"etag-1"')
+        .mockResolvedValueOnce('"etag-2"');
+
+      const promise = uploadFileForSession(file, session);
+      await vi.advanceTimersByTimeAsync(500);
+      await promise;
+
+      expect(mockedPut).toHaveBeenNthCalledWith(2, 'https://s3/p1-retry', {}, expect.any(Blob));
+      expect(mockedRequest).toHaveBeenLastCalledWith('/api/v1/uploads/multipart/complete', {
+        method: 'POST',
+        body: {
+          object_key: 'k',
+          upload_id: 'up-1',
+          parts: [
+            { part_number: 1, etag: '"etag-1"' },
+            { part_number: 2, etag: '"etag-2"' },
+          ],
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uploadFileForSession требует upload_id и ETag для multipart', async () => {
     const file = new File(['x'], 'a.bin');
     await expect(

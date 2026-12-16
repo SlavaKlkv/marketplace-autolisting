@@ -1,4 +1,4 @@
-import { putToPresignedUrl, request } from './http';
+import { putToPresignedUrl, request, retryAsync } from './http';
 
 export interface UploadSessionPayload {
   upload_session_id: string;
@@ -52,6 +52,34 @@ const completeMultipartUpload = (body: {
 
 const MULTIPART_PART_SIZE = 8 * 1024 * 1024;
 
+const MULTIPART_PART_MAX_ATTEMPTS = 3;
+
+/** Загружает часть multipart с ретраями: повторный presign + PUT поверх сетевых обрывов. */
+async function uploadMultipartPart(
+  session: UploadSessionPayload,
+  uploadId: string,
+  partNumber: number,
+  chunk: Blob,
+): Promise<string> {
+  return retryAsync(
+    async () => {
+      // Presign на каждой попытке: если PUT оборвался по сети, URL мог истечь.
+      const presigned = await presignMultipartPart({
+        object_key: session.object_key,
+        upload_id: uploadId,
+        part_number: partNumber,
+      });
+      const etag = await putToPresignedUrl(presigned.upload_url, presigned.headers, chunk);
+      if (!etag) {
+        throw new Error(`S3 multipart PUT part ${partNumber}: missing ETag`);
+      }
+      return etag;
+    },
+    MULTIPART_PART_MAX_ATTEMPTS,
+    (error) => !(error instanceof Error && error.message.includes('missing ETag')),
+  );
+}
+
 /** Загружает файл в quarantine по сессии (single PUT или multipart). */
 export async function uploadFileForSession(
   file: File,
@@ -72,15 +100,7 @@ export async function uploadFileForSession(
   let partNumber = 1;
   for (let offset = 0; offset < file.size; offset += MULTIPART_PART_SIZE) {
     const chunk = file.slice(offset, Math.min(offset + MULTIPART_PART_SIZE, file.size));
-    const presigned = await presignMultipartPart({
-      object_key: session.object_key,
-      upload_id: uploadId,
-      part_number: partNumber,
-    });
-    const etag = await putToPresignedUrl(presigned.upload_url, presigned.headers, chunk);
-    if (!etag) {
-      throw new Error(`S3 multipart PUT part ${partNumber}: missing ETag`);
-    }
+    const etag = await uploadMultipartPart(session, uploadId, partNumber, chunk);
     parts.push({ part_number: partNumber, etag });
     partNumber += 1;
   }
