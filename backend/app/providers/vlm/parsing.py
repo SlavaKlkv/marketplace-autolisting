@@ -88,12 +88,21 @@ _EXTRACTION_PROMPT = (
     '"variant_hint": "", "role": "main", "confidence": 0.9, "visual_summary": ""}]}. '
     "Rules: "
     '1) Include only real products actually shown on the page (if none, return {"products": [], "image_regions": []}). '
+    "Never turn text-only lines, headers or price lists into products or into image_regions without a photo. "
     '2) Leave any missing or unreadable field as empty string "" — NEVER invent prices, SKUs, or codes. '
     "3) Use concise descriptive titles in the source or English language. "
     "Product description must be buyer-facing product copy, not a scene/file caption: "
     "do not mention photo background, white backdrop, studio setup, file type, or spell out logo letters. "
-    "4) For each distinct product photo on the page, add an entry to image_regions with normalized box_2d "
-    "[ymin, xmin, ymax, xmax] in 0..1000 tightly framing the photo without page margins or text tables. "
+    "4) Separate photos from text strictly: a product photo is ONLY the photographic region showing the physical "
+    "item itself. Text blocks, titles, price/spec tables, bullet lists, dimension callouts, logos and body copy "
+    "are NOT photos. image_regions MUST crop out text: never include text columns, captions or tables inside a "
+    "photo box, and never return a box that is mostly text (e.g. a text block or a photo raster that also "
+    "contains printed words/drawings). Add one entry to image_regions per distinct product photo with normalized "
+    "box_2d [ymin, xmin, ymax, xmax] in 0..1000 tightly framing just the visible product (or the clean photo "
+    "frame) without page margins, text or tables. "
+    "When a page mixes photos and text, keep photos and text separate: a text-only region belongs to noise, "
+    "not to main/angle/detail/kit_part. "
+    "If a photo is embedded beside text, frame only the product/photo portion, not the surrounding copy. "
     "5) Set role to one of: main (full product/kit view), angle (other view), detail (close-up), "
     "kit_part (separate component of a kit), dimension_scheme (technical drawing), "
     "packaging, or noise (logo/decoration/not a product). "

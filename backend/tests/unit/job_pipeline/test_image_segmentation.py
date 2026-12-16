@@ -17,7 +17,9 @@ from app.services.clarification import answer_clarification, create_clarificatio
 from app.services.job_pipeline.embedded_media import attach_embedded_images
 from app.services.job_pipeline.image_segmentation import (
     crop_image_region,
+    looks_like_text_crop,
     match_region_to_products,
+    trim_text_margins,
 )
 from app.services.job_pipeline.matching import choose_primary_media_id
 
@@ -332,3 +334,97 @@ def test_attach_segmented_collage_crops_attach_to_image_document_product(session
     # Ничего не ушло в уточнения и не привязалось к чужому товару.
     assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
     assert session.execute(select(ProductMedia).where(ProductMedia.product_id == other.id)).scalars().all() == []
+
+
+def _text_like_page(width: int = 400, height: int = 400) -> bytes:
+    """Белый лист с редкими строками «текста» — как колонка подписей на каталоге."""
+    img = Image.new("RGB", (width, height), (255, 255, 255))
+    for y in range(10, height - 10, 14):
+        for x in range(10, width - 10, 4):
+            img.putpixel((x, y), (30, 30, 30))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def _photo_like(w: int = 400, h: int = 400) -> bytes:
+    """Пёстрое «фото» с градиентом и шумом, без белых полей."""
+    img = Image.new("RGB", (w, h))
+    for y in range(h):
+        for x in range(w):
+            img.putpixel((x, y), ((x * 3) % 200 + 30, (y * 5) % 180 + 20, ((x + y) * 7) % 160 + 40))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def test_looks_like_text_crop_rejects_page_and_keeps_photo() -> None:
+    """Текстовая колонка/коллаж отбрасывается, реальное фото остаётся."""
+    assert looks_like_text_crop(_text_like_page()) is True
+    assert looks_like_text_crop(_photo_like()) is False
+
+
+def test_trim_text_margins_crops_blank_border_and_keeps_solid_image() -> None:
+    """Пустые поля вокруг фото обрезаются; однотонная картинка не считается полем."""
+    bordered = BytesIO()
+    canvas = Image.new("RGB", (600, 600), (255, 255, 255))
+    canvas.paste(Image.open(BytesIO(_photo_like(300, 300))), (150, 150))
+    canvas.save(bordered, format="JPEG")
+    trimmed = trim_text_margins(bordered.getvalue())
+    assert trimmed is not None
+    with Image.open(BytesIO(trimmed)) as result:
+        assert result.width < 600 and result.height < 600
+    # Однотонный квадрат не должен схлопываться в «поле».
+    solid = _make_jpeg(400, 400, (200, 120, 80))
+    assert trim_text_margins(solid) is None
+
+
+def test_attach_segmented_regions_skips_text_only_crop(session: Session) -> None:
+    """Регион VLM на текстовую колонку не попадает в media товара."""
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="page.jpg",
+        declared_mime_type="image/jpeg",
+        detected_mime_type="image/jpeg",
+        content_sha256="c" * 64,
+        storage_key="src/page.jpg",
+    )
+    product = Product(
+        processing_job_id=job.id,
+        entity_role="PRODUCT",
+        source_product_code="SC-1",
+        title_raw="SC-1 Sofa",
+    )
+    session.add_all([doc, product])
+    session.flush()
+
+    regions = {
+        "page.jpg": [
+            {"box_2d": [0, 0, 1000, 1000], "product_codes": ["SC-1"], "role": "main", "confidence": 0.95},
+        ]
+    }
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=_text_like_page(600, 600),
+        new_product_ids=[product.id],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    assert count == 0
+    assert session.execute(select(ProductMedia).where(ProductMedia.product_id == product.id)).all() == []
+
+
+def test_looks_like_text_crop_keeps_dark_background_photo() -> None:
+    """Фото на тёмном фоне (каталоги мебели/ванн) не считается текстовым кропом."""
+    img = Image.new("RGB", (500, 500), (30, 30, 34))
+    for y in range(80, 440):
+        for x in range(90, 420):
+            img.putpixel((x, y), (180, 140, 90))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    assert looks_like_text_crop(buf.getvalue()) is False
