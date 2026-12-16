@@ -80,12 +80,65 @@ def _parse_location(locator: str) -> tuple[int | None, str | None]:
     return page_number, sheet_name
 
 
+def _normalize_source_value(value: object) -> str:
+    """Нормализует значение поля карточки/evidence для сопоставления источников."""
+    if value is None:
+        return ""
+    return " ".join(str(value).replace("\u00a0", " ").split()).casefold()
+
+
+def _card_fact_values(card: ProductCard) -> set[str]:
+    """Значения полей карточки (facts + fields), по которым ищем «свои» evidence."""
+    payload = card.payload if isinstance(card.payload, dict) else {}
+    values: set[str] = set()
+    for section in ("facts", "fields"):
+        raw = payload.get(section)
+        if not isinstance(raw, dict):
+            continue
+        for value in raw.values():
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                normalized = _normalize_source_value(value)
+                if normalized:
+                    values.add(normalized)
+    return values
+
+
+def _docs_by_card_values(
+    docs: list[SourceDocument],
+    card: ProductCard,
+    pages_by_doc: dict[UUID, list[DocumentPage]],
+    job_evidence: list[FieldEvidence] | None = None,
+) -> list[SourceDocument]:
+    """Документы, чьи evidence совпадают со значениями полей карточки.
+
+    Fallback для legacy-карточек без `linked_entity_id`: распределение по карточкам
+    по фактическим значениям (title/price/SKU/описание и т.д.).
+    """
+    values = _card_fact_values(card)
+    if not values:
+        return []
+    if job_evidence is None:
+        return []
+    matched_doc_ids: set[UUID] = set()
+    for evidence in job_evidence:
+        if evidence.source_document_id is None:
+            continue
+        candidates = (
+            _normalize_source_value(evidence.normalized_candidate),
+            _normalize_source_value(evidence.raw_value),
+        )
+        if any(candidate and candidate in values for candidate in candidates):
+            matched_doc_ids.add(evidence.source_document_id)
+    return [doc for doc in docs if doc.id in matched_doc_ids]
+
+
 def _fallback_docs_for_card(
     docs: list[SourceDocument],
     card: ProductCard,
     pages_by_doc: dict[UUID, list[DocumentPage]],
+    job_evidence: list[FieldEvidence] | None = None,
 ) -> list[SourceDocument]:
-    """Выбирает документ карточки для старых записей без привязанных evidence."""
+    """Выбирает документы карточки для старых записей без привязанных evidence."""
     payload = card.payload if isinstance(card.payload, dict) else {}
     meta = card.source_metadata_raw if isinstance(card.source_metadata_raw, dict) else {}
     origin_id = meta.get("origin_image_document_id") or payload.get("origin_image_document_id")
@@ -101,8 +154,13 @@ def _fallback_docs_for_card(
             if any(locator in (page.source_locator or "") for page in pages_by_doc.get(doc.id, [])):
                 return [doc]
 
-    # Старые карточки без persisted-маркера источника не показываем все файлы задачи:
-    # единственный документ достаточно однозначен, при нескольких — это несвязанные файлы.
+    # Несколько файлов в задаче: распределяем документы по карточкам по совпадению
+    # значений полей с evidence — иначе все карточки показали бы все файлы задачи.
+    matched = _docs_by_card_values(docs, card, pages_by_doc, job_evidence)
+    if matched:
+        return matched
+
+    # Один документ в задаче — он и есть источник карточки.
     return [docs[0]] if len(docs) == 1 else []
 
 
@@ -155,7 +213,13 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
 
     selected_docs = [doc for doc in docs if doc.id in evidence_by_doc]
     if not scoped_evidence:
-        selected_docs = _fallback_docs_for_card(docs, card, pages_by_doc)
+        job_evidence = list(session.execute(evidence_stmt).scalars())
+        selected_docs = _fallback_docs_for_card(docs, card, pages_by_doc, job_evidence)
+        # Показываем локации/маршруты выбранных документов по их evidence задачи,
+        # иначе fallback-источники пришли бы без страницы/листа и без бейджа маршрута.
+        for ev in job_evidence:
+            if ev.source_document_id is not None:
+                evidence_by_doc.setdefault(ev.source_document_id, []).append(ev)
 
     out: list[CardSourceOut] = []
     for doc in selected_docs:

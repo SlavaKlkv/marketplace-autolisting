@@ -81,7 +81,24 @@ def presented_card_payload(card: ProductCard, profile: ContentProfileContract) -
     return payload, origins
 
 
+def _ensure_evidence_linked(session: Session, card: ProductCard) -> None:
+    """Досвязывает evidence задачи к товарам для legacy-карточек перед показом источников.
+
+    Старые карточки (до появления привязки) не имеют `linked_entity_id`, из-за чего
+    источники пропадали. Повторная досвязка идемпотентна и ограничена одной задачей.
+    """
+    if card.product_id is None and card.variant_id is None:
+        return
+    from app.services.job_pipeline.card_source_linking import link_evidence_for_card
+
+    try:
+        link_evidence_for_card(session, card)
+    except Exception:  # noqa: BLE001 - досвязка не должна ломать чтение карточки
+        return
+
+
 def detail(session: Session, card: ProductCard, profile: ContentProfileContract) -> CardDetail:
+    _ensure_evidence_linked(session, card)
     media = media_for_card(session, card)
     sources_list = sources_for_card(session, card)
     job_clarifications = list_clarifications(session, card.processing_job_id)
