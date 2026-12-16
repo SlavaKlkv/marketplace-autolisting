@@ -7,6 +7,21 @@ export const cardClarificationKeys = {
     en: 'Questions & edits',
     'zh-CN': '确认与修改',
   },
+  clarificationOpenImage: {
+    ru: 'Открыть изображение: {{alt}}',
+    en: 'Open image: {{alt}}',
+    'zh-CN': '打开图片：{{alt}}',
+  },
+  clarificationImageAria: {
+    ru: 'Увеличенное изображение',
+    en: 'Enlarged image',
+    'zh-CN': '放大图片',
+  },
+  clarificationImageClose: {
+    ru: 'Закрыть изображение',
+    en: 'Close image',
+    'zh-CN': '关闭图片',
+  },
   clarificationAnswerPlaceholder: {
     ru: 'Напишите ответ',
     en: 'Write your answer',

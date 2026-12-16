@@ -705,6 +705,50 @@ describe('CardDetailSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
     expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
   });
+  it('открывает увеличенное превью изображения уточнения и закрывает его по Escape', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{
+          ...cardDetail,
+          clarifications: [
+            {
+              ...cardDetail.clarifications[0],
+              question_id: 'media-q',
+              scope_type: 'media',
+              target_field: 'media',
+              question_text: 'К какому товару относится это изображение?',
+            },
+          ],
+        }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Открыть изображение: К какому товару относится это изображение?',
+      }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Увеличенное изображение' });
+    expect(dialog).toBeInTheDocument();
+    expect(
+      within(dialog).getByAltText('К какому товару относится это изображение?'),
+    ).toHaveAttribute('src', '/api/v1/cards/clarifications/media-q/preview');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('показывает действия уточнения как кнопки и убирает вопрос после ответа', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
