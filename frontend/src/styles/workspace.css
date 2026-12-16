@@ -125,12 +125,31 @@
     grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
   }
 
+  /* В master-detail обе колонки ограничены высотой вьюпорта и скроллятся
+     независимо: колесо над списком листает только список, колесо над деталями —
+     только детали, а после конца любого из них колесо продолжает страницу.
+     Без этого список загрузок растягивал страницу (у него своего скролла не было),
+     и колесо над ним прокручивало всю страницу вместе с деталями. */
+  .mp-admin-workspace[data-has-detail='true'] > * {
+    max-height: calc(100dvh - 32px);
+  }
+
+  .mp-admin-jobs-column {
+    position: sticky;
+    top: 16px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: auto;
+    scrollbar-width: thin;
+    border-radius: var(--radius-lg);
+  }
+
   .mp-admin-side-detail {
     position: sticky;
     top: 16px;
     /* Справа — собственная прокрутка: детали задачи не раздувают страницу,
        а остаются в высоте вьюпорта, пока список слева скроллится сам по себе. */
-    max-height: calc(100dvh - 32px);
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
