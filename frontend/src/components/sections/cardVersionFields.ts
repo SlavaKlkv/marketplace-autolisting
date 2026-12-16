@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 
 import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
 import { formatDateTime } from '../../utils/formatDateTime';
+import { formatMoneyAmount } from '../../utils/moneyAmount';
 
 export interface VersionFieldDiff {
   key: string;
@@ -84,8 +85,8 @@ function formatPrice(detail: CardDetail): string {
   if (!price) {
     return '';
   }
-  const amount = asString(price.amount);
   const currency = asString(price.currency);
+  const amount = formatMoneyAmount(asString(price.amount), currency);
   return [amount, currency].filter(Boolean).join(' ');
 }
 

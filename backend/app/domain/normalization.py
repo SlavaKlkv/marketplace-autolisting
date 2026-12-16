@@ -1,6 +1,6 @@
 """Нормализация названий, кодов моделей, GTIN, валют и денежных сумм."""
 
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import re
 import unicodedata
 
@@ -44,6 +44,28 @@ def normalize_gtin(value: str | None) -> str | None:
     if not cleaned.isascii() or not cleaned.isdigit():
         return None
     return cleaned if gtin_checksum_valid(cleaned) else None
+
+
+def minor_units_for_currency(currency: str | None) -> int:
+    """Число знаков после запятой для валюты из справочника (неизвестная валюта → 2)."""
+    from app.services.currency_catalog import get_currency_catalog
+
+    code = (currency or "").strip().upper()
+    return get_currency_catalog().minor_units(code) if code else 2
+
+
+def format_money_amount(amount: Decimal, currency: str | None) -> str:
+    """Форматирует сумму с числом знаков после запятой по валюте (без лишних нулей).
+
+    RUB/USD → 100000 или 100000.5; JPY/KRW → целое; неизвестная валюта → до 2 знаков.
+    """
+    digits = minor_units_for_currency(currency)
+    quantum = Decimal(1).scaleb(-digits)
+    rounded = amount.quantize(quantum, rounding=ROUND_HALF_UP)
+    text = format(rounded, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
 
 
 def normalize_currency(value: str | None) -> str | None:

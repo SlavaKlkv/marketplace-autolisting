@@ -7,7 +7,7 @@ from enum import StrEnum
 import re
 from typing import Any
 
-from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.domain.normalization import format_money_amount, normalize_currency, parse_decimal_amount
 
 _BARE_NUMBER_RE = re.compile(r"^\d{2,9}(?:[.,]\d{1,2})?$")
 
@@ -168,7 +168,7 @@ def hints_for_field_role(
         if amount is None:
             return None
         currency = normalize_currency(default_currency) or "RUB"
-        return ChatFieldHints(price_amount=format(amount, "f"), currency=currency)
+        return ChatFieldHints(price_amount=format_money_amount(amount, currency), currency=currency)
     if role == "sku":
         return ChatFieldHints(sku=cleaned[:120])
     return None
@@ -192,9 +192,9 @@ def _extract_labeled_hints(text: str, *, default_currency: str) -> ChatFieldHint
     if labeled is not None:
         amount = parse_decimal_amount(labeled.group("amount"))
         if amount is not None:
-            price_amount = format(amount, "f")
             raw_cur = labeled.group("currency")
             currency = normalize_currency(raw_cur) if raw_cur else normalize_currency(default_currency)
+            price_amount = format_money_amount(amount, currency)
 
     if price_amount is None:
         cur_match = _PRICE_CURRENCY_RE.search(text)
@@ -202,7 +202,6 @@ def _extract_labeled_hints(text: str, *, default_currency: str) -> ChatFieldHint
             raw_amount = cur_match.group("a1") or cur_match.group("a2")
             amount = parse_decimal_amount(raw_amount)
             if amount is not None:
-                price_amount = format(amount, "f")
                 remainder = cur_match.group(0)
                 for token in re.findall(r"[A-Za-zА-Яа-я₽$€]+", remainder):
                     currency = normalize_currency(token)
@@ -210,6 +209,7 @@ def _extract_labeled_hints(text: str, *, default_currency: str) -> ChatFieldHint
                         break
                 if currency is None:
                     currency = normalize_currency(default_currency)
+                price_amount = format_money_amount(amount, currency)
 
     sku_match = _SKU_LABELED_RE.search(text)
     if sku_match is not None:

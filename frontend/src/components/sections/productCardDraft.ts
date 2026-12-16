@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import type { CardDetail, CardLocale, CardLocaleCode } from '../../api/client';
+import { formatMoneyAmount } from '../../utils/moneyAmount';
 
 const KNOWN_EXTRA_ATTRIBUTE_KEYS = [
   'model_code',
@@ -136,7 +137,11 @@ export function buildInitialDraft(
   );
 
   const priceCleared = origins.price === 'USER_INPUT' && !cardDetail.price;
-  const priceAmount = cardDetail.price?.amount ?? (priceCleared ? '' : (facts.price ?? ''));
+  const rawPriceAmount = cardDetail.price?.amount ?? (priceCleared ? '' : (facts.price ?? ''));
+  const priceAmount = formatMoneyAmount(
+    rawPriceAmount,
+    cardDetail.price?.currency ?? facts.currency,
+  );
   const priceCurrency =
     cardDetail.price?.currency ?? facts.currency ?? defaultCurrencyForLocale(locale);
 

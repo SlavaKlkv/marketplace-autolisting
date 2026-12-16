@@ -48,4 +48,20 @@ describe('buildInitialDraft', () => {
     expect(draft.extraAttributes).not.toHaveProperty('_sheet_role');
     expect(draft.extraAttributes).not.toHaveProperty('sheet_role_hint');
   });
+
+  it('убирает хвостовые нули цены из Numeric(18, 6)', () => {
+    const detail = {
+      ...baseDetail({}),
+      price: { amount: '100000.000000', currency: 'RUB' },
+    };
+    const draft = buildInitialDraft(detail, 'ru', undefined);
+    expect(draft.priceAmount).toBe('100000');
+
+    const jpy = buildInitialDraft(
+      { ...detail, price: { amount: '1500.000000', currency: 'JPY' } },
+      'ru',
+      undefined,
+    );
+    expect(jpy.priceAmount).toBe('1500');
+  });
 });

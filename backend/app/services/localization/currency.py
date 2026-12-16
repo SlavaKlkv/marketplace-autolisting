@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
+from app.domain.normalization import format_money_amount
 from app.providers.fx import ExchangeRateError, SnapshotExchangeRates
 
 
@@ -49,7 +50,7 @@ def price_display(
         display["converted"] = None
         return display
     display["converted"] = {
-        "amount": format(converted, "f"),
+        "amount": format_money_amount(converted, target),
         "currency": target,
         "rate": format(rate, "f"),
         "snapshot_fingerprint": snapshot.fingerprint,

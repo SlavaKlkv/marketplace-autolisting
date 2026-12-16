@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.card_content import ORIGIN_USER
 from app.domain.card_fingerprint import card_fingerprint
-from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.domain.normalization import format_money_amount, normalize_currency, parse_decimal_amount
 from app.providers.fx import SnapshotExchangeRates
 from app.services.card_versioning.errors import business_error
 from app.services.card_versioning.queries import assert_expected, current_locales, get_latest_card
@@ -89,7 +89,7 @@ def validate_price(raw: Any) -> dict[str, str]:
     currency = normalize_currency(raw.get("currency") if isinstance(raw, dict) else None)
     if amount is None or currency is None:
         raise business_error("INVALID_PRICE", "Цена должна содержать сумму и код валюты ISO 4217.", 422)
-    return {"amount": format(amount, "f"), "currency": currency}
+    return {"amount": format_money_amount(amount, currency), "currency": currency}
 
 
 @dataclass(slots=True)
