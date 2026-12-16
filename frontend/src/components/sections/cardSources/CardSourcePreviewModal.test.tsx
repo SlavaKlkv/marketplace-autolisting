@@ -81,3 +81,68 @@ describe('CardSourcePreviewModal', () => {
     expect(screen.getByText('Изображение недоступно')).toBeInTheDocument();
   });
 });
+
+describe('CardSourcePreviewModal PDF', () => {
+  const pdfPreview: PreviewTarget = {
+    title: 'QX-YC2025.pdf',
+    url: '/api/v1/cards/c1/sources/doc-1/preview',
+    downloadUrl: '/api/v1/cards/c1/sources/doc-1/preview?download=true',
+    mode: 'pdf',
+    sheetName: null,
+    rowNumber: null,
+  };
+
+  it('на десктопе показывает PDF во встроенном iframe', () => {
+    renderWithProviders(
+      <CardSourcePreviewModal
+        preview={pdfPreview}
+        onClose={vi.fn()}
+        previewExpired={false}
+        previewFailed={false}
+        structuredLoading={false}
+        structuredData={null}
+        onPreviewImageError={vi.fn()}
+        onSheetChange={vi.fn()}
+      />,
+    );
+
+    const iframe = document.querySelector('iframe');
+    expect(iframe).toHaveAttribute('src', pdfPreview.url);
+  });
+
+  it('на мобильном даёт ссылки открыть в новой вкладке и скачать вместо iframe', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(max-width: 768px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      renderWithProviders(
+        <CardSourcePreviewModal
+          preview={pdfPreview}
+          onClose={vi.fn()}
+          previewExpired={false}
+          previewFailed={false}
+          structuredLoading={false}
+          structuredData={null}
+          onPreviewImageError={vi.fn()}
+          onSheetChange={vi.fn()}
+        />,
+      );
+
+      expect(document.querySelector('iframe')).toBeNull();
+      const openLink = screen.getByRole('link', { name: /Открыть PDF в новом окне/ });
+      expect(openLink).toHaveAttribute('href', pdfPreview.url);
+      expect(openLink).toHaveAttribute('target', '_blank');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+});
