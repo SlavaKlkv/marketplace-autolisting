@@ -61,7 +61,11 @@ describe('CategorySuggestionsToggle', () => {
     expect(screen.getByText('Сгенерировано ИИ')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Электроника \/ Гаджеты \/ Смартфоны/ }));
-    expect(onSelect).toHaveBeenCalledWith('Электроника / Гаджеты / Смартфоны');
+    expect(onSelect).toHaveBeenCalledWith('Электроника / Гаджеты / Смартфоны', 'GENERATED');
+    expect(screen.getByRole('button', { name: /Варианты \(2\)/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 
   it('ничего не рендерит без вариантов', () => {
