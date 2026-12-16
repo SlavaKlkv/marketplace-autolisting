@@ -23,6 +23,12 @@ _TEXT_CROP_MIN_INK_RATIO = 0.03
 _TEXT_CROP_MAX_INK_RATIO = 0.45
 _WHITE_BACKGROUND_RATIO = 0.35
 
+# Зона фото в карточке — портрет 3:4 (высота = ширина * 4 / 3), фото показывается
+# целиком через object-fit: contain. Кропы на однотонном фоне дополняем до 3:4,
+# чтобы товар не упирался в край зоны и вокруг оставался фон.
+_CARD_ASPECT_W = 3
+_CARD_ASPECT_H = 4
+
 
 @dataclass(frozen=True, slots=True)
 class RegionMatchResult:
@@ -184,6 +190,91 @@ def trim_text_margins(image_bytes: bytes) -> bytes | None:
     buf = BytesIO()
     trimmed.save(buf, format="JPEG", quality=92, optimize=True)
     return buf.getvalue()
+
+
+def _pixel_rgb(rgb: Image.Image, xy: tuple[int, int]) -> tuple[int, int, int]:
+    """RGB пикселя в безопасной для типов форме (PIL возвращает union-тип)."""
+    raw = rgb.getpixel(xy)
+    if not isinstance(raw, tuple) or len(raw) < 3:
+        return 0, 0, 0
+    return int(raw[0]), int(raw[1]), int(raw[2])
+
+
+def _border_color(rgb: Image.Image) -> tuple[int, int, int]:
+    """Цвет однотонного фона фото: берём первый пиксель угла (после JPEG-кодирования
+    медиана рамки может отличаться на 1–2 уровня и давать видимый стык)."""
+    return _pixel_rgb(rgb, (0, 0))
+
+
+def _border_is_uniform(rgb: Image.Image, border: tuple[int, int, int], tolerance: int = 12) -> bool:
+    """True, если вся рамка близка к цвету фона (однотонные поля со всех сторон)."""
+    width, height = rgb.size
+    step = max(1, min(width, height) // 64)
+    for x in range(0, width, step):
+        for px in (_pixel_rgb(rgb, (x, 0)), _pixel_rgb(rgb, (x, height - 1))):
+            if any(abs(px[i] - border[i]) > tolerance for i in range(3)):
+                return False
+    for y in range(0, height, step):
+        for px in (_pixel_rgb(rgb, (0, y)), _pixel_rgb(rgb, (width - 1, y))):
+            if any(abs(px[i] - border[i]) > tolerance for i in range(3)):
+                return False
+    return True
+
+
+def pad_to_card_aspect(image_bytes: bytes) -> bytes | None:
+    """Дополняет кроп на однотонном фоне до карточного 3:4, сохраняя товар целиком.
+
+    Возвращает None, если кроп уже 3:4, фон неоднородный (сцена/коллаж) или
+    расширять нечего. Товар не масштабируется и не обрезается: вокруг него
+    добавляется фон того же цвета, что и рамка исходного кропа.
+    """
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            rgb = ImageOps.exif_transpose(opened).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return None
+
+    width, height = rgb.size
+    if width < _MIN_CROP_SIDE_PX or height < _MIN_CROP_SIDE_PX:
+        return None
+    target_ratio = _CARD_ASPECT_W / _CARD_ASPECT_H
+    current_ratio = width / height
+    if abs(current_ratio - target_ratio) < 0.01:
+        return None
+    border = _border_color(rgb)
+    if not _border_is_uniform(rgb, border):
+        return None
+
+    if current_ratio > target_ratio:
+        new_width, new_height = width, int(round(width * _CARD_ASPECT_H / _CARD_ASPECT_W))
+    else:
+        new_width, new_height = int(round(height * _CARD_ASPECT_W / _CARD_ASPECT_H)), height
+    if new_width < width or new_height < height:
+        return None
+
+    # Цвет дополнения берём из угла: после JPEG медиана рамки может отличаться от
+    # фактического пикселя фона, и на стыке была бы видна полоса.
+    canvas = Image.new("RGB", (new_width, new_height), _pixel_rgb(rgb, (0, 0)))
+    canvas.paste(rgb, ((new_width - width) // 2, (new_height - height) // 2))
+    buf = BytesIO()
+    canvas.save(buf, format="JPEG", quality=92, optimize=True)
+    return buf.getvalue()
+
+
+def crop_is_card_ready(image_bytes: bytes) -> bool:
+    """True, если у кропа однотонный однородный фон (товар на студийном фоне).
+
+    Для такого фото карточка рисует зону 3:4 с `object-fit: contain`: кроп, уже
+    вытянутый по краю 3:4, выглядит как «фон обрезан» до полос поверх/снизу.
+    """
+    try:
+        with Image.open(BytesIO(image_bytes)) as opened:
+            rgb = ImageOps.exif_transpose(opened).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return False
+    if rgb.width < _MIN_CROP_SIDE_PX or rgb.height < _MIN_CROP_SIDE_PX:
+        return False
+    return _border_is_uniform(rgb, _border_color(rgb))
 
 
 def _match_variant_for_product(

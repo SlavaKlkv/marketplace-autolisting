@@ -25,6 +25,12 @@ def test_extraction_prompt_catalog_page_keeps_meaningful_filename() -> None:
     assert "page=3" in prompt
 
 
+def test_extraction_prompt_requires_3x4_photo_box() -> None:
+    prompt = _build_extraction_prompt("QIXIN-2026-Catalog.pdf", 3)
+    assert "3:4" in prompt
+    assert "portrait" in prompt
+
+
 def test_parse_vlm_promotes_visual_summary_when_products_empty() -> None:
     payload = json.dumps(
         {
