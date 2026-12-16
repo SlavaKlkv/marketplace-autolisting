@@ -32,8 +32,8 @@ fail-closed; в pipeline допускаются только verified `VersionId
 </p>
 
 <p align="center">
-  <img src="docs/assets/preview-dashboard.png" alt="MP AutoListing: загрузка каталога — Mini App, файл laptop.pdf добавлен" width="320">
-  <img src="docs/assets/preview-card.png" alt="MP AutoListing: дашборд — детали загрузки и покрытие качества" width="320">
+  <img src="docs/assets/preview-card.png" alt="MP AutoListing: карточка ноутбука с фото, названием, ценой и описанием" width="320" style="vertical-align: top">
+  <img src="docs/assets/preview-dashboard.png" alt="MP AutoListing: дашборд — детали загрузки и покрытие качества" width="320" style="vertical-align: top">
 </p>
 
 ## Ключевые инварианты
