@@ -134,6 +134,8 @@ export function CardDetailSection({
   const isApproved = cardDetail.approval_status === 'APPROVED';
   // Повторное одобрение не нужно, пока действует подтверждение текущей версии.
   const approveNotNeeded = isApproved && cardDetail.approval_current;
+  // Отклонение уже отклонённой карточки ничего не меняет.
+  const rejectNotNeeded = cardDetail.approval_status === 'REJECTED';
 
   return (
     <div className="mp-surface mp-card-detail">
@@ -289,7 +291,7 @@ export function CardDetailSection({
             color="red"
             variant="light"
             loading={activeAction === 'reject'}
-            disabled={globalBusy}
+            disabled={globalBusy || rejectNotNeeded}
             onClick={() => runReview('REJECTED')}
           >
             {t('rejectCard')}

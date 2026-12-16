@@ -1550,6 +1550,31 @@ describe('CardDetailSection', () => {
     expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
   });
 
+  it('дизейблит кнопку отклонения, если карточка уже отклонена', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'REJECTED', approval_current: false }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    const rejectBtn = rejectButtons[rejectButtons.length - 1];
+    expect(rejectBtn).toBeDisabled();
+    fireEvent.click(rejectBtn);
+    expect(reviewCard).not.toHaveBeenCalled();
+  });
+
   it('при одобрении спиннер только на кнопке одобрения, отклонение остаётся дизейблом', async () => {
     let resolveAction = () => {};
     let setBusyExternal: (next: boolean) => void = () => {};
