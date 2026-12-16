@@ -54,11 +54,20 @@ const MULTIPART_PART_SIZE = 8 * 1024 * 1024;
 
 const MULTIPART_PART_MAX_ATTEMPTS = 3;
 
+/** Дополняет ошибку части контекстом (`part N/M`) для диагностики. */
+function withPartContext(error: unknown, partNumber: number, totalParts: number): Error {
+  const base = error instanceof Error ? error : new Error(String(error));
+  return Object.assign(base, {
+    message: `${base.message} [part ${partNumber}/${totalParts}]`,
+  });
+}
+
 /** Загружает часть multipart с ретраями: повторный presign + PUT поверх сетевых обрывов. */
 async function uploadMultipartPart(
   session: UploadSessionPayload,
   uploadId: string,
   partNumber: number,
+  totalParts: number,
   chunk: Blob,
 ): Promise<string> {
   return retryAsync(
@@ -77,7 +86,9 @@ async function uploadMultipartPart(
     },
     MULTIPART_PART_MAX_ATTEMPTS,
     (error) => !(error instanceof Error && error.message.includes('missing ETag')),
-  );
+  ).catch((error: unknown) => {
+    throw withPartContext(error, partNumber, totalParts);
+  });
 }
 
 /** Загружает файл в quarantine по сессии (single PUT или multipart). */
@@ -96,11 +107,12 @@ export async function uploadFileForSession(
   if (!uploadId) {
     throw new Error('Missing multipart upload_id');
   }
+  const totalParts = Math.ceil(file.size / MULTIPART_PART_SIZE);
   const parts: { part_number: number; etag: string }[] = [];
   let partNumber = 1;
   for (let offset = 0; offset < file.size; offset += MULTIPART_PART_SIZE) {
     const chunk = file.slice(offset, Math.min(offset + MULTIPART_PART_SIZE, file.size));
-    const etag = await uploadMultipartPart(session, uploadId, partNumber, chunk);
+    const etag = await uploadMultipartPart(session, uploadId, partNumber, totalParts, chunk);
     parts.push({ part_number: partNumber, etag });
     partNumber += 1;
   }

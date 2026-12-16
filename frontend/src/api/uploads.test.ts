@@ -175,6 +175,39 @@ describe('uploads API', () => {
     }
   });
 
+  it('uploadFileForSession добавляет контекст части к ошибке сетевого обрыва', async () => {
+    const partSize = 8 * 1024 * 1024;
+    const file = new File([new Uint8Array(partSize * 2)], 'big.bin', {
+      type: 'application/octet-stream',
+    });
+    const session: UploadSessionPayload = {
+      upload_session_id: 's1',
+      object_key: 'k',
+      bucket: 'b',
+      upload_url: '',
+      headers: {},
+      multipart: true,
+      upload_id: 'up-1',
+    };
+
+    vi.useFakeTimers();
+    try {
+      mockedRequest.mockResolvedValue({ upload_url: 'https://s3/p1', headers: {} });
+      mockedPut.mockRejectedValue(
+        new Error('S3 PUT aborted (attempt 3/3, network: TypeError: fetch failed)'),
+      );
+
+      const promise = uploadFileForSession(file, session);
+      const expectation = expect(promise).rejects.toThrow(
+        'S3 PUT aborted (attempt 3/3, network: TypeError: fetch failed) [part 1/2]',
+      );
+      await vi.advanceTimersByTimeAsync(500 + 1000);
+      await expectation;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uploadFileForSession требует upload_id и ETag для multipart', async () => {
     const file = new File(['x'], 'a.bin');
     await expect(
