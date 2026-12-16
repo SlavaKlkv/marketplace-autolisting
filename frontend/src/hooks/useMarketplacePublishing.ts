@@ -13,14 +13,23 @@ import {
   type MarketplaceStatus,
 } from '../api/client';
 
+/** Отчёт готовности вместе с версией карточки, для которой он посчитан. */
+export interface MarketplaceReadinessEntry {
+  report: MarketplaceReadinessReport;
+  version: number | null;
+  fingerprint: string | null;
+  /** Отчёт уже показан пользователю — при повторном открытии карточки баннер не показываем. */
+  acknowledged: boolean;
+}
+
 export function useMarketplacePublishing(jobId: string | null, isActive = true) {
   const [marketplaceStatus, setMarketplaceStatus] = useState<MarketplaceStatus | null>(null);
   const [publicationsByCard, setPublicationsByCard] = useState<
     Record<string, CardPublicationSummary>
   >({});
-  const [readinessByCard, setReadinessByCard] = useState<
-    Record<string, MarketplaceReadinessReport>
-  >({});
+  const [readinessByCard, setReadinessByCard] = useState<Record<string, MarketplaceReadinessEntry>>(
+    {},
+  );
   const [bulkSummary, setBulkSummary] = useState<BulkPublishResponse | null>(null);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [publishingSingleId, setPublishingSingleId] = useState<string | null>(null);
@@ -76,12 +85,23 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
   }, [isActive, jobId, reloadPublications]);
 
   const checkReadiness = useCallback(
-    async (cardId: string): Promise<MarketplaceReadinessReport | null> => {
+    async (
+      cardId: string,
+      cardVersion?: { version: number; fingerprint: string },
+    ): Promise<MarketplaceReadinessReport | null> => {
       setCheckingReadiness(true);
       setPublishError(null);
       try {
         const report = await checkCardReadiness(cardId);
-        setReadinessByCard((prev) => ({ ...prev, [cardId]: report }));
+        setReadinessByCard((prev) => ({
+          ...prev,
+          [cardId]: {
+            report,
+            version: cardVersion?.version ?? null,
+            fingerprint: cardVersion?.fingerprint ?? null,
+            acknowledged: false,
+          },
+        }));
         return report;
       } catch (error: unknown) {
         setPublishError(error instanceof Error ? error.message : String(error));
@@ -92,6 +112,29 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
     },
     [],
   );
+
+  /** Сбрасывает показанный отчёт готовности: карточка изменилась или отчёт уже не актуален. */
+  const clearReadiness = useCallback((cardId: string) => {
+    setReadinessByCard((prev) => {
+      if (!(cardId in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[cardId];
+      return next;
+    });
+  }, []);
+
+  /** Помечает отчёт готовности как показанный — повторно баннер по нему не всплывает. */
+  const acknowledgeReadiness = useCallback((cardId: string) => {
+    setReadinessByCard((prev) => {
+      const entry = prev[cardId];
+      if (!entry || entry.acknowledged) {
+        return prev;
+      }
+      return { ...prev, [cardId]: { ...entry, acknowledged: true } };
+    });
+  }, []);
 
   const publishSingle = useCallback(
     async (cardId: string): Promise<CardPublicationSummary | null> => {
@@ -170,6 +213,8 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
     setBulkSummary,
     setPublishError,
     checkReadiness,
+    clearReadiness,
+    acknowledgeReadiness,
     publishSingle,
     bulkPublish,
     refreshPublication,
