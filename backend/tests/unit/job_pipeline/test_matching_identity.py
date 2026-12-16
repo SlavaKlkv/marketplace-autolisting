@@ -319,3 +319,38 @@ def test_photo_angle_pair_uses_soft_threshold(
     )
     assert summary.auto_merged == 1
     assert session.get(Product, right.id) is None
+
+
+def test_photo_angle_exact_title_auto_merges() -> None:
+    """Одинаковое название у двух photo-stub — ракурсы одного товара (выше порога фото 0.80)."""
+    left = SimpleNamespace(
+        gtin=None,
+        brand_name=None,
+        source_product_code=None,
+        manufacturer_model_code=None,
+        title_raw="Black low-top sneakers",
+        title_normalized="black low-top sneakers",
+        source_price_amount=None,
+        source_metadata_raw={"origin_image_document_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},
+    )
+    right = SimpleNamespace(
+        gtin=None,
+        brand_name=None,
+        source_product_code=None,
+        manufacturer_model_code=None,
+        title_raw="Black low-top sneakers",
+        title_normalized="black low-top sneakers",
+        source_price_amount=None,
+        source_metadata_raw={"origin_image_document_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"},
+    )
+    score = _deterministic_score(left, right)  # type: ignore[arg-type]
+    assert score is not None
+    assert score[0] >= Decimal("0.80")
+
+
+def test_tokenize_stems_plural_tokens() -> None:
+    """sneakers/sneaker и laptops/laptop сходятся после стемминга множественного числа."""
+    from app.services.job_pipeline.matching_scores import _tokenize
+
+    assert _tokenize("Black low-top sneakers") == _tokenize("Black low-top sneaker")
+    assert _tokenize("Silver laptops") == _tokenize("Silver laptop")

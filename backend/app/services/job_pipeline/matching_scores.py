@@ -27,11 +27,24 @@ def _is_synthetic_sku(value: str | None) -> bool:
     return bool(value and _SYNTHETIC_SKU_RE.fullmatch(value.strip()))
 
 
+def _stem_token(token: str) -> str:
+    """Грубый стемминг множественного числа для латиницы: sneakers → sneaker, boxes → box."""
+    if len(token) < 4 or not token.isascii() or not token.isalpha():
+        return token
+    if token.endswith("ies") and len(token) > 4:
+        return token[:-3] + "y"
+    if token.endswith("es") and token.endswith(("shes", "ches", "xes", "zes")):
+        return token[:-2]
+    if token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
 def _tokenize(value: str | None) -> set[str]:
-    """Извлекает значимые токены из названия/описания товара."""
+    """Извлекает значимые токены из названия/описания товара (со стеммингом множественного)."""
     if not value:
         return set()
-    return {match.group(0).lower() for match in TOKEN_RE.finditer(value)}
+    return {_stem_token(match.group(0).lower()) for match in TOKEN_RE.finditer(value)}
 
 
 def _exact_sku_match(left: Product, right: Product) -> bool:
@@ -119,6 +132,9 @@ def _deterministic_score(left: Product, right: Product) -> tuple[Decimal, str] |
     left_title = _normalize_key(left.title_normalized or left.title_raw)
     right_title = _normalize_key(right.title_normalized or right.title_raw)
     if left_title and right_title and left_title == right_title:
+        # Два photo-stub с одинаковым названием — ракурсы одного товара (порог фото 0.80).
+        if _is_photo_angle_pair(left, right):
+            return Decimal("0.86"), "Exact normalized title of photo angles"
         return Decimal("0.75"), "Exact normalized title; identity needs confirmation"
 
     left_tokens = _tokenize(left.title_normalized or left.title_raw)
@@ -264,6 +280,9 @@ def _llm_match_candidate(
         "Use confidence >= 0.85 only if it is clearly the same catalog product. "
         "Use confidence >= 0.80 when both sides are photos/alternate views of the same product "
         "(different angles, empty or synthetic SKU) or photo vs catalog of the same item. "
+        "Different camera angles of the same item (front/side/rear/top, sole/outsole close-up, "
+        "detail) are the SAME product when model, color, material and construction match — "
+        "return >= 0.80 for them instead of treating the angle as a different product. "
         "Use 0.55..0.79 when products look similar and need user confirmation."
     )
     try:
