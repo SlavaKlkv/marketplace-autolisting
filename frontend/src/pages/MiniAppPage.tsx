@@ -230,25 +230,6 @@ export function MiniAppPage({
     });
   };
 
-  const handleAfterReview = useCallback(() => {
-    const currentId = workspace.activeCardId;
-    const ordered = workspace.cards;
-    if (!currentId || ordered.length === 0) {
-      return;
-    }
-    const currentIndex = ordered.findIndex((card) => card.card_id === currentId);
-    const nextPending = ordered.find(
-      (card, index) => index > currentIndex && card.approval_status === 'PENDING',
-    );
-    const wrapPending = ordered.find(
-      (card, index) => index < currentIndex && card.approval_status === 'PENDING',
-    );
-    const nextCard = nextPending ?? wrapPending;
-    if (nextCard) {
-      workspace.setActiveCardId(nextCard.card_id);
-    }
-  }, [workspace]);
-
   const runJobControl = (
     action: 'pause' | 'resume' | 'stop' | 'cancel',
     call: (jobId: string) => Promise<{ workflow_status: string; processing_outcome: string }>,
@@ -439,7 +420,6 @@ export function MiniAppPage({
               requestText={requestText}
               onRequestTextChange={setRequestText}
               onCardAction={actions.runCardAction}
-              onAfterReview={handleAfterReview}
               onPreviousCard={
                 activeCardIndex >= 0 && workspace.cards.length > 1
                   ? () => navigateCard(-1)
