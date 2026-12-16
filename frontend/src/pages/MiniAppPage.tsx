@@ -22,6 +22,7 @@ import { useFileUpload } from '../hooks/useFileUpload';
 import { readMiniAppDeepLink, useJobWorkspace } from '../hooks/useJobWorkspace';
 import { useMarketplacePublishing } from '../hooks/useMarketplacePublishing';
 import { useVersionedCardAction } from '../hooks/useVersionedCardAction';
+import { resolveMiniAppStep } from '../utils/miniAppStep';
 
 interface MiniAppPageProps {
   meta?: MetaPayload;
@@ -240,63 +241,39 @@ export function MiniAppPage({
     }
   }, [workspace]);
 
-  const handlePauseProcessing = () => {
+  const runJobControl = (
+    call: (jobId: string) => Promise<{ workflow_status: string; processing_outcome: string }>,
+    onError?: () => void,
+  ) => {
     if (!workspace.jobId || cancelling) return;
     setCancelling(true);
-    void pauseJob(workspace.jobId)
+    void call(workspace.jobId)
       .then((job) => {
         workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
-        return workspace.refreshJobData();
-      })
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
-      .finally(() => setCancelling(false));
-  };
-
-  const handleResumeProcessing = () => {
-    if (!workspace.jobId || cancelling) return;
-    setCancelling(true);
-    void resumeJob(workspace.jobId)
-      .then((job) => {
-        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
-        return workspace.refreshJobData();
-      })
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
-      .finally(() => setCancelling(false));
-  };
-
-  const handleStopProcessing = () => {
-    if (!workspace.jobId || cancelling) return;
-    setCancelling(true);
-    void stopJob(workspace.jobId)
-      .then((job) => {
-        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome);
-        return workspace.refreshJobData();
-      })
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
-      .finally(() => setCancelling(false));
-  };
-
-  const handleCancelProcessing = () => {
-    if (!workspace.jobId || cancelling) return;
-    setCancelling(true);
-    void cancelJob(workspace.jobId)
-      .then((job) => {
-        workspace.applyWorkflowStatus(job.workflow_status, job.processing_outcome || 'CANCELLED');
         return workspace.refreshJobData();
       })
       .catch((error: unknown) => {
-        // Таймаут / сеть: всё равно пробуем обновить статус — Redis-флаг мог успеть встать.
-        void workspace.refreshJobData();
+        onError?.();
         setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
       })
       .finally(() => setCancelling(false));
   };
+
+  const handlePauseProcessing = () => runJobControl(pauseJob);
+  const handleResumeProcessing = () => runJobControl(resumeJob);
+  const handleStopProcessing = () => runJobControl(stopJob);
+  const handleCancelProcessing = () =>
+    runJobControl(
+      (jobId) =>
+        cancelJob(jobId).then((job) => ({
+          ...job,
+          processing_outcome: job.processing_outcome || 'CANCELLED',
+        })),
+      // Таймаут / сеть: всё равно пробуем обновить статус — Redis-флаг мог успеть встать.
+      () => {
+        void workspace.refreshJobData();
+      },
+    );
 
   const handleSkipFileRetries = () => {
     if (!workspace.jobId || cancelling) return;
@@ -336,17 +313,11 @@ export function MiniAppPage({
     }
   };
 
-  const hasActiveJob = Boolean(workspace.progress) || workspace.cards.length > 0;
-  const awaitingUpload =
-    forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD';
-  const currentStep =
-    !hasActiveJob || awaitingUpload
-      ? 1
-      : workspace.progress?.workflow_status === 'CANCELLED'
-        ? 2
-        : workspace.cards.length > 0 || workspace.progress?.is_terminal
-          ? 3
-          : 2;
+  const currentStep = resolveMiniAppStep({
+    progress: workspace.progress,
+    cardsCount: workspace.cards.length,
+    forceUploadView,
+  });
 
   const steps = [
     { num: 1, label: t('stepUpload') },
