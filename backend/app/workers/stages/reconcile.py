@@ -14,11 +14,11 @@ from app.config import get_settings
 from app.models import ProcessingJob, ProcessingStageRun, SourceDocument
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_finalize import enqueue_job_finalize_products
+from app.services.job_pipeline.stages import STALE_GENERATION_MINUTES
 from app.services.outbox import enqueue_outbox_event
 from app.workers.stages.helpers import (
     JOB_MAX_WALL_MINUTES,
     MISSING_UPLOAD_GRACE_MINUTES,
-    STALE_GENERATION_MINUTES,
     UPLOAD_DEADLINE_MINUTES,
     WAITING_DEADLINE_MINUTES,
     WORKER_LOST_MINUTES,

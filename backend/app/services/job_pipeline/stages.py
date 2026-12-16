@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -12,6 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.models import ProcessingIssue, ProcessingJob, ProcessingStageRun
 from app.schemas.enums import StageRunStatus, WorkflowStatus
+
+# `card_content` RUNNING без прогресса дольше этого порога = потерянный воркер.
+STALE_GENERATION_MINUTES = 15
 
 
 @dataclass(slots=True)
@@ -23,6 +26,16 @@ class PipelineResult:
     variants: int = 0
     cards: int = 0
     needs_vlm_resume: bool = False
+
+
+def is_stale_stage_run(run: ProcessingStageRun, *, stale_minutes: int = STALE_GENERATION_MINUTES) -> bool:
+    """`RUNNING`-этап без обновлений дольше порога считается потерянным воркером."""
+    updated_at = run.updated_at
+    if updated_at is None:
+        return False
+    if updated_at.tzinfo is None:
+        updated_at = updated_at.replace(tzinfo=UTC)
+    return updated_at <= datetime.now(UTC) - timedelta(minutes=stale_minutes)
 
 
 class JobCancelled(Exception):
