@@ -134,12 +134,13 @@ def _reuse_existing_source_document(
     existing: SourceDocument,
     *,
     scan_status: ScanStatus,
+    limit_reason: str | None = None,
 ) -> SourceDocument:
     """Идемпотентный повтор той же загрузки: возвращает уже известный документ."""
     if scan_status != ScanStatus.CLEAN and existing.scan_status != ScanStatus.CLEAN.value:
         raise AppError(
             code=scan_status.value,
-            message=rejection_message_for_scan(scan_status),
+            message=rejection_message_for_scan(scan_status, limit_reason),
             category=ErrorCategory.UPLOAD_VALIDATION,
             http_status=422,
             retryable=False,
@@ -185,7 +186,9 @@ def finalize_quarantine_object(
         key=stored.key,
         version_id=stored.version_id,
     )
-    scan_status = scanner.scan_bytes(payload)
+    scan_result = scanner.scan_bytes_detailed(payload)
+    scan_status = scan_result.status
+    limit_reason = scan_result.limit_reason
     verified_version = stored.version_id if scan_status == ScanStatus.CLEAN else None
 
     existing = _existing_source_by_sha(
@@ -195,7 +198,9 @@ def finalize_quarantine_object(
     )
     if existing is not None:
         # Повтор Telegram-отправки / HTTP retry того же содержимого — без UniqueViolation.
-        return _reuse_existing_source_document(session, job, existing, scan_status=scan_status)
+        return _reuse_existing_source_document(
+            session, job, existing, scan_status=scan_status, limit_reason=limit_reason
+        )
 
     ensure_job_accepts_upload(session, job, settings, additional_bytes=stored.size_bytes)
 
@@ -229,13 +234,13 @@ def finalize_quarantine_object(
         )
         if raced is None:
             raise
-        return _reuse_existing_source_document(session, job, raced, scan_status=scan_status)
+        return _reuse_existing_source_document(session, job, raced, scan_status=scan_status, limit_reason=limit_reason)
 
     if scan_status != ScanStatus.CLEAN:
         session.commit()
         raise AppError(
             code=scan_status.value,
-            message=rejection_message_for_scan(scan_status),
+            message=rejection_message_for_scan(scan_status, limit_reason),
             category=ErrorCategory.UPLOAD_VALIDATION,
             http_status=422,
             retryable=False,

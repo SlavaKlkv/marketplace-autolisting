@@ -58,6 +58,12 @@ class _FakeScanner:
         del payload
         return self.status
 
+    def scan_bytes_detailed(self, payload: bytes) -> object:
+        from app.services.clamav import ScanResult
+
+        del payload
+        return ScanResult(self.status)
+
 
 def _make_image_bytes(
     fmt: str, color: tuple[int, int, int] = (20, 120, 220), size: tuple[int, int] = (32, 24)
