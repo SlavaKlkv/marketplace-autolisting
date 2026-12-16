@@ -8,6 +8,7 @@ from typing import Any
 from app.agents.catalog_extraction import _as_dict, _cell_position, _looks_like_key_value_headers
 from app.logging_config import get_logger
 from app.providers.contracts import ModelProvider
+from app.services.job_pipeline.sheet_roles import NON_PRODUCT_SHEET_ROLES, sheet_role_from_hint
 
 logger = get_logger(__name__)
 
@@ -37,12 +38,10 @@ _HEADER_MAPPING_PROMPT = (
 )
 
 
-def extract_table_preview(
+def _collect_grid(
     blocks: list[Any],
-    *,
-    max_sample_rows: int = 3,
-) -> tuple[list[str], list[dict[str, str]]]:
-    """Собирает уникальные заголовки колонок и до `max_sample_rows` первых строк данных из блоков таблицы."""
+) -> tuple[dict[str, dict[int, dict[int, dict[str, Any]]]], dict[str, int]]:
+    """Раскладывает ячейки по таблицам/строкам/колонкам и запоминает явные шапки."""
     cells: dict[str, dict[int, dict[int, dict[str, Any]]]] = {}
     header_rows: dict[str, int] = {}
     for raw in blocks:
@@ -58,7 +57,51 @@ def extract_table_preview(
         if btype == "header_cell" or meta.get("is_header_row") == "true":
             header_rows[table] = row
         cells.setdefault(table, {}).setdefault(row, {})[col] = block
+    return cells, header_rows
 
+
+def _table_headers(grid: dict[int, dict[int, dict[str, Any]]], header_row: int) -> dict[int, str]:
+    """Заголовки колонок одной таблицы: колонка → непустой текст шапки."""
+    table_headers: dict[int, str] = {}
+    for col in sorted(grid[header_row]):
+        header = str(grid[header_row][col].get("raw_content", "")).strip()
+        if header:
+            table_headers[col] = header
+    return table_headers
+
+
+def _sample_rows(
+    grid: dict[int, dict[int, dict[str, Any]]],
+    header_row: int,
+    table_headers: dict[int, str],
+    *,
+    max_sample_rows: int,
+) -> list[dict[str, str]]:
+    """Первые непустые строки данных таблицы (не больше `max_sample_rows`)."""
+    rows: list[dict[str, str]] = []
+    for row_no in sorted(r for r in grid if r > header_row):
+        if len(rows) >= max_sample_rows:
+            break
+        row_dict: dict[str, str] = {}
+        for col in sorted(grid[row_no]):
+            col_header = table_headers.get(col)
+            if not col_header:
+                continue
+            value = str(grid[row_no][col].get("raw_content", "")).strip()
+            if value:
+                row_dict[col_header] = value
+        if row_dict:
+            rows.append(row_dict)
+    return rows
+
+
+def extract_table_preview(
+    blocks: list[Any],
+    *,
+    max_sample_rows: int = 3,
+) -> tuple[list[str], list[dict[str, str]]]:
+    """Собирает уникальные заголовки колонок и до `max_sample_rows` первых строк данных из блоков таблицы."""
+    cells, header_rows = _collect_grid(blocks)
     headers: list[str] = []
     seen_headers: set[str] = set()
     sample_rows: list[dict[str, str]] = []
@@ -66,38 +109,23 @@ def extract_table_preview(
     for table in sorted(cells):
         grid = cells[table]
         header_row = header_rows.get(table, min(grid))
-        table_headers: dict[int, str] = {}
-        for col in sorted(grid[header_row]):
-            header = str(grid[header_row][col].get("raw_content", "")).strip()
-            if not header:
-                continue
-            table_headers[col] = header
+        table_headers = _table_headers(grid, header_row)
+        for header in table_headers.values():
             lowered = header.lower()
             if lowered not in seen_headers:
                 seen_headers.add(lowered)
                 headers.append(header)
+        sample_rows.extend(
+            _sample_rows(grid, header_row, table_headers, max_sample_rows=max_sample_rows - len(sample_rows))
+        )
+        if len(sample_rows) >= max_sample_rows:
+            break
 
-        for row_no in sorted(r for r in grid if r > header_row):
-            if len(sample_rows) >= max_sample_rows:
-                break
-            row_dict: dict[str, str] = {}
-            for col in sorted(grid[row_no]):
-                col_header = table_headers.get(col)
-                if not col_header:
-                    continue
-                value = str(grid[row_no][col].get("raw_content", "")).strip()
-                if value:
-                    row_dict[col_header] = value
-            if row_dict:
-                sample_rows.append(row_dict)
-
-    return headers, sample_rows
+    return headers, sample_rows[:max_sample_rows]
 
 
 def _blocks_for_product_sheets(blocks: list[Any]) -> list[Any]:
     """Оставляет ячейки каталога/прайса; Variants/Components не гоняем в LLM-маппинг шапки."""
-    from app.services.job_pipeline.sheet_roles import NON_PRODUCT_SHEET_ROLES, sheet_role_from_hint
-
     filtered: list[Any] = []
     saw_sheet = False
     for raw in blocks:

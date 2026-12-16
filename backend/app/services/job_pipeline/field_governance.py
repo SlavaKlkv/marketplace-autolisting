@@ -245,6 +245,125 @@ def persist_price_observations(
     return created
 
 
+def _record_conflict_anomaly(
+    session: Session,
+    *,
+    job_id: UUID,
+    document_id: UUID,
+    stage_run_id: UUID | None,
+    conflict: dict[str, Any],
+    by_key: dict[str, Product],
+) -> None:
+    """Записывает один structuring-конфликт в ambiguities и ProcessingIssue."""
+    severity = classify_conflict_severity(conflict)
+    issue_severity = _ISSUE_SEVERITY_MAP[severity]
+    ctype = str(conflict.get("type") or "STRUCTURING_CONFLICT")
+    field = str(conflict.get("field") or ctype.lower())
+    product_key = str(conflict.get("product") or "")
+    code_key = str(conflict.get("code") or "")
+    values = conflict.get("values") or []
+    options = [str(v) for v in values if v is not None and str(v).strip()]
+    default_choice = options[0] if options else None
+    question = (
+        f"Расхождение значения поля '{field}': {', '.join(options)}"
+        if options
+        else f"Обнаружена аномалия {ctype} для поля '{field}'"
+    )
+    target_prod = by_key.get(product_key) or by_key.get(code_key)
+    if target_prod is not None:
+        category = "price_unit_or_scope" if "price" in field else "variant_attribution"
+        _append_ambiguity(
+            target_prod,
+            {
+                "category": category,
+                "field": field,
+                "question": question,
+                "severity": severity,
+                "options": options,
+                "default_choice": default_choice,
+            },
+        )
+    details: dict[str, Any] = {}
+    for k, v in conflict.items():
+        if isinstance(v, list):
+            details[k] = [str(item) if item is not None else None for item in v]
+        else:
+            details[k] = str(v) if v is not None else None
+    session.add(
+        ProcessingIssue(
+            processing_job_id=job_id,
+            source_document_id=document_id,
+            stage_run_id=stage_run_id,
+            scope_type="product" if target_prod is not None else "document",
+            severity=issue_severity,
+            code=ctype,
+            message=question[:1000],
+            retryable=False,
+            details=details,
+        )
+    )
+
+
+def _record_template_gaps(
+    session: Session,
+    *,
+    job_id: UUID,
+    document_id: UUID,
+    stage_run_id: UUID | None,
+    prod: Product,
+) -> int:
+    """Записывает в issues пробелы товара по шаблону категории; возвращает число issues."""
+    template = resolve_product_template(prod.category_code)
+    missing_blocking, missing_advisory = missing_template_fields(prod, category_code=prod.category_code)
+    prod_label = prod.manufacturer_model_code or prod.source_product_code or str(prod.id)
+    created = 0
+    for field_name in missing_blocking:
+        question = f"Отсутствует обязательное поле '{field_name}' (шаблон {template.category_code})"
+        _append_ambiguity(
+            prod,
+            {
+                "category": "price_unit_or_scope" if field_name == "price" else "term_ambiguity",
+                "field": field_name,
+                "question": question,
+                "severity": SEVERITY_BLOCKING,
+                "options": [],
+                "default_choice": None,
+            },
+        )
+        session.add(
+            ProcessingIssue(
+                processing_job_id=job_id,
+                source_document_id=document_id,
+                stage_run_id=stage_run_id,
+                scope_type="product",
+                severity=_ISSUE_SEVERITY_MAP[SEVERITY_BLOCKING],
+                code=f"MISSING_REQUIRED_{field_name.upper()}",
+                message=f"{question} для {prod_label}",
+                retryable=False,
+                details={"product_id": str(prod.id), "field": field_name, "template": template.category_code},
+            )
+        )
+        created += 1
+    for field_name in missing_advisory:
+        session.add(
+            ProcessingIssue(
+                processing_job_id=job_id,
+                source_document_id=document_id,
+                stage_run_id=stage_run_id,
+                scope_type="product",
+                severity=_ISSUE_SEVERITY_MAP[SEVERITY_ADVISORY],
+                code=f"MISSING_RECOMMENDED_{field_name.upper()}",
+                message=(
+                    f"Отсутствует рекомендуемое поле '{field_name}' (шаблон {template.category_code}) для {prod_label}"
+                ),
+                retryable=False,
+                details={"product_id": str(prod.id), "field": field_name, "template": template.category_code},
+            )
+        )
+        created += 1
+    return created
+
+
 def analyze_job_anomalies(
     session: Session,
     *,
@@ -271,113 +390,22 @@ def analyze_job_anomalies(
             by_key[prod.source_product_code.strip()] = prod
 
     issues_created = 0
-
     # 1. Конфликты структурирования (дубликаты, расхождение цен/атрибутов, коллизии ключей)
     for conflict in conflicts or []:
-        severity = classify_conflict_severity(conflict)
-        issue_severity = _ISSUE_SEVERITY_MAP[severity]
-        ctype = str(conflict.get("type") or "STRUCTURING_CONFLICT")
-        field = str(conflict.get("field") or ctype.lower())
-        product_key = str(conflict.get("product") or "")
-        code_key = str(conflict.get("code") or "")
-        values = conflict.get("values") or []
-        options = [str(v) for v in values if v is not None and str(v).strip()]
-        default_choice = options[0] if options else None
-        question = (
-            f"Расхождение значения поля '{field}': {', '.join(options)}"
-            if options
-            else f"Обнаружена аномалия {ctype} для поля '{field}'"
-        )
-
-        target_prod = by_key.get(product_key) or by_key.get(code_key)
-        if target_prod is not None:
-            category = "price_unit_or_scope" if "price" in field else "variant_attribution"
-            _append_ambiguity(
-                target_prod,
-                {
-                    "category": category,
-                    "field": field,
-                    "question": question,
-                    "severity": severity,
-                    "options": options,
-                    "default_choice": default_choice,
-                },
-            )
-
-        details: dict[str, Any] = {}
-        for k, v in conflict.items():
-            if isinstance(v, list):
-                details[k] = [str(item) if item is not None else None for item in v]
-            else:
-                details[k] = str(v) if v is not None else None
-        session.add(
-            ProcessingIssue(
-                processing_job_id=job_id,
-                source_document_id=document_id,
-                stage_run_id=stage_run_id,
-                scope_type="product" if target_prod is not None else "document",
-                severity=issue_severity,
-                code=ctype,
-                message=question[:1000],
-                retryable=False,
-                details=details,
-            )
+        _record_conflict_anomaly(
+            session,
+            job_id=job_id,
+            document_id=document_id,
+            stage_run_id=stage_run_id,
+            conflict=conflict,
+            by_key=by_key,
         )
         issues_created += 1
-
     # 2. Проверка каждого товара по шаблону категории (неполнота)
     for prod in products:
-        template = resolve_product_template(prod.category_code)
-        missing_blocking, missing_advisory = missing_template_fields(prod, category_code=prod.category_code)
-        prod_label = prod.manufacturer_model_code or prod.source_product_code or str(prod.id)
-
-        for field_name in missing_blocking:
-            question = f"Отсутствует обязательное поле '{field_name}' (шаблон {template.category_code})"
-            _append_ambiguity(
-                prod,
-                {
-                    "category": "price_unit_or_scope" if field_name == "price" else "term_ambiguity",
-                    "field": field_name,
-                    "question": question,
-                    "severity": SEVERITY_BLOCKING,
-                    "options": [],
-                    "default_choice": None,
-                },
-            )
-            session.add(
-                ProcessingIssue(
-                    processing_job_id=job_id,
-                    source_document_id=document_id,
-                    stage_run_id=stage_run_id,
-                    scope_type="product",
-                    severity=_ISSUE_SEVERITY_MAP[SEVERITY_BLOCKING],
-                    code=f"MISSING_REQUIRED_{field_name.upper()}",
-                    message=f"{question} для {prod_label}",
-                    retryable=False,
-                    details={"product_id": str(prod.id), "field": field_name, "template": template.category_code},
-                )
-            )
-            issues_created += 1
-
-        for field_name in missing_advisory:
-            session.add(
-                ProcessingIssue(
-                    processing_job_id=job_id,
-                    source_document_id=document_id,
-                    stage_run_id=stage_run_id,
-                    scope_type="product",
-                    severity=_ISSUE_SEVERITY_MAP[SEVERITY_ADVISORY],
-                    code=f"MISSING_RECOMMENDED_{field_name.upper()}",
-                    message=(
-                        f"Отсутствует рекомендуемое поле '{field_name}' "
-                        f"(шаблон {template.category_code}) для {prod_label}"
-                    ),
-                    retryable=False,
-                    details={"product_id": str(prod.id), "field": field_name, "template": template.category_code},
-                )
-            )
-            issues_created += 1
-
+        issues_created += _record_template_gaps(
+            session, job_id=job_id, document_id=document_id, stage_run_id=stage_run_id, prod=prod
+        )
     if issues_created:
         session.flush()
     return issues_created

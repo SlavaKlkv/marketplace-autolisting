@@ -19,6 +19,51 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _rate_limit_allows(
+    limiter: RedisRateLimiter | None,
+    *,
+    key: str,
+    limit: int,
+    window_seconds: int,
+    provider_label: str,
+) -> bool:
+    """Проверка Redis rate limit; при недоступности Redis деградирует fail-open."""
+    if limiter is None:
+        return True
+    try:
+        allowed = limiter.allow(key, limit=limit, window_seconds=window_seconds)
+    except Exception as exc:  # noqa: BLE001 — fail-open при недоступности Redis
+        logger.warning("Ошибка Redis rate limiter для %s, пропускаем проверку: %s", provider_label, exc)
+        return True
+    if not allowed:
+        logger.warning("%s search пропущен: превышен rate limit", provider_label)
+    return allowed
+
+
+def _to_hits(raw_results: Any, *, limit: int) -> list[dict[str, Any]]:
+    """Нормализует сырую выдачу поисковика в список hit-словарей (url/title/domain/snippet)."""
+    if not isinstance(raw_results, list):
+        return []
+    hits: list[dict[str, Any]] = []
+    for item in raw_results:
+        if len(hits) >= limit:
+            break
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "").strip()
+        if not url:
+            continue
+        hits.append(
+            {
+                "url": url,
+                "title": str(item.get("title") or "").strip(),
+                "domain": urlparse(url).hostname or "",
+                "snippet": str(item.get("content") or "").strip(),
+            }
+        )
+    return hits
+
+
 class NullSearchProvider:
     """Провайдер-заглушка: всегда пустая выдача (внешний поиск не настроен)."""
 
@@ -64,19 +109,14 @@ class TavilySearchProvider:
         if not self._circuit_breaker.allow():
             logger.warning("Tavily search пропущен: circuit breaker открыт")
             return []
-        if self._rate_limiter is not None:
-            try:
-                allowed = self._rate_limiter.allow(
-                    "tavily:search",
-                    limit=self._rate_limit_max,
-                    window_seconds=self._rate_limit_window_seconds,
-                )
-            except Exception as exc:  # noqa: BLE001 — при недоступности Redis деградируем fail-open
-                logger.warning("Ошибка Redis rate limiter для Tavily, пропускаем проверку: %s", exc)
-            else:
-                if not allowed:
-                    logger.warning("Tavily search пропущен: превышен rate limit")
-                    return []
+        if not _rate_limit_allows(
+            self._rate_limiter,
+            key="tavily:search",
+            limit=self._rate_limit_max,
+            window_seconds=self._rate_limit_window_seconds,
+            provider_label="Tavily",
+        ):
+            return []
         post_kwargs: dict[str, Any] = {
             "headers": {"Content-Type": "application/json"},
             "json": {
@@ -100,24 +140,7 @@ class TavilySearchProvider:
         if not isinstance(raw_results, list):
             logger.warning("Неожиданный формат ответа Tavily: %s", type(raw_results).__name__)
             return []
-        hits: list[dict[str, Any]] = []
-        for item in raw_results:
-            if len(hits) >= limit:
-                break
-            if not isinstance(item, dict):
-                continue
-            url = str(item.get("url") or "").strip()
-            if not url:
-                continue
-            hits.append(
-                {
-                    "url": url,
-                    "title": str(item.get("title") or "").strip(),
-                    "domain": urlparse(url).hostname or "",
-                    "snippet": str(item.get("content") or "").strip(),
-                }
-            )
-        return hits
+        return _to_hits(raw_results, limit=limit)
 
 
 class SearxngSearchProvider:
@@ -153,20 +176,14 @@ class SearxngSearchProvider:
         if not self._circuit_breaker.allow():
             logger.warning("SearXNG search пропущен: circuit breaker открыт")
             return []
-        if self._rate_limiter is not None:
-            try:
-                allowed = self._rate_limiter.allow(
-                    "searxng:search",
-                    limit=self._rate_limit_max,
-                    window_seconds=self._rate_limit_window_seconds,
-                )
-            except Exception as exc:  # noqa: BLE001 — fail-open при недоступности Redis
-                logger.warning("Ошибка Redis rate limiter для SearXNG, пропускаем проверку: %s", exc)
-            else:
-                if not allowed:
-                    logger.warning("SearXNG search пропущен: превышен rate limit")
-                    return []
-
+        if not _rate_limit_allows(
+            self._rate_limiter,
+            key="searxng:search",
+            limit=self._rate_limit_max,
+            window_seconds=self._rate_limit_window_seconds,
+            provider_label="SearXNG",
+        ):
+            return []
         get_kwargs: dict[str, Any] = {
             "params": {"q": clean_query, "format": "json"},
             "headers": {"Accept": "application/json"},
@@ -181,28 +198,8 @@ class SearxngSearchProvider:
             self._circuit_breaker.record_failure()
             raise
         self._circuit_breaker.record_success()
-
         raw_results = data.get("results", []) if isinstance(data, dict) else []
-        if not isinstance(raw_results, list):
-            return []
-        hits: list[dict[str, Any]] = []
-        for item in raw_results:
-            if len(hits) >= limit:
-                break
-            if not isinstance(item, dict):
-                continue
-            target_url = str(item.get("url") or "").strip()
-            if not target_url:
-                continue
-            hits.append(
-                {
-                    "url": target_url,
-                    "title": str(item.get("title") or "").strip(),
-                    "domain": urlparse(target_url).hostname or "",
-                    "snippet": str(item.get("content") or "").strip(),
-                }
-            )
-        return hits
+        return _to_hits(raw_results, limit=limit)
 
 
 class FallbackSearchProvider:

@@ -30,6 +30,7 @@ import {
 } from '../../api/client';
 import { ChevronIcon } from '../ChevronIcon';
 import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
+import { countSelectedCards, pageForCard } from '../../utils/cardSelection';
 
 const CARDS_PER_PAGE = 10;
 
@@ -127,10 +128,7 @@ export function JobReviewSection({
     if (!activeCardId || cards.length === 0) {
       return;
     }
-    const index = cards.findIndex((card) => card.card_id === activeCardId);
-    if (index >= 0) {
-      setPage(Math.floor(index / pageSize) + 1);
-    }
+    setPage(pageForCard(cards, activeCardId, pageSize));
   }, [activeCardId, cards, pageSize]);
 
   useEffect(() => {
@@ -144,7 +142,7 @@ export function JobReviewSection({
     return cards.slice(start, start + pageSize);
   }, [cards, page, pageSize]);
 
-  const selectedCount = cards.filter((card) => selectedIds.includes(card.card_id)).length;
+  const selectedCount = countSelectedCards(cards, selectedIds);
   const allSelected = cards.length > 0 && selectedCount === cards.length;
   const someSelected = selectedCount > 0 && !allSelected;
   const marketDisconnected = marketplaceStatus?.connected === false;

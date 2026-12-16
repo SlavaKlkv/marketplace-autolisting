@@ -66,6 +66,17 @@ def _prefer_merge_target(products: list[Product]) -> Product:
     return sorted(products, key=sort_key)[0]
 
 
+def _identity_group_key(product: Product) -> str | None:
+    """Сильный ключ идентичности товара: GTIN или несинтетический SKU."""
+    if product.gtin and _normalize_key(product.gtin):
+        return f"gtin:{_normalize_key(product.gtin)}"
+    if product.source_product_code and not _is_synthetic_sku(product.source_product_code):
+        sku_key = _normalize_key(product.source_product_code)
+        if sku_key:
+            return f"sku:{sku_key}"
+    return None
+
+
 def collapse_exact_identity_duplicates(session: Session, *, job_id: UUID) -> int:
     """Схлопывает дубли с одинаковым GTIN или несинтетическим SKU до fuzzy-matching.
 
@@ -80,16 +91,9 @@ def collapse_exact_identity_duplicates(session: Session, *, job_id: UUID) -> int
     )
     groups: dict[str, list[Product]] = {}
     for product in products:
-        key: str | None = None
-        if product.gtin and _normalize_key(product.gtin):
-            key = f"gtin:{_normalize_key(product.gtin)}"
-        elif product.source_product_code and not _is_synthetic_sku(product.source_product_code):
-            sku_key = _normalize_key(product.source_product_code)
-            if sku_key:
-                key = f"sku:{sku_key}"
-        if key is None:
-            continue
-        groups.setdefault(key, []).append(product)
+        key = _identity_group_key(product)
+        if key is not None:
+            groups.setdefault(key, []).append(product)
 
     merged = 0
     for group in groups.values():
@@ -101,9 +105,7 @@ def collapse_exact_identity_duplicates(session: Session, *, job_id: UUID) -> int
             continue
         target = _prefer_merge_target(alive)
         for duplicate in alive:
-            if duplicate.id == target.id:
-                continue
-            if session.get(Product, duplicate.id) is None:
+            if duplicate.id == target.id or session.get(Product, duplicate.id) is None:
                 continue
             # Защита от случайного слияния разных SKU при коллизии нормализации GTIN/SKU.
             if not (_exact_sku_match(target, duplicate) or _exact_gtin_match(target, duplicate)):
@@ -113,6 +115,157 @@ def collapse_exact_identity_duplicates(session: Session, *, job_id: UUID) -> int
     if merged:
         session.flush()
     return merged
+
+
+def _best_deterministic_match(
+    new_prod: Product,
+    existing_products: list[Product],
+    media_by_product: dict[UUID, list[str]],
+) -> tuple[Product | None, Decimal, str, list[Product]]:
+    """Лучшее детерминированное совпадение и soft-кандидаты ниже порога авто-слияния."""
+    best_match: Product | None = None
+    best_score = Decimal("0")
+    best_rationale = ""
+    soft_candidates: list[Product] = []
+    for existing in existing_products:
+        if existing.id == new_prod.id:
+            continue
+        det = _deterministic_score(existing, new_prod)
+        if det is None:
+            det = _filename_match_score(existing, media_by_product.get(new_prod.id, []))
+        if det is None:
+            det = _filename_match_score(new_prod, media_by_product.get(existing.id, []))
+        if det is None:
+            det = _filename_series_match_score(
+                media_by_product.get(existing.id, []),
+                media_by_product.get(new_prod.id, []),
+            )
+        if det is None:
+            continue
+        score, rationale = det
+        if score > best_score:
+            best_match = existing
+            best_score = score
+            best_rationale = rationale
+        if score < AUTO_MERGE_THRESHOLD:
+            soft_candidates.append(existing)
+    return best_match, best_score, best_rationale, soft_candidates
+
+
+def _apply_llm_match(
+    session: Session,
+    *,
+    job_id: UUID,
+    new_prod: Product,
+    existing_products: list[Product],
+    soft_candidates: list[Product],
+    best_match: Product | None,
+    best_score: Decimal,
+    best_rationale: str,
+    provider: Any | None,
+) -> tuple[Product | None, Decimal, str]:
+    """Если детерминированного совпадения мало, спрашивает LLM и учитывает расход."""
+    if provider is None or best_score >= AUTO_MERGE_THRESHOLD:
+        return best_match, best_score, best_rationale
+    compatible_existing = [item for item in existing_products if not _has_conflicting_exact_identity(item, new_prod)]
+    llm_pool = soft_candidates if soft_candidates else compatible_existing[:5]
+    if not llm_pool:
+        return best_match, best_score, best_rationale
+    llm_result = _llm_match_candidate(provider, new_product=new_prod, candidates=llm_pool)
+    budget = AIBudgetService(session)
+    for usage in drain_provider_usage(provider):
+        budget.log_usage(processing_job_id=job_id, operation="product_matching", usage=usage)
+    if llm_result is not None and llm_result[1] > best_score:
+        return llm_result
+    return best_match, best_score, best_rationale
+
+
+def _record_merge(
+    session: Session,
+    *,
+    job_id: UUID,
+    best_match: Product,
+    new_prod: Product,
+    best_score: Decimal,
+    best_rationale: str,
+    summary: MatchSummary,
+    existing_products: list[Product],
+) -> None:
+    """Выполняет авто-слияние (с выбором канона) и обновляет список существующих товаров."""
+    target, duplicate = best_match, new_prod
+    # Каталог остаётся каноном: не схлопывать прайс/SKU в photo-stub.
+    if _is_photo_invented_product(best_match) and _is_catalog_anchor(new_prod):
+        target, duplicate = new_prod, best_match
+    session.add(
+        ProductMatchCandidate(
+            processing_job_id=job_id,
+            left_entity_type="product",
+            left_entity_id=target.id,
+            right_entity_type="product",
+            right_entity_id=duplicate.id,
+            status="AUTO_MERGED",
+            score=best_score,
+            rationale=best_rationale,
+        )
+    )
+    merge_products(session, target=target, duplicate=duplicate)
+    existing_products.append(target)
+    summary.auto_merged += 1
+
+
+def _record_conflict(
+    session: Session,
+    *,
+    job_id: UUID,
+    best_match: Product,
+    new_prod: Product,
+    best_score: Decimal,
+    best_rationale: str,
+    summary: MatchSummary,
+    existing_products: list[Product],
+) -> None:
+    """Создаёт OPEN-кандидата и уточнение пользователю для похожих товаров."""
+    session.add(
+        ProductMatchCandidate(
+            processing_job_id=job_id,
+            left_entity_type="product",
+            left_entity_id=best_match.id,
+            right_entity_type="product",
+            right_entity_id=new_prod.id,
+            status="OPEN",
+            score=best_score,
+            rationale=best_rationale,
+        )
+    )
+    left_label = best_match.title_raw or best_match.title_normalized or str(best_match.id)
+    right_label = new_prod.title_raw or new_prod.title_normalized or str(new_prod.id)
+    create_clarification(
+        session,
+        processing_job_id=job_id,
+        question_id="product-merge:" + sha256(f"{best_match.id}:{new_prod.id}".encode()).hexdigest()[:48],
+        scope_type="product",
+        scope_entity_ids=[str(best_match.id), str(new_prod.id)],
+        target_field="product_merge",
+        reason="SIMILAR_PRODUCTS_CONFLICT",
+        question_text=(
+            f"Похожие товары «{left_label}» и «{right_label}» — объединить их в одну карточку или оставить разными?"
+        ),
+        is_blocking=False,
+        answer_options=[
+            {
+                "action": "merge",
+                "target_product_id": str(best_match.id),
+                "duplicate_product_id": str(new_prod.id),
+                "label": "Объединить в один товар",
+            },
+            {
+                "action": "keep_separate",
+                "label": "Оставить разными товарами",
+            },
+        ],
+    )
+    summary.conflicts += 1
+    existing_products.append(new_prod)
 
 
 def match_and_merge_job_products(
@@ -149,118 +302,48 @@ def match_and_merge_job_products(
                 media_by_product.setdefault(media.product_id, []).append(name)
 
     for new_prod in new_products:
-        best_match: Product | None = None
-        best_score = Decimal("0")
-        best_rationale = ""
-        soft_candidates: list[Product] = []
-
-        for existing in existing_products:
-            if existing.id == new_prod.id:
-                continue
-            det = _deterministic_score(existing, new_prod)
-            if det is None:
-                det = _filename_match_score(existing, media_by_product.get(new_prod.id, []))
-            if det is None:
-                det = _filename_match_score(new_prod, media_by_product.get(existing.id, []))
-            if det is None:
-                det = _filename_series_match_score(
-                    media_by_product.get(existing.id, []),
-                    media_by_product.get(new_prod.id, []),
-                )
-            if det is None:
-                continue
-            score, rationale = det
-            if score > best_score:
-                best_match = existing
-                best_score = score
-                best_rationale = rationale
-            if score < AUTO_MERGE_THRESHOLD:
-                soft_candidates.append(existing)
-
-        if provider is not None and best_score < AUTO_MERGE_THRESHOLD:
-            compatible_existing = [
-                item for item in existing_products if not _has_conflicting_exact_identity(item, new_prod)
-            ]
-            llm_pool = soft_candidates if soft_candidates else compatible_existing[:5]
-            if llm_pool:
-                llm_result = _llm_match_candidate(provider, new_product=new_prod, candidates=llm_pool)
-                budget = AIBudgetService(session)
-                for usage in drain_provider_usage(provider):
-                    budget.log_usage(processing_job_id=job_id, operation="product_matching", usage=usage)
-                if llm_result is not None and llm_result[1] > best_score:
-                    best_match, best_score, best_rationale = llm_result
-
+        best_match, best_score, best_rationale, soft_candidates = _best_deterministic_match(
+            new_prod, existing_products, media_by_product
+        )
+        best_match, best_score, best_rationale = _apply_llm_match(
+            session,
+            job_id=job_id,
+            new_prod=new_prod,
+            existing_products=existing_products,
+            soft_candidates=soft_candidates,
+            best_match=best_match,
+            best_score=best_score,
+            best_rationale=best_rationale,
+            provider=provider,
+        )
         if best_match is None or best_score < CONFLICT_THRESHOLD:
             existing_products.append(new_prod)
             continue
-
         merge_threshold = AUTO_MERGE_THRESHOLD
         if _is_photo_catalog_pair(best_match, new_prod) or _is_photo_angle_pair(best_match, new_prod):
             merge_threshold = PHOTO_AUTO_MERGE_THRESHOLD
-
         if best_score >= merge_threshold:
-            target, duplicate = best_match, new_prod
-            # Каталог остаётся каноном: не схлопывать прайс/SKU в photo-stub.
-            if _is_photo_invented_product(best_match) and _is_catalog_anchor(new_prod):
-                target, duplicate = new_prod, best_match
-            session.add(
-                ProductMatchCandidate(
-                    processing_job_id=job_id,
-                    left_entity_type="product",
-                    left_entity_id=target.id,
-                    right_entity_type="product",
-                    right_entity_id=duplicate.id,
-                    status="AUTO_MERGED",
-                    score=best_score,
-                    rationale=best_rationale,
-                )
-            )
-            merge_products(session, target=target, duplicate=duplicate)
-            existing_products.append(target)
-            summary.auto_merged += 1
-        else:
-            session.add(
-                ProductMatchCandidate(
-                    processing_job_id=job_id,
-                    left_entity_type="product",
-                    left_entity_id=best_match.id,
-                    right_entity_type="product",
-                    right_entity_id=new_prod.id,
-                    status="OPEN",
-                    score=best_score,
-                    rationale=best_rationale,
-                )
-            )
-            left_label = best_match.title_raw or best_match.title_normalized or str(best_match.id)
-            right_label = new_prod.title_raw or new_prod.title_normalized or str(new_prod.id)
-            create_clarification(
+            _record_merge(
                 session,
-                processing_job_id=job_id,
-                question_id="product-merge:" + sha256(f"{best_match.id}:{new_prod.id}".encode()).hexdigest()[:48],
-                scope_type="product",
-                scope_entity_ids=[str(best_match.id), str(new_prod.id)],
-                target_field="product_merge",
-                reason="SIMILAR_PRODUCTS_CONFLICT",
-                question_text=(
-                    f"Похожие товары «{left_label}» и «{right_label}» — "
-                    "объединить их в одну карточку или оставить разными?"
-                ),
-                is_blocking=False,
-                answer_options=[
-                    {
-                        "action": "merge",
-                        "target_product_id": str(best_match.id),
-                        "duplicate_product_id": str(new_prod.id),
-                        "label": "Объединить в один товар",
-                    },
-                    {
-                        "action": "keep_separate",
-                        "label": "Оставить разными товарами",
-                    },
-                ],
+                job_id=job_id,
+                best_match=best_match,
+                new_prod=new_prod,
+                best_score=best_score,
+                best_rationale=best_rationale,
+                summary=summary,
+                existing_products=existing_products,
             )
-            summary.conflicts += 1
-            existing_products.append(new_prod)
+        else:
+            _record_conflict(
+                session,
+                job_id=job_id,
+                best_match=best_match,
+                new_prod=new_prod,
+                best_score=best_score,
+                best_rationale=best_rationale,
+                summary=summary,
+                existing_products=existing_products,
+            )
 
     session.flush()
     return summary

@@ -1,51 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActionIcon, Badge, Button, Divider, Group, Stack, Text } from '@mantine/core';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import {
-  deleteCardMedia,
-  editCard,
-  fetchFxRates,
-  refreshJobFxSnapshot,
-  regenerateCard,
-  reviewCard,
-  uploadCardMedia,
   type CardDetail,
   type CardLocale,
   type CardLocaleCode,
   type CardPublicationSummary,
   type CardSummary,
-  type FxRatesResponse,
   type MarketplaceReadinessReport,
   type MarketplaceStatus,
-  type RegeneratableCardField,
   type VersionGuard,
 } from '../../api/client';
-import { STATUS_BANNER_LONG_MS, STATUS_BANNER_SHORT_MS } from '../StatusBanner';
 import { CardClarificationsPanel } from './CardClarificationsPanel';
 import { CardMarketplacePanel } from './CardMarketplacePanel';
 import { CardMediaOrganizePanel } from './CardMediaOrganizePanel';
 import { CardReviewItemsPanel } from './CardReviewItemsPanel';
 import { CardVersionsPanel } from './CardVersionsPanel';
-import { ProductCardPreview, type CardEditPatch } from './ProductCardPreview';
-
-/** Заменяет сырые технические имена полей («title», «price» и т.п.) в текстах проверок. */
-function humanizeCheckMessage(message: string, t: TFunction): string {
-  const fieldMap: Record<string, string> = {
-    title: t('factLabelTitle'),
-    description: t('factLabelDescription'),
-    price: t('factLabelPrice'),
-    category: t('factLabelCategory'),
-    sku: t('factLabelSku'),
-    brand: t('factLabelBrand'),
-  };
-  return message.replace(/«([a-zA-Z_]+)»|"([a-zA-Z_]+)"|'([a-zA-Z_]+)'/g, (full, a, b, c) => {
-    const key = String(a ?? b ?? c).toLowerCase();
-    const label = fieldMap[key];
-    return label ? `«${label}»` : full;
-  });
-}
+import { ProductCardPreview } from './ProductCardPreview';
+import { useCardDetailActions } from '../../hooks/useCardDetailActions';
+import { humanizeCheckMessage } from '../../utils/humanizeCheckMessage';
 
 interface CardDetailSectionProps {
   cardDetail: CardDetail;
@@ -114,21 +88,7 @@ export function CardDetailSection({
   refreshingMarketplacePublication = false,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
-  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
-    null,
-  );
-  const [fxData, setFxData] = useState<FxRatesResponse | null>(null);
-  const [fxLoading, setFxLoading] = useState(false);
-  const [fxNotice, setFxNotice] = useState<{
-    tone: 'success' | 'error';
-    message: string;
-    durationMs: number;
-  } | null>(null);
-  const [regeneratingFields, setRegeneratingFields] = useState<RegeneratableCardField[]>([]);
-  const [regeneratingAll, setRegeneratingAll] = useState(false);
-  const [regeneratedField, setRegeneratedField] = useState<RegeneratableCardField | null>(null);
   const [isPreviewDirty, setIsPreviewDirty] = useState(false);
-  const [activeAction, setActiveAction] = useState<'approve' | 'reject' | 'save' | null>(null);
   const [prevCardId, setPrevCardId] = useState(cardDetail.card_id);
 
   if (prevCardId !== cardDetail.card_id) {
@@ -136,171 +96,25 @@ export function CardDetailSection({
     setIsPreviewDirty(false);
   }
 
-  useEffect(() => {
-    setRegeneratedField(null);
-    setFxNotice(null);
-    setActiveAction(null);
-  }, [cardDetail.card_id]);
-
-  useEffect(() => {
-    if (!regeneratedField) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setRegeneratedField(null);
-    }, 4000);
-    return () => window.clearTimeout(timer);
-  }, [regeneratedField]);
-
-  const cardPriceCurrency =
-    typeof (cardDetail.payload?.price as { currency?: unknown } | undefined)?.currency === 'string'
-      ? String((cardDetail.payload?.price as { currency?: string }).currency).toUpperCase()
-      : 'RUB';
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchFxRates(cardPriceCurrency)
-      .then((data) => {
-        if (!cancelled) {
-          setFxData(data);
-        }
-      })
-      .catch(() => {
-        // Не блокируем карточку при недоступности курсов (например, в офлайне/тестах)
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cardDetail.card_id, cardPriceCurrency]);
-
-  const handleRefreshFx = async (baseCurrency: string) => {
-    setFxLoading(true);
-    setFxNotice(null);
-    try {
-      const targetBase = (baseCurrency || cardPriceCurrency || 'RUB').toUpperCase();
-      let snapshotResult: { new_versions: number; unchanged: number } | null = null;
-      if (cardDetail.processing_job_id) {
-        snapshotResult = await refreshJobFxSnapshot(cardDetail.processing_job_id);
-        if (snapshotResult.new_versions > 0) {
-          await onCardAction(async () => undefined);
-        }
-      }
-      const fresh = await fetchFxRates(targetBase);
-      setFxData(fresh);
-      setFxNotice({
-        tone: 'success',
-        message: snapshotResult
-          ? t('fxRefreshed', {
-              newVersions: snapshotResult.new_versions,
-              unchanged: snapshotResult.unchanged,
-            })
-          : t('fxRatesUpdated'),
-        durationMs: snapshotResult ? STATUS_BANNER_LONG_MS : STATUS_BANNER_SHORT_MS,
-      });
-    } catch {
-      setFxNotice({
-        tone: 'error',
-        message: t('fxRefreshError'),
-        durationMs: STATUS_BANNER_SHORT_MS,
-      });
-    } finally {
-      setFxLoading(false);
-    }
-  };
-
-  const runReview = (decision: 'APPROVED' | 'REJECTED') => {
-    setActiveAction(decision === 'APPROVED' ? 'approve' : 'reject');
-    void (async () => {
-      try {
-        const ok = await onCardAction(async () => {
-          await reviewCard(cardDetail.card_id, {
-            ...guard,
-            decision,
-            locale,
-          });
-        });
-        // После refresh/reload — иначе reload перезапишет уже выбранную следующую карточку.
-        if (ok !== false) {
-          onAfterReview?.(decision);
-        }
-      } finally {
-        setActiveAction(null);
-      }
-    })();
-  };
-
-  const handleSaveEdit = async (patch: CardEditPatch): Promise<boolean> => {
-    if (Object.keys(patch).length === 0) {
-      return true;
-    }
-    setActiveAction('save');
-    try {
-      const result = await onCardAction(async () => {
-        await editCard(cardDetail.card_id, {
-          expected_version: guard.version,
-          expected_fingerprint: guard.fingerprint,
-          ...patch,
-        });
-      });
-      return result !== false;
-    } finally {
-      setActiveAction(null);
-    }
-  };
-
-  const handleUploadPhotos = (files: File[]) => {
-    if (files.length === 0) {
-      return;
-    }
-    void onCardAction(async () => {
-      try {
-        for (let index = 0; index < files.length; index += 1) {
-          setUploadProgress({ current: index + 1, total: files.length });
-          await uploadCardMedia(cardDetail.card_id, files[index]);
-        }
-      } finally {
-        setUploadProgress(null);
-      }
-    }, t('mediaUploaded'));
-  };
-
-  const handleSetPrimaryPhoto = (mediaId: string) => {
-    const excluded = cardDetail.media.filter((item) => item.is_excluded).map((item) => item.id);
-    void onCardAction(async () => {
-      await editCard(cardDetail.card_id, {
-        expected_version: guard.version,
-        expected_fingerprint: guard.fingerprint,
-        media: { primary: mediaId, excluded },
-      });
-    }, t('mediaPrimaryUpdated'));
-  };
-
-  const handleDeletePhoto = (mediaId: string) => {
-    void onCardAction(async () => {
-      await deleteCardMedia(cardDetail.card_id, mediaId);
-    }, t('mediaDeleted'));
-  };
-
-  const handleRegenerateField = (field: RegeneratableCardField) => {
-    setRegeneratedField((current) => (current === field ? null : current));
-    setRegeneratingFields((current) => (current.includes(field) ? current : [...current, field]));
-    void Promise.resolve(
-      onCardAction(async () => {
-        await regenerateCard(cardDetail.card_id, {
-          expected_version: guard.version,
-          expected_fingerprint: guard.fingerprint,
-          fields: [field],
-          locale,
-        });
-      }),
-    )
-      .then((ok) => {
-        if (ok) {
-          setRegeneratedField(field);
-        }
-      })
-      .finally(() => setRegeneratingFields((current) => current.filter((item) => item !== field)));
-  };
+  const {
+    activeAction,
+    fxData,
+    fxLoading,
+    fxNotice,
+    setFxNotice,
+    uploadProgress,
+    regeneratingFields,
+    regeneratingAll,
+    setRegeneratingAll,
+    regeneratedField,
+    handleRefreshFx,
+    runReview,
+    handleSaveEdit,
+    handleUploadPhotos,
+    handleSetPrimaryPhoto,
+    handleDeletePhoto,
+    handleRegenerateField,
+  } = useCardDetailActions({ cardDetail, guard, locale, t, onCardAction, onAfterReview });
 
   const isFieldRegenerating = regeneratingFields.length > 0;
   const globalBusy = (busy && !isFieldRegenerating) || regeneratingAll;

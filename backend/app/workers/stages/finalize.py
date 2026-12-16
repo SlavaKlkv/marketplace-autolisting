@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -27,6 +28,103 @@ from app.workers.worker_db import get_worker_sync_session_factory
 logger = get_logger(__name__)
 
 
+def _merge_job_products(
+    session: Any,
+    settings: Any,
+    *,
+    job_id: str,
+    job_uuid: UUID,
+) -> None:
+    """Кросс-файловое сопоставление товаров задачи (identity collapse → fuzzy → reconcile)."""
+    identity_collapsed = 0
+    if settings.product_match_enabled:
+        # 1) Жёсткая идентичность (SKU/GTIN) — независимо от порядка файлов и шума model_code.
+        identity_collapsed = collapse_exact_identity_duplicates(session, job_id=job_uuid)
+        if identity_collapsed:
+            logger.info("finalize_identity_collapse", job_id=job_id, merged=identity_collapsed)
+            session.commit()
+    else:
+        logger.info("finalize_product_match_skipped", job_id=job_id)
+    product_ids = list(
+        session.execute(
+            select(Product.id).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
+        ).scalars()
+    )
+    if settings.product_match_enabled:
+        # 2) Fuzzy / filename / LLM — для оставшихся пар без точного SKU.
+        if len(product_ids) > 1:
+            match_summary = match_and_merge_job_products(
+                session,
+                job_id=job_uuid,
+                new_product_ids=product_ids[1:],
+                provider=build_text_provider(settings),
+            )
+            match_summary.identity_collapsed = identity_collapsed
+            session.commit()
+        # 3) Фото с SKU в имени → media каталожного товара, ложные photo-карточки suppress.
+        reconcile = reconcile_sku_named_media(session, job_id=job_uuid)
+        if reconcile.media_relinked or reconcile.products_suppressed:
+            logger.info(
+                "finalize_media_reconcile",
+                job_id=job_id,
+                media_relinked=reconcile.media_relinked,
+                products_suppressed=reconcile.products_suppressed,
+            )
+            session.commit()
+
+
+def _generate_cards_with_controls(
+    session: Any,
+    settings: Any,
+    *,
+    job: Any,
+    job_id: str,
+    job_uuid: UUID,
+    document_id: UUID,
+) -> tuple[int | None, dict[str, str] | None]:
+    """Генерирует карточки, переводя управляющие исключения в статус-ответ.
+
+    Возвращает `(cards, None)` либо `(None, control_response)`.
+    """
+    try:
+        cards = generate_cards_for_job(
+            session,
+            settings,
+            job=job,
+            document_id=document_id,
+            input_fp="job_finalized",
+            max_cards=settings.pipeline_max_cards,
+            commit_progress=True,
+        )
+        return cards, None
+    except ProviderCycleExhausted:
+        _pause_for_ai_decision(session, job_id=job_uuid, document_id=document_id)
+        return None, {"status": "awaiting_ai", "job_id": job_id}
+    except OperationPausedError:
+        return None, _pause_job_for_user(session, job=job, document_id=document_id)
+    except OperationStoppedError:
+        return None, _finalize_interrupted_job(
+            session,
+            job=job,
+            reason_code="STOPPED_BY_USER",
+            reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+            cancel_if_empty=True,
+        )
+    except OperationCancelledError:
+        job.workflow_status = WorkflowStatus.CANCELLED.value
+        job.processing_outcome = ProcessingOutcome.CANCELLED.value
+        session.commit()
+        return None, {"status": "cancelled", "job_id": job_id}
+    except SoftTimeLimitExceeded:
+        logger.warning("finalize_job_products_soft_time_limit", job_id=job_id)
+        return None, _finalize_interrupted_job(
+            session,
+            job=job,
+            reason_code="SOFT_TIME_LIMIT_EXCEEDED",
+            reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
+        )
+
+
 def run_finalize_job_products(job_id: str) -> dict[str, str]:
     """После всех файлов сопоставляет товары и только затем создаёт карточки."""
     settings = get_settings()
@@ -39,43 +137,12 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
             return {"status": "cancelled", "job_id": job_id}
         if job.workflow_status != WorkflowStatus.MATCHING.value:
             return {"status": "superseded", "job_id": job_id}
-        # Кросс-файловое сопоставление товаров из разных документов задачи — за флагом
-        # `product_match_enabled`; при выключенном задача только генерирует карточки.
-        identity_collapsed = 0
-        if settings.product_match_enabled:
-            # 1) Жёсткая идентичность (SKU/GTIN) — независимо от порядка файлов и шума model_code.
-            identity_collapsed = collapse_exact_identity_duplicates(session, job_id=job_uuid)
-            if identity_collapsed:
-                logger.info("finalize_identity_collapse", job_id=job_id, merged=identity_collapsed)
-                session.commit()
-        else:
-            logger.info("finalize_product_match_skipped", job_id=job_id)
+        _merge_job_products(session, settings, job_id=job_id, job_uuid=job_uuid)
         product_ids = list(
             session.execute(
                 select(Product.id).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
             ).scalars()
         )
-        if settings.product_match_enabled:
-            # 2) Fuzzy / filename / LLM — для оставшихся пар без точного SKU.
-            if len(product_ids) > 1:
-                match_summary = match_and_merge_job_products(
-                    session,
-                    job_id=job_uuid,
-                    new_product_ids=product_ids[1:],
-                    provider=build_text_provider(settings),
-                )
-                match_summary.identity_collapsed = identity_collapsed
-                session.commit()
-            # 3) Фото с SKU в имени → media каталожного товара, ложные photo-карточки suppress.
-            reconcile = reconcile_sku_named_media(session, job_id=job_uuid)
-            if reconcile.media_relinked or reconcile.products_suppressed:
-                logger.info(
-                    "finalize_media_reconcile",
-                    job_id=job_id,
-                    media_relinked=reconcile.media_relinked,
-                    products_suppressed=reconcile.products_suppressed,
-                )
-                session.commit()
         document_id = session.execute(
             select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
         ).scalar_one_or_none()
@@ -97,42 +164,11 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
             document_id = session.execute(
                 select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
             ).scalar_one()
-        try:
-            cards = generate_cards_for_job(
-                session,
-                settings,
-                job=job,
-                document_id=document_id,
-                input_fp="job_finalized",
-                max_cards=settings.pipeline_max_cards,
-                commit_progress=True,
-            )
-        except ProviderCycleExhausted:
-            _pause_for_ai_decision(session, job_id=job_uuid, document_id=document_id)
-            return {"status": "awaiting_ai", "job_id": job_id}
-        except OperationPausedError:
-            return _pause_job_for_user(session, job=job, document_id=document_id)
-        except OperationStoppedError:
-            return _finalize_interrupted_job(
-                session,
-                job=job,
-                reason_code="STOPPED_BY_USER",
-                reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
-                cancel_if_empty=True,
-            )
-        except OperationCancelledError:
-            job.workflow_status = WorkflowStatus.CANCELLED.value
-            job.processing_outcome = ProcessingOutcome.CANCELLED.value
-            session.commit()
-            return {"status": "cancelled", "job_id": job_id}
-        except SoftTimeLimitExceeded:
-            logger.warning("finalize_job_products_soft_time_limit", job_id=job_id)
-            return _finalize_interrupted_job(
-                session,
-                job=job,
-                reason_code="SOFT_TIME_LIMIT_EXCEEDED",
-                reason_message="Превышен лимит времени воркера; уже созданные карточки доступны для проверки.",
-            )
+        cards, control_result = _generate_cards_with_controls(
+            session, settings, job=job, job_id=job_id, job_uuid=job_uuid, document_id=document_id
+        )
+        if control_result is not None:
+            return control_result
         job.workflow_status = WorkflowStatus.READY_FOR_REVIEW.value
         job.processing_outcome = (
             ProcessingOutcome.COMPLETED_WITH_ERRORS.value

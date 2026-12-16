@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -19,6 +20,98 @@ from app.workers.stages.helpers import _finish_document
 from app.workers.worker_db import get_worker_sync_session_factory
 
 logger = get_logger(__name__)
+
+
+def _run_pipeline_after_parse(
+    session: Any,
+    settings: Any,
+    *,
+    job_id: str,
+    document_id: str,
+    content: bytes,
+    round_number: int,
+    object_key: str,
+) -> tuple[Any, dict[str, str] | None]:
+    """Запускает `continue_after_parse` и переводит управляющие ошибки в статус-ответ.
+
+    Возвращает `(pipeline_result, None)` при успехе либо `(None, control_response)`.
+    """
+    from app.services.cancellation import (
+        OperationCancelledError,
+        OperationPausedError,
+        OperationStoppedError,
+    )
+
+    try:
+        pipeline = continue_after_parse(
+            session,
+            settings,
+            job_id=UUID(job_id),
+            document_id=UUID(document_id),
+            content=content,
+            commit_progress=True,
+            generate_cards=False,
+        )
+        return pipeline, None
+    except ProviderCycleExhausted:
+        session.rollback()
+        _finish_document(
+            session, job_id=UUID(job_id), document_id=UUID(document_id), failed=True, round_number=round_number
+        )
+        return None, {"status": "partial", "job_id": job_id, "document_id": document_id}
+    except OperationCancelledError:
+        return None, _handle_cancel_control(session, job_id=job_id, document_id=document_id, object_key=object_key)
+    except OperationPausedError:
+        return None, _handle_pause_control(session, job_id=job_id, document_id=document_id)
+    except OperationStoppedError:
+        return None, _handle_stop_control(session, job_id=job_id, document_id=document_id)
+
+
+def _handle_cancel_control(session: Any, *, job_id: str, document_id: str, object_key: str) -> dict[str, str]:
+    """Переводит job в CANCELLED после отмены пайплайна."""
+    from app.schemas.enums import ProcessingOutcome, WorkflowStatus
+
+    session.rollback()
+    job = session.get(ProcessingJob, UUID(job_id))
+    if job is not None and job.workflow_status != WorkflowStatus.CANCELLED.value:
+        job.workflow_status = WorkflowStatus.CANCELLED.value
+        job.processing_outcome = ProcessingOutcome.CANCELLED.value
+        session.commit()
+    logger.info("process_document_stage_cancelled", object_key=object_key, source="redis_flag")
+    return {
+        "status": "cancelled",
+        "job_id": job_id,
+        "document_id": document_id,
+        "object_key": object_key,
+    }
+
+
+def _handle_pause_control(session: Any, *, job_id: str, document_id: str) -> dict[str, str]:
+    """Ставит job на паузу после OperationPausedError."""
+    from app.workers.stages.helpers import _pause_job_for_user
+
+    session.rollback()
+    job = session.get(ProcessingJob, UUID(job_id))
+    if job is None:
+        return {"status": "paused", "job_id": job_id, "document_id": document_id}
+    return _pause_job_for_user(session, job=job, document_id=UUID(document_id))
+
+
+def _handle_stop_control(session: Any, *, job_id: str, document_id: str) -> dict[str, str]:
+    """Финализирует прерванную пользователем обработку после OperationStoppedError."""
+    from app.workers.stages.helpers import _finalize_interrupted_job
+
+    session.rollback()
+    job = session.get(ProcessingJob, UUID(job_id))
+    if job is None:
+        return {"status": "stopped", "job_id": job_id, "document_id": document_id}
+    return _finalize_interrupted_job(
+        session,
+        job=job,
+        reason_code="STOPPED_BY_USER",
+        reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
+        cancel_if_empty=True,
+    )
 
 
 def run_process_document_stage(
@@ -89,61 +182,17 @@ def run_process_document_stage(
                 mime_type=mime_type,
             )
             check_job_cancelled(session, UUID(job_id))
-            try:
-                from app.services.cancellation import (
-                    OperationCancelledError,
-                    OperationPausedError,
-                    OperationStoppedError,
-                )
-
-                pipeline = continue_after_parse(
-                    session,
-                    settings,
-                    job_id=UUID(job_id),
-                    document_id=UUID(document_id),
-                    content=content,
-                    commit_progress=True,
-                    generate_cards=False,
-                )
-            except ProviderCycleExhausted:
-                session.rollback()
-                _finish_document(
-                    session, job_id=UUID(job_id), document_id=UUID(document_id), failed=True, round_number=round_number
-                )
-                return {"status": "partial", "job_id": job_id, "document_id": document_id}
-            except OperationCancelledError:
-                from app.schemas.enums import ProcessingOutcome, WorkflowStatus
-
-                session.rollback()
-                job = session.get(ProcessingJob, UUID(job_id))
-                if job is not None and job.workflow_status != WorkflowStatus.CANCELLED.value:
-                    job.workflow_status = WorkflowStatus.CANCELLED.value
-                    job.processing_outcome = ProcessingOutcome.CANCELLED.value
-                    session.commit()
-                logger.info("process_document_stage_cancelled", object_key=object_key, source="redis_flag")
-                return {"status": "cancelled", "job_id": job_id, "document_id": document_id, "object_key": object_key}
-            except OperationPausedError:
-                from app.workers.stages.helpers import _pause_job_for_user
-
-                session.rollback()
-                job = session.get(ProcessingJob, UUID(job_id))
-                if job is None:
-                    return {"status": "paused", "job_id": job_id, "document_id": document_id}
-                return _pause_job_for_user(session, job=job, document_id=UUID(document_id))
-            except OperationStoppedError:
-                from app.workers.stages.helpers import _finalize_interrupted_job
-
-                session.rollback()
-                job = session.get(ProcessingJob, UUID(job_id))
-                if job is None:
-                    return {"status": "stopped", "job_id": job_id, "document_id": document_id}
-                return _finalize_interrupted_job(
-                    session,
-                    job=job,
-                    reason_code="STOPPED_BY_USER",
-                    reason_message="Обработка остановлена пользователем; готовые карточки сохранены.",
-                    cancel_if_empty=True,
-                )
+            pipeline, control_result = _run_pipeline_after_parse(
+                session,
+                settings,
+                job_id=job_id,
+                document_id=document_id,
+                content=content,
+                round_number=round_number,
+                object_key=object_key,
+            )
+            if control_result is not None:
+                return control_result
             check_job_cancelled(session, UUID(job_id))
             session.commit()
             _finish_document(
