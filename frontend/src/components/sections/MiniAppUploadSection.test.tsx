@@ -204,13 +204,13 @@ describe('MiniAppUploadSection', () => {
     expect(onFilesChange).not.toHaveBeenCalled();
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('too-big.pdf');
-    expect(alert).toHaveTextContent(/больше лимита 1 МБ на файл/);
+    expect(alert).toHaveTextContent(/не принимает файлы больше 1 МБ/);
 
     // Клик по имени файла в уведомлении показывает сообщение с отсылкой к ограничению.
     fireEvent.click(within(alert).getByRole('button', { name: 'too-big.pdf' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита 1 МБ на файл/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Уберите файл из списка — он не отправится вместе с задачей.',
+      /Такой файл можно загрузить только через Mini App/,
     );
   });
 
@@ -245,9 +245,9 @@ describe('MiniAppUploadSection', () => {
 
     // Повторный клик по имени в уведомлении заново показывает сообщение про лимит.
     fireEvent.click(screen.getByRole('button', { name: 'too-big.pdf' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита 1 МБ на файл/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      /Уберите файл из списка — он не отправится вместе с задачей/,
+      /Такой файл можно загрузить только через Mini App/,
     );
   });
 
@@ -282,7 +282,7 @@ describe('MiniAppUploadSection', () => {
     });
     // Первый файл влезает, второй — нет.
     expect(onFilesChange).toHaveBeenCalledWith([first]);
-    expect(screen.getByRole('alert')).toHaveTextContent(/общий размер больше лимита 1 ГБ/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/не принимает загрузку больше 1 ГБ/);
     expect(screen.getByRole('button', { name: 'second.pdf' })).toBeInTheDocument();
   });
 
