@@ -132,6 +132,8 @@ export function CardDetailSection({
     marketplaceReadiness,
   );
   const isApproved = cardDetail.approval_status === 'APPROVED';
+  // Повторное одобрение не нужно, пока действует подтверждение текущей версии.
+  const approveNotNeeded = isApproved && cardDetail.approval_current;
 
   return (
     <div className="mp-surface mp-card-detail">
@@ -276,7 +278,7 @@ export function CardDetailSection({
             className="mp-card-review-approve"
             size="sm"
             loading={activeAction === 'approve'}
-            disabled={globalBusy || isPreviewDirty}
+            disabled={globalBusy || isPreviewDirty || approveNotNeeded}
             variant={isPreviewDirty ? 'default' : 'filled'}
             onClick={() => runReview('APPROVED')}
           >

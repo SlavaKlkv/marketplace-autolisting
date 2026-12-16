@@ -1505,6 +1505,51 @@ describe('CardDetailSection', () => {
     await waitFor(() => expect(saveBtn).not.toHaveAttribute('data-loading', 'true'));
   });
 
+  it('дизейблит кнопку одобрения, если подтверждение текущей версии уже действует', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'APPROVED', approval_current: true }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    const approveBtn = screen.getByRole('button', { name: 'Одобрить карточку' });
+    expect(approveBtn).toBeDisabled();
+    fireEvent.click(approveBtn);
+    expect(reviewCard).not.toHaveBeenCalled();
+  });
+
+  it('оставляет кнопку одобрения активной, если одобрение устарело после правок', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'APPROVED', approval_current: false }}
+        guard={{ version: 4, fingerprint: 'fp-4' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+  });
+
   it('при одобрении спиннер только на кнопке одобрения, отклонение остаётся дизейблом', async () => {
     let resolveAction = () => {};
     let setBusyExternal: (next: boolean) => void = () => {};
