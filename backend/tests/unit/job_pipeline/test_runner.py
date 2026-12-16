@@ -266,6 +266,7 @@ def test_pipeline_docx_labeled_paragraphs_merge_into_one_product(
     product = session.execute(select(Product)).scalar_one()
     assert product.title_raw == "Ноутбук, серый"
     assert product.source_product_code == "DEMO-LTP-001"
+    assert product.source_price_amount is not None
     assert float(product.source_price_amount) == 100000.0
     assert product.source_price_currency == "RUB"
 
