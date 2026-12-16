@@ -240,9 +240,9 @@ export const statusKeys = {
     'zh-CN': '处理完成 — 现在可以核对并批准商品卡。',
   },
   wfPartialLabel: {
-    ru: 'Готово с замечаниями',
-    en: 'Completed with notes',
-    'zh-CN': '部分完成',
+    ru: 'На проверке',
+    en: 'Under review',
+    'zh-CN': '审核中',
   },
   wfPartialDesc: {
     ru: 'Часть данных не удалось распознать — проверьте карточки перед публикацией.',

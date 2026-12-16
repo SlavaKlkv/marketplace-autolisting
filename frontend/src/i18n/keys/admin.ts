@@ -73,9 +73,9 @@ export const adminKeys = {
     'zh-CN': '向右滚动标签',
   },
   adminRestartFailed: {
-    ru: 'Повторить с ошибками',
-    en: 'Retry failed steps',
-    'zh-CN': '重试失败步骤',
+    ru: 'Повторить неуспешные',
+    en: 'Retry not completed',
+    'zh-CN': '重试未通过项',
   },
   adminOpenInWizard: {
     ru: 'Открыть в мастере',
