@@ -1005,6 +1005,72 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('По правилу')).toBeInTheDocument();
   });
 
+  it('после выбора варианта категории с origin GENERATED сворачивает список и оставляет статус ИИ', () => {
+    const paths = {
+      input: 'Оборудование для бизнеса / Рекламные конструкции / LED-экраны',
+      generated: 'Оборудование для бизнеса / Рекламные конструкции / LED-экраны с шагом P8',
+    };
+    const detailWithSuggestions: CardDetail = {
+      ...cardDetail,
+      payload: {
+        ...cardDetail.payload,
+        category: {
+          path: paths.input,
+          suggestions: [
+            { code: 'GENERATED', path: paths.generated, origin: 'GENERATED' },
+            {
+              code: 'EXTERNAL_WEB',
+              path: 'Электроника / Дисплеи и экраны / Наружные LED-экраны',
+              origin: 'EXTERNAL_WEB',
+            },
+          ],
+        },
+      },
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={detailWithSuggestions}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={detailWithSuggestions.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Варианты \(2\)/ }));
+    expect(screen.getByRole('button', { name: /Скрыть варианты/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    const generatedButton = screen
+      .getAllByRole('button')
+      .find((node) => node.textContent?.includes(paths.generated));
+    expect(generatedButton).toBeTruthy();
+    fireEvent.click(generatedButton!);
+
+    // Список вариантов свернулся.
+    expect(screen.getByRole('button', { name: /Варианты \(2\)/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    // Значение категории подставилось, а статус остался «Сгенерировано ИИ», не «Вручную».
+    const categoryInput = screen.getByLabelText(/Категория/) as HTMLInputElement;
+    expect(categoryInput.value).toBe(paths.generated);
+    const originBadge = categoryInput
+      .closest('div')
+      ?.parentElement?.querySelector('.mantine-Badge-root');
+    expect(originBadge?.textContent).toBe('Сгенерировано ИИ');
+  });
+
   it('показывает уведомление о результате обновления курсов валют в карточке', async () => {
     vi.mocked(refreshJobFxSnapshot).mockResolvedValueOnce({
       snapshot_fingerprint: 'fp-fx-1',

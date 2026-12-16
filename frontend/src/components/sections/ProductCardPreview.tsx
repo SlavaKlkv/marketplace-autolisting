@@ -178,6 +178,8 @@ export function ProductCardPreview({
         categoryTranslating={editor.categoryTranslating}
         categoryDisabled={editor.categoryDisabled}
         categoryOrigin={editor.categoryOrigin}
+        onCategoryChange={editor.handleCategoryChange}
+        onCategorySuggestionSelect={editor.handleCategorySuggestionSelect}
         effectiveOrigin={editor.effectiveOrigin}
         isFieldTranslating={editor.isFieldTranslating}
         isFullCardTranslating={editor.isFullCardTranslating}

@@ -10,7 +10,7 @@ interface CategorySuggestionsToggleProps {
   suggestions: CategorySuggestionItem[];
   selectedPath: string;
   busy: boolean;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, origin: string | undefined) => void;
 }
 
 /**
@@ -73,7 +73,10 @@ export function CategorySuggestionsToggle({
                     overflowWrap: 'anywhere',
                   },
                 }}
-                onClick={() => onSelect(item.path)}
+                onClick={() => {
+                  onSelect(item.path, item.origin);
+                  setOpened(false);
+                }}
               >
                 <Group gap={6} wrap="wrap" component="span" display="inline-flex" align="center">
                   <Text component="span" size="xs">

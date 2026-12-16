@@ -15,6 +15,8 @@ interface ProductCardSpecsFieldsProps {
   categoryTranslating: boolean;
   categoryDisabled: boolean;
   categoryOrigin: string | undefined;
+  onCategoryChange: (value: string) => void;
+  onCategorySuggestionSelect: (path: string, origin: string | undefined) => void;
   effectiveOrigin: (fieldKey: string, currentOrigin: string | undefined) => string | undefined;
   isFieldTranslating: (key: string) => boolean;
   isFullCardTranslating: boolean;
@@ -29,6 +31,8 @@ export function ProductCardSpecsFields({
   categoryTranslating,
   categoryDisabled,
   categoryOrigin,
+  onCategoryChange,
+  onCategorySuggestionSelect,
   effectiveOrigin,
   isFieldTranslating,
   isFullCardTranslating,
@@ -52,15 +56,14 @@ export function ProductCardSpecsFields({
             leftSection={categoryTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
             disabled={categoryDisabled}
             onChange={(event) => {
-              const value = event.currentTarget.value;
-              setDraft((current) => ({ ...current, category: value }));
+              onCategoryChange(event.currentTarget.value);
             }}
           />
           <CategorySuggestionsToggle
             suggestions={readCategorySuggestions(cardDetail.payload)}
             selectedPath={draft.category}
             busy={busy}
-            onSelect={(path) => setDraft((current) => ({ ...current, category: path }))}
+            onSelect={(path, origin) => onCategorySuggestionSelect(path, origin)}
           />
         </Stack>
         <TextInput
