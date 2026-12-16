@@ -77,7 +77,9 @@ interface CardDetailSectionProps {
   onCheckMarketplaceReadiness?: () => void;
   onPublishToMarketplace?: () => void;
   onRefreshMarketplacePublication?: () => void;
-  publishingMarketplace?: boolean;
+  checkingMarketplaceReadiness?: boolean;
+  publishingToMarketplace?: boolean;
+  refreshingMarketplacePublication?: boolean;
 }
 
 export function CardDetailSection({
@@ -107,7 +109,9 @@ export function CardDetailSection({
   onCheckMarketplaceReadiness,
   onPublishToMarketplace,
   onRefreshMarketplacePublication,
-  publishingMarketplace = false,
+  checkingMarketplaceReadiness = false,
+  publishingToMarketplace = false,
+  refreshingMarketplacePublication = false,
 }: CardDetailSectionProps) {
   const { t } = useTranslation();
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(
@@ -396,7 +400,9 @@ export function CardDetailSection({
             onCheckMarketplaceReadiness={onCheckMarketplaceReadiness}
             onPublishToMarketplace={onPublishToMarketplace}
             onRefreshMarketplacePublication={onRefreshMarketplacePublication}
-            publishingMarketplace={publishingMarketplace}
+            checkingMarketplaceReadiness={checkingMarketplaceReadiness}
+            publishingToMarketplace={publishingToMarketplace}
+            refreshingMarketplacePublication={refreshingMarketplacePublication}
           />
         ) : null}
 

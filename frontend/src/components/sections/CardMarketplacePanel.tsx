@@ -21,7 +21,9 @@ interface CardMarketplacePanelProps {
   onCheckMarketplaceReadiness?: () => void;
   onPublishToMarketplace?: () => void;
   onRefreshMarketplacePublication?: () => void;
-  publishingMarketplace: boolean;
+  checkingMarketplaceReadiness?: boolean;
+  publishingToMarketplace?: boolean;
+  refreshingMarketplacePublication?: boolean;
 }
 
 export function CardMarketplacePanel({
@@ -33,7 +35,9 @@ export function CardMarketplacePanel({
   onCheckMarketplaceReadiness,
   onPublishToMarketplace,
   onRefreshMarketplacePublication,
-  publishingMarketplace,
+  checkingMarketplaceReadiness = false,
+  publishingToMarketplace = false,
+  refreshingMarketplacePublication = false,
 }: CardMarketplacePanelProps) {
   const { t } = useTranslation();
 
@@ -41,6 +45,9 @@ export function CardMarketplacePanel({
     ? getPublicationStatusMeta(marketplacePublication.status, t)
     : null;
   const marketDisconnected = marketplaceStatus?.connected === false;
+  const publishOrRefreshBusy = publishingToMarketplace || refreshingMarketplacePublication;
+  const marketBusy =
+    checkingMarketplaceReadiness || publishingToMarketplace || refreshingMarketplacePublication;
 
   return (
     <Stack gap="xs" className="mp-surface-subtle" p="sm">
@@ -79,7 +86,8 @@ export function CardMarketplacePanel({
           <Button
             size="xs"
             variant="default"
-            disabled={busy || publishingMarketplace}
+            disabled={busy || publishOrRefreshBusy}
+            loading={checkingMarketplaceReadiness}
             onClick={onCheckMarketplaceReadiness}
           >
             {t('marketCheckReadiness')}
@@ -91,8 +99,8 @@ export function CardMarketplacePanel({
               <Button
                 size="xs"
                 color="blue"
-                disabled={!isApproved || busy || publishingMarketplace || marketDisconnected}
-                loading={publishingMarketplace}
+                disabled={!isApproved || busy || marketBusy || marketDisconnected}
+                loading={publishingToMarketplace}
                 title={
                   marketDisconnected
                     ? t('marketDisconnectedHint')
@@ -111,8 +119,8 @@ export function CardMarketplacePanel({
           <Button
             size="xs"
             variant="subtle"
-            disabled={busy || publishingMarketplace}
-            loading={publishingMarketplace}
+            disabled={busy || marketBusy}
+            loading={refreshingMarketplacePublication}
             onClick={onRefreshMarketplacePublication}
           >
             {t('marketRefreshStatus')}
