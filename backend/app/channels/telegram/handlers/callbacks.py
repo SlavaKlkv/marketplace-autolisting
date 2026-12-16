@@ -27,7 +27,7 @@ from app.channels.telegram.constants import logger
 from app.channels.telegram.messaging import TelegramMessaging
 from app.channels.telegram_format import escape_html
 from app.channels.telegram_keyboards import edit_fields_keyboard, read_more_keyboard
-from app.channels.telegram_notifier import extract_listing_links
+from app.channels.telegram_publish_format import format_publish_reply
 from app.channels.telegram_send import send_html
 from app.channels.telegram_session import session_store
 from app.config import Settings
@@ -325,16 +325,7 @@ def register_callback_handlers(router: Router, *, settings: Settings, messaging:
 
             try:
                 result = await asyncio.to_thread(run_db, settings, publish_work)
-                listing, admin = extract_listing_links(result)
-                lines = ["<b>Публикация</b>"]
-                if listing:
-                    lines.append(f'<a href="{escape_html(listing)}">Открыть в магазине</a>')
-                if admin:
-                    lines.append(f'<a href="{escape_html(admin)}">Админка</a>')
-                if len(lines) == 1:
-                    status = getattr(result, "status", None) or getattr(result, "error_message", "готово")
-                    lines.append(escape_html(str(status)))
-                await send_html(message, "\n".join(lines))
+                await send_html(message, format_publish_reply(result))
             except Exception:
                 logger.exception("publish failed")
                 await send_html(message, "Не удалось опубликовать.")
