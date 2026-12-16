@@ -93,7 +93,7 @@ test('ожидание карточек поясняет внутренний п
   await page.screenshot({ path: testInfo.outputPath('catalog-progress-mobile.png') });
 });
 
-test('при сбое AI показывает одну кнопку «Создать без AI» и продолжает после выбора', async ({
+test('при сбое AI показывает одну кнопку «Продолжить без AI» и продолжает после выбора', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -136,18 +136,18 @@ test('при сбое AI показывает одну кнопку «Созда
   await page.getByText('Открыть по id загрузки').click();
   await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
-  await expect(page.getByText(/AI: 2/)).toBeVisible();
+  await expect(page.getByText(/Круг обращения к AI: 2/)).toBeVisible();
   await expect(page.getByText('Создание карточек: 2%')).toBeVisible();
   await expect(page.getByText('Создано карточек: 2 из 113')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Повторить с ИИ' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Создать без AI' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Продолжить без AI' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile.png') });
   await page.getByRole('button', { name: 'Тёмная тема' }).click();
   await page.screenshot({ path: testInfo.outputPath('ai-decision-mobile-dark.png') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: testInfo.outputPath('ai-decision-desktop-dark.png') });
-  await page.getByRole('button', { name: 'Создать без AI' }).click();
-  await expect(page.getByText(/AI: 2/)).not.toBeVisible();
+  await page.getByRole('button', { name: 'Продолжить без AI' }).click();
+  await expect(page.getByText(/Круг обращения к AI: 2/)).not.toBeVisible();
   expect(receivedDecision).toBe('deterministic');
 });
 

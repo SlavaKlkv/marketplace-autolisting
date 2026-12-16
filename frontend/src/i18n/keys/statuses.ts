@@ -64,14 +64,14 @@ export const statusKeys = {
     'zh-CN': 'AI 模型暂时不可用。',
   },
   aiDecisionDescription: {
-    ru: 'Циклов обращения к AI: {{rounds}}. Повторим автоматически. При желании можно создать оставшиеся карточки из данных каталога без AI.',
-    en: 'AI cycles: {{rounds}}. We will retry automatically. You can create the remaining cards from catalog data without AI.',
-    'zh-CN': 'AI 请求轮数：{{rounds}}。系统将自动重试。您也可以使用目录数据生成剩余商品卡。',
+    ru: 'Круг обращения к AI: {{rounds}}. Повтор запущен автоматически — можно не ждать и продолжить без AI.',
+    en: 'AI round: {{rounds}}. Retry is running automatically — you can continue without AI instead.',
+    'zh-CN': 'AI 请求轮次：{{rounds}}。正在自动重试，您也可以不使用 AI 继续生成商品卡。',
   },
   aiDecisionDeterministic: {
-    ru: 'Создать без AI',
-    en: 'Create without AI',
-    'zh-CN': '不使用 AI 生成',
+    ru: 'Продолжить без AI',
+    en: 'Continue without AI',
+    'zh-CN': '不使用 AI 继续',
   },
   processingHeading: {
     ru: 'Обработка файлов',

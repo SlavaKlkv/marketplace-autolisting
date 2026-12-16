@@ -293,7 +293,7 @@ class ResilientVisionRouter:
             if escalate_to_paid and candidate.is_free:
                 continue
             # Free после сбоя не half-open в этом проходе; новый круг — на следующем этапе/resume.
-            if not self.cooldowns.try_acquire_probe(candidate.key, allow_half_open=not candidate.is_free):
+            if not self.cooldowns.try_acquire_probe(candidate.key):
                 continue
             settled = False
             try:

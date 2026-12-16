@@ -152,10 +152,10 @@ describe('JobReviewSection', () => {
         onAIDecision={onAIDecision}
       />,
     );
-    expect(screen.getByText(/AI: 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Круг обращения к AI: 2/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Повторить с ИИ' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Создать без AI' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Создать без AI' }));
+    expect(screen.getByRole('button', { name: 'Продолжить без AI' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Продолжить без AI' }));
     expect(onAIDecision).toHaveBeenCalledOnce();
     expect(onAIDecision).toHaveBeenCalledWith('deterministic');
   });

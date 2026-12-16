@@ -271,8 +271,8 @@ def test_text_router_heavy_tier_skips_free_models_and_reactive_escalation() -> N
     assert calls == ["free-a:free", "paid-a"]
 
 
-def test_text_router_does_not_retry_failed_free_on_next_call() -> None:
-    """Упавшая free не возвращается в цикл (нет half-open) — следующий вызов идёт к paid."""
+def test_text_router_retries_failed_free_after_cooldown() -> None:
+    """Упавшая free после истечения cooldown снова пробуется (обычный half-open) — до paid не доходит."""
     calls: list[str] = []
 
     class _FakeOR:
@@ -301,10 +301,10 @@ def test_text_router_does_not_retry_failed_free_on_next_call() -> None:
     assert calls == ["free-a:free", "free-b:free", "paid-a"]
 
     calls.clear()
-    time.sleep(0.02)  # cooldown free истёк бы — но half-open для free запрещён
+    time.sleep(0.02)  # cooldown free истёк — half-open снова пробует free
     second = router.generate_structured(prompt="p", schema_name="S", payload={})
     assert second == {"title": "ok"}
-    assert calls == ["paid-a"]
+    assert calls == ["free-a:free", "free-b:free", "paid-a"]
 
 
 def test_text_router_keeps_priority_then_discover_then_auto_free() -> None:
