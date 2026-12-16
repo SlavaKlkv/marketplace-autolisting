@@ -39,7 +39,7 @@ describe('useFileUpload', () => {
 
     await act(async () => {
       await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
-        /больше лимита 1 МБ на файл/,
+        /больше лимита бота 1 МБ/,
       );
     });
     expect(createJob).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe('useFileUpload', () => {
 
     await act(async () => {
       await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
-        /больше лимита 1 ГБ/,
+        /больше лимита бота 1 ГБ/,
       );
     });
     expect(createJob).not.toHaveBeenCalled();
