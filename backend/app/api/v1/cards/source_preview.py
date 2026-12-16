@@ -551,4 +551,3 @@ def build_source_preview_data(
         download_url=download_url,
         media_url=media_url,
     )
-
