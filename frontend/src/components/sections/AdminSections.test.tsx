@@ -254,7 +254,7 @@ describe('Admin sections', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить с ошибками' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить неуспешные' }));
     expect(onRestart).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole('tab', { name: /Пайплайн/ }));
@@ -267,7 +267,7 @@ describe('Admin sections', () => {
     expect(screen.getByText('Подтверждена')).toBeInTheDocument();
   });
 
-  it('AdminJobDetailSection скрывает кнопку «Повторить с ошибками», если нет актуальных FAILED-этапов', () => {
+  it('AdminJobDetailSection скрывает кнопку «Повторить неуспешные», если нет актуальных FAILED-этапов', () => {
     const baseJob = {
       id: 'job-ok',
       workflow_status: 'READY_FOR_REVIEW',
@@ -304,7 +304,7 @@ describe('Admin sections', () => {
         embedded
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить неуспешные' })).not.toBeInTheDocument();
 
     rerender(
       <AdminJobDetailSection
@@ -346,7 +346,7 @@ describe('Admin sections', () => {
         embedded
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Повторить с ошибками' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить неуспешные' })).not.toBeInTheDocument();
   });
 
   it('AdminJobDetailSection пагинирует stages, issues, evidence (включая >12 элементов) и prices по 10', () => {
@@ -829,7 +829,7 @@ describe('Admin sections', () => {
       />,
     );
 
-    const restartBtn = screen.getByRole('button', { name: 'Повторить с ошибками' });
+    const restartBtn = screen.getByRole('button', { name: 'Повторить неуспешные' });
     expect(restartBtn).toHaveAttribute('data-loading', 'true');
   });
 });

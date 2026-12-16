@@ -18,7 +18,7 @@ test('загрузка списка задач и открытие диагно�
   await page.getByRole('button', { name: fixtures.jobId }).click();
 
   await expect(page.getByText('Детали загрузки')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Повторить с ошибками' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить неуспешные' })).toBeVisible();
 
   await page.getByRole('tab', { name: /Пайплайн/ }).click();
   await expect(page.getByText('parse', { exact: true })).toBeVisible();
