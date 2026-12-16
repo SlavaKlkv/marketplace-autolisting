@@ -94,6 +94,9 @@ export function MiniAppUploadSection({
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
   const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
   const acceptAttr = sourceFormatsAcceptAttribute(formats);
+  // Пока список пуст — зона загрузки развёрнута; как только появился хотя бы один файл,
+  // она сворачивается в компактную полосу «Добавить ещё файлы».
+  const hasFiles = files.length > 0;
   // Актуальный список без stale closure: быстрые повторные add не видят устаревший `files`.
   const filesRef = useRef(files);
   filesRef.current = files;
@@ -188,6 +191,7 @@ export function MiniAppUploadSection({
               className="mp-dropzone"
               role="button"
               tabIndex={busy ? -1 : 0}
+              data-compact={hasFiles ? 'true' : 'false'}
               data-dragging={dragging ? 'true' : 'false'}
               onClick={openPicker}
               onKeyDown={handleDropzoneKeyDown}
@@ -218,25 +222,33 @@ export function MiniAppUploadSection({
                   strokeLinecap="round"
                 />
               </svg>
-              <Text fw={600} size="sm">
-                {t('dropzoneTitle')}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {t('dropzoneHint')}
-              </Text>
-              <Button
-                size="xs"
-                variant="default"
-                mt={4}
-                type="button"
-                disabled={busy}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openPicker();
-                }}
-              >
-                {files.length > 0 ? t('uploadFilesAddMore') : t('dropzoneAction')}
-              </Button>
+              {hasFiles ? (
+                <Text fw={600} size="sm" className="mp-dropzone-compact-label">
+                  {t('dropzoneCompact')}
+                </Text>
+              ) : (
+                <>
+                  <Text fw={600} size="sm">
+                    {t('dropzoneTitle')}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t('dropzoneHint')}
+                  </Text>
+                  <Button
+                    size="xs"
+                    variant="default"
+                    mt={4}
+                    type="button"
+                    disabled={busy}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openPicker();
+                    }}
+                  >
+                    {t('dropzoneAction')}
+                  </Button>
+                </>
+              )}
             </div>
 
             <Stack gap={4}>
