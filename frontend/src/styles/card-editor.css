@@ -286,24 +286,24 @@
   display: flex;
   align-items: stretch;
   justify-content: center;
-  gap: 6px;
+  gap: calc(6px * var(--mantine-scale, 1));
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  margin-top: 4px;
+  margin-top: calc(4px * var(--mantine-scale, 1));
 }
 
 .mp-card-review-bar > .mantine-ActionIcon-root {
   align-self: center;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  flex: 0 0 calc(32px * var(--mantine-scale, 1));
+  width: calc(32px * var(--mantine-scale, 1));
+  height: calc(32px * var(--mantine-scale, 1));
+  min-width: calc(32px * var(--mantine-scale, 1));
 }
 
 .mp-card-review-chevron {
-  width: 8px;
-  height: 12px;
+  width: calc(8px * var(--mantine-scale, 1));
+  height: calc(12px * var(--mantine-scale, 1));
   display: block;
   flex-shrink: 0;
   fill: none;
@@ -316,8 +316,8 @@
 .mp-card-review-bar > .mantine-Button-root {
   flex: 0 0 auto;
   height: auto;
-  min-height: 36px;
-  padding-inline: 10px;
+  min-height: calc(36px * var(--mantine-scale, 1));
+  padding-inline: calc(10px * var(--mantine-scale, 1));
 }
 
 .mp-card-review-bar > .mp-card-review-approve {
@@ -330,7 +330,7 @@
   white-space: nowrap;
   text-align: center;
   line-height: 1.2;
-  font-size: 13px;
+  font-size: calc(13px * var(--mantine-scale, 1));
 }
 
 .mp-card-review-bar > .mp-card-review-approve .mantine-Button-label {
@@ -345,9 +345,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: calc(4px * var(--mantine-scale, 1));
   margin: 20px -16px -16px;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: calc(12px * var(--mantine-scale, 1)) 16px calc(12px + env(safe-area-inset-bottom, 0px));
   background-color: color-mix(in srgb, var(--panel) 92%, transparent);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
@@ -358,7 +358,7 @@
 @media (min-width: 640px) {
   .mp-card-review-section {
     margin: 24px -24px -24px;
-    padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: calc(12px * var(--mantine-scale, 1)) 24px calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
