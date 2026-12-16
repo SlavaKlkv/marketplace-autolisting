@@ -144,7 +144,7 @@ describe('putToPresignedUrl', () => {
 
     await expect(
       putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x'])),
-    ).rejects.toThrow('S3 PUT failed: 403');
+    ).rejects.toThrow(/^S3 PUT failed: 403 \(attempt 1\/3\)$/);
   });
 
   it('повторяет PUT после сетевого обрыва и возвращает ETag', async () => {
@@ -185,7 +185,7 @@ describe('putToPresignedUrl', () => {
       vi.stubGlobal('fetch', forbidden);
       await expect(
         putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x'])),
-      ).rejects.toThrow('S3 PUT failed: 403');
+      ).rejects.toThrow(/S3 PUT failed: 403 \(attempt 1\/3\)/);
       expect(forbidden).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
@@ -199,7 +199,9 @@ describe('putToPresignedUrl', () => {
       vi.stubGlobal('fetch', fetchMock);
 
       const promise = putToPresignedUrl('https://s3.example/upload', {}, new Blob(['x']));
-      const expectation = expect(promise).rejects.toThrow('fetch failed');
+      const expectation = expect(promise).rejects.toThrow(
+        'S3 PUT aborted (attempt 3/3, network: TypeError: fetch failed)',
+      );
       await vi.advanceTimersByTimeAsync(500 + 1000);
       await expectation;
       expect(fetchMock).toHaveBeenCalledTimes(3);

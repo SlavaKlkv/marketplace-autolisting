@@ -154,6 +154,15 @@ function isRetryableS3Error(error: unknown): boolean {
   return false;
 }
 
+/** Краткое описание сетевой причины обрыва (имя/сообщение) для диагностики. */
+function describeS3Error(error: unknown): string {
+  if (error instanceof Error) {
+    const name = error.name || 'Error';
+    return error.message ? `${name}: ${error.message}` : name;
+  }
+  return String(error);
+}
+
 /** Прямой PUT в pre-signed URL (S3), вне JSON API; с ретраями на сетевых обрывах и 5xx. */
 export async function putToPresignedUrl(
   uploadUrl: string,
@@ -161,18 +170,33 @@ export async function putToPresignedUrl(
   body: Blob,
 ): Promise<string | null> {
   const url = resolvePresignedUploadUrl(uploadUrl);
+  const totalAttempts = S3_PUT_MAX_ATTEMPTS;
+  let attempt = 0;
   return retryAsync(
     async () => {
-      const put = await fetch(url, { method: 'PUT', headers, body });
+      attempt += 1;
+      let put: Response;
+      try {
+        put = await fetch(url, { method: 'PUT', headers, body });
+      } catch (error) {
+        // Сетевой обрыв/отмена: причина важна, чтобы отличить обрыв от ответа сервера.
+        const details = `attempt ${attempt}/${totalAttempts}, network: ${describeS3Error(error)}`;
+        const wrapped = Object.assign(new Error(`S3 PUT aborted (${details})`), {
+          retryable: true,
+          cause: error,
+        });
+        throw wrapped;
+      }
       if (!put.ok) {
-        const error = Object.assign(new Error(`S3 PUT failed: ${put.status}`), {
+        const details = `attempt ${attempt}/${totalAttempts}`;
+        const error = Object.assign(new Error(`S3 PUT failed: ${put.status} (${details})`), {
           retryable: isRetryableS3Status(put.status),
         });
         throw error;
       }
       return put.headers.get('ETag');
     },
-    S3_PUT_MAX_ATTEMPTS,
+    totalAttempts,
     isRetryableS3Error,
     S3_PUT_RETRY_DELAY_MS,
   );
