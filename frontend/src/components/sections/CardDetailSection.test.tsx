@@ -913,7 +913,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
+    const titleNotice = await screen.findByText('Поле перегенерировано');
+    expect(titleNotice.closest('.mp-regenerated-notice')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
@@ -925,7 +926,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
+    const descriptionNotice = await screen.findByText('Поле перегенерировано');
+    expect(descriptionNotice.closest('.mp-regenerated-notice')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
   });
 
