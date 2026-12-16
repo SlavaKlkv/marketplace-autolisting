@@ -14,7 +14,7 @@ import {
   type VariantColorsResolver,
 } from '@mantine/core';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getTelegramContext } from './adapters/telegram';
@@ -124,6 +124,7 @@ function resolveRouteFromPath(pathname: string): AppRoute {
 function ShellContent() {
   const { t, i18n } = useTranslation();
   useEscapeBlur();
+  const headerRef = useRef<HTMLElement | null>(null);
   const [route, setRoute] = useState<AppRoute>(() =>
     resolveRouteFromPath(window.location.pathname),
   );
@@ -162,6 +163,27 @@ function ShellContent() {
   };
 
   useEffect(() => {
+    // Высота sticky-шапки нужна CSS для scroll-padding-top/scroll-margin-top:
+    // шапка многострочная на узких экранах, поэтому меряем, а не хардкодим.
+    const header = headerRef.current;
+    if (!header) {
+      return;
+    }
+    const root = document.documentElement;
+    const update = () => {
+      root.style.setProperty('--mp-shell-header-h', `${Math.round(header.offsetHeight)}px`);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const tg = getTelegramContext();
     if (tg.languageCode && ['ru', 'en', 'zh-CN'].includes(tg.languageCode)) {
       void i18n.changeLanguage(tg.languageCode);
@@ -184,7 +206,7 @@ function ShellContent() {
   return (
     <Container className="mp-shell-container" size="lg" pb="md">
       <Stack gap="md">
-        <header className="mp-shell-header">
+        <header className="mp-shell-header" ref={headerRef}>
           <a
             href="/"
             className="mp-shell-brand"
