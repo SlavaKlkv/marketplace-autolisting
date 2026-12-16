@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CardDetail } from '../../api/client';
+import { useEscapeBlur } from '../../hooks/useEscapeBlur';
 import { renderWithProviders } from '../../test-utils';
 import { CardDetailSection } from './CardDetailSection';
 
@@ -281,6 +282,42 @@ describe('CardDetailSection', () => {
     });
   });
 
+  it('снимает фокус по Escape с полей уточнений и свободного запроса, но оставляет выбор', () => {
+    function WithEscapeBlur() {
+      useEscapeBlur();
+      return (
+        <CardDetailSection
+          cardDetail={cardDetail}
+          guard={{ version: 3, fingerprint: 'fp-3' }}
+          locale="ru"
+          onLocaleChange={vi.fn()}
+          activeLocale={cardDetail.locales[0]}
+          busy={false}
+          clarificationAnswers={{}}
+          onClarificationAnswerChange={vi.fn()}
+          onClarificationAnswerClear={vi.fn()}
+          requestText=""
+          onRequestTextChange={vi.fn()}
+          onCardAction={vi.fn()}
+        />
+      );
+    }
+
+    renderWithProviders(<WithEscapeBlur />);
+
+    const answerInput = screen.getByPlaceholderText('Напишите ответ');
+    answerInput.focus();
+    expect(document.activeElement).toBe(answerInput);
+    fireEvent.keyDown(answerInput, { key: 'Escape' });
+    expect(document.activeElement).not.toBe(answerInput);
+
+    const requestInput = screen.getByLabelText('Что поправить в карточке');
+    requestInput.focus();
+    expect(document.activeElement).toBe(requestInput);
+    fireEvent.keyDown(requestInput, { key: 'Escape' });
+    expect(document.activeElement).not.toBe(requestInput);
+  });
+
   it('сохраняет редактируемые поля, валидирует цену и сбрасывает черновик', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
@@ -415,6 +452,11 @@ describe('CardDetailSection', () => {
     );
 
     expect(screen.getByText('Нажмите, чтобы выбрать фото')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Можно выбрать одно или несколько фото (JPEG, PNG, WEBP, TIFF). Карточка — 3:4',
+      ),
+    ).toBeInTheDocument();
 
     const fileInput = screen.getByLabelText('Выбрать фотографии товара', {
       selector: 'input',
@@ -700,6 +742,50 @@ describe('CardDetailSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Проверить статус' }));
     expect(onRefreshMarketplacePublication).toHaveBeenCalledOnce();
   });
+  it('открывает увеличенное превью изображения уточнения и закрывает его по Escape', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{
+          ...cardDetail,
+          clarifications: [
+            {
+              ...cardDetail.clarifications[0],
+              question_id: 'media-q',
+              scope_type: 'media',
+              target_field: 'media',
+              question_text: 'К какому товару относится это изображение?',
+            },
+          ],
+        }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Открыть изображение: К какому товару относится это изображение?',
+      }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Увеличенное изображение' });
+    expect(dialog).toBeInTheDocument();
+    expect(
+      within(dialog).getByAltText('К какому товару относится это изображение?'),
+    ).toHaveAttribute('src', '/api/v1/cards/clarifications/media-q/preview');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('показывает действия уточнения как кнопки и убирает вопрос после ответа', async () => {
     const onCardAction = vi.fn(async (action: () => Promise<unknown>) => {
       await action();
@@ -1069,6 +1155,60 @@ describe('CardDetailSection', () => {
       .closest('div')
       ?.parentElement?.querySelector('.mantine-Badge-root');
     expect(originBadge?.textContent).toBe('Сгенерировано ИИ');
+  });
+
+  it('показывает варианты категории на языке активной локали карточки', () => {
+    const detailWithLocalizedSuggestions: CardDetail = {
+      ...cardDetail,
+      locales: [
+        {
+          ...cardDetail.locales[0],
+          locale: 'en',
+          fields: {
+            category_suggestions: {
+              '0': '[en] Electronics / Headphones',
+              '1': '[en] Audio / Wireless headphones',
+            },
+          },
+        },
+      ],
+      payload: {
+        ...cardDetail.payload,
+        category: {
+          path: 'Электроника / Наушники',
+          suggestions: [
+            { code: 'GENERATED', path: 'Электроника / Наушники', origin: 'GENERATED' },
+            {
+              code: 'EXTERNAL_WEB',
+              path: 'Аудиотехника / Беспроводные наушники',
+              origin: 'EXTERNAL_WEB',
+            },
+          ],
+        },
+      },
+    };
+
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={detailWithLocalizedSuggestions}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="en"
+        onLocaleChange={vi.fn()}
+        activeLocale={detailWithLocalizedSuggestions.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Варианты \(2\)/ }));
+    expect(screen.getByText('[en] Electronics / Headphones')).toBeInTheDocument();
+    expect(screen.getByText('[en] Audio / Wireless headphones')).toBeInTheDocument();
+    expect(screen.queryByText('Электроника / Наушники')).not.toBeInTheDocument();
   });
 
   it('показывает уведомление о результате обновления курсов валют в карточке', async () => {

@@ -237,6 +237,16 @@ export const cardEditorKeys = {
     en: 'Reject',
     'zh-CN': '拒绝',
   },
+  approveCardSuccess: {
+    ru: 'Карточка одобрена',
+    en: 'Card approved',
+    'zh-CN': '商品卡已批准',
+  },
+  rejectCardSuccess: {
+    ru: 'Карточка отклонена',
+    en: 'Card rejected',
+    'zh-CN': '商品卡已拒绝',
+  },
   staleApproval: {
     ru: 'Карточка обновилась — откройте её снова и повторите действие',
     en: 'The card was updated — open it again and confirm',

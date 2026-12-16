@@ -45,6 +45,54 @@ describe('MiniAppUploadSection', () => {
     expect(onInstructionsChange).toHaveBeenCalledWith('без OCR');
   });
 
+  it('сворачивает dropzone в компактную полосу с файлами и разворачивает обратно без них', () => {
+    const onFilesChange = vi.fn();
+    const files = [new File(['a'], 'laptop.docx', { type: 'application/msword' })];
+    const baseProps = {
+      formats: ['DOCX'],
+      limits,
+      onFilesChange,
+      instructions: '',
+      onInstructionsChange: vi.fn(),
+      busy: false,
+      onSubmit: vi.fn(),
+      recentUploads: [],
+      onOpenRecent: vi.fn(),
+      jobInput: '',
+      onJobInputChange: vi.fn(),
+      onLoadJob: vi.fn(),
+    };
+
+    const { rerender } = renderWithProviders(<MiniAppUploadSection {...baseProps} files={[]} />);
+
+    const expanded = screen
+      .getByText('Перетащите каталог или прайс-лист сюда')
+      .closest('[role="button"]');
+    expect(expanded).toHaveAttribute('data-compact', 'false');
+    expect(screen.getByText('или нажмите, чтобы выбрать файлы с устройства')).toBeInTheDocument();
+    expect(screen.queryByText('Добавить ещё файлы')).not.toBeInTheDocument();
+
+    rerender(<MiniAppUploadSection {...baseProps} files={files} />);
+
+    const compact = screen.getByText('Добавить ещё файлы').closest('[role="button"]');
+    expect(compact).toHaveAttribute('data-compact', 'true');
+    expect(screen.queryByText('Перетащите каталог или прайс-лист сюда')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('или нажмите, чтобы выбрать файлы с устройства'),
+    ).not.toBeInTheDocument();
+
+    // Клик по компактной полосе открывает выбор файлов — важно, чтобы полоса осталась активной.
+    fireEvent.click(compact!);
+    expect(compact).toBeInTheDocument();
+
+    rerender(<MiniAppUploadSection {...baseProps} files={[]} />);
+    const expandedAgain = screen
+      .getByText('Перетащите каталог или прайс-лист сюда')
+      .closest('[role="button"]');
+    expect(expandedAgain).toHaveAttribute('data-compact', 'false');
+    expect(screen.queryByText('Добавить ещё файлы')).not.toBeInTheDocument();
+  });
+
   it('показывает выбранные файлы списком, позволяет убрать и отправить', () => {
     const onFilesChange = vi.fn();
     const onSubmit = vi.fn();
@@ -125,6 +173,117 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('unsupported-sample.json');
     rerender(<MiniAppUploadSection {...props} files={[pdf]} />);
     expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
+  });
+
+  it('при выборе файла сверх лимита на файл не добавляет его и по клику показывает уведомление', () => {
+    const onFilesChange = vi.fn();
+    const smallLimit = { ...limits, max_file_size_mib: 1 };
+    const big = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', { type: 'application/pdf' });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={smallLimit}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [big] },
+    });
+
+    expect(onFilesChange).not.toHaveBeenCalled();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('too-big.pdf');
+    expect(alert).toHaveTextContent(/не принимает файлы больше 1 МБ/);
+
+    // Клик по имени файла в уведомлении показывает сообщение с отсылкой к ограничению.
+    fireEvent.click(within(alert).getByRole('button', { name: 'too-big.pdf' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Такой файл можно загрузить только через Mini App/,
+    );
+  });
+
+  it('не добавляет файл сверх лимита на файл и показывает уведомление по клику на его имя', () => {
+    const onFilesChange = vi.fn();
+    const maxOneMegabyte = { ...limits, max_file_size_mib: 1 };
+    const tooBig = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', {
+      type: 'application/pdf',
+    });
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={maxOneMegabyte}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [tooBig] },
+    });
+    expect(onFilesChange).not.toHaveBeenCalled();
+
+    // Повторный клик по имени в уведомлении заново показывает сообщение про лимит.
+    fireEvent.click(screen.getByRole('button', { name: 'too-big.pdf' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Такой файл можно загрузить только через Mini App/,
+    );
+  });
+
+  it('файл, не влезающий в суммарный лимит задачи, не добавляется и объясняет общий лимит', () => {
+    const onFilesChange = vi.fn();
+    const oneGigabyteTask = { ...limits, max_task_size_gib: 1, max_file_size_mib: 1024 };
+    const first = new File(['x'], 'first.pdf', { type: 'application/pdf' });
+    Object.defineProperty(first, 'size', { value: 600 * 1024 * 1024 });
+    const second = new File(['y'], 'second.pdf', { type: 'application/pdf' });
+    Object.defineProperty(second, 'size', { value: 600 * 1024 * 1024 });
+
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={oneGigabyteTask}
+        files={[]}
+        onFilesChange={onFilesChange}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+      target: { files: [first, second] },
+    });
+    // Первый файл влезает, второй — нет.
+    expect(onFilesChange).toHaveBeenCalledWith([first]);
+    expect(screen.getByRole('alert')).toHaveTextContent(/не принимает загрузку больше 1 ГБ/);
+    expect(screen.getByRole('button', { name: 'second.pdf' })).toBeInTheDocument();
   });
 
   it('не добавляет дубликаты по имени и размеру и показывает предупреждение', () => {

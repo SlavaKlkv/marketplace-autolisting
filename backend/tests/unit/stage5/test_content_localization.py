@@ -153,6 +153,35 @@ def test_generated_russian_title_is_used_without_translator() -> None:
     assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
 
 
+def test_regenerated_ai_description_replaces_original_fact_in_source_locale() -> None:
+    """Регенерация поля моделью обновляет исходную локаль, а не только payload."""
+    payload = _payload()
+    generated = "Кресло офисное с обивкой чёрного цвета для работы."
+    payload["fields"]["description"] = generated
+    payload["field_origins"]["description"] = "GENERATED"
+    payload["generation"]["regenerated_fields"] = ["description"]
+    payload["generation"]["fallback_fields"] = []
+
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["description"] == generated
+    assert locales["ru"]["fields"]["translation_status"] == "TRANSLATED"
+    # Исходный факт сохраняется в `original_description` для маркера «Оригинал».
+    assert locales["ru"]["original_description"] == FACTS["description"]
+
+
+def test_deterministic_description_keeps_verbatim_original_in_source_locale() -> None:
+    """Шаблонная сборка без модели не подменяет дословный оригинал в исходной локали."""
+    payload = _payload()
+    payload["fields"]["description"] = "Другой текст шаблона"
+    payload["field_origins"]["description"] = "DETERMINISTIC"
+    payload["generation"]["regenerated_fields"] = ["description"]
+
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile())}
+
+    assert locales["ru"]["description"] == FACTS["description"]
+
+
 class _Provider:
     provider_name = "fake"
 
@@ -373,6 +402,41 @@ def test_build_locales_populates_localized_category_path() -> None:
     assert gen_locales["zh-CN"]["fields"]["category_path"] == "[zh-CN] Электроника / Наушники"
 
 
+def test_build_locales_translates_category_suggestions() -> None:
+    """Варианты категории локализуются в каждой локали, а путь исходного языка остаётся как есть."""
+
+    class _CategoryTranslator:
+        def translate(self, *, text: str, source_language: str, target_language: str) -> str:
+            del source_language
+            return f"[{target_language}] {text}"
+
+    profile = load_profile()
+    payload = _payload()
+    payload["category"] = {
+        "code": "GENERATED",
+        "path": "Электроника / Наушники",
+        "origin": "GENERATED",
+        "suggestions": [
+            {"code": "GENERATED", "path": "Электроника / Наушники", "origin": "GENERATED"},
+            {"code": "EXTERNAL_WEB", "path": "Аудиотехника / Беспроводные наушники", "origin": "EXTERNAL_WEB"},
+        ],
+    }
+    payload["generation"] = {"locale": "ru", "fallback_fields": []}
+    locales = {
+        item["locale"]: item for item in build_locales(payload, profile=profile, translator=_CategoryTranslator())
+    }
+    assert locales["en"]["fields"]["category_suggestions"] == {
+        "0": "[en] Электроника / Наушники",
+        "1": "[en] Аудиотехника / Беспроводные наушники",
+    }
+    assert locales["zh-CN"]["fields"]["category_suggestions"] == {
+        "0": "[zh-CN] Электроника / Наушники",
+        "1": "[zh-CN] Аудиотехника / Беспроводные наушники",
+    }
+    # В исходной локали (ru) пути вариантов уже на русском и не переводятся.
+    assert "category_suggestions" not in locales["ru"]["fields"]
+
+
 def test_listing_draft_uses_approved_locale_and_localized_category(session: Session, make_card: Any) -> None:
     """Публикация использует язык, на котором карточка была одобрена (включая ручные правки и категорию)."""
     from app.config import Settings
@@ -468,6 +532,45 @@ def test_batch_translation_uses_single_call_per_locale_and_lazy_ensure(session: 
     # Повторный вызов берёт локаль из кеша БД без обращения к модели.
     ensure_card_locale(session, card.card_id, "zh-CN", profile=load_profile(), translator=translator)
     assert provider.calls == 1
+
+
+def test_edit_card_queues_pending_category_suggestions_and_ensure_translates_them(
+    session: Session, make_card: Any
+) -> None:
+    """Ручная правка категории ставит pending-переводы вариантов, а ensure_card_locale их допереводит."""
+    from app.services.card_versioning import edit_card, ensure_card_locale, list_locales
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair"})
+    edited = edit_card(
+        session,
+        card.card_id,
+        locale_edits={"ru": {"title": "Офисное кресло"}},
+        category={
+            "code": "MANUAL",
+            "path": "Офисная мебель",
+            "suggestions": [
+                {"code": "MANUAL", "path": "Офисная мебель", "origin": "USER_INPUT"},
+                {"code": "GENERATED", "path": "Мебель / Кресла", "origin": "GENERATED"},
+            ],
+        },
+    )
+    assert edited.created is True
+
+    en_after_edit = next(row for row in list_locales(session, edited.card) if row.locale == "en")
+    pending = en_after_edit.fields.get("pending_translations")
+    assert isinstance(pending, dict)
+    assert pending["category_suggestion:0"] == {"text": "Офисная мебель", "source_locale": "ru"}
+    assert pending["category_suggestion:1"] == {"text": "Мебель / Кресла", "source_locale": "ru"}
+
+    translator = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+    ensure_card_locale(session, card.card_id, "en", profile=load_profile(), translator=translator)
+
+    en_after_ensure = next(row for row in list_locales(session, edited.card) if row.locale == "en")
+    assert en_after_ensure.fields["category_suggestions"] == {
+        "0": "[en] Офисная мебель",
+        "1": "[en] Мебель / Кресла",
+    }
+    assert "pending_translations" not in en_after_ensure.fields
 
 
 def test_edit_card_marks_pending_translations_and_ensure_translates_only_changed_fields(

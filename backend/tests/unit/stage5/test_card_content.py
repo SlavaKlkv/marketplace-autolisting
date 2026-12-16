@@ -66,7 +66,7 @@ def test_deterministic_generation_uses_only_confirmed_facts() -> None:
     assert payload["fields"]["title"] == "Ergo Кресло офисное Comfort EC-100"
     assert set(result.generated_fields) == set(GENERATED_TEXT_FIELDS)
     assert payload["fields"]["attributes"]["color"] == "чёрный"
-    assert payload["price"] == {"amount": "1200.50", "currency": "RUB"}
+    assert payload["price"] == {"amount": "1200.5", "currency": "RUB"}
     assert payload["category"]["code"] == "HOME.FURNITURE"
     assert payload["field_origins"]["category"] == "DETERMINISTIC"
     assert payload["field_origins"]["title"] == "DETERMINISTIC"

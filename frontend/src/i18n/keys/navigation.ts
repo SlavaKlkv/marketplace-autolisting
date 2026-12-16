@@ -78,6 +78,43 @@ export const navigationKeys = {
     en: 'These files are already in the list — not added again',
     'zh-CN': '以下文件已在列表中，未再次添加',
   },
+  uploadTooLargeTitle: {
+    ru: 'Эти файлы не добавлены: бот не принимает файлы больше {{maxFileSize}} МБ',
+    en: 'These files were not added: the bot does not accept files over {{maxFileSize}} MiB',
+    'zh-CN': '以下文件未添加：机器人不接受大于 {{maxFileSize}} MiB 的文件',
+  },
+  uploadTotalTooLargeTitle: {
+    ru: 'Файлы не добавлены: бот не принимает загрузку больше {{maxTaskSize}}',
+    en: 'Files were not added: the bot does not accept uploads over {{maxTaskSize}}',
+    'zh-CN': '文件未添加：机器人不接受超过 {{maxTaskSize}} 的上传',
+  },
+  uploadTotalTooLargeHint: {
+    ru: 'Откройте Mini App — там можно загрузить файлы до лимита. Или уберите лишние из списка.',
+    en: 'Open the Mini App to upload files up to the limit. Or remove extra files from the list.',
+    'zh-CN': '打开 Mini App 以上传限制内的文件，或从列表中移除多余文件。',
+  },
+  uploadTooLargeHint: {
+    ru: 'Такой файл можно загрузить только через Mini App — он принимает файлы большего размера.',
+    en: 'This file can only be uploaded via the Mini App — it accepts larger files.',
+    'zh-CN': '此文件只能通过 Mini App 上传——它支持更大的文件。',
+  },
+  uploadFileDetailsAria: {
+    ru: '{{name}}: нажмите, чтобы узнать подробнее',
+    en: '{{name}}: press for details',
+    'zh-CN': '{{name}}：点击查看详情',
+  },
+  uploadTooLargeFileNotice: {
+    ru: 'Файл «{{name}}» ({{size}}) больше лимита бота {{maxFileSize}} МБ — в чате он не отправится. Загрузите его через Mini App.',
+    en: 'File "{{name}}" ({{size}}) exceeds the bot limit of {{maxFileSize}} MiB — it will not be sent in the chat. Upload it via the Mini App.',
+    'zh-CN':
+      '文件“{{name}}”（{{size}}）超过机器人 {{maxFileSize}} MiB 的限制——无法在聊天中发送。请通过 Mini App 上传。',
+  },
+  uploadTooLargeTotalNotice: {
+    ru: 'Общий размер файлов ({{total}}) больше лимита бота {{maxTaskSize}} — в чате такая загрузка не отправится. Используйте Mini App.',
+    en: 'Total size of files ({{total}}) exceeds the bot limit of {{maxTaskSize}} — such an upload will not be sent in the chat. Use the Mini App.',
+    'zh-CN':
+      '文件总大小（{{total}}）超过机器人 {{maxTaskSize}} 的限制——无法在聊天中上传。请使用 Mini App。',
+  },
 
   taskInstructionsLabel: {
     ru: 'Пожелания к карточкам',
@@ -262,6 +299,11 @@ export const navigationKeys = {
     ru: 'Выбрать файлы',
     en: 'Choose files',
     'zh-CN': '选择文件',
+  },
+  dropzoneCompact: {
+    ru: 'Добавить ещё файлы',
+    en: 'Add more files',
+    'zh-CN': '继续添加文件',
   },
   formatsLine: {
     ru: 'Форматы: {{formats}}',

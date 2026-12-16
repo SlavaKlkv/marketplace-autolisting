@@ -1,3 +1,5 @@
+import { formatMoneyAmount } from '../../../utils/moneyAmount';
+
 export function convertAmountByFx(
   amountRaw: string,
   fromCurrency: string,
@@ -30,5 +32,5 @@ export function convertAmountByFx(
     return null;
   }
   const digits = minorUnitsByCode[to] ?? 2;
-  return (normalized * rate).toFixed(digits);
+  return formatMoneyAmount((normalized * rate).toFixed(digits), to, minorUnitsByCode);
 }

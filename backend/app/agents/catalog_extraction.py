@@ -9,6 +9,7 @@ from uuid import UUID
 
 from app.agents.contracts import CatalogExtractionResult
 from app.domain.normalization import (
+    format_money_amount,
     normalize_currency,
     normalize_gtin,
     normalize_model_code,
@@ -143,8 +144,8 @@ def _attach_currency(row: dict[str, Any]) -> None:
     amount = parse_decimal_amount(price)
     if token is None or amount is None:
         return
-    row["currency"] = token.group(0)
-    row["price"] = format(amount, "f")
+    row["currency"] = normalize_currency(token.group(0)) or token.group(0)
+    row["price"] = format_money_amount(amount, row["currency"])
 
 
 def _sync_derived_currency_locator(row: dict[str, Any], locators: dict[str, str]) -> None:
@@ -643,5 +644,5 @@ class CatalogExtractionAgent:
             return normalize_currency(raw)
         if field == "price":
             amount: Decimal | None = parse_decimal_amount(raw)
-            return None if amount is None else format(amount, "f")
+            return None if amount is None else format_money_amount(amount, None)
         return " ".join(raw.split()) or None

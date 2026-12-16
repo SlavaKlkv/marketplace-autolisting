@@ -7,6 +7,8 @@ import { STATUS_BANNER_SHORT_MS, StatusBanner, type StatusBannerTone } from '../
 
 interface MarketplaceReadinessBannerProps {
   report: MarketplaceReadinessReport;
+  /** Вызывается, когда баннер скрылся (таймер или крестик) — отчёт считается показанным. */
+  onDismiss?: () => void;
 }
 
 /** Одна строка замечания: только человекочитаемый текст, без кодов и дублирующих подсказок. */
@@ -50,7 +52,7 @@ export function MarketplaceReadinessIssueList({
  * поэтому blocked-отчёт показываем как warning.
  * Дубли общей готовности карточки не перечисляем — только уникальное для магазина.
  */
-export function MarketplaceReadinessBanner({ report }: MarketplaceReadinessBannerProps) {
+export function MarketplaceReadinessBanner({ report, onDismiss }: MarketplaceReadinessBannerProps) {
   const { t } = useTranslation();
   const tone = readinessBannerTone(report.ready, report.issues);
   const blocked = !report.ready;
@@ -72,6 +74,7 @@ export function MarketplaceReadinessBanner({ report }: MarketplaceReadinessBanne
       }
       durationMs={STATUS_BANNER_SHORT_MS}
       resetKey={`${report.ready}-${report.issues.map((i) => i.code).join('|')}`}
+      onDismiss={onDismiss}
     >
       {hasUniqueIssues ? <MarketplaceReadinessIssueList issues={uniqueIssues} /> : null}
     </StatusBanner>

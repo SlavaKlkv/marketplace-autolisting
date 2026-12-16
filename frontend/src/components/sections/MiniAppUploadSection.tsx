@@ -19,8 +19,15 @@ import { useFileDropzone } from '../../hooks/useFileDropzone';
 import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
+import {
+  formatLimitGiB,
+  maxFileSizeBytes,
+  maxTaskSizeBytes,
+  totalFilesSize,
+} from '../../utils/uploadLimits';
 import { ListPagination } from '../ListPagination';
 import { STATUS_BANNER_EXTENDED_MS, StatusBanner } from '../StatusBanner';
+import { TruncatedText } from '../TruncatedText';
 
 const FILES_PER_PAGE = 5;
 const RECENT_UPLOADS_PER_PAGE = 5;
@@ -89,11 +96,23 @@ export function MiniAppUploadSection({
   const { t } = useTranslation();
   const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [duplicateFiles, setDuplicateFiles] = useState<string[]>([]);
+  // Файлы, отклонённые на этапе выбора из-за лимита: остаются в списке уведомления,
+  // чтобы по клику на файл показать сообщение с отсылкой к Mini App.
+  const [oversizeFiles, setOversizeFiles] = useState<File[]>([]);
+  // Выбранный для показа файл: последний клик, иначе первый из отклонённых.
+  const [selectedOversizeFile, setSelectedOversizeFile] = useState<File | null>(null);
+  // Причина отказа по суммарному лимиту (а не по лимиту одного файла).
+  const [oversizeIsTotal, setOversizeIsTotal] = useState(false);
   const [showInstructions, setShowInstructions] = useState(Boolean(instructions.trim()));
   const [showOpenByCode, setShowOpenByCode] = useState(false);
   const filesPagination = useListPagination(files, FILES_PER_PAGE);
   const recentPagination = useListPagination(recentUploads, RECENT_UPLOADS_PER_PAGE);
   const acceptAttr = sourceFormatsAcceptAttribute(formats);
+  // Пока список пуст — зона загрузки развёрнута; как только появился хотя бы один файл,
+  // она сворачивается в компактную полосу «Добавить ещё файлы».
+  const hasFiles = files.length > 0;
+  const maxFileBytes = maxFileSizeBytes(limits);
+  const maxTaskBytes = maxTaskSizeBytes(limits);
   // Актуальный список без stale closure: быстрые повторные add не видят устаревший `files`.
   const filesRef = useRef(files);
   filesRef.current = files;
@@ -104,17 +123,26 @@ export function MiniAppUploadSection({
         return;
       }
       // Фильтр по расширению нужен для drag-and-drop: `accept` действует только на file picker.
-      const accepted = incoming.filter((file) => isSupportedSourceFormat(file, formats));
+      const supported = incoming.filter((file) => isSupportedSourceFormat(file, formats));
       const rejected = incoming.filter((file) => !isSupportedSourceFormat(file, formats));
       if (rejected.length > 0) {
         setRejectedFiles((current) => [...current, ...rejected.map((file) => file.name)]);
+      }
+
+      // Лимит на файл проверяем сразу при выборе: файл сверх лимита не ждём в аплоаде.
+      const withinFileLimit = supported.filter((file) => file.size <= maxFileBytes);
+      const tooLarge = supported.filter((file) => file.size > maxFileBytes);
+      if (tooLarge.length > 0) {
+        setOversizeFiles((current) => [...current, ...tooLarge]);
+        setSelectedOversizeFile(null);
+        setOversizeIsTotal(false);
       }
 
       const current = filesRef.current;
       const known = new Set(current.map(fileIdentity));
       const uniqueAccepted: File[] = [];
       const duplicates: string[] = [];
-      for (const file of accepted) {
+      for (const file of withinFileLimit) {
         const identity = fileIdentity(file);
         if (known.has(identity)) {
           duplicates.push(file.name);
@@ -126,13 +154,32 @@ export function MiniAppUploadSection({
       if (duplicates.length > 0) {
         setDuplicateFiles((currentDuplicates) => [...currentDuplicates, ...duplicates]);
       }
-      if (uniqueAccepted.length > 0) {
-        const next = [...current, ...uniqueAccepted];
+
+      // Суммарный лимит задачи проверяем при загрузке: в список попадают только те файлы,
+      // что влезают целиком, чтобы не создавать задачу с заведомо превышенным составом.
+      const accepted: File[] = [];
+      const overTotal: File[] = [];
+      let runningTotal = totalFilesSize(current);
+      for (const file of uniqueAccepted) {
+        if (runningTotal + file.size > maxTaskBytes) {
+          overTotal.push(file);
+          continue;
+        }
+        runningTotal += file.size;
+        accepted.push(file);
+      }
+      if (overTotal.length > 0) {
+        setOversizeFiles((existing) => [...existing, ...overTotal]);
+        setSelectedOversizeFile(null);
+        setOversizeIsTotal(true);
+      }
+      if (accepted.length > 0) {
+        const next = [...current, ...accepted];
         filesRef.current = next;
         onFilesChange(next);
       }
     },
-    [formats, onFilesChange],
+    [formats, maxFileBytes, maxTaskBytes, onFilesChange],
   );
 
   const {
@@ -154,7 +201,30 @@ export function MiniAppUploadSection({
     onFilesChange([]);
     setRejectedFiles([]);
     setDuplicateFiles([]);
+    setOversizeFiles([]);
   };
+
+  const totalOverLimit = totalFilesSize(files) > maxTaskBytes;
+
+  // Клик по файлу из уведомления объясняет, почему он не добавлен, и отсылает в аплоад Mini App.
+  const describeFileNotice = (file: File): string | null => {
+    if (file.size > maxFileBytes) {
+      return t('uploadTooLargeFileNotice', {
+        name: file.name,
+        size: formatFileSize(file.size),
+        maxFileSize: limits.max_file_size_mib,
+      });
+    }
+    return t('uploadTotalTooLargeTitle', {
+      maxTaskSize: formatLimitGiB(limits.max_task_size_gib),
+    });
+  };
+
+  const shownOversizeFile = selectedOversizeFile ?? oversizeFiles[0] ?? null;
+  const oversizeFileIsOverLimit =
+    shownOversizeFile !== null && shownOversizeFile.size > maxFileBytes && !oversizeIsTotal;
+  const fileNotice =
+    oversizeFileIsOverLimit && shownOversizeFile ? describeFileNotice(shownOversizeFile) : null;
 
   return (
     <Stack gap="md">
@@ -188,6 +258,7 @@ export function MiniAppUploadSection({
               className="mp-dropzone"
               role="button"
               tabIndex={busy ? -1 : 0}
+              data-compact={hasFiles ? 'true' : 'false'}
               data-dragging={dragging ? 'true' : 'false'}
               onClick={openPicker}
               onKeyDown={handleDropzoneKeyDown}
@@ -218,25 +289,33 @@ export function MiniAppUploadSection({
                   strokeLinecap="round"
                 />
               </svg>
-              <Text fw={600} size="sm">
-                {t('dropzoneTitle')}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {t('dropzoneHint')}
-              </Text>
-              <Button
-                size="xs"
-                variant="default"
-                mt={4}
-                type="button"
-                disabled={busy}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openPicker();
-                }}
-              >
-                {files.length > 0 ? t('uploadFilesAddMore') : t('dropzoneAction')}
-              </Button>
+              {hasFiles ? (
+                <Text fw={600} size="sm" className="mp-dropzone-compact-label">
+                  {t('dropzoneCompact')}
+                </Text>
+              ) : (
+                <>
+                  <Text fw={600} size="sm">
+                    {t('dropzoneTitle')}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t('dropzoneHint')}
+                  </Text>
+                  <Button
+                    size="xs"
+                    variant="default"
+                    mt={4}
+                    type="button"
+                    disabled={busy}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openPicker();
+                    }}
+                  >
+                    {t('dropzoneAction')}
+                  </Button>
+                </>
+              )}
             </div>
 
             <Stack gap={4}>
@@ -288,6 +367,48 @@ export function MiniAppUploadSection({
               </StatusBanner>
             ) : null}
 
+            {oversizeFiles.length > 0 || fileNotice ? (
+              <StatusBanner
+                tone="error"
+                title={
+                  oversizeFileIsOverLimit
+                    ? t('uploadTooLargeTitle', { maxFileSize: limits.max_file_size_mib })
+                    : t('uploadTotalTooLargeTitle', {
+                        maxTaskSize: formatLimitGiB(limits.max_task_size_gib),
+                      })
+                }
+                durationMs={STATUS_BANNER_EXTENDED_MS}
+                onDismiss={() => {
+                  setOversizeFiles([]);
+                  setSelectedOversizeFile(null);
+                  setOversizeIsTotal(false);
+                }}
+              >
+                <Stack gap={2} mah={140} style={{ overflowY: 'auto' }}>
+                  {oversizeFiles.map((file, index) => (
+                    <button
+                      key={`${file.name}-${file.size}-${index}`}
+                      type="button"
+                      className="mp-upload-oversize-file"
+                      onClick={() => setSelectedOversizeFile(file)}
+                    >
+                      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+                        {file.name}
+                      </Text>
+                    </button>
+                  ))}
+                </Stack>
+                {fileNotice ? (
+                  <Text size="sm" mt="xs" style={{ overflowWrap: 'anywhere' }}>
+                    {fileNotice}
+                  </Text>
+                ) : null}
+                <Text size="sm" mt="xs">
+                  {oversizeFileIsOverLimit ? t('uploadTooLargeHint') : t('uploadTotalTooLargeHint')}
+                </Text>
+              </StatusBanner>
+            ) : null}
+
             {files.length > 0 ? (
               <Stack gap="xs">
                 <Group justify="space-between" align="center">
@@ -315,7 +436,32 @@ export function MiniAppUploadSection({
                       wrap="nowrap"
                       gap="sm"
                       p="sm"
-                      className="mp-surface-subtle"
+                      className="mp-surface-subtle mp-upload-file-row"
+                      data-over-limit={
+                        file.size > maxFileBytes || totalOverLimit ? 'true' : undefined
+                      }
+                      role={file.size > maxFileBytes || totalOverLimit ? 'button' : undefined}
+                      tabIndex={file.size > maxFileBytes || totalOverLimit ? 0 : undefined}
+                      aria-label={
+                        file.size > maxFileBytes || totalOverLimit
+                          ? t('uploadFileDetailsAria', { name: file.name })
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (file.size > maxFileBytes || totalOverLimit) {
+                          setSelectedOversizeFile(file);
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (
+                          event.target === event.currentTarget &&
+                          (event.key === 'Enter' || event.key === ' ') &&
+                          (file.size > maxFileBytes || totalOverLimit)
+                        ) {
+                          event.preventDefault();
+                          setSelectedOversizeFile(file);
+                        }
+                      }}
                     >
                       <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
                         <Badge variant="light" color="gray" size="sm" style={{ flexShrink: 0 }}>
@@ -330,11 +476,13 @@ export function MiniAppUploadSection({
                           </Text>
                         </Stack>
                       </Group>
-                      <CloseButton
-                        aria-label={t('uploadFileRemoveAria', { name: file.name })}
-                        onClick={() => removeFile(absoluteIndex)}
-                        disabled={busy}
-                      />
+                      <div onClick={(event) => event.stopPropagation()}>
+                        <CloseButton
+                          aria-label={t('uploadFileRemoveAria', { name: file.name })}
+                          onClick={() => removeFile(absoluteIndex)}
+                          disabled={busy}
+                        />
+                      </div>
                     </Group>
                   );
                 })}
@@ -408,9 +556,9 @@ export function MiniAppUploadSection({
                     disabled={busy}
                   >
                     <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
-                      <Text size="sm" fw={500} truncate>
+                      <TruncatedText size="sm" fw={500}>
                         {item.label}
-                      </Text>
+                      </TruncatedText>
                       <Text size="xs" c="dimmed">
                         {t('recentFilesCount', { count: item.fileCount })}
                       </Text>

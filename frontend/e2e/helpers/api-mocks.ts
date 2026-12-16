@@ -16,8 +16,19 @@ async function json(route: Route, body: unknown, status = 200) {
   });
 }
 
+export interface MockCoreApiOptions {
+  /** Переопределение лимитов из `/api/v1/meta` (например, уменьшенный лимит на файл). */
+  limits?: Partial<{
+    max_file_size_mib: number;
+    max_task_size_gib: number;
+    max_files_per_task: number;
+    max_pdf_pages: number;
+    multipart_threshold_mib: number;
+  }>;
+}
+
 /** Ставит маршруты API так, чтобы e2e не зависел от живого backend. */
-export async function mockCoreApi(page: Page) {
+export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) {
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const { pathname } = url;
@@ -37,6 +48,7 @@ export async function mockCoreApi(page: Page) {
           max_files_per_task: 20,
           max_pdf_pages: 500,
           multipart_threshold_mib: 20,
+          ...options.limits,
         },
         currencies: [
           { code: 'USD', minor_units: 2 },

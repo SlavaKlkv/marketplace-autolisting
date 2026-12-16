@@ -20,6 +20,26 @@
     background-color 140ms ease;
 }
 
+/* После загрузки хотя бы одного файла зона сворачивается в компактную полосу:
+   пропорция и большие отступы больше не нужны, содержимое выстраивается в строку. */
+.mp-dropzone[data-compact='true'] {
+  flex-direction: row;
+  gap: 8px;
+  aspect-ratio: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  text-align: left;
+}
+
+.mp-dropzone[data-compact='true'] .mp-dropzone-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.mp-dropzone-compact-label {
+  line-height: 1.2;
+}
+
 /* На узких экранах зона невысокая — иконка и зазоры компактнее, чтобы контент помещался. */
 .mp-dropzone-icon {
   width: 22px;
@@ -38,6 +58,17 @@
   .mp-dropzone-icon {
     width: 28px;
     height: 28px;
+  }
+
+  .mp-dropzone[data-compact='true'] {
+    padding: 10px 16px;
+    gap: 10px;
+    min-height: 48px;
+  }
+
+  .mp-dropzone[data-compact='true'] .mp-dropzone-icon {
+    width: 20px;
+    height: 20px;
   }
 }
 
@@ -97,6 +128,15 @@
   .mp-admin-side-detail {
     position: sticky;
     top: 16px;
+    /* Справа — собственная прокрутка: детали задачи не раздувают страницу,
+       а остаются в высоте вьюпорта, пока список слева скроллится сам по себе. */
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    border-radius: var(--radius-lg);
   }
 }
 
@@ -332,4 +372,42 @@
   color: var(--mantine-color-teal-light-color);
   border-color: color-mix(in srgb, var(--mantine-color-teal-6) 40%, var(--line));
   background-color: var(--mantine-color-teal-light);
+}
+
+/* Строка выбранного файла: кликабельна, превышение лимита выделяется предупреждающей рамкой. */
+.mp-upload-file-row {
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.mp-upload-file-row:hover,
+.mp-upload-file-row:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.mp-upload-file-row[data-over-limit='true'] {
+  border-color: var(--warning);
+  background-color: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+
+/* Файл в уведомлении о превышении лимита: кнопка без фонового оформления. */
+.mp-upload-oversize-file {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.mp-upload-oversize-file:hover,
+.mp-upload-oversize-file:focus-visible {
+  text-decoration: underline;
+  outline: none;
 }

@@ -18,6 +18,9 @@ interface CardMarketplacePanelProps {
   marketplaceStatus: MarketplaceStatus | null;
   marketplacePublication: CardPublicationSummary | null;
   marketplaceReadiness: MarketplaceReadinessReport | null;
+  /** Баннер готовности уже показан — повторно не показываем. */
+  marketplaceReadinessAcknowledged?: boolean;
+  onMarketplaceReadinessDismiss?: () => void;
   onCheckMarketplaceReadiness?: () => void;
   onPublishToMarketplace?: () => void;
   onRefreshMarketplacePublication?: () => void;
@@ -32,6 +35,8 @@ export function CardMarketplacePanel({
   marketplaceStatus,
   marketplacePublication,
   marketplaceReadiness,
+  marketplaceReadinessAcknowledged = false,
+  onMarketplaceReadinessDismiss,
   onCheckMarketplaceReadiness,
   onPublishToMarketplace,
   onRefreshMarketplacePublication,
@@ -128,7 +133,12 @@ export function CardMarketplacePanel({
         ) : null}
       </Group>
 
-      {marketplaceReadiness ? <MarketplaceReadinessBanner report={marketplaceReadiness} /> : null}
+      {marketplaceReadiness && !marketplaceReadinessAcknowledged ? (
+        <MarketplaceReadinessBanner
+          report={marketplaceReadiness}
+          onDismiss={onMarketplaceReadinessDismiss}
+        />
+      ) : null}
 
       {marketplacePublication ? (
         <Stack gap={4}>

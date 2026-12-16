@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { AdminBlock } from '../../../api/client';
 import { ListPagination } from '../../ListPagination';
+import { TruncatedText } from '../../TruncatedText';
 import { useListPagination } from '../../../hooks/useListPagination';
 import { BLOCKS_PER_PAGE } from './formatHelpers';
 
@@ -44,9 +45,9 @@ export function AdminJobBlocksPanel({ blocks, jobId }: AdminJobBlocksPanelProps)
                     </Badge>
                   ) : null}
                 </Group>
-                <Text size="xs" c="dimmed" lineClamp={1} style={{ maxWidth: 260 }}>
-                  {block.raw_content ?? block.source_locator}
-                </Text>
+                <TruncatedText size="xs" c="dimmed" style={{ maxWidth: 260 }}>
+                  {block.raw_content ?? block.source_locator ?? ''}
+                </TruncatedText>
               </Group>
             ))}
             <ListPagination

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 from threading import Barrier
 from types import SimpleNamespace
 from typing import Any
@@ -63,6 +64,36 @@ def test_facts_for_product_copies_variant_description() -> None:
     assert facts["description"].startswith("Source page 31")
     assert facts["category"] == "Bathroom cabinet Series"
     assert facts["brand"] == "QIXIN"
+
+
+def test_facts_for_product_formats_price_by_currency_minor_units() -> None:
+    """Цена из Numeric(18, 6) попадает в факты без хвостовых нулей, по minor units валюты."""
+    product = SimpleNamespace(
+        title_raw="Стол",
+        title_normalized=None,
+        brand_name=None,
+        source_product_code=None,
+        gtin=None,
+        source_price_amount=None,
+        source_price_currency=None,
+        manufacturer_model_code=None,
+        attributes={},
+    )
+    variant = SimpleNamespace(
+        title_raw=None,
+        source_product_code="SKU-1",
+        gtin=None,
+        source_price_amount=Decimal("100000.000000"),
+        source_price_currency="RUB",
+        attributes={},
+    )
+    facts = _facts_for_product(product, variant)  # type: ignore[arg-type]
+    assert facts["price"] == "100000"
+
+    variant.source_price_amount = Decimal("1500.000000")
+    variant.source_price_currency = "JPY"
+    facts = _facts_for_product(product, variant)  # type: ignore[arg-type]
+    assert facts["price"] == "1500"
 
 
 def test_generate_cards_for_job_translates_locales_with_openrouter(

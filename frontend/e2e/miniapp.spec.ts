@@ -176,6 +176,56 @@ test('неподдерживаемые файлы отмечаются сраз�
   await expect(page.getByRole('button', { name: 'Создать карточки' })).toBeEnabled();
 });
 
+test('файл сверх лимита на файл не добавляется, а клик по имени показывает уведомление', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Свой набор моков с уменьшенным лимитом на файл (1 МБ) вместо лимитов из beforeEach.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await mockCoreApi(page, { limits: { max_file_size_mib: 1 } });
+  // Перезагрузка нужна: beforeEach уже открыл страницу со старыми лимитами.
+  await page.goto('/');
+  await page.reload();
+
+  await page.locator('input[type="file"]').setInputFiles([
+    {
+      name: 'too-big.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.alloc(2 * 1024 * 1024, 1),
+    },
+  ]);
+
+  const warning = page.getByRole('alert');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('too-big.pdf');
+  await expect(warning).toContainText('бот не принимает файлы больше 1 МБ');
+  await expect(page.getByText('Каталог или прайс-лист (1)')).toHaveCount(0);
+
+  await warning.getByRole('button', { name: 'too-big.pdf' }).click();
+  await expect(page.getByRole('alert')).toContainText('больше лимита бота 1 МБ');
+  await expect(page.getByRole('alert')).toContainText('только через Mini App');
+
+  // Даём баннеру доехать из анимации появления, чтобы скриншот был стабильным.
+  await page.waitForTimeout(300);
+  await page.screenshot({
+    path: testInfo.outputPath('upload-size-limit-desktop.png'),
+    fullPage: true,
+  });
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(200);
+  await page.screenshot({
+    path: testInfo.outputPath('upload-size-limit-desktop-dark.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  await page.screenshot({
+    path: testInfo.outputPath('upload-size-limit-mobile-dark.png'),
+    fullPage: true,
+  });
+});
+
 test('повтор того же файла не добавляет дубль и показывает предупреждение', async ({
   page,
 }, testInfo) => {
@@ -219,6 +269,7 @@ test('dropzone держит пропорцию 3:1.9 на разных вьюп�
 }) => {
   const dropzone = page.locator('.mp-dropzone');
   await expect(dropzone).toBeVisible();
+  await expect(dropzone).toHaveAttribute('data-compact', 'false');
 
   for (const viewport of [
     { width: 1280, height: 800 },
@@ -235,6 +286,33 @@ test('dropzone держит пропорцию 3:1.9 на разных вьюп�
     expect(info.ratio).toBeCloseTo(3 / 1.9, 1);
     expect(info.overflow).toBeLessThanOrEqual(1);
   }
+});
+
+test('dropzone сворачивается в компактную полосу после загрузки файла и разворачивается после очистки', async ({
+  page,
+}) => {
+  const dropzone = page.locator('.mp-dropzone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(dropzone).toHaveAttribute('data-compact', 'false');
+  const expandedHeight = (await dropzone.boundingBox())!.height;
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'catalog.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+  });
+  await expect(dropzone).toHaveAttribute('data-compact', 'true');
+  await expect(dropzone).toContainText('Добавить ещё файлы');
+  await expect(dropzone).not.toContainText('Перетащите каталог или прайс-лист сюда');
+  const compactHeight = (await dropzone.boundingBox())!.height;
+  expect(compactHeight).toBeLessThan(expandedHeight);
+  await expect(dropzone).toHaveRole('button');
+
+  await page.getByRole('button', { name: 'Очистить список' }).click();
+  await expect(dropzone).toHaveAttribute('data-compact', 'false');
+  await expect(dropzone).toContainText('Перетащите каталог или прайс-лист сюда');
+  const restoredHeight = (await dropzone.boundingBox())!.height;
+  expect(restoredHeight).toBeGreaterThan(compactHeight);
 });
 
 test('на сенсорном экране поля ввода не вызывают автозум iOS (шрифт >= 16px)', async ({
@@ -268,4 +346,144 @@ test('на сенсорном экране поля ввода не вызыва
     expect(size).toBeGreaterThanOrEqual(16);
   }
   await context.close();
+});
+
+test('в полноэкранном Telegram шапка не перекрывает контент на всех экранах', async ({
+  page,
+}, testInfo) => {
+  // Эмуляция Telegram fullscreen (Bot API 8.0+): сверху плавают кнопки «Закрыть/⌄/⋯»,
+  // снизу — системный индикатор. Инсеты складываются: safe area + content safe area.
+  // Init script обязан стоять ДО page.goto, иначе SDK ещё не знает про fullscreen.
+  await page.addInitScript(() => {
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'query_id=fake&user=%7B%22id%22%3A7687963688%7D&hash=fake',
+        initDataUnsafe: { user: { id: 7687963688, language_code: 'ru' } },
+        isFullscreen: true,
+        safeAreaInset: { top: 62, bottom: 34, left: 0, right: 0 },
+        contentSafeAreaInset: { top: 52, bottom: 0, left: 0, right: 0 },
+        ready() {},
+        expand() {},
+        requestFullscreen() {},
+        isVersionAtLeast() {
+          return true;
+        },
+        onEvent() {},
+      },
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // В оффлайновом CI внешний SDK Telegram не нужен: подставляем заглушку,
+  // иначе реальный telegram-web-app.js перезапишет window.Telegram из init script.
+  await page.route('https://telegram.org/**', (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }),
+  );
+  await page.goto('/');
+  await expect(page.locator('.mp-step-chip').first()).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-tg-fullscreen', 'true');
+
+  // Шапка целиком ниже плавающих кнопок Telegram (62 + 52 = 114px), а не только по тексту.
+  const headerTop = await page.locator('.mp-shell-header').evaluate((el) => {
+    const item = el.querySelector('.mp-shell-brand') ?? el;
+    return Math.round(item.getBoundingClientRect().top);
+  });
+  expect(headerTop).toBeGreaterThanOrEqual(114);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-home.png') });
+
+  // Список карточек: sticky-шапка компактная (без 100+px отступа под плавающие кнопки),
+  // поэтому не перекрывает содержимое списка.
+  await page.getByText('Открыть по id загрузки').click();
+  await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  const reviewHeader = await page.locator('.mp-shell-header').boundingBox();
+  expect(reviewHeader?.height ?? 0).toBeLessThan(160);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-review.png') });
+
+  // Карточка товара: при прокрутке шапка остаётся компактной и не наезжает на верх карточки.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /E2E Товар/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Название', exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  const cardHeader = await page.locator('.mp-shell-header').boundingBox();
+  expect(cardHeader?.height ?? 0).toBeLessThan(160);
+  const cardSurfaceTop = await page
+    .locator('.mp-card-detail')
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(cardSurfaceTop).toBeGreaterThanOrEqual((cardHeader?.height ?? 0) - 2);
+
+  // Sticky-панель модерации не упирается в системный индикатор Telegram (34px).
+  const reviewBar = await page.locator('.mp-card-review-bar').boundingBox();
+  expect(reviewBar && reviewBar.y + reviewBar.height).toBeLessThanOrEqual(844 - 34);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-card.png') });
+});
+
+test('в полноэкранном Telegram на десктопе шапка компактная и не перекрывает контент при прокрутке', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'query_id=fake&user=%7B%22id%22%3A7687963688%7D&hash=fake',
+        initDataUnsafe: { user: { id: 7687963688, language_code: 'ru' } },
+        isFullscreen: true,
+        safeAreaInset: { top: 62, bottom: 34, left: 0, right: 0 },
+        contentSafeAreaInset: { top: 52, bottom: 0, left: 0, right: 0 },
+        ready() {},
+        expand() {},
+        requestFullscreen() {},
+        isVersionAtLeast() {
+          return true;
+        },
+        onEvent() {},
+      },
+    };
+  });
+  await page.route('https://telegram.org/**', (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('.mp-step-chip').first()).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-tg-fullscreen', 'true');
+
+  // В fullscreen на десктопе бренд показывается полностью, а не одним логотипом.
+  const brandTextDisplay = await page
+    .locator('.mp-shell-brand-text')
+    .evaluate((el) => getComputedStyle(el).display);
+  expect(brandTextDisplay).not.toBe('none');
+
+  // Запас под плавающие кнопки Telegram (62 + 52 = 114px) — у контейнера; шапка под ним,
+  // а не «утоплена» в кнопках и не получает лишний пустой зазор сверху.
+  const brandTop = await page
+    .locator('.mp-shell-brand')
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(brandTop).toBeGreaterThanOrEqual(114);
+  const headerTop = await page
+    .locator('.mp-shell-header')
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(headerTop).toBeGreaterThanOrEqual(114);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+    false,
+  );
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-top.png') });
+
+  // После прокрутки sticky-шапка прилипает к верху окна (не уезжает вниз на высоту инсетов)
+  // и остаётся компактной — контент под ней не прячется.
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await page.waitForTimeout(200);
+  const scrolled = await page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>('.mp-shell-header')!;
+    const rootStyle = getComputedStyle(document.documentElement);
+    return {
+      top: Math.round(header.getBoundingClientRect().top),
+      height: Math.round(header.getBoundingClientRect().height),
+      headerVar: rootStyle.getPropertyValue('--mp-shell-header-h').trim(),
+    };
+  });
+  expect(scrolled.top).toBeLessThanOrEqual(1);
+  expect(scrolled.height).toBeLessThanOrEqual(120);
+  expect(scrolled.headerVar).toBe(`${scrolled.height}px`);
+  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-scrolled.png') });
 });

@@ -64,9 +64,11 @@ export function useProductCardEditorEffects(
           active instanceof HTMLSelectElement;
 
         if (dirty && !isBusy) {
-          event.preventDefault();
+          // Dirty-форма сбрасывает черновик; превью-поле вдобавок теряет фокус
+          // (для полей вне превью расфокус делает глобальный useEscapeBlur).
           reset();
           if (isInsidePreview && isEditableField) {
+            event.preventDefault();
             active.blur();
           }
         } else if (isInsidePreview && isEditableField) {

@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Group, Image, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActionIcon,
+  Button,
+  Checkbox,
+  Group,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+} from '@mantine/core';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { answerClarification, sendUserRequest, type CardDetail } from '../../api/client';
@@ -7,6 +17,11 @@ import { useListPagination } from '../../hooks/useListPagination';
 import { ListPagination } from '../ListPagination';
 
 const CLARIFICATIONS_PER_PAGE = 5;
+
+interface ClarificationPreview {
+  src: string;
+  alt: string;
+}
 
 interface CardClarificationsPanelProps {
   cardId: string;
@@ -39,12 +54,56 @@ export function CardClarificationsPanel({
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [selectedMediaProducts, setSelectedMediaProducts] = useState<Record<string, string[]>>({});
   const [sendingRequest, setSendingRequest] = useState(false);
+  const [previewImage, setPreviewImage] = useState<ClarificationPreview | null>(null);
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewCloseRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setDismissedIds(new Set());
     setSelectedMediaProducts({});
     setSendingRequest(false);
+    setPreviewImage(null);
   }, [cardId]);
+
+  const closePreview = useCallback(() => {
+    setPreviewImage(null);
+  }, []);
+
+  useEffect(() => {
+    if (!previewImage) {
+      return;
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    previewCloseRef.current?.focus();
+
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closePreview();
+      } else if (event.key === 'Tab') {
+        const focusable = previewDialogRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
+        );
+        if (!focusable?.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [previewImage, closePreview]);
 
   const visibleClarifications = useMemo(
     () =>
@@ -84,6 +143,7 @@ export function CardClarificationsPanel({
       </Text>
       {pagination.pageItems.map((item) => {
         const answer = clarificationAnswers[item.question_id] ?? '';
+        const mediaPreviewSrc = `/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`;
         const options = item.answer_options.filter(
           (option): option is { label: string; action?: string; product_id?: string } =>
             typeof option === 'object' && option !== null && 'label' in option,
@@ -92,29 +152,40 @@ export function CardClarificationsPanel({
           <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
             <Text size="sm">{item.question_text}</Text>
             {item.scope_type === 'media' && (
-              <Image
-                src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`}
-                alt={item.question_text}
-                w={120}
-                h={120}
-                fit="contain"
-              />
+              <button
+                type="button"
+                className="mp-clarification-image-trigger"
+                aria-label={t('clarificationOpenImage', { alt: item.question_text })}
+                onClick={() => setPreviewImage({ src: mediaPreviewSrc, alt: item.question_text })}
+              >
+                <img src={mediaPreviewSrc} alt={item.question_text} width={120} height={120} />
+              </button>
             )}
             {item.target_field === 'product_merge' && (
               <Group gap="xs">
-                {(['left', 'right'] as const).map((side) => (
-                  <Image
-                    key={side}
-                    src={`/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview?side=${side}`}
-                    alt={side === 'left' ? 'Первый товар' : 'Второй товар'}
-                    w={120}
-                    h={120}
-                    fit="contain"
-                    onError={(event) => {
-                      event.currentTarget.style.display = 'none';
-                    }}
-                  />
-                ))}
+                {(['left', 'right'] as const).map((side) => {
+                  const alt = side === 'left' ? 'Первый товар' : 'Второй товар';
+                  const src = `${mediaPreviewSrc}?side=${side}`;
+                  return (
+                    <button
+                      key={side}
+                      type="button"
+                      className="mp-clarification-image-trigger"
+                      aria-label={t('clarificationOpenImage', { alt })}
+                      onClick={() => setPreviewImage({ src, alt })}
+                    >
+                      <img
+                        src={src}
+                        alt={alt}
+                        width={120}
+                        height={120}
+                        onError={(event) => {
+                          event.currentTarget.parentElement!.style.display = 'none';
+                        }}
+                      />
+                    </button>
+                  );
+                })}
               </Group>
             )}
             {options.length > 0 && (
@@ -230,6 +301,43 @@ export function CardClarificationsPanel({
           </Stack>
         );
       })}
+      {previewImage
+        ? createPortal(
+            <div
+              ref={previewDialogRef}
+              className="mp-photo-lightbox-root"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('clarificationImageAria')}
+              onClick={(event) => {
+                if (event.target === event.currentTarget) closePreview();
+              }}
+            >
+              <div className="mp-photo-lightbox mp-clarification-lightbox">
+                <ActionIcon
+                  ref={previewCloseRef}
+                  className="mp-photo-lightbox-close"
+                  variant="subtle"
+                  color="gray"
+                  size="lg"
+                  aria-label={t('clarificationImageClose')}
+                  onClick={closePreview}
+                >
+                  ✕
+                </ActionIcon>
+                <div className="mp-photo-lightbox-stage mp-clarification-lightbox-stage">
+                  <img
+                    className="mp-photo-lightbox-image mp-clarification-lightbox-image"
+                    src={previewImage.src}
+                    alt={previewImage.alt}
+                    draggable={false}
+                  />
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       {visibleClarifications.length > 0 && (
         <ListPagination
           page={pagination.page}

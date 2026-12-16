@@ -31,7 +31,7 @@ from app.agents.card_content.postcheck import semantic_postcheck
 from app.agents.card_content.schemas import CardTextGenerator, GeneratedCardFields
 from app.agents.contracts import CardContentInput, CardContentResult
 from app.domain.card_fingerprint import card_fingerprint, to_jsonable
-from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.domain.normalization import format_money_amount, normalize_currency, parse_decimal_amount
 from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.schemas.domain import ProductCardVersionContract
 from app.services.content_profile import ContentProfileContract, default_content_profile
@@ -250,4 +250,4 @@ class CardContentAgent:
         currency = normalize_currency(str(facts["currency"])) if "currency" in facts else None
         if amount is None or currency is None:
             return None
-        return {"amount": format(amount, "f"), "currency": currency}
+        return {"amount": format_money_amount(amount, currency), "currency": currency}

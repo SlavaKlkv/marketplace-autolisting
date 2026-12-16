@@ -21,7 +21,7 @@ from app.channels.telegram_format import (
 )
 from app.channels.telegram_keyboards import CARDS_PAGE_SIZE
 from app.config import Settings
-from app.domain.normalization import normalize_currency, parse_decimal_amount
+from app.domain.normalization import format_money_amount, normalize_currency, parse_decimal_amount
 from app.errors import AppError, ErrorCategory
 from app.export.mapping_resolver import load_mapping_or_error
 from app.export.service import ExportContext, ExportService, S3ExportStorage, export_card_from_orm
@@ -136,7 +136,7 @@ def _apply_hints_to_card(session: Session, card_id: UUID, hints: ChatFieldHints)
             versioning.edit_card(
                 session,
                 card_id,
-                price={"amount": format(amount, "f"), "currency": currency},
+                price={"amount": format_money_amount(amount, currency), "currency": currency},
                 change_source="CHAT_FIELD_HINTS",
             )
             changed = True
@@ -472,4 +472,4 @@ def _parse_price_edit(text: str, card: ProductCard) -> dict[str, str]:
             http_status=422,
             retryable=False,
         )
-    return {"amount": format(amount, "f"), "currency": currency}
+    return {"amount": format_money_amount(amount, currency), "currency": currency}

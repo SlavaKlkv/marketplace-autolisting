@@ -23,6 +23,53 @@ describe('useFileUpload', () => {
     vi.clearAllMocks();
   });
 
+  it('не начинает загрузку, если файл больше лимита на файл', async () => {
+    const limits = {
+      max_file_size_mib: 1,
+      max_task_size_gib: 1,
+      max_files_per_task: 5,
+      max_pdf_pages: 100,
+      multipart_threshold_mib: 20,
+    };
+    const big = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', { type: 'application/pdf' });
+    const { result } = renderHook(() => useFileUpload(limits));
+    act(() => {
+      result.current.setFiles([big]);
+    });
+
+    await act(async () => {
+      await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
+        /больше лимита бота 1 МБ/,
+      );
+    });
+    expect(createJob).not.toHaveBeenCalled();
+  });
+
+  it('не начинает загрузку, если сумма размеров больше лимита задачи', async () => {
+    const limits = {
+      max_file_size_mib: 1024,
+      max_task_size_gib: 1,
+      max_files_per_task: 5,
+      max_pdf_pages: 100,
+      multipart_threshold_mib: 20,
+    };
+    const first = new File(['a'], 'a.pdf', { type: 'application/pdf' });
+    Object.defineProperty(first, 'size', { value: 700 * 1024 * 1024 });
+    const second = new File(['b'], 'b.pdf', { type: 'application/pdf' });
+    Object.defineProperty(second, 'size', { value: 700 * 1024 * 1024 });
+    const { result } = renderHook(() => useFileUpload(limits));
+    act(() => {
+      result.current.setFiles([first, second]);
+    });
+
+    await act(async () => {
+      await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
+        /больше лимита бота 1 ГБ/,
+      );
+    });
+    expect(createJob).not.toHaveBeenCalled();
+  });
+
   it('отклоняет отправку без файлов', async () => {
     const { result } = renderHook(() => useFileUpload());
     await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(

@@ -31,6 +31,7 @@ import {
 } from './cardSources/cardSourcesHelpers';
 import { PreviewEyeIcon } from './cardSources/PreviewEyeIcon';
 import { useStructuredSourcePreview } from './cardSources/useStructuredSourcePreview';
+import { TruncatedText } from '../TruncatedText';
 
 interface CardSourcesPanelProps {
   sources: CardSource[];
@@ -116,10 +117,9 @@ export function CardSourcesPanel({ sources }: CardSourcesPanelProps) {
               </Text>
             </Group>
             {!opened ? (
-              <Text size="xs" c="dimmed" truncate style={{ maxWidth: 200 }}>
-                {sources[0].filename}
-                {sources.length > 1 ? ` +${sources.length - 1}` : ''}
-              </Text>
+              <TruncatedText size="xs" c="dimmed" style={{ maxWidth: 200 }}>
+                {`${sources[0].filename}${sources.length > 1 ? ` +${sources.length - 1}` : ''}`}
+              </TruncatedText>
             ) : null}
           </Group>
         </UnstyledButton>

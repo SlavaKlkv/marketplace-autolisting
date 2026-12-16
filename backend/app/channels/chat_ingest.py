@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.channels.telegram_adapter import TelegramAdapter
@@ -122,6 +123,20 @@ def file_too_large_for_bot(settings: Settings, size_bytes: int | None) -> bool:
     bot_limit = settings.telegram_bot_download_limit_mib * 1024 * 1024
     app_limit = settings.max_file_size_mib * 1024 * 1024
     return size_bytes > bot_limit or size_bytes > app_limit
+
+
+def job_exceeds_task_size(
+    session: Session,
+    settings: Settings,
+    *,
+    job_id: UUID,
+    additional_bytes: int,
+) -> bool:
+    """True, если сумма размеров уже принятых файлов задачи и нового файла больше лимита."""
+    total_bytes = session.execute(
+        select(func.coalesce(func.sum(SourceDocument.size_bytes), 0)).where(SourceDocument.processing_job_id == job_id)
+    ).scalar_one()
+    return int(total_bytes or 0) + max(int(additional_bytes), 0) > settings.max_task_size_gib * 1024 * 1024 * 1024
 
 
 def get_owned_job(session: Session, job_id: UUID, external_user_id: str) -> ProcessingJob | None:
