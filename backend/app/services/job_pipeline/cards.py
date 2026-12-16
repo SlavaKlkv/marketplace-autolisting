@@ -38,7 +38,12 @@ from app.services.card_versioning import create_card, refresh_job_review_status
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
 from app.services.job_pipeline.matching import choose_primary_media_id
 from app.services.job_pipeline.media_reconcile import is_card_suppressed
-from app.services.job_pipeline.stages import commit_if_enabled, finish_stage, start_stage
+from app.services.job_pipeline.stages import (
+    commit_if_enabled,
+    finish_stage,
+    is_stale_stage_run,
+    start_stage,
+)
 from app.services.localization import ProviderTextTranslator, build_locales
 
 logger = get_logger(__name__)
@@ -588,6 +593,12 @@ def generate_cards_for_job(
         )
         .limit(1)
     ).scalar_one_or_none()
+    if existing_running is not None and is_stale_stage_run(existing_running):
+        # Воркер потерян (например, `SoftTimeLimitExceeded` без закрытия этапа) —
+        # закрываем его, чтобы дописать оставшиеся карточки, а не глотать чекпоинт.
+        finish_stage(existing_running, status=StageRunStatus.FAILED, error="WORKER_LOST")
+        session.flush()
+        existing_running = None
     if existing_running is not None:
         logger.warning(
             "card_generation_skipped_already_running",

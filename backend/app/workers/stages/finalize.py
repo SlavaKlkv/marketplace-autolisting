@@ -22,7 +22,11 @@ from app.services.job_pipeline.matching import (
     match_and_merge_job_products,
 )
 from app.services.job_pipeline.media_reconcile import reconcile_sku_named_media
-from app.workers.stages.helpers import _finalize_interrupted_job, _pause_for_ai_decision, _pause_job_for_user
+from app.workers.stages.helpers import (
+    _finalize_interrupted_job,
+    _pause_for_ai_decision,
+    _pause_job_for_user,
+)
 from app.workers.worker_db import get_worker_sync_session_factory
 
 logger = get_logger(__name__)

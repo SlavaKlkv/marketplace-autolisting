@@ -12,13 +12,13 @@ from sqlalchemy.orm import Session
 from app.models import ProcessingJob, ProcessingStageRun, ProductCard, SourceDocument
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_finalize import enqueue_job_finalize_products
+from app.services.job_pipeline.stages import is_stale_stage_run
 from app.services.job_progress import completed_file_document_ids
 from app.services.job_uploads import count_job_documents
 from app.services.outbox import enqueue_outbox_event
 from app.services.stage_runs import load_latest_stage_attempts
 
 MAX_FILE_ROUNDS = 3
-STALE_GENERATION_MINUTES = 15
 # После последнего принятого файла, если declared expected_files больше факта.
 MISSING_UPLOAD_GRACE_MINUTES = 3
 # Задача старше этого срока закрывается принудительно (сутки), чтобы не висеть вечно.
@@ -40,8 +40,12 @@ def _count_job_cards(session: Session, job_id: UUID) -> int:
 
 
 def _running_card_content(session: Session, job_id: UUID) -> ProcessingStageRun | None:
-    """Возвращает живой `card_content` RUNNING, если finalize/resume уже генерирует карточки."""
-    return session.execute(
+    """Возвращает живой `card_content` RUNNING, если finalize/resume уже генерирует карточки.
+
+    Осиротевший этап (воркер умер по `SoftTimeLimitExceeded` и не закрыл стадию)
+    живым не считается: иначе resume и повторный finalize навсегда заблокированы.
+    """
+    run = session.execute(
         select(ProcessingStageRun)
         .where(
             ProcessingStageRun.processing_job_id == job_id,
@@ -51,6 +55,9 @@ def _running_card_content(session: Session, job_id: UUID) -> ProcessingStageRun 
         .order_by(ProcessingStageRun.created_at.desc())
         .limit(1)
     ).scalar_one_or_none()
+    if run is None or is_stale_stage_run(run):
+        return None
+    return run
 
 
 def _finalize_interrupted_job(
