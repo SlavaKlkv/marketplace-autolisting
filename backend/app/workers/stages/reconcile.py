@@ -15,8 +15,12 @@ from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
 from app.services.job_finalize import enqueue_job_finalize_products
 from app.services.outbox import enqueue_outbox_event
 from app.workers.stages.helpers import (
+    JOB_MAX_WALL_MINUTES,
     MISSING_UPLOAD_GRACE_MINUTES,
     STALE_GENERATION_MINUTES,
+    UPLOAD_DEADLINE_MINUTES,
+    WAITING_DEADLINE_MINUTES,
+    WORKER_LOST_MINUTES,
     _finalize_interrupted_job,
     _finish_document,
 )
@@ -65,14 +69,115 @@ def _documents_by_job(session: Session, job_ids: list[UUID]) -> dict[UUID, list[
     return dict(grouped)
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def _deadline_minutes(configured: int, fallback: int) -> int:
+    """Порог из `Settings` (env), иначе константа модуля."""
+    return max(int(configured or 0), 1) if configured else fallback
+
+
+def _close_expired_jobs(session: Session, *, now: datetime) -> int:
+    """Закрывает задачи, вышедшие за дедлайн: сутки на всю обработку и ожидание загрузки/пользователя.
+
+    Иначе зависший процесс (клиент не догрузил файл, воркер умер, пользователь
+    не вернулся) оставляет job в активном статусе навсегда.
+    """
+    closed = 0
+    settings = get_settings()
+    wall_cutoff = now - timedelta(minutes=_deadline_minutes(settings.job_max_wall_seconds // 60, JOB_MAX_WALL_MINUTES))
+    upload_cutoff = now - timedelta(
+        minutes=_deadline_minutes(settings.job_upload_deadline_minutes, UPLOAD_DEADLINE_MINUTES)
+    )
+    waiting_cutoff = now - timedelta(
+        minutes=_deadline_minutes(settings.job_waiting_deadline_minutes, WAITING_DEADLINE_MINUTES)
+    )
+
+    active = list(
+        session.execute(
+            select(ProcessingJob).where(
+                ProcessingJob.workflow_status.notin_(
+                    [
+                        WorkflowStatus.DONE.value,
+                        WorkflowStatus.FAILED.value,
+                        WorkflowStatus.CANCELLED.value,
+                        WorkflowStatus.READY_FOR_REVIEW.value,
+                        WorkflowStatus.PARTIALLY_APPROVED.value,
+                        WorkflowStatus.APPROVED.value,
+                    ]
+                )
+            )
+        ).scalars()
+    )
+    for job in active:
+        created_at = _as_utc(job.created_at)
+        status = job.workflow_status
+        if created_at is None:
+            continue
+        if created_at <= wall_cutoff:
+            _finalize_interrupted_job(
+                session,
+                job=job,
+                reason_code="JOB_DEADLINE_EXCEEDED",
+                reason_message="Превышен срок обработки задачи (сутки); готовые карточки переведены на проверку.",
+            )
+            closed += 1
+            continue
+        if (
+            status in {WorkflowStatus.SCANNING.value, WorkflowStatus.AWAITING_UPLOAD.value}
+            and created_at <= upload_cutoff
+        ):
+            # Клиент не завершил загрузку: задача не должна ждать «призрачные» файлы вечно.
+            from app.services.job_uploads import confirm_job_uploads
+
+            confirm_job_uploads(session, job)
+            if job.workflow_status in {WorkflowStatus.SCANNING.value, WorkflowStatus.AWAITING_UPLOAD.value}:
+                # Файлы уже пришли — запускаем сопоставление; иначе загрузка не подтверждена —
+                # закрываем задачу, чтобы она не ждала «призрачный» файл.
+                snapshot = dict(job.settings_snapshot or {})
+                finished = set(snapshot.get("finished_documents") or [])
+                round_done = set(snapshot.get("round_done_documents") or []) | finished
+                actual = int(snapshot.get("expected_files") or 0)
+                if actual > 0 and len(round_done) >= actual:
+                    job.workflow_status = WorkflowStatus.MATCHING.value
+                    enqueue_job_finalize_products(session, job)
+                else:
+                    job.workflow_status = WorkflowStatus.FAILED.value
+                    job.processing_outcome = ProcessingOutcome.FAILED.value
+                    job.error_summary = "Загрузка не завершена в отведённое время."
+            session.commit()
+            closed += 1
+            continue
+        if (
+            status in {WorkflowStatus.AWAITING_AI_DECISION.value, WorkflowStatus.PAUSED.value}
+            and created_at <= waiting_cutoff
+        ):
+            _finalize_interrupted_job(
+                session,
+                job=job,
+                reason_code="WAITING_DEADLINE_EXCEEDED",
+                reason_message=(
+                    "Задача слишком долго ожидала решения пользователя; готовые карточки переведены на проверку."
+                ),
+            )
+            closed += 1
+    return closed
+
+
 def run_reconcile_stale_stage_runs() -> dict[str, str | int]:
     """Возобновляет осиротевшие документы после потери worker, сохраняя чекпоинты."""
     get_settings()
     _, session_factory = get_worker_sync_session_factory()
-    cutoff = datetime.now(UTC) - timedelta(minutes=35)
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(minutes=_deadline_minutes(get_settings().job_worker_lost_minutes, WORKER_LOST_MINUTES))
     queued = 0
     completed = 0
     with session_factory() as session:
+        closed_count = _close_expired_jobs(session, now=now)
+        completed += closed_count
         jobs = list(
             session.execute(
                 select(ProcessingJob).where(
@@ -227,4 +332,4 @@ def run_reconcile_stale_stage_runs() -> dict[str, str | int]:
                 reason_message="Генерация остановилась без прогресса; готовые карточки переведены на проверку.",
             )
             completed += 1
-        return {"status": "checked", "queued": queued, "completed": completed}
+        return {"status": "checked", "queued": queued, "completed": completed, "deadlines": closed_count}

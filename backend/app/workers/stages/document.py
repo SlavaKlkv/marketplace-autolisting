@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from celery.exceptions import SoftTimeLimitExceeded
+
 from app.config import get_settings
 from app.logging_config import bind_log_context, clear_log_context, get_logger
 from app.models import ProcessingJob, SourceDocument
@@ -168,6 +170,19 @@ def run_process_document_stage(
                 "products": str(pipeline.products),
                 "resume_scheduled": "false",
             }
+    except SoftTimeLimitExceeded:
+        # Воркер не успел обработать документ за лимит: помечаем файл failed и передаём
+        # в retry-раунд, а не оставляем RUNNING до «потерянного воркера».
+        logger.warning("process_document_stage_soft_time_limit", object_key=object_key, job_id=job_id)
+        with session_factory() as timeout_session:
+            _finish_document(
+                timeout_session,
+                job_id=UUID(job_id),
+                document_id=UUID(document_id),
+                failed=True,
+                round_number=round_number,
+            )
+        return {"status": "timeout", "job_id": job_id, "document_id": document_id}
     except JobCancelled:
         logger.info("process_document_stage_cancelled", object_key=object_key)
         return {"status": "cancelled", "job_id": job_id, "document_id": document_id, "object_key": object_key}
