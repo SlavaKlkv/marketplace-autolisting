@@ -80,8 +80,40 @@ def _parse_location(locator: str) -> tuple[int | None, str | None]:
     return page_number, sheet_name
 
 
+def _fallback_docs_for_card(
+    docs: list[SourceDocument],
+    card: ProductCard,
+    pages_by_doc: dict[UUID, list[DocumentPage]],
+) -> list[SourceDocument]:
+    """Выбирает документ карточки для старых записей без привязанных evidence."""
+    payload = card.payload if isinstance(card.payload, dict) else {}
+    meta = card.source_metadata_raw if isinstance(card.source_metadata_raw, dict) else {}
+    origin_id = meta.get("origin_image_document_id") or payload.get("origin_image_document_id")
+    if origin_id:
+        try:
+            return [doc for doc in docs if doc.id == UUID(str(origin_id))]
+        except ValueError:
+            pass
+
+    locator = str(meta.get("source_locator") or payload.get("source_locator") or "")
+    if locator:
+        for doc in docs:
+            if any(locator in (page.source_locator or "") for page in pages_by_doc.get(doc.id, [])):
+                return [doc]
+
+    # Старые карточки без persisted-маркера источника не показываем все файлы задачи:
+    # единственный документ достаточно однозначен, при нескольких — это несвязанные файлы.
+    return [docs[0]] if len(docs) == 1 else []
+
+
 def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]:
-    """Собирает список исходных файлов карточки, мест в документе и способов извлечения."""
+    """Собирает исходные файлы только для конкретной карточки.
+
+    Evidence задачи не смешиваем между товарами: показываем файлы, evidence которых
+    привязан к `product_id` / `variant_id` карточки. Для legacy-карточек без таких
+    привязок оставляем только файлы, совпадающие с целевой строкой/документом карточки.
+    Если карточка старая и не хранит ни маркера строки, ни документа, файлы не отдаём.
+    """
     docs = list(
         session.execute(
             select(SourceDocument)
@@ -107,25 +139,23 @@ def sources_for_card(session: Session, card: ProductCard) -> list[CardSourceOut]
         FieldEvidence.processing_job_id == card.processing_job_id,
         FieldEvidence.source_document_id.in_(doc_ids),
     )
+    scoped_evidence = []
     if entity_ids:
-        evidence_rows = list(
+        scoped_evidence = list(
             session.execute(evidence_stmt.where(FieldEvidence.linked_entity_id.in_(entity_ids))).scalars()
         )
-        if not evidence_rows:
-            evidence_rows = list(session.execute(evidence_stmt).scalars())
-        linked_evidence = evidence_rows
-    else:
-        evidence_rows = list(session.execute(evidence_stmt).scalars())
-        linked_evidence = []
-    scoped_evidence = evidence_rows
+        # Страховка для моков/старых БД: не используем evidence чужой карточки, даже если
+        # провайдер вернул более широкий набор, чем ожидалось из SQL-фильтра.
+        scoped_evidence = [ev for ev in scoped_evidence if ev.linked_entity_id in entity_ids]
 
     evidence_by_doc: dict[UUID, list[FieldEvidence]] = {}
     for ev in scoped_evidence:
         if ev.source_document_id is not None:
             evidence_by_doc.setdefault(ev.source_document_id, []).append(ev)
 
-    # Если для карточки нашлись привязанные evidence, показываем только задействованные файлы.
-    selected_docs = [doc for doc in docs if doc.id in evidence_by_doc] if linked_evidence else docs
+    selected_docs = [doc for doc in docs if doc.id in evidence_by_doc]
+    if not scoped_evidence:
+        selected_docs = _fallback_docs_for_card(docs, card, pages_by_doc)
 
     out: list[CardSourceOut] = []
     for doc in selected_docs:

@@ -95,6 +95,101 @@ def test_sources_for_card_returns_multiple_files_locations_and_routes() -> None:
     assert xlsx_src.locations[0].sheet_name == "Prices"
 
 
+def test_sources_for_card_does_not_include_other_products_sources() -> None:
+    job_id = uuid4()
+    product_id = uuid4()
+    other_product_id = uuid4()
+    card_id = uuid4()
+    own_doc_id = uuid4()
+    foreign_doc_id = uuid4()
+
+    own_doc = SimpleNamespace(
+        id=own_doc_id,
+        processing_job_id=job_id,
+        original_filename="own.pdf",
+        source_format="PDF",
+        detected_mime_type="application/pdf",
+        declared_mime_type=None,
+    )
+    foreign_doc = SimpleNamespace(
+        id=foreign_doc_id,
+        processing_job_id=job_id,
+        original_filename="foreign.pdf",
+        source_format="PDF",
+        detected_mime_type="application/pdf",
+        declared_mime_type=None,
+    )
+    own_evidence = SimpleNamespace(
+        source_document_id=own_doc_id,
+        linked_entity_id=product_id,
+        source_locator="page=2",
+        extraction_route="DETERMINISTIC",
+    )
+    SimpleNamespace(
+        source_document_id=foreign_doc_id,
+        linked_entity_id=other_product_id,
+        source_locator="page=5",
+        extraction_route="DETERMINISTIC",
+    )
+    card = SimpleNamespace(
+        card_id=card_id,
+        processing_job_id=job_id,
+        product_id=product_id,
+        variant_id=None,
+    )
+
+    session = MagicMock()
+    session.execute.side_effect = [
+        MagicMock(scalars=MagicMock(return_value=[own_doc, foreign_doc])),
+        MagicMock(scalars=MagicMock(return_value=[])),
+        MagicMock(scalars=MagicMock(return_value=[own_evidence])),
+    ]
+
+    sources = sources_for_card(session, card)  # type: ignore[arg-type]
+    assert [item.document_id for item in sources] == [own_doc_id]
+
+
+def test_sources_for_card_without_linked_evidence_does_not_mix_job_docs() -> None:
+    job_id = uuid4()
+    product_id = uuid4()
+    card_id = uuid4()
+    doc_one_id = uuid4()
+    doc_two_id = uuid4()
+    doc_one = SimpleNamespace(
+        id=doc_one_id,
+        processing_job_id=job_id,
+        original_filename="catalog.pdf",
+        source_format="PDF",
+        detected_mime_type="application/pdf",
+        declared_mime_type=None,
+    )
+    doc_two = SimpleNamespace(
+        id=doc_two_id,
+        processing_job_id=job_id,
+        original_filename="prices.xlsx",
+        source_format="XLSX",
+        detected_mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        declared_mime_type=None,
+    )
+    card = SimpleNamespace(
+        card_id=card_id,
+        processing_job_id=job_id,
+        product_id=product_id,
+        variant_id=None,
+        payload={},
+        source_metadata_raw={},
+    )
+
+    session = MagicMock()
+    session.execute.side_effect = [
+        MagicMock(scalars=MagicMock(return_value=[doc_one, doc_two])),
+        MagicMock(scalars=MagicMock(return_value=[])),
+        MagicMock(scalars=MagicMock(return_value=[])),
+    ]
+
+    assert sources_for_card(session, card) == []  # type: ignore[arg-type]
+
+
 def test_is_previewable_document_allows_csv_and_text_formats() -> None:
     doc_csv = SimpleNamespace(
         source_format="CSV",
