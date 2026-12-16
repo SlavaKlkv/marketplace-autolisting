@@ -163,15 +163,17 @@ function ShellContent() {
   };
 
   useEffect(() => {
-    // Высота sticky-шапки нужна CSS для scroll-padding-top/scroll-margin-top:
-    // шапка многострочная на узких экранах, поэтому меряем, а не хардкодим.
+    // Высота sticky-шапки нужна CSS для scroll-padding-top/scroll-margin-top,
+    // а в Telegram — для отступа плавающих баннеров/линз, поэтому меряем, а не хардкодим.
     const header = headerRef.current;
     if (!header) {
       return;
     }
     const root = document.documentElement;
     const update = () => {
-      root.style.setProperty('--mp-shell-header-h', `${Math.round(header.offsetHeight)}px`);
+      const height = Math.round(header.getBoundingClientRect().height);
+      root.style.setProperty('--mp-shell-header-h', `${height}px`);
+      root.style.setProperty('--mp-tg-header-h', `${height}px`);
     };
     update();
     if (typeof ResizeObserver === 'undefined') {
@@ -205,6 +207,7 @@ function ShellContent() {
 
   return (
     <Container className="mp-shell-container" size="lg" pb="md">
+      <div className="mp-tg-top-guard" aria-hidden="true" />
       <Stack gap="md">
         <header className="mp-shell-header" ref={headerRef}>
           <a

@@ -40,6 +40,22 @@
   padding-top: max(env(safe-area-inset-top, 0px), 12px);
 }
 
+/* Верхняя зона Telegram (статус-бар + плавающие кнопки «Закрыть/⌄/⋯») —
+   непроницаемый щит: лежит поверх прокручиваемого контента, поэтому клики и
+   свайпы по полосе кнопок не попадают в элементы под ней. Шапка остаётся
+   интерактивной: щит заканчивается на её верхней границе. */
+:root[data-tg-fullscreen='true'] .mp-tg-top-guard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--mp-tg-top-inset, 0px);
+  z-index: 90;
+  pointer-events: auto;
+  touch-action: none;
+  background: transparent;
+}
+
 .mp-shell-brand {
   grid-area: brand;
   display: inline-flex;
