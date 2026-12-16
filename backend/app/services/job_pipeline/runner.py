@@ -18,6 +18,7 @@ from app.models import DocumentBlock, ProcessingJob, ProcessingStageRun, Product
 from app.parsers.fingerprint import content_fingerprint
 from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, StageRunStatus, WorkflowStatus
+from app.services.job_pipeline.card_source_linking import link_evidence_to_products
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.embedded_media import attach_embedded_images
 from app.services.job_pipeline.field_governance import (
@@ -387,6 +388,9 @@ def continue_after_parse(
             status=StageRunStatus.SKIPPED,
             checkpoint={"reason": "product_match_disabled"},
         )
+    # Привязываем evidence к товарам по строкам/группам, чтобы источники карточки
+    # показывались только для её документации, а не для всех файлов задачи.
+    link_evidence_to_products(session, job_id=job_id)
     analyze_job_anomalies(
         session,
         job_id=job_id,

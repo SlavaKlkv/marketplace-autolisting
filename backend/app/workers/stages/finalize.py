@@ -13,6 +13,7 @@ from app.models import ProcessingJob, Product, SourceDocument
 from app.providers.text_router import ProviderCycleExhausted
 from app.schemas.enums import ProcessingOutcome, WorkflowStatus
 from app.services.cancellation import OperationCancelledError, OperationPausedError, OperationStoppedError
+from app.services.job_pipeline.card_source_linking import link_evidence_to_products
 from app.services.job_pipeline.cards import build_text_provider, generate_cards_for_job
 from app.services.job_pipeline.field_governance import analyze_job_anomalies
 from app.services.job_pipeline.matching import (
@@ -78,6 +79,10 @@ def run_finalize_job_products(job_id: str) -> dict[str, str]:
         document_id = session.execute(
             select(SourceDocument.id).where(SourceDocument.processing_job_id == job_uuid).limit(1)
         ).scalar_one_or_none()
+        # Привязываем evidence всех документов к товарам до генерации карточек,
+        # чтобы `sources_for_card` отдавал источники конкретной карточки.
+        link_evidence_to_products(session, job_id=job_uuid)
+        session.commit()
         if document_id is not None:
             analyze_job_anomalies(session, job_id=job_uuid, document_id=document_id, stage_run_id=None, conflicts=[])
             session.commit()
