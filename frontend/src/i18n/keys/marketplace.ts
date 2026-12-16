@@ -112,9 +112,9 @@ export const marketplaceKeys = {
     'zh-CN': '商品 ID',
   },
   marketConfirmedReadback: {
-    ru: 'Подтверждено чтением из магазина',
-    en: 'Confirmed via store read-back',
-    'zh-CN': '已通过商店回读确认',
+    ru: 'Подтверждено магазином',
+    en: 'Confirmed by store',
+    'zh-CN': '已由商店确认',
   },
   marketPublishRequiresApproval: {
     ru: 'Сначала одобрите карточку, затем публикуйте в магазин.',

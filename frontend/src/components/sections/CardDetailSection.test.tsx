@@ -681,7 +681,7 @@ describe('CardDetailSection', () => {
     expect(screen.getByText('Публикация в WooCommerce')).toBeInTheDocument();
     expect(screen.getByText('Карточка готова к публикации в магазин')).toBeInTheDocument();
     expect(screen.getByText('ID товара: 42')).toBeInTheDocument();
-    expect(screen.getByText(/Подтверждено чтением из магазина/)).toBeInTheDocument();
+    expect(screen.getByText(/Подтверждено магазином/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть в магазине' })).toHaveAttribute(
       'href',
       'http://localhost:8081/product/lokal/',
