@@ -163,7 +163,9 @@ export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) 
     }
 
     if (pathname === '/api/v1/admin/jobs' && method === 'GET') {
-      await json(route, [
+      // Несколько загрузок нужны, чтобы левая колонка master-detail переполнялась
+      // и e2e мог проверить её собственный скролл.
+      const jobs = [
         {
           id: JOB_ID,
           workflow_status: 'FAILED',
@@ -173,7 +175,17 @@ export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) 
           created_at: null,
           updated_at: null,
         },
-      ]);
+        ...Array.from({ length: 14 }, (_, index) => ({
+          id: `${String(index + 2).padStart(8, '0')}-0000-0000-0000-000000000000`,
+          workflow_status: 'READY_FOR_REVIEW',
+          processing_outcome: 'NONE',
+          external_user_id: null,
+          error_summary: null,
+          created_at: null,
+          updated_at: null,
+        })),
+      ];
+      await json(route, jobs);
       return;
     }
 
