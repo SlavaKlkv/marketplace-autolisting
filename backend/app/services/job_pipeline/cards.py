@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.agents.card_content import CATEGORY_FIELD_ALIASES, CardContentAgent, ProviderCardGenerator
 from app.agents.contracts import CardContentInput, CardContentResult
 from app.config import Settings
+from app.domain.normalization import format_money_amount
 from app.enrichment.safe_enrichment import SafeEnrichmentService
 from app.enrichment.url_policy import UrlPolicy
 from app.logging_config import get_logger
@@ -213,7 +214,7 @@ def facts_for_product(product: Product, variant: ProductVariant | None) -> dict[
         product.source_price_currency
     )
     if amount is not None:
-        facts["price"] = format(amount, "f")
+        facts["price"] = format_money_amount(amount, currency)
     if currency:
         facts["currency"] = currency
     if product.manufacturer_model_code:

@@ -19,6 +19,7 @@ import { BulkPublishSummaryAlert } from './BulkPublishSummaryAlert';
 import { JobReviewLiveProgressHeader } from './JobReviewLiveProgressHeader';
 import type { JobProgressPendingAction } from './JobProgressHeader';
 import { useOptionalJobWorkspace } from '../../hooks/useJobWorkspace';
+import { useProductCardMeta } from './productCard/useProductCardMeta';
 import { JobToolsPanel } from './JobToolsPanel';
 
 import {
@@ -32,6 +33,7 @@ import { ChevronIcon } from '../ChevronIcon';
 import { getApprovalStatusMeta, getPublicationStatusMeta } from '../../utils/statusLabels';
 import { countSelectedCards, pageForCard } from '../../utils/cardSelection';
 import { TruncatedText } from '../TruncatedText';
+import { formatMoneyAmount } from '../../utils/moneyAmount';
 
 const CARDS_PER_PAGE = 10;
 
@@ -88,6 +90,7 @@ export function JobReviewSection({
   onJobUpdated,
 }: JobReviewSectionProps) {
   const { t } = useTranslation();
+  const { minorUnitsByCode } = useProductCardMeta();
   const workspace = useOptionalJobWorkspace();
   const structuralProgress = progress !== undefined ? progress : (workspace?.progress ?? null);
   const [page, setPage] = useState(1);
@@ -340,7 +343,7 @@ export function JobReviewSection({
                             </TruncatedText>
                             <Text size="xs" c="dimmed">
                               {card.price
-                                ? `${card.price.amount} ${card.price.currency}`
+                                ? `${formatMoneyAmount(card.price.amount, card.price.currency, minorUnitsByCode)} ${card.price.currency}`
                                 : `${t('priceAmountLabel')}: ${t('priceAmountPlaceholder')}`}
                             </Text>
                           </Stack>

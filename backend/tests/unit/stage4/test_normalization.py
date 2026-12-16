@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.domain.normalization import (
+    format_money_amount,
     gtin_checksum_valid,
     normalize_currency,
     normalize_gtin,
@@ -110,3 +111,21 @@ def test_parse_decimal_amount_valid(raw: object, expected: str) -> None:
 )
 def test_parse_decimal_amount_invalid(raw: object) -> None:
     assert parse_decimal_amount(raw) is None  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("amount", "currency", "expected"),
+    [
+        (Decimal("100000.000000"), "RUB", "100000"),
+        (Decimal("100000.500000"), "RUB", "100000.5"),
+        (Decimal("999.90"), "USD", "999.9"),
+        (Decimal("0.10"), "EUR", "0.1"),
+        (Decimal("1500.000000"), "JPY", "1500"),
+        (Decimal("1500.56"), "JPY", "1501"),
+        (Decimal("1500.000000"), "KRW", "1500"),
+        (Decimal("10.500000"), "XXX", "10.5"),
+        (Decimal("0.00"), "RUB", "0"),
+    ],
+)
+def test_format_money_amount_uses_currency_minor_units(amount: Decimal, currency: str, expected: str) -> None:
+    assert format_money_amount(amount, currency) == expected
