@@ -654,7 +654,8 @@ def test_batch_translation_receives_source_languages(session: Session, make_card
     class _SpyProvider:
         provider_name = "spy"
 
-        def generate_structured(self, *, prompt, schema_name, payload):  # noqa: ANN001
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt
             seen.append(payload)
             if schema_name == "BatchTranslationResult":
                 items = payload["items"]
@@ -683,7 +684,8 @@ def test_batch_translation_rejects_echo_for_foreign_language(session: Session, m
     class _EchoProvider:
         provider_name = "echo"
 
-        def generate_structured(self, *, prompt, schema_name, payload):  # noqa: ANN001
+        def generate_structured(self, *, prompt: str, schema_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+            del prompt
             if schema_name == "BatchTranslationResult":
                 return {"items": dict(payload["items"])}
             return {"text": payload["text"]}
