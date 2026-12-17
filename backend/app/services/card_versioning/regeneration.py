@@ -413,6 +413,8 @@ def ensure_card_locale(
             target_locale=locale,
             translator=active_translator,
         )
+        # Если переводчик недоступен или вернул ошибку, очередь остаётся: иначе текст навсегда
+        # останется непереведённым (pending снимался даже без результата).
         if "title" in translated:
             target_row.title = translated["title"]
         if "description" in translated:
@@ -437,7 +439,11 @@ def ensure_card_locale(
             loc_attrs: dict[str, Any] = dict(raw_loc_attrs) if isinstance(raw_loc_attrs, dict) else {}
             loc_attrs.update(attr_updates)
             fields["attributes"] = loc_attrs
-        fields.pop("pending_translations", None)
+        remaining_pending = {key: value for key, value in pending.items() if key not in translated}
+        if remaining_pending:
+            fields["pending_translations"] = remaining_pending
+        else:
+            fields.pop("pending_translations", None)
         target_row.fields = fields
         flag_modified(target_row, "fields")
         session.flush()
