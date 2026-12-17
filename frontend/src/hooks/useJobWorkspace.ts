@@ -384,6 +384,21 @@ export function writeMiniAppDeepLinkJob(jobId: string) {
   window.history.replaceState(null, '', `/?${params.toString()}`);
 }
 
+/** Убирает одноразовые deep-link параметры карточки (card_id/view), чтобы перезагрузка не открывала карточку снова. */
+export function clearMiniAppDeepLinkCard() {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('card_id') && !params.has('view')) {
+    return;
+  }
+  params.delete('card_id');
+  params.delete('view');
+  const query = params.toString();
+  window.history.replaceState(null, '', `/?${query}`);
+}
+
 /** Читает deep-link параметры Mini App из query string. */
 export function readMiniAppDeepLink(search = window.location.search): {
   jobId: string | null;
