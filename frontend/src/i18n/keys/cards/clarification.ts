@@ -14,6 +14,16 @@ export const cardClarificationKeys = {
     en: 'Questions & edits',
     'zh-CN': '确认与修改',
   },
+  clarificationOptionsShowMore: {
+    ru: 'Показать ещё ({{count}})',
+    en: 'Show more ({{count}})',
+    'zh-CN': '显示更多（{{count}}）',
+  },
+  clarificationOptionsShowLess: {
+    ru: 'Свернуть',
+    en: 'Show less',
+    'zh-CN': '收起',
+  },
   clarificationOpenImage: {
     ru: 'Открыть изображение: {{alt}}',
     en: 'Open image: {{alt}}',

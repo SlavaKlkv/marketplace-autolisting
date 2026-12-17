@@ -660,6 +660,66 @@ describe('CardDetailSection', () => {
     );
     expect(screen.getByText('Вопрос 6?')).toBeInTheDocument();
     expect(screen.queryByText('Вопрос 1?')).not.toBeInTheDocument();
+
+    // Список «Вопросы и правки» сворачивается заголовком-кнопкой со счётчиком.
+    const listToggle = screen.getByRole('button', { name: /Вопросы и правки/ });
+    expect(listToggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(listToggle);
+    expect(listToggle).toHaveAttribute('aria-expanded', 'false');
+    // Collapse держит элементы в DOM, но помечает скрытыми.
+    expect(screen.getByText('Вопрос 6?').closest('[aria-hidden="true"]')).not.toBeNull();
+    fireEvent.click(listToggle);
+    expect(screen.getByText('Вопрос 6?').closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('ограничивает длинный список вариантов уточнения и разворачивает его по кнопке', () => {
+    const manyOptions = Array.from({ length: 12 }, (_, idx) => ({
+      label: `Catalog thumbnail of a spiral CFL bulb variant ${idx + 1}.`,
+      product_id: `prod-${idx + 1}`,
+    }));
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{
+          ...cardDetail,
+          clarifications: [
+            {
+              ...cardDetail.clarifications[0],
+              question_id: 'media-many',
+              scope_type: 'media',
+              target_field: 'media',
+              question_text: 'К какому товару относится это изображение?',
+              answer_options: manyOptions,
+            },
+          ],
+        }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Catalog thumbnail of a spiral CFL bulb variant 1.' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Catalog thumbnail of a spiral CFL bulb variant 6.' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Показать ещё/ }));
+    expect(
+      screen.getByRole('button', { name: 'Catalog thumbnail of a spiral CFL bulb variant 12.' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    expect(
+      screen.queryByRole('button', { name: 'Catalog thumbnail of a spiral CFL bulb variant 6.' }),
+    ).not.toBeInTheDocument();
   });
 
   it('показывает секцию публикации в WooCommerce и итоговый результат со ссылкой', () => {

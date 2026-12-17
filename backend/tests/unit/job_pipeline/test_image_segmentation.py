@@ -473,3 +473,137 @@ def test_pad_to_card_aspect_skips_non_uniform_or_already_3x4() -> None:
     buf = BytesIO()
     img.save(buf, format="JPEG")
     assert pad_to_card_aspect(buf.getvalue()) is None
+
+
+def test_match_region_to_products_uses_same_page_products_without_codes() -> None:
+    """PDF-каталог без кодов: регион относится к товарам своей страницы, а не ко всей задаче."""
+    job_id = uuid4()
+    page3_a = Product(id=uuid4(), processing_job_id=job_id, source_product_code="P0003", title_raw="Desk A")
+    page3_b = Product(id=uuid4(), processing_job_id=job_id, source_product_code="P0003", title_raw="Desk B")
+    page4 = Product(id=uuid4(), processing_job_id=job_id, source_product_code="P0004", title_raw="Chair")
+    region = {"confidence": 0.9, "role": "main", "visual_summary": "Desk photo"}
+    # Без контекста страницы регион уходит в уточнение при нескольких товарах без кодов.
+    unresolved = match_region_to_products(region, [page3_a, page3_b, page4])
+    assert unresolved.needs_clarification is True
+    # С товарами своей страницы регион привязывается к ним без уточнения.
+    resolved = match_region_to_products(region, [page3_a, page3_b, page4], page_product_ids=[page3_a.id, page3_b.id])
+    assert resolved.needs_clarification is False
+    assert set(resolved.product_ids) == {page3_a.id, page3_b.id}
+
+
+def test_media_clarification_options_scoped_to_page_and_capped(session: Session) -> None:
+    """Фото PDF с кодом своей страницы привязывается к товарам страницы, а не уходит в уточнение по всей задаче."""
+    import pymupdf
+
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.pdf",
+        declared_mime_type="application/pdf",
+        detected_mime_type="application/pdf",
+        content_sha256="d" * 64,
+        storage_key="src/catalog.pdf",
+    )
+    page2_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code="P0002",
+            title_raw=f"Page2 item {index}",
+        )
+        for index in range(2)
+    ]
+    page3_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code="P0003",
+            title_raw=f"Page3 item {index}",
+        )
+        for index in range(3)
+    ]
+    other_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code=f"X{index:03d}",
+            title_raw=f"Other item {index}",
+        )
+        for index in range(15)
+    ]
+    session.add_all([doc, *page2_products, *page3_products, *other_products])
+    session.flush()
+
+    pdf = pymupdf.open()
+    for _ in range(2):
+        page = pdf.new_page(width=300, height=400)
+        page.insert_image(pymupdf.Rect(0, 0, 300, 400), stream=_make_jpeg(300, 400))
+    content = pdf.tobytes()
+    pdf.close()
+
+    regions = {
+        "catalog.pdf:page=2": [
+            {"box_2d": [100, 100, 800, 800], "product_codes": [], "role": "main", "confidence": 0.95}
+        ]
+    }
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    count = attach_embedded_images(
+        session,
+        settings,
+        document=doc,
+        content=content,
+        new_product_ids=[item.id for item in page2_products],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    # Регион привязался к обоим товарам своей страницы (2 медиа) — уточнение не понадобилось.
+    assert count == 2
+    assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
+    attached = session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars().all()
+    assert {row.product_id for row in attached} == {item.id for item in page2_products}
+
+
+def test_media_clarification_options_never_exceed_cap(session: Session) -> None:
+    """Когда контекста страницы нет, список вариантов ограничен верхним пределом."""
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.jpg",
+        declared_mime_type="image/jpeg",
+        detected_mime_type="image/jpeg",
+        content_sha256="e" * 64,
+        storage_key="src/catalog.jpg",
+    )
+    products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code=None,
+            title_raw=f"Product {index}",
+        )
+        for index in range(20)
+    ]
+    session.add_all([doc, *products])
+    session.flush()
+
+    regions = {
+        "catalog.jpg": [{"box_2d": [100, 100, 800, 800], "product_codes": [], "role": "detail", "confidence": 0.4}]
+    }
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=_make_jpeg(600, 600),
+        new_product_ids=[item.id for item in products],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    assert count == 1
+    clar = session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).scalar_one()
+    product_options = [opt for opt in clar.answer_options if opt.get("product_id")]
+    assert len(product_options) <= 12
+    assert any(opt.get("action") == "skip" for opt in clar.answer_options)
