@@ -51,6 +51,15 @@ else
   echo "[deploy] CLAMAV_ENABLED=${CLAMAV_ENABLED_VAL} — контейнер clamav не запускается"
 fi
 
+# Профиль monitoring (Uptime Kuma + docker-events-notify + caddy-monitor) подключаем,
+# только если мониторинг уже запущен (маркер в .deploy-state или живой контейнер).
+# Иначе следующий `up -d --remove-orphans` снёс бы monitoring-контейнеры как «лишние».
+if [[ -f "$DEPLOY_DIR/.deploy-state/monitoring" ]] \
+  || docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^mpa-prod-uptime-kuma-'; then
+  COMPOSE_CMD+=(--profile monitoring)
+  echo "[deploy] monitoring profile enabled (мониторинг запущен ранее)"
+fi
+
 STATE_DIR="$DEPLOY_DIR/.deploy-state"
 mkdir -p "$STATE_DIR"
 

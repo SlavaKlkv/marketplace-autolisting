@@ -454,6 +454,78 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # ─── Мониторинг (профиль monitoring; поднимается опционально на VPS) ───────────
+  # Uptime Kuma: HTTP/TCP-проверки доступности снаружи и внутри сети, алерты в Telegram.
+  # Статус-страница НЕ публикуется на хосте: доступ через Caddy (Basic Auth) или SSH-туннель.
+  uptime-kuma:
+    profiles: ["monitoring"]
+    image: louislam/uptime-kuma:1
+    environment:
+      UPTIME_KUMA_PORT: "3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+    healthcheck:
+      test: ["CMD", "/app/extra/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  # Веб-доступ к Uptime Kuma (порт только на localhost: 127.0.0.1:8443) с Basic Auth.
+  # Без MONITOR_BASIC_AUTH_HASH не стартует (fail-closed). Наружу порт не публикуется:
+  # смотри статус через SSH-туннель (`ssh -L 8443:127.0.0.1:8443 deploy@<host>`).
+  caddy-monitor:
+    profiles: ["monitoring"]
+    image: caddy:2-alpine
+    environment:
+      MONITOR_BASIC_AUTH_USER: ${MONITOR_BASIC_AUTH_USER:-monitor}
+      MONITOR_BASIC_AUTH_HASH: ${MONITOR_BASIC_AUTH_HASH:-}
+    ports:
+      - "127.0.0.1:${MONITOR_UI_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/monitoring/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_monitor_data:/data
+      - caddy_monitor_config:/config
+    depends_on:
+      uptime-kuma:
+        condition: service_healthy
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
+  # Сторож событий Docker: `die` / `unhealthy` / `oom` → личное сообщение в Telegram.
+  # Читает docker.sock только на чтение (ro), наружу не публикует портов.
+  docker-events-notify:
+    profiles: ["monitoring"]
+    image: python:3.14-alpine
+    command: ["python", "/opt/monitoring/docker-events-notify.py"]
+    # Только нужные переменные: весь .env в контейнер не монтируем (там БД-пароли и API-ключи).
+    environment:
+      DOCKER_SOCK: /var/run/docker.sock
+      # По умолчанию — тот же бот, что и у проекта; можно переопределить отдельным токеном.
+      TELEGRAM_BOT_TOKEN: ${MONITOR_TELEGRAM_BOT_TOKEN:-${TELEGRAM_BOT_TOKEN:-}}
+      MONITOR_TELEGRAM_CHAT_ID: ${MONITOR_TELEGRAM_CHAT_ID:-}
+      MONITOR_DOCKER_EVENTS: ${MONITOR_DOCKER_EVENTS:-die,unhealthy,oom}
+      MONITOR_IGNORED_SERVICES: ${MONITOR_IGNORED_SERVICES:-woocommerce-setup}
+    volumes:
+      - ./deploy/monitoring/docker-events-notify.py:/opt/monitoring/docker-events-notify.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_net
+    logging: *default-logging
+    restart: unless-stopped
+
   caddy:
     profiles: ["vps"]
     image: caddy:2-alpine
@@ -484,6 +556,9 @@ volumes:
   clamav_data:
   caddy_data:
   caddy_config:
+  uptime_kuma_data:
+  caddy_monitor_data:
+  caddy_monitor_config:
 
 networks:
   app_net:
