@@ -96,6 +96,9 @@ async function parseApiError(response: Response): Promise<ApiError> {
 
 export async function request<T>(path: string, options: JsonRequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {};
+  if (i18n.language) {
+    headers['Accept-Language'] = i18n.language;
+  }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -138,6 +141,9 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
 /** Бинарная POST-загрузка файла в API (например, фотография карточки). */
 export async function uploadBinary<T>(path: string, body: Blob, contentType: string): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': contentType };
+  if (i18n.language) {
+    headers['Accept-Language'] = i18n.language;
+  }
   const aiToken = getStoredAiToken();
   if (aiToken) {
     headers['X-AI-Token'] = aiToken;

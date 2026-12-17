@@ -134,6 +134,17 @@ function ShellContent() {
     seq: number;
   } | null>(null);
 
+  // Смена языка меняет заголовок `Accept-Language`: перезапрашиваем данные,
+  // чтобы сообщения готовности/уточнений/магазина пришли уже на новом языке.
+  const prevLanguageRef = useRef(i18n.language);
+  useEffect(() => {
+    if (prevLanguageRef.current === i18n.language) {
+      return;
+    }
+    prevLanguageRef.current = i18n.language;
+    void queryClient.invalidateQueries();
+  }, [i18n.language]);
+
   useEffect(() => {
     const handlePopState = () => {
       setRoute(resolveRouteFromPath(window.location.pathname));

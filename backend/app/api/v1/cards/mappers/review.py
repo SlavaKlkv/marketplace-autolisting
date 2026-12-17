@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -16,6 +17,7 @@ from app.services.clarification import list_clarifications
 from app.services.content_profile import ContentProfileContract
 from app.services.job_pipeline.matching_media import choose_primary_media_id
 from app.services.job_pipeline.media_gallery import gallery_visible_media
+from app.services.localization import system_messages
 from app.services.readiness import ReadinessReport, compute_readiness
 
 
@@ -52,7 +54,20 @@ def media_for_card(session: Session, card: ProductCard) -> list[MediaOut]:
     ]
 
 
-def clarification_out(item: UserClarification) -> ClarificationOut:
+def clarification_out(
+    item: UserClarification,
+    *,
+    locale: str | None = None,
+    translator: Any | None = None,
+) -> ClarificationOut:
+    question_text = system_messages.localize_clarification_question(
+        item.reason,
+        item.question_text,
+        locale,
+        params=item.question_params,
+        translator=translator,
+    )
+    options = system_messages.localize_clarification_options(list(item.answer_options), locale, translator=translator)
     return ClarificationOut(
         id=item.id,
         question_id=item.question_id,
@@ -60,9 +75,10 @@ def clarification_out(item: UserClarification) -> ClarificationOut:
         scope_type=item.scope_type,
         target_field=item.target_field,
         reason=item.reason,
-        question_text=item.question_text,
+        question_text=question_text,
+        question_params=dict(item.question_params or {}),
         is_blocking=item.is_blocking,
-        answer_options=list(item.answer_options),
+        answer_options=options,
         answer_text=item.answer_text,
         status=item.status,
     )
@@ -125,6 +141,7 @@ def readiness(
     *,
     clarifications: list[UserClarification] | None = None,
     approval_current_value: bool | None = None,
+    locale: str | None = None,
 ) -> ReadinessReport:
     job_clarifications = (
         list_clarifications(session, card.processing_job_id) if clarifications is None else clarifications
@@ -133,7 +150,7 @@ def readiness(
         item for item in job_clarifications if item.is_blocking and item.status != ClarificationStatus.RESOLVED.value
     ]
     approved_value = approval_current(session, card) if approval_current_value is None else approval_current_value
-    return compute_readiness(
+    report = compute_readiness(
         payload=card.payload,
         category_code=card.category_code,
         locales=[versioning.locale_to_dict(row) for row in versioning.list_locales(session, card)],
@@ -142,3 +159,4 @@ def readiness(
         approval_current=approved_value,
         profile=profile,
     )
+    return system_messages.localize_readiness_report(report, locale)

@@ -1,5 +1,6 @@
 """Локализация карточек ru/en/zh-CN: дословный оригинал, метка «Оригинал» и отображение цены по снимку курса."""
 
+from app.services.localization import system_messages
 from app.services.localization._logging import logger
 from app.services.localization.build_locales import build_locales
 from app.services.localization.constants import LOCALE_CURRENCIES, ORIGINAL_LABELS
@@ -17,6 +18,7 @@ __all__ = [
     "build_locales",
     "detect_language",
     "is_translatable_attribute",
+    "system_messages",
     "price_display",
     "required_fx_pairs",
     "translate_pending_locale_fields",

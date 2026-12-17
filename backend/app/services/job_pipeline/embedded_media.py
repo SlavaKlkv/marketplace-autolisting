@@ -398,6 +398,7 @@ def _create_ambiguous_media(
         target_field="media",
         reason="AMBIGUOUS_MEDIA_ASSOCIATION",
         question_text=question_text,
+        question_params={"summary": summary} if summary else {},
         is_blocking=False,
         answer_options=options,
     )
@@ -543,6 +544,7 @@ def _store_embedded_image(
             target_field="media",
             reason="AMBIGUOUS_MEDIA_ASSOCIATION",
             question_text="К какому товару относится это изображение из каталога?",
+            question_params={},
             is_blocking=False,
             answer_options=[
                 {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}

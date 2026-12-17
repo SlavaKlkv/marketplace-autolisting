@@ -58,6 +58,7 @@ export interface Clarification {
   target_field: string | null;
   reason: string | null;
   question_text: string;
+  question_params?: Record<string, unknown>;
   is_blocking: boolean;
   answer_options: Array<string | { label: string; action?: string; product_id?: string }>;
   answer_text: string | null;
@@ -66,7 +67,7 @@ export interface Clarification {
 
 export interface ReadinessReport {
   ready: boolean;
-  checks: { code: string; ok: boolean; message: string }[];
+  checks: { code: string; ok: boolean; message: string; params?: Record<string, unknown> }[];
 }
 
 export interface CardSourceLocation {

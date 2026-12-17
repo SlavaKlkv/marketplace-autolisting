@@ -21,7 +21,8 @@ from app.providers.fx import (
 )
 from app.services.clamav import ClamAVScanner
 from app.services.content_profile import ContentProfileContract, resolve_content_profile_for_settings
-from app.services.job_pipeline.cards import build_card_agent
+from app.services.job_pipeline.cards import build_card_agent, build_text_provider
+from app.services.localization import ProviderTextTranslator, TextTranslator, system_messages
 from app.services.s3 import S3StorageService
 
 audit_logger = logging.getLogger("app.audit")
@@ -30,6 +31,16 @@ audit_logger = logging.getLogger("app.audit")
 def get_content_profile(settings: Settings = Depends(get_settings)) -> ContentProfileContract:
     """Активный профиль контента: смонтированный каталог → каталог репозитория → встроенный."""
     return resolve_content_profile_for_settings(settings)
+
+
+def get_request_locale(
+    settings: Settings = Depends(get_settings),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+) -> str:
+    """Локаль запроса для локализации системных сообщений (из `Accept-Language` или дефолт настроек)."""
+    if accept_language:
+        return system_messages.locale_from_accept_language(accept_language)
+    return system_messages.normalize_locale(settings.default_ui_locale)
 
 
 def is_ai_access_required(settings: Settings) -> bool:
@@ -56,6 +67,17 @@ def get_card_agent(
     if not is_ai_authorized(settings, x_ai_token):
         return build_card_agent(settings, profile, deterministic=True)
     return build_card_agent(settings, profile, tier="heavy")
+
+
+def get_text_translator(
+    settings: Settings = Depends(get_settings),
+    x_ai_token: str | None = Header(default=None),
+) -> TextTranslator | None:
+    """Переводчик текстов для локализации динамических подписей; None без доступа к AI-модели."""
+    if not is_ai_authorized(settings, x_ai_token):
+        return None
+    provider = build_text_provider(settings, tier="standard")
+    return ProviderTextTranslator(provider) if provider is not None else None
 
 
 def get_exchange_rate_provider(

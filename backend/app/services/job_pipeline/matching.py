@@ -250,6 +250,7 @@ def _record_conflict(
         question_text=(
             f"Похожие товары «{left_label}» и «{right_label}» — объединить их в одну карточку или оставить разными?"
         ),
+        question_params={"left": left_label, "right": right_label},
         is_blocking=False,
         answer_options=[
             {

@@ -28,6 +28,7 @@ describe('request', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/jobs', {
       method: 'POST',
       headers: {
+        'Accept-Language': 'ru',
         'Content-Type': 'application/json',
         'X-Admin-Token': 'secret',
         'X-Admin-Actor': 'alice',

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 import re
+from typing import Any
 
 from app.marketplace.base import (
     IssueSeverity,
@@ -18,12 +19,20 @@ SKU_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MAX_TITLE_LENGTH = 200
 
 
-def _issue(code: str, message: str, field_name: str | None = None, *, warning: bool = False) -> ReadinessIssue:
+def _issue(
+    code: str,
+    message: str,
+    field_name: str | None = None,
+    *,
+    warning: bool = False,
+    params: dict[str, Any] | None = None,
+) -> ReadinessIssue:
     return ReadinessIssue(
         code=code,
         message=message,
         field=field_name,
         severity=IssueSeverity.WARNING if warning else IssueSeverity.BLOCKING,
+        params=params or {},
     )
 
 
@@ -56,6 +65,7 @@ def _check_price(
                     "CURRENCY_UNSUPPORTED",
                     f"Валюта {currency} не поддерживается для площадки {adapter_key}.",
                     "currency",
+                    params={"currency": currency, "adapter": adapter_key},
                 )
             )
         elif store_currency and currency != store_currency.upper():
@@ -64,6 +74,7 @@ def _check_price(
                     "CURRENCY_MISMATCH",
                     f"Валюта карточки {currency} не совпадает с валютой магазина {store_currency.upper()}.",
                     "currency",
+                    params={"currency": currency, "store_currency": store_currency.upper()},
                 )
             )
     return issues
@@ -87,6 +98,7 @@ def check_readiness(
                 MarketplaceErrorCode.VERSION_CONFLICT.value,
                 f"Версия карточки устарела: в черновике {draft.card_version}, актуальная {current_card_version}.",
                 "card_version",
+                params={"draft": draft.card_version, "actual": current_card_version},
             )
         )
     if not draft.approved_fingerprint:
@@ -107,7 +119,14 @@ def check_readiness(
     if not title:
         issues.append(_issue("TITLE_MISSING", "Не задан заголовок.", "title"))
     elif len(title) > MAX_TITLE_LENGTH:
-        issues.append(_issue("TITLE_TOO_LONG", f"Заголовок длиннее {MAX_TITLE_LENGTH} символов.", "title"))
+        issues.append(
+            _issue(
+                "TITLE_TOO_LONG",
+                f"Заголовок длиннее {MAX_TITLE_LENGTH} символов.",
+                "title",
+                params={"limit": MAX_TITLE_LENGTH},
+            )
+        )
 
     if not draft.description.strip():
         issues.append(_issue("DESCRIPTION_MISSING", "Описание не задано.", "description", warning=True))

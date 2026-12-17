@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Annotated, Any
 from uuid import UUID
 
 from botocore.exceptions import ClientError
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.cards import mappers
 from app.api.v1.cards.schemas import AnswerRequest, ClarificationOut
-from app.api.v1.stage5_deps import get_media_storage
+from app.api.v1.stage5_deps import get_media_storage, get_request_locale, get_text_translator
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.models import ProcessingJob, ProductMedia
@@ -34,9 +35,14 @@ def get_clarifications(
     job_id: UUID,
     status: ClarificationStatus | None = None,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
+    translator: Annotated[Any, Depends(get_text_translator)] = None,
 ) -> list[ClarificationOut]:
     """Уточнения задачи (Mini App опрашивает список при Live Progress)."""
-    return [mappers.clarification_out(item) for item in list_clarifications(session, job_id, status)]
+    return [
+        mappers.clarification_out(item, locale=request_locale, translator=translator)
+        for item in list_clarifications(session, job_id, status)
+    ]
 
 
 @router.get("/clarifications/{question_id}/preview")
@@ -78,6 +84,8 @@ def answer_question(
     question_id: str,
     body: AnswerRequest,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
+    translator: Annotated[Any, Depends(get_text_translator)] = None,
 ) -> ClarificationOut:
     """Идемпотентный ответ на уточнение; закрывает вопрос и ставит событие продолжения обработки."""
     item = answer_clarification(
@@ -95,4 +103,4 @@ def answer_question(
     if job is not None:
         maybe_enqueue_finalize_if_matching(session, job)
     session.commit()
-    return mappers.clarification_out(item)
+    return mappers.clarification_out(item, locale=request_locale, translator=translator)

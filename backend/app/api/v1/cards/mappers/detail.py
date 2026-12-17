@@ -97,7 +97,14 @@ def _ensure_evidence_linked(session: Session, card: ProductCard) -> None:
         return
 
 
-def detail(session: Session, card: ProductCard, profile: ContentProfileContract) -> CardDetail:
+def detail(
+    session: Session,
+    card: ProductCard,
+    profile: ContentProfileContract,
+    *,
+    locale: str | None = None,
+    translator: Any | None = None,
+) -> CardDetail:
     _ensure_evidence_linked(session, card)
     media = media_for_card(session, card)
     sources_list = sources_for_card(session, card)
@@ -109,7 +116,9 @@ def detail(session: Session, card: ProductCard, profile: ContentProfileContract)
     )
     # В карточке только открытые вопросы: ANSWERED/RESOLVED после ответа сразу скрываем.
     open_items = [
-        clarification_out(item) for item in card_clarifications if item.status == ClarificationStatus.OPEN.value
+        clarification_out(item, locale=locale, translator=translator)
+        for item in card_clarifications
+        if item.status == ClarificationStatus.OPEN.value
     ]
     is_approval_current = approval_current(session, card)
     payload, field_origins = presented_card_payload(card, profile)
@@ -129,6 +138,7 @@ def detail(session: Session, card: ProductCard, profile: ContentProfileContract)
             media,
             clarifications=job_clarifications,
             approval_current_value=is_approval_current,
+            locale=locale,
         ),
         approval_current=is_approval_current,
     )

@@ -121,6 +121,106 @@ export const navigationKeys = {
     en: 'The service is busy. Please try again later.',
     'zh-CN': '服务繁忙，请稍后重试。',
   },
+  apiError_CARD_NOT_APPROVED: {
+    ru: 'Публикация доступна только для одобренных карточек.',
+    en: 'Publishing is available only for approved cards.',
+    'zh-CN': '仅已批准的商品卡可发布。',
+  },
+  apiError_CLARIFICATION_JOB_MISMATCH: {
+    ru: 'Уточнение относится к другой задаче.',
+    en: 'The clarification belongs to another job.',
+    'zh-CN': '该澄清属于其他任务。',
+  },
+  apiError_EMPTY_EDIT: {
+    ru: 'Пустая правка — пришлите текст.',
+    en: 'Empty edit — please provide the text.',
+    'zh-CN': '修改为空——请提供文本。',
+  },
+  apiError_EXPORT_ARTIFACT_NOT_FOUND: {
+    ru: 'Артефакт экспорта не найден.',
+    en: 'Export artifact not found.',
+    'zh-CN': '未找到导出文件。',
+  },
+  apiError_EXPORT_NO_CARDS: {
+    ru: 'В задаче нет карточек для экспорта.',
+    en: 'The job has no cards to export.',
+    'zh-CN': '该任务没有可导出的商品卡。',
+  },
+  apiError_EXPORT_STORAGE_NOT_CONFIGURED: {
+    ru: 'Хранилище артефактов экспорта не настроено.',
+    en: 'Export artifact storage is not configured.',
+    'zh-CN': '未配置导出文件存储。',
+  },
+  apiError_FILE_RETRY_NOT_ACTIVE: {
+    ru: 'Повторная обработка файлов сейчас не идёт.',
+    en: 'File reprocessing is not currently running.',
+    'zh-CN': '当前没有正在进行的文件重新处理。',
+  },
+  apiError_INVALID_INIT_DATA: {
+    ru: 'Отсутствует hash в initData.',
+    en: 'initData is missing the hash.',
+    'zh-CN': 'initData 缺少 hash。',
+  },
+  apiError_INVALID_PRICE: {
+    ru: 'Не понял цену. Пример: 200 USD',
+    en: 'Could not parse the price. Example: 200 USD',
+    'zh-CN': '无法解析价格。示例：200 USD',
+  },
+  apiError_JOB_NOT_CANCELLABLE: {
+    ru: 'Обработка уже завершена.',
+    en: 'Processing is already finished.',
+    'zh-CN': '处理已完成。',
+  },
+  apiError_JOB_NOT_PAUSABLE: {
+    ru: 'Задачу нельзя поставить на паузу в текущем статусе.',
+    en: 'The job cannot be paused in its current status.',
+    'zh-CN': '当前状态下的任务无法暂停。',
+  },
+  apiError_JOB_NOT_PAUSED: {
+    ru: 'Задача не находится на паузе.',
+    en: 'The job is not paused.',
+    'zh-CN': '任务未暂停。',
+  },
+  apiError_JOB_NOT_STOPPABLE: {
+    ru: 'Обработка уже завершена.',
+    en: 'Processing is already finished.',
+    'zh-CN': '处理已完成。',
+  },
+  apiError_MEDIA_NOT_FOUND: {
+    ru: 'Фотография карточки не найдена.',
+    en: 'Card photo not found.',
+    'zh-CN': '未找到商品卡照片。',
+  },
+  apiError_SOURCE_EXPIRED: {
+    ru: 'Исходный файл удалён по сроку хранения.',
+    en: 'The source file was removed due to retention.',
+    'zh-CN': '源文件已因保留期限被删除。',
+  },
+  apiError_NOTHING_TO_RESTART: {
+    ru: 'В выбранной области нет неуспешных этапов для перезапуска.',
+    en: 'There are no failed stages to restart in the selected scope.',
+    'zh-CN': '所选范围内没有可重试的失败阶段。',
+  },
+  apiError_AI_BUDGET_EXCEEDED: {
+    ru: 'Исчерпан бюджет AI для задачи.',
+    en: 'The AI budget for the job is exhausted.',
+    'zh-CN': '该任务的 AI 预算已用尽。',
+  },
+  apiError_AI_DECISION_NOT_PENDING: {
+    ru: 'Решение по AI-моделям сейчас не требуется.',
+    en: 'No AI model decision is currently required.',
+    'zh-CN': '当前不需要 AI 模型决策。',
+  },
+  apiError_JOB_CANCELLED: {
+    ru: 'Обработка отменена.',
+    en: 'Processing was cancelled.',
+    'zh-CN': '处理已取消。',
+  },
+  apiError_ADMIN_FORBIDDEN: {
+    ru: 'Недостаточно прав для административной панели.',
+    en: 'Insufficient rights for the admin panel.',
+    'zh-CN': '没有管理员面板的权限。',
+  },
   // Базовые заголовки приложения и формы загрузки
   appTitle: {
     ru: 'MP AutoListing',

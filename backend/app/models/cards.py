@@ -186,6 +186,7 @@ class UserClarification(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     target_field: Mapped[str | None] = mapped_column(String(128))
     reason: Mapped[str | None] = mapped_column(Text)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    question_params: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     question_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     evidence_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
