@@ -193,8 +193,10 @@ class DeterministicCardGenerator:
             if source_description is not None:
                 out["description"] = truncate(str(source_description), limits.description_max_length)
                 used.append("description")
-            elif title:
-                out["description"] = truncate("\n".join([title, *specs]), limits.description_max_length)
+            elif specs:
+                # Без факта описания собираем его из характеристик; заголовок не повторяем —
+                # описание необязательное поле и дубль заголовка ему не нужен.
+                out["description"] = truncate("\n".join(specs), limits.description_max_length)
         if "bullets" in fields and specs:
             out["bullets"] = [truncate(item, limits.bullet_max_length) for item in specs[: limits.bullets_max]]
             used.extend(key for key in BULLET_KEYS if key in facts)
