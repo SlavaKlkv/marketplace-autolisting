@@ -114,7 +114,7 @@ def test_keyboards_and_webapp_url() -> None:
         can_publish=True,
     )
     flat = [btn.text for row in actions.inline_keyboard for btn in row]
-    assert "Экспорт" in flat and "Разместить" in flat
+    assert "Экспорт" in flat and "Опубликовать в магазин" in flat
     assert "Открыть карточку" in flat
     assert "Открыть в Mini App" not in flat
     card_btn = next(btn for row in actions.inline_keyboard for btn in row if btn.text == "Открыть карточку")

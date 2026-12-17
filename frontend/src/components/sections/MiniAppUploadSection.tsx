@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
 import { useFileDropzone } from '../../hooks/useFileDropzone';
-import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
+import { RECENT_FROM_CHAT_LABEL, type RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
 import {
@@ -557,7 +557,7 @@ export function MiniAppUploadSection({
                   >
                     <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
                       <TruncatedText size="sm" fw={500}>
-                        {item.label === 'Из чата' ? t('recentFromChat') : item.label}
+                        {item.label === RECENT_FROM_CHAT_LABEL ? t('recentFromChat') : item.label}
                       </TruncatedText>
                       <Text size="xs" c="dimmed">
                         {t('recentFilesCount', { count: item.fileCount })}

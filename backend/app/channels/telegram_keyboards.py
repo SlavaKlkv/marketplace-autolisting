@@ -193,7 +193,12 @@ def card_actions_keyboard(
     if can_export:
         extra.append(InlineKeyboardButton(text="Экспорт", callback_data=f"job:{job_short}:export"))
     if can_publish:
-        extra.append(InlineKeyboardButton(text="Разместить", callback_data=f"card:{card_short}:publish"))
+        extra.append(
+            InlineKeyboardButton(
+                text="Опубликовать в магазин",
+                callback_data=f"card:{card_short}:publish",
+            )
+        )
     if extra:
         rows.append(extra)
     if webapp_base and job_id is not None:

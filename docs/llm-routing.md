@@ -88,7 +88,10 @@
 | `VLM_MODEL_PRIORITY` | VLM | 4 базовые модели в `config.py` | Приоритетная цепочка VLM |
 | `TEXT_MODEL_PRIORITY` | Text | `""` (откат на `VLM_MODEL_PRIORITY`) | Приоритетная цепочка Text |
 | `OPENROUTER_DISCOVER_FREE` | VLM + Text | `true` | Авто-поиск `:free` моделей через `/models` |
+| `OPENROUTER_DISCOVER_FREE_LIMIT` | VLM + Text | `3` | Сколько найденных `:free` моделей добавить в цепочку |
 | `OPENROUTER_AUTO_FREE_FALLBACK` | VLM + Text | `true` | Финальный fallback на `openrouter/free` |
+| `OPENROUTER_AUTO_FREE_ATTEMPTS` | VLM + Text | `1` | Сколько попыток дать `openrouter/free` |
+| `OPENROUTER_FREE_TIMEOUT_SECONDS` | VLM + Text | `30.0` | Таймаут `:free` запроса (сек) |
 | `OPENROUTER_MODELS_CACHE_SECONDS` | VLM + Text | `900` | TTL кэша `/models` (сек) |
 | `LLM_COOLDOWN_SECONDS` | VLM + Text | `30.0` | Базовый cooldown при ошибке (сек) |
 | `LLM_TIMEOUT_COOLDOWN_SECONDS` | VLM + Text | `90.0` | Cooldown при таймауте (сек) |

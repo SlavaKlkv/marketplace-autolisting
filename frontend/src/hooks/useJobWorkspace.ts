@@ -22,6 +22,8 @@ export interface RecentUploadEntry {
 
 const RECENT_UPLOADS_KEY = 'mp-recent-uploads';
 const MAX_RECENT_UPLOADS = 8;
+/** Метка записи, созданной из чата (`rememberJob` по умолчанию). */
+export const RECENT_FROM_CHAT_LABEL = 'Из чата';
 
 type ProgressListener = () => void;
 
@@ -285,7 +287,7 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
     });
   }, []);
 
-  const rememberJob = useCallback((id: string, label = 'Из чата') => {
+  const rememberJob = useCallback((id: string, label = RECENT_FROM_CHAT_LABEL) => {
     const entry: RecentUploadEntry = {
       jobId: id,
       label,

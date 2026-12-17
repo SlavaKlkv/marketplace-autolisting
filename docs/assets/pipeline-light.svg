@@ -24,7 +24,7 @@
   <text class="lbl cap" x="900" y="28">СОГЛАСОВАНИЕ И ВЫХОД</text>
 
   <rect x="24" y="48" width="200" height="72" rx="10" fill="#f0f4f9" stroke="#3e78bd" stroke-width="1.5"/>
-  <text class="lbl h" x="124" y="80" text-anchor="middle">Telegram Mini App</text>
+  <text class="lbl h" x="124" y="80" text-anchor="middle">Telegram · Mini App</text>
   <text class="lbl s dim" x="124" y="100" text-anchor="middle">файлы · инструкции</text>
 
   <rect x="24" y="140" width="200" height="72" rx="10" fill="#f3f5f7" stroke="#788a9e" stroke-width="1.5"/>
@@ -69,7 +69,7 @@
   <path class="accent" d="M830 132 H880" marker-end="url(#arr-b)"/>
 
   <rect x="880" y="48" width="296" height="72" rx="10" fill="#f0f4f9" stroke="#3e78bd" stroke-width="1.5"/>
-  <text class="lbl h" x="1028" y="80" text-anchor="middle">Review (Mini App)</text>
+  <text class="lbl h" x="1028" y="80" text-anchor="middle">Review (чат / Mini App)</text>
   <text class="lbl s dim" x="1028" y="100" text-anchor="middle">версии · проверка полей</text>
 
   <rect x="880" y="140" width="120" height="72" rx="10" fill="#f3f5f7" stroke="#788a9e" stroke-width="1.5"/>
