@@ -111,3 +111,18 @@ def test_conflicts_from_grouping_are_surfaced() -> None:
     ]
     result = ProductStructuringAgent().run(JOB, rows)
     assert [c["type"] for c in result.unresolved_conflicts] == ["VARIANT_FIELD_CONFLICT"]
+
+
+def test_vlm_source_page_is_kept_in_product_metadata() -> None:
+    """Строки VLM с номером страницы PDF сохраняют source_pages на товаре (для привязки фото)."""
+    rows = [
+        {"title": "Lamp A", "_source_page_number": 2},
+        {"title": "Lamp B", "_source_page_number": 3},
+        {"title": "Lamp A variant", "model_code": "A", "_source_page_number": 2},
+    ]
+    result = ProductStructuringAgent().run(JOB, rows)
+    pages = sorted(tuple(item.source_metadata_raw.get("source_pages") or []) for item in result.products)
+    assert pages == [(2,), (2,), (3,)]
+    # Служебный ключ строки не стал атрибутом варианта.
+    variant_attrs = [v.attributes for v in result.variants]
+    assert all("_source_page_number" not in attrs for attrs in variant_attrs)

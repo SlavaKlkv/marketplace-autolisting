@@ -10,6 +10,20 @@ from app.schemas.domain import ProductComponentContract, ProductContract, Produc
 from app.schemas.enums import ProductEntityRole
 
 
+def _product_source_metadata(group: dict[str, Any]) -> dict[str, Any]:
+    """Метаданные происхождения товара: индексы строк и страницы PDF, если известны."""
+    meta: dict[str, Any] = {"row_indexes": list(group.get("row_indexes") or [])}
+    pages: set[int] = set()
+    for page in group.get("source_pages") or []:
+        try:
+            pages.add(int(page))
+        except TypeError, ValueError:
+            continue
+    if pages:
+        meta["source_pages"] = sorted(pages)
+    return meta
+
+
 class ProductStructuringAgent:
     """Группирует строки, определяет роли сущностей и собирает граф комплектов без схлопывания конфликтов."""
 
@@ -113,7 +127,7 @@ class ProductStructuringAgent:
             source_price_amount=first_price_variant["price_amount"] if sellable and first_price_variant else None,
             source_price_currency=first_currency if sellable else None,
             attributes=merged_attrs,
-            source_metadata_raw={"row_indexes": list(group.get("row_indexes") or [])},
+            source_metadata_raw=_product_source_metadata(group),
         )
 
     @staticmethod

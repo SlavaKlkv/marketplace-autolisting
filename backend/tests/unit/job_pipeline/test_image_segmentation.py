@@ -607,3 +607,66 @@ def test_media_clarification_options_never_exceed_cap(session: Session) -> None:
     product_options = [opt for opt in clar.answer_options if opt.get("product_id")]
     assert len(product_options) <= 12
     assert any(opt.get("action") == "skip" for opt in clar.answer_options)
+
+
+def test_media_clarification_options_scoped_by_vlm_source_page(session: Session) -> None:
+    """VLM-строки несут страницу PDF: регион без кодов привязывается к товарам своей страницы."""
+    import pymupdf
+
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.pdf",
+        declared_mime_type="application/pdf",
+        detected_mime_type="application/pdf",
+        content_sha256="f" * 64,
+        storage_key="src/catalog.pdf",
+    )
+    page2_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            title_raw=f"Page2 lamp {index}",
+            source_metadata_raw={"row_indexes": [index], "source_pages": [2]},
+        )
+        for index in range(3)
+    ]
+    page3_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            title_raw=f"Page3 lamp {index}",
+            source_metadata_raw={"row_indexes": [10 + index], "source_pages": [3]},
+        )
+        for index in range(2)
+    ]
+    session.add_all([doc, *page2_products, *page3_products])
+    session.flush()
+
+    pdf = pymupdf.open()
+    for _ in range(3):
+        page = pdf.new_page(width=300, height=400)
+        page.insert_image(pymupdf.Rect(0, 0, 300, 400), stream=_make_jpeg(300, 400))
+    content = pdf.tobytes()
+    pdf.close()
+
+    regions = {
+        "catalog.pdf:page=2": [
+            {"box_2d": [100, 100, 800, 800], "product_codes": [], "role": "main", "confidence": 0.95}
+        ]
+    }
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=content,
+        new_product_ids=[item.id for item in page2_products],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    assert count == 3
+    assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
+    attached = session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars().all()
+    assert {row.product_id for row in attached} == {item.id for item in page2_products}
