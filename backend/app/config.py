@@ -158,7 +158,10 @@ class Settings(BaseSettings):
     api_rate_limit_window_seconds: int = Field(default=60, ge=1)
     # Отдельные лимиты запросов за окно: общий API, тяжёлые операции и health-пробы.
     api_rate_limit_default: int = Field(default=300, ge=1, le=100_000)
-    api_rate_limit_heavy: int = Field(default=30, ge=1, le=100_000)
+    # Тяжёлые операции (uploads, bulk, review, media, regenerate, exports, marketplace, admin)
+    # считаются по более тесной корзине, но 120/мин на клиента не упирается в массовую
+    # публикацию/экспорт одной кампании.
+    api_rate_limit_heavy: int = Field(default=120, ge=1, le=100_000)
     # Максимальный размер тела запроса (JSON/формы) до чтения, чтобы не читать гигантские payload'ы.
     api_max_body_bytes: int = Field(default=4 * 1024 * 1024, ge=1024)
     # Сколько одновременных in-flight запросов принимает API (защита БД/CPU от бурста).
