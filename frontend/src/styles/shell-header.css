@@ -31,30 +31,24 @@
   );
 }
 
-/* В fullscreen Telegram нативной шапки нет: сверху плавают кнопки «Закрыть/⌄/⋯».
-   Запас под них (safe-area + content-safe-area) отдан контейнеру (.mp-shell-container),
-   а не sticky-шапке: иначе при прокрутке шапка занимает 120–200px и перекрывает
-   содержимое. Здесь оставляем обычный (не Telegram-овский) отступ, без 8px-зазора,
-   чтобы компактная шапка не прыгала при прилипании. */
+/*
+  В fullscreen Telegram нативной шапки нет: сверху плавают кнопки «Закрыть/⌄/⋯» — их полоса
+  равна --mp-tg-top-inset (safe-area + content-safe-area). Шапка sticky, и весь запас под
+  кнопки отдан ей:
+
+  - в покое (scrollY = 0) шапка начинается у топа окна, поэтому полоса кнопок — это её
+    прозрачный padding-top, и бренд стоит сразу под кнопками, без «мёртвого» зазора;
+  - при прокрутке шапка прилипает к top: 0, сдвигается вверх на высоту полосы кнопок
+    (top: calc(-1 * --mp-tg-top-inset)) и остаётся компактной под кнопками — контент
+    не прячется под ней, а бренд/элементы управления не уезжают в «мёртвый» зазор.
+*/
 :root[data-tg-fullscreen='true'] .mp-shell-header {
-  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+  top: calc(-1 * var(--mp-tg-top-inset, 0px));
+  padding-top: calc(var(--mp-tg-top-inset, 0px) + 12px);
 }
 
-/* Верхняя зона Telegram (статус-бар + плавающие кнопки «Закрыть/⌄/⋯») —
-   непроницаемый щит: лежит поверх прокручиваемого контента, поэтому клики и
-   свайпы по полосе кнопок не попадают в элементы под ней. Шапка остаётся
-   интерактивной: щит заканчивается на её верхней границе. */
-:root[data-tg-fullscreen='true'] .mp-tg-top-guard {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--mp-tg-top-inset, 0px);
-  z-index: 90;
-  pointer-events: auto;
-  touch-action: none;
-  background: transparent;
-}
+/* Если в узком Telegram-окне шапке не хватает ширины на бренд + AI/тема/локаль в строке 1,
+   служебные переносятся во вторую строку (см. @media 380–479px ниже). */
 
 .mp-shell-brand {
   grid-area: brand;
@@ -178,25 +172,104 @@
   }
 }
 
+/*
+  Сетка шапки на 380px+:
+  - 380–479px: строка 1 — бренд + локали (RU/EN/中文), строка 2 — разделы слева + AI/тема
+    справа. AI/тема намеренно во второй строке: в строку 1 рядом с брендом и локалями они
+    не помещаются (остаётся ~10px), а ломать строку 1 переносом подписи бренда хуже.
+  - 480–759px: места хватает на всё в строке 1 (бренд + AI/тема + локаль), строка 2 —
+    разделы.
+  - 760px+ (десктоп): одна строка — бренд, разделы по центру, AI/тема/локаль справа.
+
+  На 380–759px .mp-shell-utils распускается (display: contents), чтобы AI/тема/локаль
+  разложились по ячейкам сетки напрямую; бренд тянется по ширине до следующей ячейки.
+*/
 @media (min-width: 380px) and (max-width: 759px) {
   .mp-shell-utils {
     display: contents;
   }
+
+  .mp-shell-brand {
+    width: 100%;
+  }
 }
 
-@media (min-width: 380px) {
+@media (min-width: 380px) and (max-width: 479px) {
   .mp-shell-header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'brand brand locale'
-      'role settings settings';
+      'brand brand locale locale'
+      'role role role settings';
     column-gap: 10px;
     row-gap: 10px;
     padding-bottom: 14px;
   }
 
-  .mp-shell-settings {
+  .mp-shell-brand {
+    grid-column: 1 / span 2;
+  }
+
+  .mp-shell-locale {
+    grid-column: 3 / span 2;
     justify-self: end;
+  }
+
+  .mp-shell-role {
+    grid-column: 1 / span 3;
+  }
+
+  .mp-shell-settings {
+    grid-column: 4;
+    justify-self: end;
+    flex-wrap: nowrap;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root {
+    white-space: nowrap;
+  }
+
+  /* Подпись бренда — в одну строку и с многоточием, если колонка до локалей уже неё:
+     на 390px «MP AutoListing» и «Карточки для маркетплейсов» целиком рядом с RU/EN/中文
+     не помещаются, а перенос на два ряда ломает высоту строки 1. */
+  .mp-shell-brand-text .mantine-Text-root {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (min-width: 480px) and (max-width: 759px) {
+  .mp-shell-header {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'brand brand settings locale'
+      'role role role role';
+    column-gap: 10px;
+    row-gap: 10px;
+    padding-bottom: 14px;
+  }
+
+  .mp-shell-brand {
+    grid-column: 1 / span 2;
+  }
+
+  .mp-shell-settings {
+    grid-column: 3;
+    justify-self: end;
+    flex-wrap: nowrap;
+  }
+
+  .mp-shell-locale {
+    grid-column: 4;
+  }
+
+  .mp-shell-role {
+    grid-column: 1 / -1;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root,
+  .mp-shell-brand-text .mantine-Text-root {
+    white-space: nowrap;
   }
 }
 
@@ -207,6 +280,14 @@
     column-gap: 10px;
     padding-bottom: 18px;
     margin-bottom: 4px;
+  }
+
+  .mp-shell-utils {
+    display: flex;
+  }
+
+  .mp-shell-brand {
+    width: auto;
   }
 
   .mp-shell-settings {
