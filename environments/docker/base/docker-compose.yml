@@ -54,6 +54,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-autolisting}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # Ограничение одновременных соединений (защита от исчерпания backend-пулами и бурста).
+      POSTGRES_MAX_CONNECTIONS: ${POSTGRES_MAX_CONNECTIONS:-200}
+    # Передаём max_connections серверу флагом `-c`.
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-200}"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -68,6 +72,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Ограничиваем память и вытесняем ключи rate-limit'ов вместо OOM: ключи с TTL,
+    # поэтому LRU-политика безопасна. `volatile-lru` не трогает данные без TTL (очереди/кеши).
+    command: ["redis-server", "--maxmemory", "${REDIS_MAXMEMORY:-256mb}", "--maxmemory-policy", "volatile-lru"]
     volumes:
       - redis_data:/data
     healthcheck:
