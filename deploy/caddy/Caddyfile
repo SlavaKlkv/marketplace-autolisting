@@ -6,8 +6,28 @@
 		reverse_proxy woocommerce:80
 	}
 
+	# Загрузка фото карточки идёт raw body в API (не через S3 pre-signed) и допускает
+	# `MAX_FILE_SIZE_MIB` (256 MB по умолчанию) — для неё лимит тела отдельный и больше.
+	@card_media path_regexp card_media ^/api/v1/cards/[^/]+/media$
+	handle @card_media {
+		request_body {
+			max_size {$API_CARD_MEDIA_MAX_BODY:256MB}
+		}
+		reverse_proxy backend:8000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
 	handle /api/* {
-		reverse_proxy backend:8000
+		# Ограничение размера тела запроса до чтения: защита API и памяти прокси от гигантских payload'ов.
+		request_body {
+			max_size {$API_MAX_BODY_BYTES:4MB}
+		}
+		# Прокси передаёт реальный IP клиента, чтобы приложение корректно считало rate limit
+		# по клиенту (429 с Retry-After) и не путало всех клиентов за прокси в одного.
+		reverse_proxy backend:8000 {
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	handle /health {
