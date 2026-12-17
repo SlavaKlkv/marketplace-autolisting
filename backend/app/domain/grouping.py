@@ -132,6 +132,7 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
                 "title_raw": variant["title_raw"],
                 "title_normalized": title_norm,
                 "row_indexes": [],
+                "source_pages": [],
                 "variants": [],
                 "attribute_conflicts": [],
             },
@@ -143,15 +144,31 @@ def group_table_rows_into_products(rows: list[dict[str, Any]]) -> list[dict[str,
         if product["title_raw"] is None and variant["title_raw"]:
             product["title_raw"], product["title_normalized"] = variant["title_raw"], title_norm
         product["row_indexes"].append(index)
+        _record_source_page(product, row)
         product["variants"].append(variant)
         last_key = key
     return list(products.values())
+
+
+def _record_source_page(product: dict[str, Any], row: dict[str, Any]) -> None:
+    """Запоминает номер страницы PDF, с которой пришла строка (VLM-извлечение)."""
+    page = row.get("_source_page_number")
+    if page is None:
+        return
+    try:
+        page_no = int(page)
+    except TypeError, ValueError:
+        return
+    pages = product.setdefault("source_pages", [])
+    if page_no not in pages:
+        pages.append(page_no)
 
 
 def _merge_continuation(product: dict[str, Any], index: int, row: dict[str, Any]) -> None:
     """Добавляет атрибуты строки-продолжения к последнему варианту, фиксируя расхождения."""
     variant = product["variants"][-1]
     product["row_indexes"].append(index)
+    _record_source_page(product, row)
     for name, value in _row_attributes(row).items():
         existing = variant["attributes"].get(name)
         if existing is None:

@@ -182,6 +182,10 @@ def _apply_batch_outcomes(
             reservation = reservations.get(locator)
             if reservation is not None:
                 budget.record_usage(reservation, getattr(vlm, "last_usage", None))
+            for row in products:
+                if isinstance(row, dict) and target_page_no is not None:
+                    # Страница PDF нужна дальше для привязки фото-регионов к товарам своей страницы.
+                    row["_source_page_number"] = target_page_no
             extracted_rows.extend(products)
             state["consecutive_failures"] = 0
             if target_page_no is not None:

@@ -180,18 +180,35 @@ def _attach_segmented_regions(
 
 
 def _pdf_page_products(products: list[Product]) -> dict[int, list[UUID]]:
-    """Страница PDF -> товары, распознанные с этой страницы (коды P0002 / P0003…).
+    """Страница PDF -> товары, распознанные с этой страницы.
 
-    Коды страниц назначает `synthetic_rows_from_pages`; для каталога без прочих
-    привязок это единственный контекст, который позволяет не спрашивать
-    о фото у всех товаров задачи сразу.
+    Страницу дают метаданные товара (`source_metadata_raw.source_pages`, проставлены
+    из VLM-строк) или синтетический код страницы `P0002` / `P0003`… (`synthetic_rows_from_pages`).
+    Без этого контекста регион без кодов уходит в уточнение по всем товарам задачи.
     """
     by_page: dict[int, list[UUID]] = {}
     for product in products:
+        pages = _product_source_pages(product)
         code = (product.source_product_code or "").strip().upper()
         if len(code) >= 2 and code[0] == "P" and code[1:].isdigit():
-            by_page.setdefault(int(code[1:]), []).append(product.id)
+            pages.add(int(code[1:]))
+        for page_no in sorted(pages):
+            bucket = by_page.setdefault(page_no, [])
+            if product.id not in bucket:
+                bucket.append(product.id)
     return by_page
+
+
+def _product_source_pages(product: Product) -> set[int]:
+    """Номера страниц PDF из метаданных товара (`source_pages`)."""
+    meta = product.source_metadata_raw if isinstance(product.source_metadata_raw, dict) else {}
+    pages: set[int] = set()
+    for raw in meta.get("source_pages") or []:
+        try:
+            pages.add(int(raw))
+        except TypeError, ValueError:
+            continue
+    return pages
 
 
 def page_product_options(products: list[Product], page_product_ids: list[UUID] | None) -> list[Product]:
