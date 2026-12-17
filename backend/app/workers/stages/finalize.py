@@ -20,6 +20,8 @@ from app.services.job_pipeline.field_governance import analyze_job_anomalies
 from app.services.job_pipeline.matching import (
     collapse_exact_identity_duplicates,
     match_and_merge_job_products,
+    match_and_merge_within_document,
+    product_document_id,
 )
 from app.services.job_pipeline.media_reconcile import reconcile_sku_named_media
 from app.workers.stages.helpers import (
@@ -32,6 +34,40 @@ from app.workers.worker_db import get_worker_sync_session_factory
 logger = get_logger(__name__)
 
 
+def _merge_within_documents(session: Any, *, job_id: str, job_uuid: UUID) -> int:
+    """Сопоставление товаров внутри каждого документа — всегда, без флага.
+
+    Дубли одного файла (одинаковый SKU/GTIN/название) сливаются в одну карточку,
+    разные товары документа остаются раздельными.
+    """
+    products = list(
+        session.execute(
+            select(Product).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
+        ).scalars()
+    )
+    by_document: dict[str, list[UUID]] = {}
+    for product in products:
+        doc_key = product_document_id(product)
+        if doc_key:
+            by_document.setdefault(doc_key, []).append(product.id)
+    merged = 0
+    for doc_key, ids in by_document.items():
+        if len(ids) < 2:
+            continue
+        try:
+            document_uuid = UUID(doc_key)
+        except ValueError:
+            continue
+        summary = match_and_merge_within_document(
+            session, job_id=job_uuid, document_id=document_uuid, new_product_ids=ids
+        )
+        merged += summary.auto_merged
+    if merged:
+        logger.info("finalize_within_document_merged", job_id=job_id, merged=merged)
+        session.commit()
+    return merged
+
+
 def _merge_job_products(
     session: Any,
     settings: Any,
@@ -39,9 +75,10 @@ def _merge_job_products(
     job_id: str,
     job_uuid: UUID,
 ) -> None:
-    """Кросс-файловое сопоставление товаров задачи (identity collapse → fuzzy → reconcile)."""
+    """Сопоставление товаров: сначала внутри документа (всегда), потом кросс-документное (флаг)."""
+    _merge_within_documents(session, job_id=job_id, job_uuid=job_uuid)
     identity_collapsed = 0
-    if settings.product_match_enabled:
+    if settings.cross_document_match_enabled:
         # 1) Жёсткая идентичность (SKU/GTIN) — независимо от порядка файлов и шума model_code.
         identity_collapsed = collapse_exact_identity_duplicates(session, job_id=job_uuid)
         if identity_collapsed:
@@ -54,7 +91,7 @@ def _merge_job_products(
             select(Product.id).where(Product.processing_job_id == job_uuid).order_by(Product.created_at)
         ).scalars()
     )
-    if settings.product_match_enabled:
+    if settings.cross_document_match_enabled:
         # 2) Fuzzy / filename / LLM — для оставшихся пар без точного SKU.
         if len(product_ids) > 1:
             match_summary = match_and_merge_job_products(
