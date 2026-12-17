@@ -77,6 +77,8 @@ interface JsonRequestOptions {
   adminActor?: string;
   /** Таймаут запроса в мс; по истечении — AbortError. */
   timeoutMs?: number;
+  /** Внешний сигнал отмены (например, отмена загрузки пользователем). */
+  signal?: AbortSignal;
 }
 
 async function parseApiError(response: Response): Promise<ApiError> {
@@ -117,14 +119,15 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
     controller && options.timeoutMs != null
       ? window.setTimeout(() => controller.abort(), options.timeoutMs)
       : null;
+  const signal = combineSignals(options.signal, controller?.signal ?? null);
   try {
     const init: RequestInit = {
       method: options.method ?? 'GET',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     };
-    if (controller) {
-      init.signal = controller.signal;
+    if (signal) {
+      init.signal = signal;
     }
     const response = await fetch(path, init);
     if (!response.ok) {
@@ -136,6 +139,30 @@ export async function request<T>(path: string, options: JsonRequestOptions = {})
       window.clearTimeout(timer);
     }
   }
+}
+
+/** Объединяет внешний и внутренний (таймаут) сигналы отмены в один. */
+function combineSignals(
+  external: AbortSignal | undefined,
+  internal: AbortSignal | null,
+): AbortSignal | undefined {
+  if (external && internal) {
+    return AbortSignal.any ? AbortSignal.any([external, internal]) : external;
+  }
+  return external ?? internal ?? undefined;
+}
+
+/** Ошибка отмены запроса пользователем (не путать с сетевым обрывом и таймаутом). */
+export class UploadAbortedError extends Error {
+  constructor() {
+    super('Upload aborted');
+    this.name = 'UploadAbortedError';
+  }
+}
+
+/** Истина, если ошибка — отмена по внешнему сигналу пользователя. */
+export function isUploadAbortedError(error: unknown): error is UploadAbortedError {
+  return error instanceof UploadAbortedError;
 }
 
 /** Бинарная POST-загрузка файла в API (например, фотография карточки). */
@@ -209,17 +236,25 @@ export async function putToPresignedUrl(
   uploadUrl: string,
   headers: Record<string, string>,
   body: Blob,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const url = resolvePresignedUploadUrl(uploadUrl);
   const totalAttempts = S3_PUT_MAX_ATTEMPTS;
   let attempt = 0;
   return retryAsync(
     async () => {
+      if (signal?.aborted) {
+        throw new UploadAbortedError();
+      }
       attempt += 1;
       let put: Response;
       try {
-        put = await fetch(url, { method: 'PUT', headers, body });
+        put = await fetch(url, { method: 'PUT', headers, body, signal });
       } catch (error) {
+        // Отмена пользователем — не сетевой обрыв: ретраи не нужны, пробрасываем как отмену.
+        if (signal?.aborted) {
+          throw new UploadAbortedError();
+        }
         // Сетевой обрыв/отмена: причина важна, чтобы отличить обрыв от ответа сервера.
         const details = `attempt ${attempt}/${totalAttempts}, network: ${describeS3Error(error)}`;
         const wrapped = Object.assign(new Error(`S3 PUT aborted (${details})`), {
@@ -261,7 +296,7 @@ export async function retryAsync<T>(
       return await operation();
     } catch (error) {
       lastError = error;
-      if (!shouldRetry(error) || attempt >= attempts) {
+      if (isUploadAbortedError(error) || !shouldRetry(error) || attempt >= attempts) {
         throw error;
       }
       await delay(delayMs * attempt);

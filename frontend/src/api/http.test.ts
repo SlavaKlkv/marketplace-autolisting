@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, localizedErrorMessage, putToPresignedUrl, request, UiError } from './http';
+import {
+  ApiError,
+  localizedErrorMessage,
+  putToPresignedUrl,
+  request,
+  UiError,
+  UploadAbortedError,
+} from './http';
 import i18n from '../i18n';
 
 describe('request', () => {
@@ -241,5 +248,41 @@ describe('putToPresignedUrl', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('отмена по внешнему сигналу прерывает PUT без ретраев', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })),
+        );
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = putToPresignedUrl(
+      'https://s3.example/upload',
+      {},
+      new Blob(['x']),
+      controller.signal,
+    );
+    controller.abort();
+
+    await expect(promise).rejects.toBeInstanceOf(UploadAbortedError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('request прокидывает внешний сигнал отмены в fetch', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await request('/api/v1/meta', { signal: controller.signal });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/meta',
+      expect.objectContaining({ signal: controller.signal }),
+    );
   });
 });

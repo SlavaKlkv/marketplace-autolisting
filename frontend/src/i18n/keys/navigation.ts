@@ -350,6 +350,16 @@ export const navigationKeys = {
     en: 'Create cards',
     'zh-CN': '生成商品卡',
   },
+  uploadCancel: {
+    ru: 'Отменить загрузку',
+    en: 'Cancel upload',
+    'zh-CN': '取消上传',
+  },
+  uploadCancelled: {
+    ru: 'Загрузка отменена. Файлы остались в списке — можно изменить состав и загрузить снова.',
+    en: 'Upload cancelled. Your files are still in the list — adjust them and upload again.',
+    'zh-CN': '上传已取消。文件仍在列表中——可以调整后重新上传。',
+  },
   uploadSelectFiles: {
     ru: 'Добавьте хотя бы один файл каталога',
     en: 'Add at least one catalog file',

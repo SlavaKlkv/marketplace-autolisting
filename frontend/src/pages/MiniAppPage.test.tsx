@@ -225,6 +225,41 @@ describe('MiniAppPage', () => {
     expect(screen.queryByRole('button', { name: 'Отменить обработку' })).not.toBeInTheDocument();
   });
 
+  it('отмена загрузки прерывает аплоад, отменяет задачу и показывает уведомление', async () => {
+    const jobId = '00000000-0000-0000-0000-000000000009';
+    createJob.mockResolvedValue({ id: jobId });
+    createUploadSession.mockResolvedValue({
+      upload_session_id: 's1',
+      object_key: 'obj/1',
+      bucket: 'b',
+      upload_url: 'https://s3/put',
+      headers: {},
+      multipart: false,
+    });
+    uploadFileForSession.mockImplementation(
+      (_file: File, _session: unknown, signal?: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () =>
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })),
+          );
+        }),
+    );
+    cancelJob.mockResolvedValue({ id: jobId, workflow_status: 'CANCELLED' });
+
+    renderWithProviders(<MiniAppPage />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['a'], 'catalog-a.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать карточки' }));
+
+    const cancelBtn = await screen.findByRole('button', { name: 'Отменить загрузку' });
+    fireEvent.click(cancelBtn);
+
+    await waitFor(() => expect(cancelJob).toHaveBeenCalledWith(jobId));
+    await waitFor(() => expect(screen.getByText(/Загрузка отменена/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('использует meta для форматов и лимитов', () => {
     renderWithProviders(
       <MiniAppPage
