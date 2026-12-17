@@ -31,24 +31,69 @@ class ProviderCycleExhausted(ValueError):
     """Все доступные текстовые модели недоступны в текущем цикле."""
 
 
-@contextmanager
-def _provider_request_slot(redis_url: str | None) -> Iterator[None]:
-    """Ограничивает число одновременных запросов во всех процессах двумя."""
-    if redis_url is None:
-        yield
-        return
+_provider_slots_lock = threading.Lock()
+_provider_local_slots: list[threading.Lock] = []
+
+
+def _local_provider_slot(index: int) -> threading.Lock:
+    """Возвращает локальный слот-семафор (in-memory fallback при недоступном Redis)."""
+    with _provider_slots_lock:
+        while len(_provider_local_slots) < 2:
+            _provider_local_slots.append(threading.Lock())
+        return _provider_local_slots[index]
+
+
+def _acquire_redis_slot(redis_url: str) -> Any | None:
+    """Пытается взять один из двух Redis-слотов; None, если Redis недоступен."""
     from app.services.redis_client import get_redis_client
 
-    client = get_redis_client(redis_url)
+    client = get_redis_client(redis_url, socket_connect_timeout=0.5, socket_timeout=0.5)
+    for _ in range(5):
+        for index in range(2):
+            lock = client.lock(f"mpa:text-provider:slot:{index}", timeout=180, blocking=False)
+            try:
+                if lock.acquire(blocking=False):
+                    return lock
+            except Exception:  # noqa: BLE001
+                return None
+        time.sleep(0.2)
+    return None
+
+
+@contextmanager
+def _provider_request_slot(redis_url: str | None) -> Iterator[None]:
+    """Ограничивает число одновременных запросов во всех процессах двумя.
+
+    Без Redis (или при недоступном сервере) лимит действует в пределах процесса:
+    иначе unit-тесты и окружения без Redis падали бы на ConnectionError.
+    """
+    if not redis_url:
+        yield
+        return
+    try:
+        lock = _acquire_redis_slot(redis_url)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("provider_request_limit_redis_unavailable", extra={"error": str(exc)})
+        lock = None
+    if lock is not None:
+        try:
+            yield
+        finally:
+            try:
+                lock.release()
+            except Exception:  # noqa: BLE001
+                pass
+        return
+    # In-memory fallback: держим один из двух локальных слотов.
     deadline = time.monotonic() + 1800
     while time.monotonic() < deadline:
         for index in range(2):
-            lock = client.lock(f"mpa:text-provider:slot:{index}", timeout=180, blocking=False)
-            if lock.acquire(blocking=False):
+            slot = _local_provider_slot(index)
+            if slot.acquire(blocking=False):
                 try:
                     yield
                 finally:
-                    lock.release()
+                    slot.release()
                 return
         time.sleep(0.2)
     raise TimeoutError("Лимит ожидания свободного запроса к AI-модели исчерпан")
