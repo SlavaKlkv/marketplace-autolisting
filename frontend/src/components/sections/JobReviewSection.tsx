@@ -405,6 +405,26 @@ export function JobReviewSection({
             durationMs={STATUS_BANNER_LONG_MS}
             resetKey={`${currentJobId ?? 'cancelled'}-cancelled`}
           />
+        ) : isFinishedEmpty && (structuralProgress?.cards_total ?? 0) > 0 ? (
+          <StatusBanner
+            tone="warning"
+            message={t('cardsLoadFailed')}
+            durationMs={null}
+            dismissible={false}
+            resetKey={`${currentJobId ?? 'cards'}-missing`}
+          >
+            <Group gap="xs" mt="xs">
+              <Button
+                size="xs"
+                variant="default"
+                loading={busy}
+                disabled={busy}
+                onClick={() => onJobUpdated?.()}
+              >
+                {t('cardsReload')}
+              </Button>
+            </Group>
+          </StatusBanner>
         ) : isFinishedEmpty ? (
           <StatusBanner
             tone="warning"
