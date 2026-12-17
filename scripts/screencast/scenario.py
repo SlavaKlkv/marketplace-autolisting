@@ -7,7 +7,7 @@ import time
 
 from playwright.sync_api import Locator, Page  # pyright: ignore[reportMissingImports]
 
-from .config import DEMO_FILES_DIR, TARGET_ADMIN_JOB
+from .config import BASE_URL, DEMO_FILES_DIR, TARGET_ADMIN_JOB
 from .recorder import Recorder
 
 
@@ -255,11 +255,15 @@ class DemoRunner:
             rec.click(page.get_by_role("button", name="Следующая карточка"), pause_after=0.7)
 
     def scroll_to_top(self) -> None:
-        """Плавно возвращает прокрутку к началу страницы."""
+        """Плавно возвращает прокрутку страницы к началу (колесом вверх, до нуля)."""
+        page = self.page
         rec = self.rec
-        current_y = self.page.evaluate("() => window.scrollY")
-        if current_y > 10:
-            rec._wheel_by(current_y, step=24, wait=16)
+        for _ in range(40):
+            current_y = page.evaluate("() => window.scrollY")
+            if current_y <= 4:
+                break
+            rec._wheel_by(-current_y, step=24, wait=16)
+            page.wait_for_timeout(60)
         rec.pause(0.4)
 
     def reject_card(self) -> None:
@@ -353,24 +357,10 @@ class DemoRunner:
         rec.pause(0.4)
         rec.click(dialog.locator(".mantine-Modal-close"), pause_after=0.5)
 
-    def back_to_catalog(self) -> None:
-        """Возвращается к списку карточек кнопкой «Назад к списку»."""
-        page = self.page
-        rec = self.rec
-        rec.click(page.get_by_role("button", name=re.compile(r"Назад к списку")), pause_after=0.6)
-        page.locator(".mp-cards-grid").first.wait_for(state="visible", timeout=15000)
-
-    def open_other_card_and_close(self) -> None:
-        """Открывает другую карточку (стол) и закрывает её."""
-        self.open_card("стол")
-        self.rec.pause(0.4)
-        self.back_to_catalog()
-
     def open_media_move_and_scroll(self) -> None:
         """Открывает селектор «Фото для переноса», листает страницу вниз, закрывает."""
         page = self.page
         rec = self.rec
-        self.open_card("кроссовки")
         rec.pause(0.4)
         select = page.get_by_label("Фото для переноса").first
         rec.scroll_to(select, align=0.5)
@@ -380,7 +370,6 @@ class DemoRunner:
         rec.pause(0.3)
         page.keyboard.press("Escape")
         rec.pause(0.4)
-        self.back_to_catalog()
 
     def check_readiness_and_publish(self) -> None:
         """Проверяет готовность, публикует в WooCommerce и открывает товар в магазине."""
@@ -401,13 +390,17 @@ class DemoRunner:
         match = re.search(r"ID товара:\s*(\d+)", page.locator(".mp-card-detail").inner_text())
         if match:
             self.listing_ids.append(match.group(1))
-        with page.context.expect_page() as new_page_info:
-            rec.click(open_link, pause_after=0.0)
-        shop_page = new_page_info.value
-        shop_page.wait_for_load_state("domcontentloaded")
-        time.sleep(3.0)
-        shop_page.close()
-        rec.pause(0.6)
+        store_url = open_link.get_attribute("href")
+        if store_url:
+            # Витрину показываем в том же окне: новая вкладка (`target="_blank"`)
+            # пишется Playwright отдельным видео и в ролик не попадает.
+            page.goto(store_url, wait_until="domcontentloaded")
+            rec.pause(3.0)
+            job_id = self.job_source[0] if self.job_source else None
+            return_url = f"{BASE_URL}/?job_id={job_id}" if job_id else f"{BASE_URL}/"
+            page.goto(return_url, wait_until="domcontentloaded")
+            self.wait_cut(page.locator(".mp-shell-header"), timeout_ms=60000)
+            rec.pause(0.6)
 
     def dashboard_flow(self) -> None:
         """Переходит на дашборд, проверяет диагностику, открывает загрузку из стр.5."""
@@ -496,17 +489,17 @@ class DemoRunner:
         self.scroll_history_fields_and_restore()
         self.step("source preview")
         self.open_source_preview()
-        self.step("back to catalog")
-        self.back_to_catalog()
 
-        self.step("other card")
-        self.open_other_card_and_close()
-        self.step("media move")
+        # Не выходим из карточек в список: дальше листаем стрелкой.
+        self.step("next to desk + media move")
+        self.next_card_until("стол")
+        self.scroll_to_top()
         self.open_media_move_and_scroll()
 
         # Возврат к ноутбуку и одобрение
+        self.step("next to laptop")
+        self.next_card_until("ноутбук")
         self.step("laptop approve + publish")
-        self.open_card("ноутбук")
         self.scroll_to_bottom()
         self.approve_card()
         self.check_readiness_and_publish()

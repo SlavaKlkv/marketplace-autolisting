@@ -139,30 +139,56 @@ class Recorder:
         self._wheel_by(delta, step=step, wait=wait)
         self.pause(0.10)
 
+    def _container_can_scroll(self, container: Locator, direction: int) -> bool:
+        """Есть ли у контейнера куда скроллиться в сторону (1 — вниз, -1 — вверх)."""
+        metrics = container.evaluate("(el) => ({top: el.scrollTop, height: el.clientHeight, scroll: el.scrollHeight})")
+        if direction > 0:
+            return metrics["top"] + metrics["height"] < metrics["scroll"] - 1
+        return metrics["top"] > 1
+
+    def _wheel_container(self, container: Locator, delta: int, wait: int) -> bool:
+        """Один шаг колеса над контейнером.
+
+        Прокрутка применяется браузером асинхронно: фиксированной паузы может не хватить,
+        и тогда цикл ошибочно решает, что контейнер упёрся в конец. Поэтому ждём, пока
+        `scrollTop` реально изменится (опросом), и только потом считаем шаг неудачным.
+        """
+        before = container.evaluate("(el) => el.scrollTop")
+        self.page.mouse.wheel(0, delta)
+        polls = max(6, int(240 / max(wait, 1)))
+        for _ in range(polls):
+            self.page.wait_for_timeout(max(wait, 8))
+            if container.evaluate("(el) => el.scrollTop") != before:
+                return True
+        return False
+
+    def _wheel_container_until(
+        self,
+        container: Locator,
+        direction: int,
+        step: int,
+        wait: int,
+    ) -> None:
+        """Листает контейнер колесом в сторону, пока он может двигаться."""
+        for _ in range(400):
+            if not self._container_can_scroll(container, direction):
+                return
+            if not self._wheel_container(container, direction * step, wait):
+                return
+
     def scroll_container_to_bottom(self, container: Locator, step: int = 48, wait: int = 12) -> None:
         """Прокручивает собственный скролл-контейнер (панель, модалку) до конца колесом."""
-        box = container.bounding_box()
-        if box is None:
-            raise RuntimeError("Контейнер не виден")
-        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        guard = 0
-        while guard < 80:
-            guard += 1
-            before = container.evaluate("(el) => el.scrollTop")
-            self.page.mouse.wheel(0, step)
-            self.page.wait_for_timeout(wait)
-            after = container.evaluate("(el) => el.scrollTop")
-            if after == before:
-                break
+        self._move_over(container)
+        self._wheel_container_until(container, direction=1, step=step, wait=wait)
         self.pause(0.10)
 
     def scroll_container_to_element(self, container: Locator, element: Locator, step: int = 24, wait: int = 16) -> None:
         """Прокручивает собственный скролл-контейнер колесом, пока элемент не попадёт в кадр."""
-        box = container.bounding_box()
-        if box is None:
-            raise RuntimeError("Контейнер не виден")
-        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        for _ in range(120):
+        self._move_over(container)
+        for _ in range(400):
+            box = container.bounding_box()
+            if box is None:
+                raise RuntimeError("Контейнер не виден")
             el_box = element.bounding_box()
             if (
                 el_box is not None
@@ -171,27 +197,23 @@ class Recorder:
             ):
                 break
             direction = -1 if el_box is not None and el_box["y"] < box["y"] else 1
-            before = container.evaluate("(el) => el.scrollTop")
-            self.page.mouse.wheel(0, direction * step)
-            self.page.wait_for_timeout(wait)
-            after = container.evaluate("(el) => el.scrollTop")
-            if before == after:
+            if not self._container_can_scroll(container, direction):
                 break
-        self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            if not self._wheel_container(container, direction * step, wait):
+                break
+        box = container.bounding_box()
+        if box is not None:
+            self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
-    def scroll_container_to_top(self, container: Locator, step: int = -48, wait: int = 12) -> None:
+    def scroll_container_to_top(self, container: Locator, step: int = 48, wait: int = 12) -> None:
         """Прокручивает собственный скролл-контейнер до начала колесом."""
+        self._move_over(container)
+        self._wheel_container_until(container, direction=-1, step=step, wait=wait)
+        self.pause(0.10)
+
+    def _move_over(self, container: Locator) -> None:
+        """Ставит курсор в центр контейнера, чтобы колесо прокручивало именно его."""
         box = container.bounding_box()
         if box is None:
             raise RuntimeError("Контейнер не виден")
         self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        guard = 0
-        while guard < 80:
-            guard += 1
-            before = container.evaluate("(el) => el.scrollTop")
-            self.page.mouse.wheel(0, step)
-            self.page.wait_for_timeout(wait)
-            after = container.evaluate("(el) => el.scrollTop")
-            if after == before or after <= 0:
-                break
-        self.pause(0.10)
