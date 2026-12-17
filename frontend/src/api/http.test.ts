@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, putToPresignedUrl, request } from './http';
+import { ApiError, localizedErrorMessage, putToPresignedUrl, request, UiError } from './http';
+import i18n from '../i18n';
 
 describe('request', () => {
   afterEach(() => {
+    void i18n.changeLanguage('ru');
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -69,8 +71,38 @@ describe('request', () => {
     await expect(request('/health')).rejects.toMatchObject({
       status: 502,
       code: null,
-      message: 'Ошибка запроса: 502',
+      message: 'Сервис временно недоступен. Повторите позже.',
     });
+  });
+
+  it.each([
+    ['en', 'The card changed. Review and approve the new version.'],
+    ['zh-CN', '商品卡已更改，请检查并批准新版本。'],
+  ])('локализует ошибку API на %s', async (locale, message) => {
+    await i18n.changeLanguage(locale);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: { code: 'STALE_APPROVAL', message: 'устарело' } }),
+      }),
+    );
+
+    await expect(request('/api/v1/cards/1/review')).rejects.toMatchObject({
+      status: 409,
+      code: 'STALE_APPROVAL',
+      message,
+    });
+  });
+
+  it('обновляет текст открытого уведомления при смене языка', async () => {
+    const notice = new UiError('uploadSelectFiles');
+    expect(localizedErrorMessage(notice)).toBe('Добавьте хотя бы один файл каталога');
+    await i18n.changeLanguage('en');
+    expect(localizedErrorMessage(notice)).toBe('Add at least one catalog file');
+    await i18n.changeLanguage('zh-CN');
+    expect(localizedErrorMessage(notice)).toBe('请至少添加一个目录文件');
   });
 
   it('прерывает запрос по timeoutMs', async () => {

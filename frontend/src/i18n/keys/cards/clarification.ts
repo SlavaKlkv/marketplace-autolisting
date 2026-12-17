@@ -2,6 +2,13 @@
 import type { LocaleDictionary } from '../../types';
 
 export const cardClarificationKeys = {
+  clarificationFirstProduct: { ru: 'Первый товар', en: 'First product', 'zh-CN': '第一个商品' },
+  clarificationSecondProduct: { ru: 'Второй товар', en: 'Second product', 'zh-CN': '第二个商品' },
+  clarificationAttachSelected: {
+    ru: 'Привязать к выбранным ({{count}})',
+    en: 'Attach to selected ({{count}})',
+    'zh-CN': '关联到已选商品（{{count}}）',
+  },
   clarificationHeading: {
     ru: 'Вопросы и правки',
     en: 'Questions & edits',

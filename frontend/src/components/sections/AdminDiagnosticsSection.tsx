@@ -9,16 +9,16 @@ export function AdminDiagnosticsSection() {
   const { t } = useTranslation();
   const [report, setReport] = useState<AdminDiagnosticsReport | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   const handleLoad = async () => {
-    setError(null);
+    setError(false);
     setLoading(true);
     try {
       const data = await getAdminDiagnostics();
       setReport(data);
     } catch {
-      setError(t('adminDiagnosticsError'));
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -49,7 +49,11 @@ export function AdminDiagnosticsSection() {
         </Group>
 
         {error ? (
-          <StatusBanner tone="error" message={error} onDismiss={() => setError(null)} />
+          <StatusBanner
+            tone="error"
+            message={t('adminDiagnosticsError')}
+            onDismiss={() => setError(false)}
+          />
         ) : null}
 
         {report ? (

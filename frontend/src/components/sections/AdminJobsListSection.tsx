@@ -6,7 +6,7 @@ import { CopyIdButton } from '../CopyIdButton';
 import { ListPagination } from '../ListPagination';
 import { StatusBanner } from '../StatusBanner';
 import { TruncatedText } from '../TruncatedText';
-import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
+import { adminNoticeMessage, type AdminStatusNotice } from '../../hooks/useAdminWorkspace';
 
 import type {
   AdminBlock,
@@ -121,7 +121,11 @@ export function AdminJobsListSection({
         </Group>
 
         {status && onDismissStatus ? (
-          <StatusBanner message={status.message} tone={status.tone} onDismiss={onDismissStatus} />
+          <StatusBanner
+            message={adminNoticeMessage(status)}
+            tone={status.tone}
+            onDismiss={onDismissStatus}
+          />
         ) : null}
 
         <form
@@ -237,7 +241,13 @@ export function AdminJobsListSection({
                           </Group>
                           {job.error_summary ? (
                             <TruncatedText size="xs" c="red" lines={2}>
-                              {job.error_summary}
+                              {i18n.language === 'ru'
+                                ? job.error_summary
+                                : t(
+                                    job.error_summary.includes('Загрузка не завершена')
+                                      ? 'adminUploadTimedOut'
+                                      : 'adminJobErrorSummary',
+                                  )}
                             </TruncatedText>
                           ) : null}
                         </Stack>

@@ -9,7 +9,7 @@ import type {
   AdminPrice,
   QualityReport,
 } from '../../api/client';
-import type { AdminStatusNotice } from '../../hooks/useAdminWorkspace';
+import { adminNoticeMessage, type AdminStatusNotice } from '../../hooks/useAdminWorkspace';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { StatusBanner } from '../StatusBanner';
 import { AdminJobBlocksPanel } from './adminJobDetail/AdminJobBlocksPanel';
@@ -111,7 +111,11 @@ export function AdminJobDetailSection({
       />
 
       {status && onDismissStatus ? (
-        <StatusBanner message={status.message} tone={status.tone} onDismiss={onDismissStatus} />
+        <StatusBanner
+          message={adminNoticeMessage(status)}
+          tone={status.tone}
+          onDismiss={onDismissStatus}
+        />
       ) : null}
 
       <Group gap="xs" wrap="wrap">

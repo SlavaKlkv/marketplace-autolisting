@@ -1,3 +1,4 @@
+import type { LocalizedNotice } from '../../i18n/types';
 import { useState } from 'react';
 import { ActionIcon, Badge, Button, Divider, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -38,7 +39,7 @@ interface CardDetailSectionProps {
   onRequestTextChange: (value: string) => void;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
   onPreviousCard?: () => void;
@@ -118,7 +119,7 @@ export function CardDetailSection({
     handleSetPrimaryPhoto,
     handleDeletePhoto,
     handleRegenerateField,
-  } = useCardDetailActions({ cardDetail, guard, locale, t, onCardAction, onAfterReview });
+  } = useCardDetailActions({ cardDetail, guard, locale, onCardAction, onAfterReview });
 
   const isFieldRegenerating = regeneratingFields.length > 0;
   const globalBusy = (busy && !isFieldRegenerating) || regeneratingAll;

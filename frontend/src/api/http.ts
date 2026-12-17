@@ -1,4 +1,5 @@
 /** Общий HTTP-транспорт для JSON API (`/api/v1/...`). */
+import i18n from '../i18n';
 
 const AI_TOKEN_STORAGE_KEY = 'mpa_ai_token';
 
@@ -37,6 +38,38 @@ export class ApiError extends Error {
   }
 }
 
+export class UiError extends Error {
+  constructor(
+    readonly key: string,
+    readonly options?: Record<string, string | number> | (() => Record<string, string | number>),
+  ) {
+    super(i18n.t(key, typeof options === 'function' ? options() : options));
+    this.name = 'UiError';
+  }
+}
+
+export function localizedApiErrorMessage(status: number, code: string | null): string {
+  const codeKey = code ? `apiError_${code}` : '';
+  const statusKey = `apiStatus_${status}`;
+  const fallbackKey = i18n.exists(statusKey) ? statusKey : 'apiRequestFailed';
+  return codeKey && i18n.exists(codeKey) ? i18n.t(codeKey) : i18n.t(fallbackKey);
+}
+
+export function localizedErrorMessage(error: unknown, fallbackKey = 'apiRequestFailed'): string {
+  if (error instanceof UiError) {
+    return i18n.t(error.key, typeof error.options === 'function' ? error.options() : error.options);
+  }
+  if (error instanceof ApiError) {
+    return i18n.language === 'ru'
+      ? error.message
+      : localizedApiErrorMessage(error.status, error.code);
+  }
+  if (error instanceof Error && i18n.language === 'ru') {
+    return error.message;
+  }
+  return i18n.t(fallbackKey);
+}
+
 interface JsonRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
@@ -48,14 +81,16 @@ interface JsonRequestOptions {
 
 async function parseApiError(response: Response): Promise<ApiError> {
   let code: string | null = null;
-  let message = `Ошибка запроса: ${response.status}`;
+  let serverMessage: string | null = null;
   try {
     const data = (await response.json()) as { error?: { code?: string; message?: string } };
     code = data.error?.code ?? null;
-    message = data.error?.message ?? message;
+    serverMessage = data.error?.message ?? null;
   } catch {
-    // тело ответа не JSON — остаётся сообщение по умолчанию
+    // Тело ответа не JSON — ниже используется сообщение по HTTP-статусу.
   }
+  const localizedMessage = localizedApiErrorMessage(response.status, code);
+  const message = i18n.language === 'ru' && serverMessage ? serverMessage : localizedMessage;
   return new ApiError(response.status, code, message);
 }
 

@@ -2,6 +2,125 @@
 import type { LocaleDictionary } from '../types';
 
 export const navigationKeys = {
+  sizeUnitMiB: { ru: 'МБ', en: 'MiB', 'zh-CN': 'MiB' },
+  sizeUnitGiB: { ru: 'ГБ', en: 'GiB', 'zh-CN': 'GiB' },
+  apiRequestFailed: {
+    ru: 'Не удалось выполнить действие. Повторите попытку.',
+    en: 'Could not complete the action. Please try again.',
+    'zh-CN': '无法完成操作，请重试。',
+  },
+  apiStatus_401: { ru: 'Нужна авторизация.', en: 'Please sign in again.', 'zh-CN': '请重新登录。' },
+  apiStatus_403: { ru: 'Доступ запрещён.', en: 'Access denied.', 'zh-CN': '无权访问。' },
+  apiStatus_404: {
+    ru: 'Данные не найдены.',
+    en: 'The requested item was not found.',
+    'zh-CN': '未找到请求的内容。',
+  },
+  apiStatus_409: {
+    ru: 'Данные изменились. Обновите страницу и повторите действие.',
+    en: 'The data changed. Refresh the page and try again.',
+    'zh-CN': '数据已更改，请刷新页面后重试。',
+  },
+  apiStatus_413: {
+    ru: 'Файл слишком большой.',
+    en: 'The file is too large.',
+    'zh-CN': '文件过大。',
+  },
+  apiStatus_429: {
+    ru: 'Слишком много запросов. Повторите позже.',
+    en: 'Too many requests. Please try again later.',
+    'zh-CN': '请求过于频繁，请稍后重试。',
+  },
+  apiStatus_500: {
+    ru: 'Ошибка сервера. Повторите позже.',
+    en: 'Server error. Please try again later.',
+    'zh-CN': '服务器错误，请稍后重试。',
+  },
+  apiStatus_502: {
+    ru: 'Сервис временно недоступен. Повторите позже.',
+    en: 'The service is temporarily unavailable. Please try again later.',
+    'zh-CN': '服务暂时不可用，请稍后重试。',
+  },
+  apiStatus_503: {
+    ru: 'Сервис перегружен. Повторите позже.',
+    en: 'The service is busy. Please try again later.',
+    'zh-CN': '服务繁忙，请稍后重试。',
+  },
+  apiError_STALE_APPROVAL: {
+    ru: 'Карточка изменилась. Проверьте её и одобрите новую версию.',
+    en: 'The card changed. Review and approve the new version.',
+    'zh-CN': '商品卡已更改，请检查并批准新版本。',
+  },
+  apiError_CLARIFICATION_STALE: {
+    ru: 'Товары изменились. Обновите страницу и повторите действие.',
+    en: 'The products changed. Refresh the page and try again.',
+    'zh-CN': '商品已更改，请刷新页面后重试。',
+  },
+  apiError_CARD_NOT_FOUND: {
+    ru: 'Карточка не найдена.',
+    en: 'Card not found.',
+    'zh-CN': '未找到商品卡。',
+  },
+  apiError_JOB_NOT_FOUND: {
+    ru: 'Загрузка не найдена.',
+    en: 'Upload not found.',
+    'zh-CN': '未找到上传任务。',
+  },
+  apiError_FILE_TOO_LARGE: {
+    ru: 'Файл превышает допустимый размер.',
+    en: 'The file exceeds the size limit.',
+    'zh-CN': '文件超过大小限制。',
+  },
+  apiError_TASK_SIZE_EXCEEDED: {
+    ru: 'Общий размер файлов превышает лимит.',
+    en: 'The total file size exceeds the limit.',
+    'zh-CN': '文件总大小超过限制。',
+  },
+  apiError_TOO_MANY_FILES: {
+    ru: 'Слишком много файлов.',
+    en: 'Too many files were selected.',
+    'zh-CN': '选择的文件过多。',
+  },
+  apiError_UNSUPPORTED_FORMAT: {
+    ru: 'Формат файла не поддерживается.',
+    en: 'This file format is not supported.',
+    'zh-CN': '不支持此文件格式。',
+  },
+  apiError_INVALID_FILE: {
+    ru: 'Файл повреждён или имеет неверный формат.',
+    en: 'The file is damaged or has an invalid format.',
+    'zh-CN': '文件已损坏或格式无效。',
+  },
+  apiError_PDF_PAGE_LIMIT: {
+    ru: 'В PDF слишком много страниц.',
+    en: 'The PDF has too many pages.',
+    'zh-CN': 'PDF 页数过多。',
+  },
+  apiError_PDF_ENCRYPTED: {
+    ru: 'PDF защищён паролем.',
+    en: 'The PDF is password protected.',
+    'zh-CN': 'PDF 受密码保护。',
+  },
+  apiError_CONNECTION_REQUIRED: {
+    ru: 'Подключите магазин перед публикацией.',
+    en: 'Connect the store before publishing.',
+    'zh-CN': '发布前请连接商店。',
+  },
+  apiError_READINESS_FAILED: {
+    ru: 'Карточка пока не готова к публикации.',
+    en: 'The card is not ready to publish yet.',
+    'zh-CN': '商品卡尚未准备好发布。',
+  },
+  apiError_RATE_LIMITED: {
+    ru: 'Слишком много запросов. Повторите позже.',
+    en: 'Too many requests. Please try again later.',
+    'zh-CN': '请求过于频繁，请稍后重试。',
+  },
+  apiError_SERVER_BUSY: {
+    ru: 'Сервис перегружен. Повторите позже.',
+    en: 'The service is busy. Please try again later.',
+    'zh-CN': '服务繁忙，请稍后重试。',
+  },
   // Базовые заголовки приложения и формы загрузки
   appTitle: {
     ru: 'MP AutoListing',
@@ -326,6 +445,7 @@ export const navigationKeys = {
     en: 'Recent uploads',
     'zh-CN': '最近上传',
   },
+  recentFromChat: { ru: 'Из чата', en: 'From chat', 'zh-CN': '来自聊天' },
   recentFilesCount: {
     ru: 'Файлов: {{count}}',
     en: '{{count}} file(s)',

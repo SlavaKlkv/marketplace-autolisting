@@ -51,7 +51,12 @@ interface ProductCardPreviewProps {
   fxRates?: Record<string, string> | null;
   fxBase?: string | null;
   fxLoading?: boolean;
-  fxNotice?: { tone: 'success' | 'error'; message: string; durationMs?: number } | null;
+  fxNotice?: {
+    tone: 'success' | 'error';
+    messageKey: string;
+    options?: Record<string, number>;
+    durationMs?: number;
+  } | null;
   onDismissFxNotice?: () => void;
   onRefreshFx?: (baseCurrency: string) => void;
 }

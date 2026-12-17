@@ -1,3 +1,4 @@
+import type { LocalizedNotice } from '../../i18n/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionIcon,
@@ -34,7 +35,7 @@ interface CardClarificationsPanelProps {
   busy: boolean;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
 }
 
@@ -164,7 +165,9 @@ export function CardClarificationsPanel({
             {item.target_field === 'product_merge' && (
               <Group gap="xs">
                 {(['left', 'right'] as const).map((side) => {
-                  const alt = side === 'left' ? 'Первый товар' : 'Второй товар';
+                  const alt = t(
+                    side === 'left' ? 'clarificationFirstProduct' : 'clarificationSecondProduct',
+                  );
                   const src = `${mediaPreviewSrc}?side=${side}`;
                   return (
                     <button
@@ -221,10 +224,10 @@ export function CardClarificationsPanel({
                           onClick={() => {
                             const successMessage =
                               option.action === 'merge'
-                                ? t('clarificationMerged')
+                                ? 'clarificationMerged'
                                 : option.action === 'keep_separate'
-                                  ? t('clarificationKeptSeparate')
-                                  : t('clarificationAnswerSent');
+                                  ? 'clarificationKeptSeparate'
+                                  : 'clarificationAnswerSent';
                             void onCardAction(async () => {
                               await answerClarification(item.question_id, {
                                 answer_text: value,
@@ -260,11 +263,12 @@ export function CardClarificationsPanel({
                             }));
                             dismissQuestion(item.question_id);
                             onClarificationAnswerClear(item.question_id);
-                          }, t('clarificationAnswerSent'));
+                          }, 'clarificationAnswerSent');
                         }}
                       >
-                        Привязать к выбранным (
-                        {(selectedMediaProducts[item.question_id] ?? []).length})
+                        {t('clarificationAttachSelected', {
+                          count: (selectedMediaProducts[item.question_id] ?? []).length,
+                        })}
                       </Button>
                     </Group>
                   )}
@@ -291,7 +295,7 @@ export function CardClarificationsPanel({
                       });
                       dismissQuestion(item.question_id);
                       onClarificationAnswerClear(item.question_id);
-                    }, t('clarificationAnswerSent'))
+                    }, 'clarificationAnswerSent')
                   }
                 >
                   {t('sendAnswer')}
@@ -366,7 +370,7 @@ export function CardClarificationsPanel({
               onCardAction(async () => {
                 await sendUserRequest(cardId, { text: requestText });
                 onRequestTextChange('');
-              }, t('requestSent')),
+              }, 'requestSent'),
             ).finally(() => setSendingRequest(false));
           }}
         >
