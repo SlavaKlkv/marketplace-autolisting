@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UiError } from '../api/http';
 
 import {
   completeUpload,
@@ -13,7 +14,7 @@ import { resolveSourceContentType } from '../utils/sourceFormats';
 import { maxFileSizeBytes, maxTaskSizeBytes, totalFilesSize } from '../utils/uploadLimits';
 
 export function useFileUpload(limits?: SystemLimits) {
-  const { t } = useTranslation();
+  const { i18n } = useTranslation();
   const [files, setFiles] = useState<File[]>([]);
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,29 +24,25 @@ export function useFileUpload(limits?: SystemLimits) {
     options?: { existingJobId?: string },
   ) => {
     if (files.length === 0) {
-      throw new Error(t('uploadSelectFiles'));
+      throw new UiError('uploadSelectFiles');
     }
     if (limits) {
       const maxFile = maxFileSizeBytes(limits);
       const overFile = files.find((file) => file.size > maxFile);
       if (overFile) {
-        throw new Error(
-          t('uploadTooLargeFileNotice', {
-            name: overFile.name,
-            size: `${(overFile.size / (1024 * 1024)).toFixed(1)} МБ`,
-            maxFileSize: limits.max_file_size_mib,
-          }),
-        );
+        throw new UiError('uploadTooLargeFileNotice', () => ({
+          name: overFile.name,
+          size: `${(overFile.size / (1024 * 1024)).toFixed(1)} ${i18n.t('sizeUnitMiB')}`,
+          maxFileSize: limits.max_file_size_mib,
+        }));
       }
       const total = totalFilesSize(files);
       const maxTask = maxTaskSizeBytes(limits);
       if (total > maxTask) {
-        throw new Error(
-          t('uploadTooLargeTotalNotice', {
-            total: `${(total / (1024 * 1024 * 1024)).toFixed(2)} ГБ`,
-            maxTaskSize: `${limits.max_task_size_gib} ГБ`,
-          }),
-        );
+        throw new UiError('uploadTooLargeTotalNotice', () => ({
+          total: `${(total / (1024 * 1024 * 1024)).toFixed(2)} ${i18n.t('sizeUnitGiB')}`,
+          maxTaskSize: `${limits.max_task_size_gib} ${i18n.t('sizeUnitGiB')}`,
+        }));
       }
     }
     setBusy(true);

@@ -2,8 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import '../i18n';
-import { AdminWorkspaceProvider, useAdminWorkspace } from './useAdminWorkspace';
+import i18n from '../i18n';
+import { adminNoticeMessage, AdminWorkspaceProvider, useAdminWorkspace } from './useAdminWorkspace';
 
 function adminWrapper({ children }: { children: ReactNode }) {
   return <AdminWorkspaceProvider>{children}</AdminWorkspaceProvider>;
@@ -62,8 +62,13 @@ describe('useAdminWorkspace', () => {
 
     expect(fetchAdminJobs).toHaveBeenCalledWith({ actor: 'ops' });
     expect(result.current.jobs).toHaveLength(1);
-    expect(result.current.jobsStatus?.message).toContain('1');
+    expect(adminNoticeMessage(result.current.jobsStatus!)).toContain('1');
     expect(result.current.jobsStatus?.tone).toBe('success');
+    await i18n.changeLanguage('en');
+    expect(adminNoticeMessage(result.current.jobsStatus!)).toBe('Uploads found: 1');
+    await i18n.changeLanguage('zh-CN');
+    expect(adminNoticeMessage(result.current.jobsStatus!)).toBe('找到上传：1');
+    await i18n.changeLanguage('ru');
   });
 
   it('открывает задачу и перезапускает failed scope', async () => {
@@ -98,7 +103,7 @@ describe('useAdminWorkspace', () => {
     expect(restartFailedScope).toHaveBeenCalledWith('job-1', { scope: 'failed' }, {});
     expect(fetchAdminJob).toHaveBeenCalledTimes(2);
     expect(result.current.selectedJobId).toBe('job-1');
-    expect(result.current.detailStatus?.message).toContain('1');
+    expect(adminNoticeMessage(result.current.detailStatus!)).toContain('1');
     expect(result.current.detailStatus?.tone).toBe('success');
 
     act(() => {
@@ -117,7 +122,8 @@ describe('useAdminWorkspace', () => {
     await act(async () => {
       await result.current.loadJobs();
     });
-    expect(result.current.jobsStatus).toEqual({ message: 'нет доступа', tone: 'error' });
+    expect(result.current.jobsStatus?.tone).toBe('error');
+    expect(adminNoticeMessage(result.current.jobsStatus!)).toBe('нет доступа');
   });
 
   it('loadingJobs остаётся false во время openJob', async () => {

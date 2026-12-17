@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { localizedErrorMessage } from '../api/http';
 
 import {
   checkCardReadiness,
@@ -23,6 +25,7 @@ export interface MarketplaceReadinessEntry {
 }
 
 export function useMarketplacePublishing(jobId: string | null, isActive = true) {
+  useTranslation();
   const [marketplaceStatus, setMarketplaceStatus] = useState<MarketplaceStatus | null>(null);
   const [publicationsByCard, setPublicationsByCard] = useState<
     Record<string, CardPublicationSummary>
@@ -35,7 +38,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
   const [publishingSingleId, setPublishingSingleId] = useState<string | null>(null);
   const [bulkPublishing, setBulkPublishing] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishErrorCause, setPublishError] = useState<unknown | null>(null);
 
   useEffect(() => {
     if (!isActive) {
@@ -104,7 +107,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         }));
         return report;
       } catch (error: unknown) {
-        setPublishError(error instanceof Error ? error.message : String(error));
+        setPublishError(error);
         return null;
       } finally {
         setCheckingReadiness(false);
@@ -145,7 +148,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         setPublicationsByCard((prev) => ({ ...prev, [cardId]: result }));
         return result;
       } catch (error: unknown) {
-        setPublishError(error instanceof Error ? error.message : String(error));
+        setPublishError(error);
         return null;
       } finally {
         setPublishingSingleId((current) => (current === cardId ? null : current));
@@ -173,7 +176,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         });
         return response;
       } catch (error: unknown) {
-        setPublishError(error instanceof Error ? error.message : String(error));
+        setPublishError(error);
         return null;
       } finally {
         setBulkPublishing(false);
@@ -191,7 +194,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
         setPublicationsByCard((prev) => ({ ...prev, [cardId]: result }));
         return result;
       } catch (error: unknown) {
-        setPublishError(error instanceof Error ? error.message : String(error));
+        setPublishError(error);
         return null;
       } finally {
         setRefreshingId((current) => (current === cardId ? null : current));
@@ -209,7 +212,7 @@ export function useMarketplacePublishing(jobId: string | null, isActive = true) 
     publishingSingleId,
     bulkPublishing,
     refreshingId,
-    publishError,
+    publishError: publishErrorCause ? localizedErrorMessage(publishErrorCause) : null,
     setBulkSummary,
     setPublishError,
     checkReadiness,

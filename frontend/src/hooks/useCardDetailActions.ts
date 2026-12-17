@@ -1,5 +1,5 @@
+import type { LocalizedNotice } from '../i18n/types';
 import { useEffect, useState } from 'react';
-import type { TFunction } from 'i18next';
 
 import {
   deleteCardMedia,
@@ -22,7 +22,8 @@ export type CardActiveAction = 'approve' | 'reject' | 'save' | null;
 
 export interface FxNotice {
   tone: 'success' | 'error';
-  message: string;
+  messageKey: string;
+  options?: Record<string, number>;
   durationMs: number;
 }
 
@@ -30,10 +31,9 @@ interface UseCardDetailActionsArgs {
   cardDetail: CardDetail;
   guard: VersionGuard;
   locale: CardLocaleCode;
-  t: TFunction;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
   onAfterReview?: (decision: 'APPROVED' | 'REJECTED') => void;
 }
@@ -64,7 +64,6 @@ export function useCardDetailActions({
   cardDetail,
   guard,
   locale,
-  t,
   onCardAction,
   onAfterReview,
 }: UseCardDetailActionsArgs): UseCardDetailActionsResult {
@@ -132,18 +131,16 @@ export function useCardDetailActions({
       setFxData(fresh);
       setFxNotice({
         tone: 'success',
-        message: snapshotResult
-          ? t('fxRefreshed', {
-              newVersions: snapshotResult.new_versions,
-              unchanged: snapshotResult.unchanged,
-            })
-          : t('fxRatesUpdated'),
+        messageKey: snapshotResult ? 'fxRefreshed' : 'fxRatesUpdated',
+        options: snapshotResult
+          ? { newVersions: snapshotResult.new_versions, unchanged: snapshotResult.unchanged }
+          : undefined,
         durationMs: snapshotResult ? STATUS_BANNER_LONG_MS : STATUS_BANNER_SHORT_MS,
       });
     } catch {
       setFxNotice({
         tone: 'error',
-        message: t('fxRefreshError'),
+        messageKey: 'fxRefreshError',
         durationMs: STATUS_BANNER_SHORT_MS,
       });
     } finally {
@@ -164,7 +161,7 @@ export function useCardDetailActions({
               locale,
             });
           },
-          decision === 'APPROVED' ? t('approveCardSuccess') : t('rejectCardSuccess'),
+          decision === 'APPROVED' ? 'approveCardSuccess' : 'rejectCardSuccess',
         );
         if (ok !== false) {
           onAfterReview?.(decision);
@@ -207,7 +204,7 @@ export function useCardDetailActions({
       } finally {
         setUploadProgress(null);
       }
-    }, t('mediaUploaded'));
+    }, 'mediaUploaded');
   };
 
   const handleSetPrimaryPhoto = (mediaId: string) => {
@@ -218,13 +215,13 @@ export function useCardDetailActions({
         expected_fingerprint: guard.fingerprint,
         media: { primary: mediaId, excluded },
       });
-    }, t('mediaPrimaryUpdated'));
+    }, 'mediaPrimaryUpdated');
   };
 
   const handleDeletePhoto = (mediaId: string) => {
     void onCardAction(async () => {
       await deleteCardMedia(cardDetail.card_id, mediaId);
-    }, t('mediaDeleted'));
+    }, 'mediaDeleted');
   };
 
   const handleRegenerateField = (field: RegeneratableCardField) => {

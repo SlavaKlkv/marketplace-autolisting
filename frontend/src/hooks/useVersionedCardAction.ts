@@ -1,25 +1,29 @@
+import type { LocalizedNotice } from '../i18n/types';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../api/client';
+import { localizedErrorMessage } from '../api/http';
 import type { StatusBannerTone } from '../components/StatusBanner';
 
 export function useVersionedCardAction(options: {
   refreshJob: () => Promise<void>;
   reloadCard: () => Promise<unknown>;
 }) {
-  const { t } = useTranslation();
-  const [status, setStatus] = useState<string | null>(null);
+  const { t, i18n } = useTranslation();
+  const [statusSource, setStatusSource] = useState<LocalizedNotice | { error: unknown } | null>(
+    null,
+  );
   const [statusTone, setStatusTone] = useState<StatusBannerTone>('success');
   const [busy, setBusy] = useState(false);
 
   const clearStatus = useCallback(() => {
-    setStatus(null);
+    setStatusSource(null);
     setStatusTone('success');
   }, []);
 
   const runCardAction = useCallback(
-    async (action: () => Promise<unknown>, successMessage?: string): Promise<boolean> => {
+    async (action: () => Promise<unknown>, successMessage?: LocalizedNotice): Promise<boolean> => {
       setBusy(true);
       clearStatus();
       try {
@@ -28,7 +32,7 @@ export function useVersionedCardAction(options: {
         await options.reloadCard();
         if (successMessage) {
           setStatusTone('success');
-          setStatus(successMessage);
+          setStatusSource(successMessage);
         }
         return true;
       } catch (error) {
@@ -39,9 +43,9 @@ export function useVersionedCardAction(options: {
           code === 'STALE_CLARIFICATION';
         setStatusTone('error');
         if (code === 'STALE_APPROVAL') {
-          setStatus(t('staleApproval'));
+          setStatusSource('staleApproval');
         } else {
-          setStatus(error instanceof Error ? error.message : t('uploadFailed'));
+          setStatusSource({ error });
         }
         if (shouldReload) {
           try {
@@ -56,8 +60,19 @@ export function useVersionedCardAction(options: {
         setBusy(false);
       }
     },
-    [clearStatus, options, t],
+    [clearStatus, options],
   );
+
+  const status =
+    typeof statusSource === 'string'
+      ? i18n.exists(statusSource)
+        ? t(statusSource)
+        : statusSource
+      : statusSource && 'error' in statusSource
+        ? localizedErrorMessage(statusSource.error, 'uploadFailed')
+        : statusSource
+          ? t(statusSource.key, statusSource.options)
+          : null;
 
   return { status, statusTone, setStatus: clearStatus, busy, setBusy, runCardAction };
 }

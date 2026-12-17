@@ -1,3 +1,4 @@
+import type { LocalizedNotice } from '../../i18n/types';
 import { Button, Collapse, Group } from '@mantine/core';
 
 import type { CardDetail, CardLocaleCode, VersionGuard } from '../../api/client';
@@ -16,7 +17,7 @@ interface CardVersionsPanelProps {
   onRegeneratingAllChange?: (regenerating: boolean) => void;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
 }
 

@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useState, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 
 import {
   ApiError,
@@ -19,11 +19,23 @@ import {
   type AdminPrice,
   type QualityReport,
 } from '../api/client';
+import { localizedApiErrorMessage } from '../api/http';
 import { useOptionalJobWorkspace } from './useJobWorkspace';
 
 export interface AdminStatusNotice {
-  message: string;
+  messageKey?: string;
+  count?: number;
+  error?: ApiError;
   tone: 'success' | 'error';
+}
+
+export function adminNoticeMessage(notice: AdminStatusNotice): string {
+  if (notice.error) {
+    return i18n.language === 'ru'
+      ? notice.error.message
+      : localizedApiErrorMessage(notice.error.status, notice.error.code);
+  }
+  return i18n.t(notice.messageKey ?? 'adminLoadFailed', { count: notice.count });
 }
 
 export interface AdminWorkspaceOptions {
@@ -36,7 +48,6 @@ export type AdminWorkspaceValue = ReturnType<typeof useAdminWorkspaceState>;
 const AdminWorkspaceContext = createContext<AdminWorkspaceValue | null>(null);
 
 function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
-  const { t } = useTranslation();
   const jobWorkspace = useOptionalJobWorkspace();
   const [actor, setActor] = useState('');
   const [jobs, setJobs] = useState<AdminJobRow[]>([]);
@@ -62,10 +73,10 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     try {
       const rows = await fetchAdminJobs(auth);
       setJobs(rows);
-      setJobsStatus({ message: t('adminJobsLoaded', { count: rows.length }), tone: 'success' });
+      setJobsStatus({ messageKey: 'adminJobsLoaded', count: rows.length, tone: 'success' });
     } catch (error) {
       setJobsStatus({
-        message: error instanceof ApiError ? error.message : t('adminLoadFailed'),
+        ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
         tone: 'error',
       });
     } finally {
@@ -98,7 +109,7 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
       setQualityReport(nextQuality);
     } catch (error) {
       setJobsStatus({
-        message: error instanceof ApiError ? error.message : t('adminLoadFailed'),
+        ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
         tone: 'error',
       });
     } finally {
@@ -126,13 +137,14 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     try {
       const result = await restartFailedScope(selectedJobId, { scope: 'failed' }, auth);
       setDetailStatus({
-        message: t('adminRestarted', { count: result.restarted.length }),
+        messageKey: 'adminRestarted',
+        count: result.restarted.length,
         tone: 'success',
       });
       await openJob(selectedJobId, true);
     } catch (error) {
       setDetailStatus({
-        message: error instanceof ApiError ? error.message : t('adminLoadFailed'),
+        ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
         tone: 'error',
       });
     } finally {

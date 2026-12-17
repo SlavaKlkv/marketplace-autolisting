@@ -85,7 +85,7 @@ export function BulkEditModal({
       const result = await previewBulkCards(buildPatches(), false);
       setPreview(result);
     } catch {
-      setError(t('bulkEditPreviewError'));
+      setError('bulkEditPreviewError');
     } finally {
       setPreviewLoading(false);
     }
@@ -116,7 +116,7 @@ export function BulkEditModal({
       onApplied(result.applied_card_ids.length);
       onClose();
     } catch {
-      setError(t('bulkEditApplyError'));
+      setError('bulkEditApplyError');
     } finally {
       setApplyLoading(false);
     }
@@ -192,7 +192,7 @@ export function BulkEditModal({
             />
           )}
 
-          {error ? <StatusBanner message={error} onDismiss={() => setError(null)} /> : null}
+          {error ? <StatusBanner message={t(error)} onDismiss={() => setError(null)} /> : null}
 
           {preview ? (
             <Stack gap="xs">

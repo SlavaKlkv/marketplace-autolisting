@@ -143,7 +143,7 @@ export function useProductCardEditor({
 
   const handleSave = () => {
     if (!isValidPriceAmount(draft.priceAmount)) {
-      setPriceError(t('priceInvalidError'));
+      setPriceError('priceInvalidError');
       return;
     }
     setPriceError(null);
@@ -151,7 +151,7 @@ export function useProductCardEditor({
     void (async () => {
       const saved = await onSaveEdit(patch);
       if (saved !== false) {
-        setSaveNotice(t('cardSaved'));
+        setSaveNotice('cardSaved');
       }
     })();
   };
@@ -165,7 +165,7 @@ export function useProductCardEditor({
       return;
     }
     if (!isValidPriceAmount(draft.priceAmount)) {
-      setPriceError(t('priceInvalidError'));
+      setPriceError('priceInvalidError');
       return;
     }
     setPriceError(null);
@@ -185,9 +185,9 @@ export function useProductCardEditor({
     setDraft,
     initialDraft,
     isDirty,
-    priceError,
+    priceError: priceError ? t(priceError) : null,
     setPriceError,
-    saveNotice,
+    saveNotice: saveNotice ? t(saveNotice) : null,
     setSaveNotice,
     isLocaleTranslating,
     isLocaleMissing,
