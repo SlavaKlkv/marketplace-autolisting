@@ -21,6 +21,7 @@ interface TelegramWebApp {
   ready?: () => void;
   expand?: () => void;
   requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
   isVersionAtLeast?: (version: string) => boolean;
   onEvent?: (eventType: string, eventHandler: () => void) => void;
 }
@@ -38,11 +39,12 @@ interface TelegramWindow extends Window {
 }
 
 let boundWebApp: TelegramWebApp | null = null;
+let exitingDesktopFullscreen = false;
 
 function applySafeAreaCssVars(webApp: TelegramWebApp): void {
   const root = document.documentElement;
   root.setAttribute('data-tg-webapp', 'true');
-  if (webApp.isFullscreen) {
+  if (webApp.isFullscreen && !exitingDesktopFullscreen) {
     root.setAttribute('data-tg-fullscreen', 'true');
   } else {
     root.removeAttribute('data-tg-fullscreen');
@@ -129,6 +131,8 @@ export function getTelegramContext(): TelegramWebAppContext {
     };
   }
 
+  const isNewWebApp = boundWebApp !== webApp;
+
   webApp.ready?.();
   webApp.expand?.();
 
@@ -148,14 +152,43 @@ export function getTelegramContext(): TelegramWebAppContext {
     }
   }
 
-  applySafeAreaCssVars(webApp);
-  if (boundWebApp !== webApp) {
+  // Новый объект WebApp (в т.ч. в тестах) — начинаем с чистого состояния выхода из fullscreen.
+  if (isNewWebApp) {
+    exitingDesktopFullscreen = false;
+  }
+
+  // Если в BotFather для бота включён Fullscreen, клиент (в т.ч. Desktop/Web) сам открывает
+  // Mini App во fullscreen и передаёт tgWebAppFullscreen=1 — тогда webApp.isFullscreen = true
+  // ещё до нашего кода. На десктопе явно выходим из fullscreen, чтобы окно было обычным.
+  if (
+    webApp.isFullscreen &&
+    isDesktopTelegramPlatform(webApp.platform) &&
+    typeof webApp.exitFullscreen === 'function' &&
+    (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
+  ) {
+    try {
+      exitingDesktopFullscreen = true;
+      webApp.exitFullscreen();
+    } catch {
+      exitingDesktopFullscreen = false;
+      // Игнорируем отказ на клиентах, где выход из полноэкранного режима не поддерживается.
+    }
+  }
+
+  if (isNewWebApp) {
     boundWebApp = webApp;
-    const syncInsets = () => applySafeAreaCssVars(webApp);
+    const syncInsets = () => {
+      if (!webApp.isFullscreen) {
+        exitingDesktopFullscreen = false;
+      }
+      applySafeAreaCssVars(webApp);
+    };
     webApp.onEvent?.('safeAreaChanged', syncInsets);
     webApp.onEvent?.('contentSafeAreaChanged', syncInsets);
     webApp.onEvent?.('fullscreenChanged', syncInsets);
   }
+
+  applySafeAreaCssVars(webApp);
 
   return {
     isTelegramEnvironment: true,

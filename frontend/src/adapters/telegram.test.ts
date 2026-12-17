@@ -167,6 +167,61 @@ describe('getTelegramContext', () => {
     expect(requestFullscreen).toHaveBeenCalledOnce();
   });
 
+  it.each(['tdesktop', 'macos', 'weba', 'webb', 'webk', 'webt'])(
+    'на десктопной платформе %s выходит из fullscreen, если клиент Telegram открыл Mini App во fullscreen',
+    (platform) => {
+      const exitFullscreen = vi.fn();
+      const requestFullscreen = vi.fn();
+      Object.defineProperty(window, 'Telegram', {
+        configurable: true,
+        value: {
+          WebApp: {
+            initData: 'query=6',
+            isFullscreen: true,
+            platform,
+            ready: vi.fn(),
+            expand: vi.fn(),
+            requestFullscreen,
+            exitFullscreen,
+            isVersionAtLeast: vi.fn(() => true),
+            onEvent: vi.fn(),
+          },
+        },
+      });
+
+      expect(getTelegramContext().isTelegramEnvironment).toBe(true);
+      expect(exitFullscreen).toHaveBeenCalledOnce();
+      expect(requestFullscreen).not.toHaveBeenCalled();
+      // До подтверждения выхода от клиента уже не ставим data-tg-fullscreen (layout — обычный).
+      expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBeNull();
+    },
+  );
+
+  it('на мобильной платформе в уже открытом fullscreen не выходит из него', () => {
+    const exitFullscreen = vi.fn();
+    const requestFullscreen = vi.fn();
+    Object.defineProperty(window, 'Telegram', {
+      configurable: true,
+      value: {
+        WebApp: {
+          initData: 'query=7',
+          isFullscreen: true,
+          platform: 'ios',
+          ready: vi.fn(),
+          expand: vi.fn(),
+          requestFullscreen,
+          exitFullscreen,
+          isVersionAtLeast: vi.fn(() => true),
+          onEvent: vi.fn(),
+        },
+      },
+    });
+
+    expect(getTelegramContext().isTelegramEnvironment).toBe(true);
+    expect(exitFullscreen).not.toHaveBeenCalled();
+    expect(requestFullscreen).not.toHaveBeenCalled();
+  });
+
   it('не падает, если requestFullscreen() недоступен или выбрасывает ошибку', () => {
     const ready = vi.fn();
     const expand = vi.fn();
