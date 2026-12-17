@@ -369,7 +369,6 @@
 
 /* Кнопка сводки: без loader-мерцания, плавная реакция на обновление */
 .mp-quality-refresh-btn {
-  min-width: 10.5rem;
   transition:
     opacity 200ms ease,
     color 200ms ease,
