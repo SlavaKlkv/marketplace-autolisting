@@ -55,7 +55,7 @@
 <text x="52" y="643" class="body muted" text-anchor="start">Обработка продолжится</text>
 <rect x="350" y="583" width="266" height="82" rx="14" fill="#f0f4f9" stroke="#3e78bd" stroke-width="2"/>
 <text x="366" y="616" class="button" text-anchor="start">Одобрить или отклонить</text>
-<text x="366" y="643" class="body muted" text-anchor="start">Открыть или опубликовать</text>
+<text x="366" y="643" class="body muted" text-anchor="start">Опубликовать в магазине</text>
 <rect x="664" y="583" width="266" height="82" rx="14" fill="#f3f5f7" stroke="#627083" stroke-width="2"/>
 <text x="680" y="616" class="button" text-anchor="start">Исправить карточку</text>
 <text x="680" y="643" class="body muted" text-anchor="start">Название, цена, описание</text>
