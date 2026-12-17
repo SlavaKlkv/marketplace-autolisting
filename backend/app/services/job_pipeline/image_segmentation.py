@@ -319,6 +319,7 @@ def match_region_to_products(
     products: list[Product],
     variants_by_product: dict[UUID, list[ProductVariant]] | None = None,
     preferred_product_ids: tuple[UUID, ...] | list[UUID] | None = None,
+    page_product_ids: tuple[UUID, ...] | list[UUID] | None = None,
 ) -> RegionMatchResult:
     """Сопоставляет вырезанный регион со всеми товарами и комплектациями задачи.
 
@@ -326,6 +327,10 @@ def match_region_to_products(
     (коллажа). Если у региона нет кодов/серии (у фото ракурсов их обычно нет), а в
     задаче несколько товаров, регион относится к товару своего документа, а не уходит
     в уточнение.
+
+    `page_product_ids` — товары, распознанные с той же страницы PDF, что и регион.
+    Для каталога без кодов у товаров это сужает выбор до товаров страницы вместо
+    всех товаров задачи (иначе уточнение получает десятки вариантов).
     """
     if not products:
         return RegionMatchResult((), {}, "no_products", False)
@@ -363,6 +368,9 @@ def match_region_to_products(
     if not matched and preferred_product_ids:
         preferred_set = set(preferred_product_ids)
         matched = [item for item in products if item.id in preferred_set]
+    if not matched and page_product_ids:
+        page_set = set(page_product_ids)
+        matched = [item for item in products if item.id in page_set]
 
     if not matched:
         return RegionMatchResult((), {}, "unmatched_region", True)
