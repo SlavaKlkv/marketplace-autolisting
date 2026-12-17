@@ -82,66 +82,6 @@
   min-height: var(--mp-shell-util-h);
 }
 
-/*
-  Только в Telegram Mini App (fullscreen): бренд с логотипом поднимается на верхнюю полосу
-  плавающих кнопок «Закрыть/⌄/⋯» и стоит по центру свободного промежутка между ними
-  (ширины кнопок SDK не отдаёт — берём типовые значения мобильного Telegram). В обычном
-  браузере и в Telegram без fullscreen бренд остаётся в первой строке шапки.
-*/
-:root[data-tg-fullscreen='true'][data-tg-webapp='true'] {
-  --mp-tg-btn-left: 10px;
-  --mp-tg-btn-right: 10px;
-  --mp-tg-btn-w-left: 132px;
-  --mp-tg-btn-w-right: 48px;
-}
-
-:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-header > .mp-shell-brand {
-  grid-column: 1 / -1;
-  width: 100%;
-  justify-content: center;
-  padding-left: calc(var(--mp-tg-btn-left) + var(--mp-tg-btn-w-left));
-  padding-right: calc(var(--mp-tg-btn-right) + var(--mp-tg-btn-w-right));
-  box-sizing: border-box;
-  position: relative;
-  z-index: 1;
-  gap: 8px;
-  /* В полосе кнопок бренд целиком по центру этой полосы по вертикали: сдвигаем на
-     (высота полосы − высота бренда) / 2 вверх. Высота полосы = inset + 12px (padding-top шапки). */
-  transform: translateY(
-    calc(
-      -1 * (var(--mp-tg-top-inset, 0px) + 12px) + (var(--mp-tg-top-inset, 0px) + 12px - 100%) / 2
-    )
-  );
-}
-
-/* В полосе кнопок — только логотип и название (подпись не помещается по высоте). */
-:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand svg,
-:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand img {
-  height: 22px;
-}
-
-:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand-text .mantine-Title-root {
-  font-size: 0.85rem;
-  white-space: nowrap;
-  line-height: 1;
-}
-
-/* Подпись не помещается по высоте полосы кнопок — в ней только логотип и название. */
-:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand-text .mantine-Text-root {
-  display: none;
-}
-
-/* Десктоп: кнопки разнесены по краям окна — бренд поднимается в полосу кнопок в своей
-   ячейке (слева), без полей-распорок. */
-@media (min-width: 760px) {
-  :root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-header > .mp-shell-brand {
-    grid-column: auto;
-    width: auto;
-    justify-content: flex-start;
-    padding: 0;
-  }
-}
-
 .mp-shell-utils {
   grid-area: utils;
   display: flex;
@@ -284,13 +224,9 @@
     white-space: nowrap;
   }
 
-  /* Подпись бренда — в одну строку и с многоточием, если колонка до локалей уже неё:
-     на 390px «MP AutoListing» и «Карточки для маркетплейсов» целиком рядом с RU/EN/中文
-     не помещаются, а перенос на два ряда ломает высоту строки 1. */
   .mp-shell-brand-text .mantine-Text-root {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 
