@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import socket
 import struct
+import time
 
 from app.config import Settings
 from app.schemas.enums import ScanStatus
@@ -40,7 +41,7 @@ _DEFAULT_LIMIT_MESSAGE = "превышен лимит размера или сл
 SCAN_REJECTION_MESSAGES: dict[ScanStatus, str] = {
     ScanStatus.INFECTED: "Файл отклонён: антивирус обнаружил угрозу.",
     ScanStatus.SCAN_LIMIT_EXCEEDED: f"Файл отклонён: {_DEFAULT_LIMIT_MESSAGE}",
-    ScanStatus.SCAN_ERROR: "Не удалось завершить антивирусную проверку. Попробуйте отправить файл ещё раз.",
+    ScanStatus.SCAN_ERROR: "Антивирус временно недоступен: проверка не завершена. Повторите загрузку через минуту.",
 }
 
 _DEFAULT_REJECTION_MESSAGE = "Файл не допущен в pipeline после антивирусной проверки."
@@ -60,6 +61,12 @@ def rejection_message_for_scan(status: ScanStatus, limit_reason: str | None = No
     if status == ScanStatus.SCAN_LIMIT_EXCEEDED:
         return limit_exceeded_message(limit_reason)
     return SCAN_REJECTION_MESSAGES.get(status, _DEFAULT_REJECTION_MESSAGE)
+
+
+# Повторы при обрыве связи с clamd (перезапуск контейнера, короткий таймаут сокета):
+# один и тот же валидный файл не должен отклоняться только потому, что clamd был недоступен.
+_DEFAULT_SCAN_RETRY_ATTEMPTS = 2
+_DEFAULT_SCAN_RETRY_DELAY_SECONDS = 2.0
 
 
 def _parse_limit_reason(upper_text: str) -> str | None:
@@ -83,15 +90,27 @@ def _parse_limit_reason(upper_text: str) -> str | None:
 class ClamAVScanner:
     """Сканирование потока через clamd INSTREAM."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        retry_attempts: int = _DEFAULT_SCAN_RETRY_ATTEMPTS,
+        retry_delay_seconds: float = _DEFAULT_SCAN_RETRY_DELAY_SECONDS,
+    ) -> None:
         self._settings = settings
+        self._retry_attempts = max(0, int(retry_attempts))
+        self._retry_delay_seconds = max(0.0, float(retry_delay_seconds))
 
     def scan_bytes(self, payload: bytes) -> ScanStatus:
         """Возвращает статус сканирования; при ошибках — fail-closed."""
         return self.scan_bytes_detailed(payload).status
 
     def scan_bytes_detailed(self, payload: bytes) -> ScanResult:
-        """Сканирует поток и возвращает статус вместе с причиной превышения лимита."""
+        """Сканирует поток и возвращает статус вместе с причиной превышения лимита.
+
+        При обрыве связи с clamd (перезапуск/недоступность) скан повторяется
+        до `retry_attempts` раз: fail-closed `SCAN_ERROR` — только после всех попыток.
+        """
         if not self._settings.clamav_enabled:
             return ScanResult(ScanStatus.CLEAN)
 
@@ -99,6 +118,16 @@ class ClamAVScanner:
         if len(payload) > max_stream:
             return ScanResult(ScanStatus.SCAN_LIMIT_EXCEEDED, "MaxFileSize")
 
+        result = ScanResult(ScanStatus.SCAN_ERROR)
+        for attempt in range(self._retry_attempts + 1):
+            result, transport_failed = self._scan_once(payload)
+            if not transport_failed or attempt >= self._retry_attempts:
+                break
+            time.sleep(self._retry_delay_seconds * (attempt + 1))
+        return result
+
+    def _scan_once(self, payload: bytes) -> tuple[ScanResult, bool]:
+        """Одна попытка INSTREAM; возвращает результат и признак обрыва связи."""
         try:
             with socket.create_connection(
                 (self._settings.clamav_host, self._settings.clamav_port),
@@ -120,9 +149,11 @@ class ClamAVScanner:
                     if b"\0" in response or response.endswith(b"\n"):
                         break
         except OSError:
-            return ScanResult(ScanStatus.SCAN_ERROR)
+            return ScanResult(ScanStatus.SCAN_ERROR), True
 
-        return self._parse_response_detailed(response)
+        result = self._parse_response_detailed(response)
+        # Пустой ответ/нечитаемый ответ clamd — тоже транспортный сбой (clamd умирает/перезапущен).
+        return result, result.status == ScanStatus.SCAN_ERROR
 
     @classmethod
     def _parse_response(cls, response: bytes) -> ScanStatus:

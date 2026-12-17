@@ -152,6 +152,71 @@ def test_clamav_parses_ok_and_found(monkeypatch: pytest.MonkeyPatch) -> None:
     assert scanner.scan_bytes(b"abc") == ScanStatus.SCAN_LIMIT_EXCEEDED
 
 
+def test_clamav_retries_on_transport_error_and_recovers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Обрыв связи с clamd (перезапуск) не даёт SCAN_ERROR, если следующая попытка успешна."""
+
+    class _Sock:
+        def __init__(self, response: bytes) -> None:
+            self._response = response
+
+        def __enter__(self) -> _Sock:
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def sendall(self, _data: bytes) -> None:
+            return None
+
+        def recv(self, _n: int) -> bytes:
+            out = self._response
+            self._response = b""
+            return out
+
+    attempts = {"n": 0}
+
+    def _connect(*_a: object, **_k: object) -> object:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise ConnectionRefusedError("clamd restarting")
+        return _Sock(b"stream: OK\0")
+
+    monkeypatch.setattr("socket.create_connection", _connect)
+    monkeypatch.setattr("app.services.clamav.time.sleep", lambda _s: None)
+    scanner = ClamAVScanner(Settings(clamav_enabled=True, max_file_size_mib=10))
+    assert scanner.scan_bytes(b"abc") == ScanStatus.CLEAN
+    assert attempts["n"] == 2
+
+
+def test_clamav_retries_on_empty_response_and_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Пустой ответ clamd повторяется; после исчерпания попыток — fail-closed SCAN_ERROR."""
+
+    class _EmptySock:
+        def __enter__(self) -> _EmptySock:
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+        def sendall(self, _data: bytes) -> None:
+            return None
+
+        def recv(self, _n: int) -> bytes:
+            return b""
+
+    attempts = {"n": 0}
+
+    def _connect(*_a: object, **_k: object) -> object:
+        attempts["n"] += 1
+        return _EmptySock()
+
+    monkeypatch.setattr("socket.create_connection", _connect)
+    monkeypatch.setattr("app.services.clamav.time.sleep", lambda _s: None)
+    scanner = ClamAVScanner(Settings(clamav_enabled=True, max_file_size_mib=10))
+    assert scanner.scan_bytes(b"abc") == ScanStatus.SCAN_ERROR
+    assert attempts["n"] == 3
+
+
 def test_mime_sniff_text_and_webp() -> None:
     """TXT/CSV и WEBP распознаются по правилам MVP."""
     assert sniff_format(b"hello", "text/plain")[0] == "TXT"
