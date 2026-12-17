@@ -1,4 +1,5 @@
-import { Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Loader, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { CardDetail } from '../../../api/client';
@@ -42,6 +43,7 @@ export function ProductCardSpecsFields({
   extraAttributeKeys,
 }: ProductCardSpecsFieldsProps) {
   const { t } = useTranslation();
+  const [expandedAttributeKey, setExpandedAttributeKey] = useState<string | null>(null);
 
   return (
     <Stack gap="xs">
@@ -110,7 +112,7 @@ export function ProductCardSpecsFields({
           const attrDisabled =
             busy || attrTranslating || (isTranslatableAttr && isFullCardTranslating);
           return (
-            <TextInput
+            <Textarea
               key={key}
               label={renderFieldLabel(
                 formatAttributeLabel(key, t),
@@ -124,8 +126,13 @@ export function ProductCardSpecsFields({
                 attrTranslating ? t('cardLocaleTranslating') : t('fieldPlaceholderEmpty')
               }
               value={attrTranslating ? '' : draft.extraAttributes[key]}
+              autosize={expandedAttributeKey === key}
+              minRows={1}
+              rows={1}
               leftSection={attrTranslating ? <Loader size={14} aria-hidden="true" /> : undefined}
               disabled={attrDisabled}
+              onFocus={() => setExpandedAttributeKey(key)}
+              onBlur={() => setExpandedAttributeKey(null)}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setDraft((current) => ({
