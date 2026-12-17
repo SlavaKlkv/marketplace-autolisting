@@ -201,7 +201,18 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
         fetchCards(normalized),
       ]);
       publishProgress(nextProgress);
-      setCards(nextCards);
+      // Прогресс мог прийти раньше, чем воркер закоммитил карточки: если карточки есть
+      // в прогрессе, а список пуст — дозапрашиваем их, не оставляя экран без списка.
+      const expectedCards = nextProgress.cards_total ?? 0;
+      if (nextCards.length === 0 && expectedCards > 0) {
+        try {
+          setCards(await fetchCards(normalized));
+        } catch {
+          setCards([]);
+        }
+      } else {
+        setCards(nextCards);
+      }
       setActiveCardId((current) => (jobId && jobId !== normalized ? null : current));
     },
     [jobId, publishProgress],
@@ -216,7 +227,9 @@ function useJobWorkspaceState(isActive = true): JobWorkspaceValue {
         .then(async (nextProgress) => {
           publishProgress(nextProgress);
           const expectedCards = nextProgress.cards_total ?? 0;
-          if (expectedCards > cardsCountRef.current || nextProgress.is_terminal) {
+          // Терминальная задача с пустым списком, но карточками в прогрессе — тоже дозапрашиваем.
+          const missingCards = expectedCards > 0 && cardsCountRef.current === 0;
+          if (expectedCards > cardsCountRef.current || nextProgress.is_terminal || missingCards) {
             try {
               const nextCards = await fetchCards(jobId);
               setCards(nextCards);

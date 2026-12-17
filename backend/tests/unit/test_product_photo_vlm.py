@@ -52,6 +52,43 @@ def test_parse_vlm_promotes_visual_summary_when_products_empty() -> None:
     assert products[0]["title"] == "Black over-ear headphones"
 
 
+def test_extraction_prompt_extracts_text_only_product_pages() -> None:
+    prompt = _build_extraction_prompt("de-DE.png", None)
+    assert "even when it is described only by text" in prompt
+    assert "does NOT require a photo" in prompt
+    # Страховка от регрессии: прежняя жёсткая формулировка запрещала товары без фото.
+    assert "Never turn text-only lines" not in prompt
+
+
+def test_parse_vlm_product_without_title_builds_title_from_fields() -> None:
+    payload = json.dumps(
+        {
+            "products": [
+                {
+                    "title": "",
+                    "model_code": "TEST-LANG-06",
+                    "price": "125.00",
+                    "currency": "USD",
+                    "dimensions": "600 x 400 x 500 mm",
+                    "color": "weiß",
+                }
+            ],
+            "image_regions": [],
+        }
+    )
+    products, regions = parse_vlm_page_json(payload, model="test-model")
+    assert regions == []
+    assert len(products) == 1
+    assert products[0]["title"] == "TEST-LANG-06 weiß 600 x 400 x 500 mm"
+    assert products[0]["price"] == "125"
+
+
+def test_parse_vlm_drops_product_without_title_and_fields() -> None:
+    payload = json.dumps({"products": [{"title": "", "description": ""}], "image_regions": []})
+    products, _ = parse_vlm_page_json(payload, model="test-model")
+    assert products == []
+
+
 def test_synthetic_skips_telegram_photo_jpg() -> None:
     blocks = [
         {

@@ -88,6 +88,16 @@ export const statusKeys = {
     en: 'Processing finished, but no products were found to create cards. Check the file format or upload another catalog.',
     'zh-CN': '处理已完成，但未找到可用于创建商品卡的商品。请检查文件格式或上传其他目录。',
   },
+  cardsLoadFailed: {
+    ru: 'Не удалось загрузить список товаров. Попробуйте обновить — карточки уже созданы и должны появиться.',
+    en: 'Could not load the product list. Try refreshing — the cards were created and should appear.',
+    'zh-CN': '无法加载商品列表。请尝试刷新 — 商品卡已创建，应该会显示出来。',
+  },
+  cardsReload: {
+    ru: 'Обновить список',
+    en: 'Refresh list',
+    'zh-CN': '刷新列表',
+  },
   reviewWaitingCards: {
     ru: 'Разбираем страницы каталога и ищем товары — это займёт немного времени.',
     en: 'Reading catalog pages and extracting products — this may take a moment.',

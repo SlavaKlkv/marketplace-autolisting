@@ -526,6 +526,36 @@ describe('JobReviewSection', () => {
     expect(screen.queryByText(/Разбираем страницы каталога/)).not.toBeInTheDocument();
   });
 
+  it('при терминальной задаче с карточками в прогрессе, но пустым списком предлагает обновить', () => {
+    const onJobUpdated = vi.fn();
+    renderWithProviders(
+      <JobReviewSection
+        progress={{
+          ...progress,
+          workflow_status: 'READY_FOR_REVIEW',
+          stages_succeeded: 4,
+          percent: 100,
+          cards_total: 40,
+          is_terminal: true,
+        }}
+        cards={[]}
+        selectedIds={[]}
+        onToggleSelection={vi.fn()}
+        onToggleAllSelection={vi.fn()}
+        activeCardId={null}
+        onOpenCard={vi.fn()}
+        busy={false}
+        onBulkReview={vi.fn()}
+        onJobUpdated={onJobUpdated}
+      />,
+    );
+
+    expect(screen.getByText(/Не удалось загрузить список товаров/)).toBeInTheDocument();
+    expect(screen.queryByText(/товары для создания карточек не найдены/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить список' }));
+    expect(onJobUpdated).toHaveBeenCalledTimes(1);
+  });
+
   it('показывает статус WooCommerce, запускает массовую публикацию и выводит итоговую сводку', () => {
     const onBulkPublish = vi.fn();
     const onDismissPublishSummary = vi.fn();

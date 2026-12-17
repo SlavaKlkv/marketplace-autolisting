@@ -87,8 +87,9 @@ _EXTRACTION_PROMPT = (
     '"image_regions": [{"box_2d": [0, 0, 1000, 1000], "product_codes": [], '
     '"variant_hint": "", "role": "main", "confidence": 0.9, "visual_summary": ""}]}. '
     "Rules: "
-    '1) Include only real products actually shown on the page (if none, return {"products": [], "image_regions": []}). '
-    "Never turn text-only lines, headers or price lists into products or into image_regions without a photo. "
+    "1) Extract every real product described on the page, even when it is described only by text "
+    "(a product label, spec table, price list or a single-product info panel) — a product does NOT require a photo. "
+    "Do not turn page headers, footers, titles, section headings or generic text lines into separate products. "
     '2) Leave any missing or unreadable field as empty string "" — NEVER invent prices, SKUs, or codes. '
     "3) Use concise descriptive titles in the source or English language. "
     "Product description must be buyer-facing product copy, not a scene/file caption: "
@@ -250,7 +251,12 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
         item[field] = text
 
     if "title" not in item:
-        return None
+        # Текстовая строка товара без названия (например, только артикул/цена/размеры):
+        # название собираем из кода и/или характеристик, иначе запись молча терялась.
+        fallback_title = _fallback_product_title(item)
+        if not fallback_title:
+            return None
+        item["title"] = fallback_title
 
     ambiguities = _clean_ambiguities(raw.get("ambiguities"))
     if ambiguities:
@@ -258,6 +264,19 @@ def _clean_vlm_product(raw: Any) -> dict[str, Any] | None:
 
     _normalize_price_currency(item)
     return item
+
+
+def _fallback_product_title(item: dict[str, Any]) -> str:
+    """Название товара для текстовой записи VLM без title: код товара и/или ключевые характеристики."""
+    code = str(item.get("model_code") or "").strip() or str(item.get("source_product_code") or "").strip()
+    parts = [code] if code else []
+    color = str(item.get("color") or "").strip()
+    if color:
+        parts.append(color)
+    dimensions = str(item.get("dimensions") or "").strip()
+    if dimensions:
+        parts.append(dimensions)
+    return " ".join(parts)[:240]
 
 
 def _normalize_price_currency(item: dict[str, Any]) -> None:
