@@ -172,8 +172,17 @@ function ShellContent() {
     const root = document.documentElement;
     const update = () => {
       const height = Math.round(header.getBoundingClientRect().height);
-      root.style.setProperty('--mp-shell-header-h', `${height}px`);
-      root.style.setProperty('--mp-tg-header-h', `${height}px`);
+      // В fullscreen Telegram sticky-шапка сдвинута вверх на полосу плавающих кнопок
+      // (padding-top + отрицательный top): для отступов важна только видимая под кнопками
+      // часть — высота без padding-top шапки (он равен полосе кнопок).
+      const isFullscreen = root.getAttribute('data-tg-fullscreen') === 'true';
+      const paddingTop = isFullscreen
+        ? Number.parseFloat(getComputedStyle(header).paddingTop) || 0
+        : 0;
+      const tgHeight = `${Math.round(height)}px`;
+      const visible = `${Math.max(0, Math.round(height - paddingTop))}px`;
+      root.style.setProperty('--mp-shell-header-h', isFullscreen ? visible : tgHeight);
+      root.style.setProperty('--mp-tg-header-h', isFullscreen ? visible : tgHeight);
     };
     update();
     if (typeof ResizeObserver === 'undefined') {
@@ -207,7 +216,6 @@ function ShellContent() {
 
   return (
     <Container className="mp-shell-container" size="lg" pb="md">
-      <div className="mp-tg-top-guard" aria-hidden="true" />
       <Stack gap="md">
         <header className="mp-shell-header" ref={headerRef}>
           <a
