@@ -314,6 +314,45 @@ def _match_variant_for_product(
     return None if tie or best_hits == 0 else best_id
 
 
+_SUMMARY_STOPWORDS = frozenset(
+    {"catalog", "thumbnail", "photo", "image", "the", "of", "on", "with", "and", "a", "an", "in", "for"}
+)
+_SUMMARY_MIN_MATCH_SCORE = 0.6
+_SUMMARY_MIN_TOKENS = 2
+
+
+def _summary_tokens(value: str | None) -> set[str]:
+    """Значимые слова для сопоставления visual_summary региона с товаром."""
+    if not value:
+        return set()
+    words = re.findall(r"[a-zа-яё0-9]+", value.lower())
+    return {word for word in words if len(word) >= 2 and word not in _SUMMARY_STOPWORDS}
+
+
+def product_summary_tokens(product: Product) -> set[str]:
+    """Токены товара для сопоставления с visual_summary региона (title и description)."""
+    attributes = product.attributes if isinstance(product.attributes, dict) else {}
+    parts = [
+        product.title_raw or "",
+        product.title_normalized or "",
+        str(attributes.get("description") or ""),
+    ]
+    tokens: set[str] = set()
+    for part in parts:
+        tokens |= _summary_tokens(part)
+    return tokens
+
+
+def _summary_match_score(summary_tokens: set[str], product_tokens: set[str]) -> float:
+    """Доля слов summary, найденных в товаре (0..1); нужно минимум _SUMMARY_MIN_TOKENS общих."""
+    if not summary_tokens or not product_tokens:
+        return 0.0
+    overlap = summary_tokens & product_tokens
+    if len(overlap) < _SUMMARY_MIN_TOKENS:
+        return 0.0
+    return len(overlap) / len(summary_tokens)
+
+
 def match_region_to_products(
     region: dict[str, Any],
     products: list[Product],
@@ -362,13 +401,30 @@ def match_region_to_products(
         elif any(code in p_series for code in norm_codes):
             series_matches.append(product)
 
+    summary = str(region.get("visual_summary") or "").strip()
+    summary_tokens = _summary_tokens(summary)
     matched = exact_matches or series_matches
+    if not matched and summary_tokens:
+        # VLM даёт один visual_summary на регион и тот же текст в title/description товара:
+        # сопоставляем регион с конкретным товаром страницы, а не отдаём его всем сразу.
+        best_product: Product | None = None
+        best_score = 0.0
+        tie = False
+        for product in products:
+            score = _summary_match_score(summary_tokens, product_summary_tokens(product))
+            if score > best_score:
+                best_score, best_product, tie = score, product, False
+            elif score == best_score and score > 0:
+                tie = True
+        if best_product is not None and best_score >= _SUMMARY_MIN_MATCH_SCORE and not tie:
+            matched = [best_product]
     if not matched and len(products) == 1 and confidence >= _AUTO_ATTACH_CONFIDENCE:
         matched = [products[0]]
     if not matched and preferred_product_ids:
         preferred_set = set(preferred_product_ids)
         matched = [item for item in products if item.id in preferred_set]
-    if not matched and page_product_ids:
+    if not matched and page_product_ids and len(page_product_ids) == 1:
+        # Один товар на странице — регион однозначно его, без уточнения.
         page_set = set(page_product_ids)
         matched = [item for item in products if item.id in page_set]
 
