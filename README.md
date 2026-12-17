@@ -55,6 +55,12 @@ fail-closed; в pipeline допускаются только verified `VersionId
   <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или WooCommerce; админка с X-Admin-Token">
 </picture>
 
+## Демо
+
+Полный демо-скринкаст — [`docs/assets/demo.mp4`](docs/assets/demo.mp4) (≈2.5 мин, 1280×800): переключение тем и языка интерфейса, загрузка трёх файлов каталога, сводка и экспорт, локали карточки и превью фото, обновление курсов и рубли, регенерация названия и правка описания, одобрение/отклонение карточек, история версий с применением редактируемых полей, предпросмотр источника, перенос фото, публикация в локальный WooCommerce и разбор загрузки в дашборде (диагностика, пайплайн, «Открыть в мастере»).
+
+Ролик воспроизводится скриптом [`scripts/record_demo.py`](scripts/record_demo.py) по живому DEV-стенду; механика и пайплайн записи — в [`scripts/README.md`](scripts/README.md).
+
 ## Возможности
 
 | Возможность | Как устроена |
@@ -132,6 +138,7 @@ marketplace-autolisting/
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
 ├── environments/            # host/ + docker/{base,dev,test,prod}/ + vps/
 ├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
+├── scripts/                 # Запись демо-скринкаста (Playwright) — см. scripts/README.md
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── Makefile
 ├── LICENSE
