@@ -21,8 +21,8 @@ from app.providers.text_router import (
 from app.services.job_pipeline.cards import build_text_provider
 
 
-def test_provider_request_limit_is_shared_between_threads() -> None:
-    """Третий одновременный запрос ждёт освобождения одного из двух слотов Redis."""
+def _run_three_slots(redis_url: str) -> int:
+    """Запускает три параллельных вызова лимита и возвращает пиковую одновременность."""
     active = 0
     peak = 0
     entered = 0
@@ -31,7 +31,7 @@ def test_provider_request_limit_is_shared_between_threads() -> None:
 
     def request() -> None:
         nonlocal active, peak, entered
-        with _provider_request_slot(Settings().redis_url):
+        with _provider_request_slot(redis_url):
             with guard:
                 active += 1
                 entered += 1
@@ -45,7 +45,26 @@ def test_provider_request_limit_is_shared_between_threads() -> None:
 
     with ThreadPoolExecutor(max_workers=3) as executor:
         list(executor.map(lambda _: request(), range(3)))
-    assert peak == 2
+    return peak
+
+
+def test_provider_request_limit_is_shared_between_threads() -> None:
+    """Третий одновременный запрос ждёт освобождения одного из двух слотов лимита."""
+    assert _run_three_slots(Settings().redis_url) == 2
+
+
+def test_provider_request_limit_falls_back_to_memory_without_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Недоступный Redis не роняет вызов: лимит держится локальными слотами процесса."""
+    calls: list[str] = []
+
+    class _UnavailableRedis:
+        def lock(self, name: str, **_kwargs: Any) -> Any:
+            calls.append(name)
+            raise ConnectionError("redis unavailable")
+
+    monkeypatch.setattr("app.services.redis_client.get_redis_client", lambda *_args, **_kwargs: _UnavailableRedis())
+    assert _run_three_slots(Settings().redis_url) == 2
+    assert calls
 
 
 def test_gemini_chat_provider_formats_request_and_parses_json() -> None:
