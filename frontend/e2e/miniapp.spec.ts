@@ -382,18 +382,15 @@ test('в полноэкранном Telegram шапка не перекрыва�
   await expect(page.locator('.mp-step-chip').first()).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-tg-fullscreen', 'true');
 
-  // В Telegram Mini App бренд с лого — на верхней полосе плавающих кнопок Telegram
-  // (62 + 52 = 114px): шапка sticky к top: 0, её padding-top = полоса кнопок, бренд поднят
-  // в неё и отцентрирован в свободном промежутке между «Закрыть» и «⌄ ⋯».
+  // Бренд стоит слева под системными кнопками, подпись видна целиком без многоточия.
   const brandBox = await page.locator('.mp-shell-brand').boundingBox();
-  const brandCenterY = (brandBox?.y ?? 0) + (brandBox?.height ?? 0) / 2;
-  expect(brandCenterY).toBeGreaterThanOrEqual(40);
-  expect(brandCenterY).toBeLessThanOrEqual(74);
-  // Горизонтально: лого/текст не заезжают под кнопки (132px слева, 48px справа).
   const logoBox = await page.locator('.mp-shell-brand img').boundingBox();
-  const titleBox = await page.locator('.mp-shell-brand-text .mantine-Title-root').boundingBox();
-  expect(logoBox?.x ?? 0).toBeGreaterThanOrEqual(142);
-  expect((titleBox?.x ?? 0) + (titleBox?.width ?? 0)).toBeLessThanOrEqual(390 - 48);
+  expect(brandBox?.y ?? 0).toBeGreaterThanOrEqual(114);
+  expect(logoBox?.x ?? 0).toBeLessThan(80);
+  const subtitle = page.locator('.mp-shell-brand-text .mantine-Text-root');
+  await expect(subtitle).toBeVisible();
+  expect(await subtitle.evaluate((el) => getComputedStyle(el).textOverflow)).not.toBe('ellipsis');
+  expect(await subtitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-home.png') });
 
   // Список карточек: sticky-шапка компактная (без 100+px отступа под плавающие кнопки),
@@ -468,12 +465,10 @@ test('в полноэкранном Telegram на десктопе шапка к
     .evaluate((el) => getComputedStyle(el).display);
   expect(brandTextDisplay).not.toBe('none');
 
-  // Запас под плавающие кнопки Telegram (62 + 52 = 114px) — у sticky-шапки: бренд поднят в
-  // полосу кнопок и стоит по центру свободного промежутка между ними.
+  // Бренд в первой строке шапки под системными кнопками Telegram.
   const brandBox = await page.locator('.mp-shell-brand').boundingBox();
-  const brandCenterY = (brandBox?.y ?? 0) + (brandBox?.height ?? 0) / 2;
-  expect(brandCenterY).toBeGreaterThanOrEqual(40);
-  expect(brandCenterY).toBeLessThanOrEqual(74);
+  expect(brandBox?.y ?? 0).toBeGreaterThanOrEqual(114);
+  expect(brandBox?.x ?? 0).toBeLessThan(80);
   const headerTop = await page
     .locator('.mp-shell-header')
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
