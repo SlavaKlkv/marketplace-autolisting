@@ -70,6 +70,33 @@ describe('JobProgressHeader', () => {
     expect(screen.queryByRole('button', { name: 'Пауза' })).not.toBeInTheDocument();
   });
 
+  it('не показывает отмену обработки в статусах APPROVED и PARTIALLY_APPROVED', () => {
+    for (const status of ['APPROVED', 'PARTIALLY_APPROVED']) {
+      const { unmount } = renderWithProviders(
+        <JobProgressHeader
+          progress={{
+            ...generatingProgress,
+            workflow_status: status,
+            percent: 100,
+            is_terminal: false,
+          }}
+          cardsCount={1}
+          isCancelled={false}
+          isWaitingCards={false}
+          busy={false}
+          onPauseProcessing={vi.fn()}
+          onStopProcessing={vi.fn()}
+          onCancelProcessing={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'Отменить обработку' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Остановить' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Пауза' })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('показывает спиннер только на кнопке выполняющегося действия обработки', () => {
     renderWithProviders(
       <JobProgressHeader
