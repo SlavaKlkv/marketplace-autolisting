@@ -15,7 +15,7 @@ class MediaMoveSteps:
         rec.scroll_to(select, align=0.5)
         rec.pause(0.25)
         rec.click(select, pause_after=0.5)
-        rec.scroll_amount(160, step=24, wait=16)
+        rec.scroll_amount(160)
         rec.pause(0.3)
         page.keyboard.press("Escape")
         rec.pause(0.4)

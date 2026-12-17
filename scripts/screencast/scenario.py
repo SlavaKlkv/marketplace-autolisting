@@ -49,10 +49,12 @@ class DemoRunner(
         self.card_locales()
         self.step("lightbox")
         self.photo_lightbox()
-        self.step("fx + ruble")
-        self.refresh_fx_and_ruble()
         self.step("regen title")
         self.regenerate_title()
+        # После перегенерации названия цена/валюта из фактов перекрывает ручную правку,
+        # поэтому смену валюты на рубли делаем последней — она остаётся в карточке.
+        self.step("fx + ruble")
+        self.refresh_fx_and_ruble()
         self.step("edit desc + save")
         self.edit_description_and_save()
         self.step("scroll bottom + approve")
@@ -77,16 +79,9 @@ class DemoRunner(
         self.scroll_history_fields_and_restore()
         self.step("source preview")
         self.open_source_preview()
-
-        # Не выходим из карточек в список: дальше листаем стрелкой.
-        self.step("next to desk + media move")
-        self.next_card_until("стол")
-        self.scroll_to_top()
+        self.step("media move")
         self.open_media_move_and_scroll()
 
-        # Возврат к ноутбуку и одобрение
-        self.step("next to laptop")
-        self.next_card_until("ноутбук")
         self.step("laptop approve + publish")
         self.scroll_to_bottom()
         self.approve_card()

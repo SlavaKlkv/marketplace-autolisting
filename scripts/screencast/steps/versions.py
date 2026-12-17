@@ -72,6 +72,6 @@ class VersionsSteps:
         dialog.wait_for(state="visible")
         rec.pause(0.4)
         viewport = dialog.locator(".mantine-ScrollArea-viewport").first
-        rec.scroll_container_to_bottom(viewport, step=80, wait=14)
+        rec.scroll_container_to_bottom(viewport)
         rec.pause(0.4)
         rec.click(dialog.locator(".mantine-Modal-close"), pause_after=0.5)

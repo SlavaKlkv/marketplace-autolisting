@@ -45,7 +45,13 @@ class CardEditorSteps:
         rec.click(lightbox.get_by_role("button", name="Закрыть просмотр"), pause_after=0.5)
 
     def refresh_fx_and_ruble(self) -> None:
-        """Обновляет курсы и меняет валюту цены на рубли."""
+        """Обновляет курсы и меняет валюту цены на рубли.
+
+        Нативный `<select>` валюты не кликаем: клик открывает системный попап, и после
+        `select_option` + `Escape` браузер откатывает значение к прежнему (USD). Поэтому
+        наводим курсор и выбираем значение программно — React получает `change`, цена
+        пересчитывается по курсу.
+        """
         page = self.page
         rec = self.rec
         refresh = page.get_by_role("button", name="Обновить курсы", exact=True)
@@ -53,10 +59,12 @@ class CardEditorSteps:
         rec.pause(0.25)
         rec.click(refresh, pause_after=1.4)
         currency = page.get_by_label("Валюта")
-        rec.click(currency, pause_after=0.25)
+        rec.hover(currency)
+        rec.pause(0.25)
         currency.select_option("RUB")
-        page.keyboard.press("Escape")
-        rec.pause(0.6)
+        rec.pause(0.7)
+        # Пока черновик не сохранён, кнопки регенерации полей дизейблятся — сохраняем.
+        rec.click(page.get_by_role("button", name="Сохранить изменения"), pause_after=1.2)
 
     def regenerate_title(self) -> None:
         """Нажимает «Перегенерировать название» и ждёт обновления."""
