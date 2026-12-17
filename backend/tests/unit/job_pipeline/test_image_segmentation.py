@@ -473,3 +473,247 @@ def test_pad_to_card_aspect_skips_non_uniform_or_already_3x4() -> None:
     buf = BytesIO()
     img.save(buf, format="JPEG")
     assert pad_to_card_aspect(buf.getvalue()) is None
+
+
+def test_match_region_to_products_uses_same_page_products_without_codes() -> None:
+    """PDF-каталог без кодов: регион относится к товарам своей страницы, а не ко всей задаче."""
+    job_id = uuid4()
+    page3_a = Product(id=uuid4(), processing_job_id=job_id, source_product_code="P0003", title_raw="Office desk walnut")
+    page3_b = Product(id=uuid4(), processing_job_id=job_id, source_product_code="P0003", title_raw="Office desk white")
+    page4 = Product(id=uuid4(), processing_job_id=job_id, source_product_code="P0004", title_raw="Office chair")
+    region = {"confidence": 0.9, "role": "main", "visual_summary": "Office desk white"}
+    # Регион с уникальным текстом привязывается к своему товару по visual_summary.
+    resolved = match_region_to_products(region, [page3_a, page3_b, page4], page_product_ids=[page3_a.id, page3_b.id])
+    assert resolved.needs_clarification is False
+    assert resolved.product_ids == (page3_b.id,)
+    # Непонятный текст при нескольких товарах страницы уходит в уточнение, а не ко всем сразу.
+    vague = {"confidence": 0.9, "role": "main", "visual_summary": "Some product photo"}
+    unresolved = match_region_to_products(vague, [page3_a, page3_b, page4], page_product_ids=[page3_a.id, page3_b.id])
+    assert unresolved.needs_clarification is True
+    assert unresolved.product_ids == ()
+
+
+def test_media_clarification_options_scoped_to_page_and_capped(session: Session) -> None:
+    """Фото PDF с кодом своей страницы привязывается к товарам страницы, а не уходит в уточнение по всей задаче."""
+    import pymupdf
+
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.pdf",
+        declared_mime_type="application/pdf",
+        detected_mime_type="application/pdf",
+        content_sha256="d" * 64,
+        storage_key="src/catalog.pdf",
+    )
+    page2_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code="P0002",
+            title_raw=("Spotlight lamp" if index == 0 else "Spiral CFL bulb"),
+        )
+        for index in range(2)
+    ]
+    page3_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code="P0003",
+            title_raw=f"Page3 item {index}",
+        )
+        for index in range(3)
+    ]
+    other_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code=f"X{index:03d}",
+            title_raw=f"Other item {index}",
+        )
+        for index in range(15)
+    ]
+    session.add_all([doc, *page2_products, *page3_products, *other_products])
+    session.flush()
+
+    pdf = pymupdf.open()
+    for _ in range(2):
+        page = pdf.new_page(width=300, height=400)
+        page.insert_image(pymupdf.Rect(0, 0, 300, 400), stream=_make_jpeg(300, 400))
+    content = pdf.tobytes()
+    pdf.close()
+
+    regions = {
+        "catalog.pdf:page=2": [
+            {
+                "box_2d": [100, 100, 800, 800],
+                "product_codes": [],
+                "role": "main",
+                "confidence": 0.95,
+                "visual_summary": "Spiral CFL bulb",
+            }
+        ]
+    }
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    count = attach_embedded_images(
+        session,
+        settings,
+        document=doc,
+        content=content,
+        new_product_ids=[item.id for item in page2_products],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    # Регион привязался к своему товару страницы (1 медиа), а не ко всем товарам страницы.
+    assert count == 1
+    assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
+    attached = session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars().all()
+    assert {row.product_id for row in attached} == {page2_products[1].id}
+
+
+def test_media_clarification_options_never_exceed_cap(session: Session) -> None:
+    """Когда контекста страницы нет, список вариантов ограничен верхним пределом."""
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.jpg",
+        declared_mime_type="image/jpeg",
+        detected_mime_type="image/jpeg",
+        content_sha256="e" * 64,
+        storage_key="src/catalog.jpg",
+    )
+    products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            source_product_code=None,
+            title_raw=f"Product {index}",
+        )
+        for index in range(20)
+    ]
+    session.add_all([doc, *products])
+    session.flush()
+
+    regions = {
+        "catalog.jpg": [{"box_2d": [100, 100, 800, 800], "product_codes": [], "role": "detail", "confidence": 0.4}]
+    }
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=_make_jpeg(600, 600),
+        new_product_ids=[item.id for item in products],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    assert count == 1
+    clar = session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).scalar_one()
+    product_options = [opt for opt in clar.answer_options if opt.get("product_id")]
+    assert len(product_options) <= 12
+    assert any(opt.get("action") == "skip" for opt in clar.answer_options)
+
+
+def test_media_clarification_options_scoped_by_vlm_source_page(session: Session) -> None:
+    """VLM-строки несут страницу PDF: регион без кодов привязывается к товарам своей страницы."""
+    import pymupdf
+
+    job = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS")
+    session.add(job)
+    session.flush()
+    doc = SourceDocument(
+        processing_job_id=job.id,
+        original_filename="catalog.pdf",
+        declared_mime_type="application/pdf",
+        detected_mime_type="application/pdf",
+        content_sha256="f" * 64,
+        storage_key="src/catalog.pdf",
+    )
+    page2_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            title_raw=("Spotlight lamp" if index == 0 else "Spiral CFL bulb" if index == 1 else "LED tube lamp"),
+            source_metadata_raw={"row_indexes": [index], "source_pages": [2]},
+        )
+        for index in range(3)
+    ]
+    page3_products = [
+        Product(
+            processing_job_id=job.id,
+            entity_role="PRODUCT",
+            title_raw=f"Page3 lamp {index}",
+            source_metadata_raw={"row_indexes": [10 + index], "source_pages": [3]},
+        )
+        for index in range(2)
+    ]
+    session.add_all([doc, *page2_products, *page3_products])
+    session.flush()
+
+    pdf = pymupdf.open()
+    for _ in range(3):
+        page = pdf.new_page(width=300, height=400)
+        page.insert_image(pymupdf.Rect(0, 0, 300, 400), stream=_make_jpeg(300, 400))
+    content = pdf.tobytes()
+    pdf.close()
+
+    regions = {
+        "catalog.pdf:page=2": [
+            {
+                "box_2d": [100, 100, 800, 800],
+                "product_codes": [],
+                "role": "main",
+                "confidence": 0.95,
+                "visual_summary": "LED tube lamp",
+            }
+        ]
+    }
+    count = attach_embedded_images(
+        session,
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        document=doc,
+        content=content,
+        new_product_ids=[item.id for item in page2_products],
+        storage=_MemoryStorage(),  # type: ignore[arg-type]
+        vlm_image_regions=regions,
+    )
+    # Регион без кодов привязан к конкретному товару своей страницы по visual_summary.
+    assert count == 1
+    assert session.execute(select(UserClarification).where(UserClarification.processing_job_id == job.id)).all() == []
+    attached = session.execute(select(ProductMedia).where(ProductMedia.processing_job_id == job.id)).scalars().all()
+    assert {row.product_id for row in attached} == {page2_products[2].id}
+
+
+def test_region_matches_specific_product_by_visual_summary_not_whole_page() -> None:
+    """visual_summary региона сопоставляется с конкретным товаром страницы, а не со всеми сразу."""
+    job_id = uuid4()
+    spotlight = Product(id=uuid4(), processing_job_id=job_id, title_raw="LED spotlight lamp on white background")
+    tube = Product(id=uuid4(), processing_job_id=job_id, title_raw="LED tube lamp on white background")
+    spiral = Product(id=uuid4(), processing_job_id=job_id, title_raw="Spiral CFL lamp on green background")
+    page_ids = [spotlight.id, tube.id, spiral.id]
+    region = {"confidence": 0.9, "visual_summary": "LED tube lamp on white background"}
+    result = match_region_to_products(region, [spotlight, tube, spiral], page_product_ids=page_ids)
+    assert result.needs_clarification is False
+    assert result.product_ids == (tube.id,)
+    # Дублирующийся title: неоднозначно → уточнение, а не привязка ко всей странице.
+    twin = Product(id=uuid4(), processing_job_id=job_id, title_raw="LED tube lamp on white background")
+    ambiguous = match_region_to_products(region, [spotlight, tube, twin], page_product_ids=page_ids)
+    assert ambiguous.needs_clarification is True
+    assert ambiguous.product_ids == ()
+
+
+def test_region_page_scope_only_autolinks_single_product_page() -> None:
+    """Без совпадения по тексту/кодам регион сам привязывается только когда товар страницы один."""
+    job_id = uuid4()
+    only = Product(id=uuid4(), processing_job_id=job_id, title_raw="Unique lamp")
+    region = {"confidence": 0.9, "visual_summary": "Something completely unrelated"}
+    single = match_region_to_products(region, [only], page_product_ids=[only.id])
+    assert single.needs_clarification is False
+    assert single.product_ids == (only.id,)
+    another = Product(id=uuid4(), processing_job_id=job_id, title_raw="Another lamp")
+    many = match_region_to_products(region, [only, another], page_product_ids=[only.id, another.id])
+    assert many.needs_clarification is True
+    assert many.product_ids == ()

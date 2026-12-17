@@ -369,12 +369,24 @@
 
 /* Кнопка сводки: без loader-мерцания, плавная реакция на обновление */
 .mp-quality-refresh-btn {
-  min-width: 10.5rem;
+  /* Не ограничиваем ширину: на широких экранах крупнее шрифт и отступы,
+     и «Обновить» / «Данные актуальны» обрезались по max-width. */
+  max-width: 100%;
+  height: auto;
+  min-height: 1.875rem;
+  white-space: normal;
   transition:
     opacity 200ms ease,
     color 200ms ease,
     background-color 200ms ease,
     border-color 200ms ease;
+}
+
+.mp-quality-refresh-btn .mantine-Button-label {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+  overflow: visible;
 }
 
 .mp-quality-refresh-btn[data-busy='true'] {

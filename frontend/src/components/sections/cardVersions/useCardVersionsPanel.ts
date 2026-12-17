@@ -1,3 +1,4 @@
+import type { LocalizedNotice } from '../../../i18n/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -28,7 +29,7 @@ export interface UseCardVersionsPanelOptions {
   onRegeneratingAllChange?: (regenerating: boolean) => void;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
 }
 
@@ -234,8 +235,8 @@ export function useCardVersionsPanel({
     setRestoringKey(key);
     const successMessage =
       fields && fields.length > 0
-        ? t('cardVersionsFieldRestored', { version: sourceVersion })
-        : t('cardVersionsRestored', { version: sourceVersion });
+        ? { key: 'cardVersionsFieldRestored', options: { version: sourceVersion } }
+        : { key: 'cardVersionsRestored', options: { version: sourceVersion } };
     void Promise.resolve(
       onCardAction(async () => {
         await restoreCardVersion(cardId, sourceVersion, {

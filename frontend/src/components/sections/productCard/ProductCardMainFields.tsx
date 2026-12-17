@@ -35,7 +35,12 @@ interface ProductCardMainFieldsProps {
   fxRates?: Record<string, string> | null;
   fxBase?: string | null;
   fxLoading: boolean;
-  fxNotice?: { tone: 'success' | 'error'; message: string; durationMs?: number } | null;
+  fxNotice?: {
+    tone: 'success' | 'error';
+    messageKey: string;
+    options?: Record<string, number>;
+    durationMs?: number;
+  } | null;
   onDismissFxNotice?: () => void;
   onRefreshFx?: (baseCurrency: string) => void;
   effectiveOrigin: (fieldKey: string, currentOrigin: string | undefined) => string | undefined;
@@ -218,7 +223,7 @@ export function ProductCardMainFields({
 
         {fxNotice ? (
           <StatusBanner
-            message={fxNotice.message}
+            message={t(fxNotice.messageKey, fxNotice.options)}
             tone={fxNotice.tone}
             durationMs={fxNotice.durationMs}
             onDismiss={() => onDismissFxNotice?.()}

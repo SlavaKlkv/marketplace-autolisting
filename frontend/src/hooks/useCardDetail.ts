@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ensureCardLocale, fetchCard, type CardDetail, type CardLocaleCode } from '../api/client';
+import { localizedErrorMessage } from '../api/http';
 
 const SUPPORTED_CARD_LOCALES: ReadonlySet<CardLocaleCode> = new Set(['ru', 'en', 'zh-CN']);
 
@@ -13,9 +14,9 @@ function resolveInitialLocale(language: string | undefined): CardLocaleCode {
 }
 
 export function useCardDetail(activeCardId: string | null) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorCause, setLoadError] = useState<unknown | null>(null);
   const [locale, setLocale] = useState<CardLocaleCode>(() => resolveInitialLocale(i18n.language));
   const [requestText, setRequestText] = useState('');
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({});
@@ -41,9 +42,9 @@ export function useCardDetail(activeCardId: string | null) {
         setClarificationAnswers({});
       })
       .catch((error: unknown) => {
-        setLoadError(error instanceof Error ? error.message : t('uploadFailed'));
+        setLoadError(error);
       });
-  }, [activeCardId, t]);
+  }, [activeCardId]);
 
   useEffect(() => {
     if (!cardDetail) {
@@ -129,6 +130,6 @@ export function useCardDetail(activeCardId: string | null) {
     setClarificationAnswer,
     clearClarificationAnswer,
     reloadCardDetail,
-    loadError,
+    loadError: loadErrorCause ? localizedErrorMessage(loadErrorCause, 'uploadFailed') : null,
   };
 }

@@ -2,6 +2,16 @@
 import type { LocaleDictionary } from '../types';
 
 export const adminKeys = {
+  adminJobErrorSummary: {
+    ru: 'Ошибка обработки загрузки. Откройте детали задачи.',
+    en: 'Upload processing failed. Open the job details.',
+    'zh-CN': '上传处理失败，请打开任务详情。',
+  },
+  adminUploadTimedOut: {
+    ru: 'Загрузка не завершена в отведённое время.',
+    en: 'The upload was not completed in time.',
+    'zh-CN': '上传未能在规定时间内完成。',
+  },
   adminLoadJobs: {
     ru: 'Показать загрузки',
     en: 'Show uploads',

@@ -15,11 +15,13 @@ interface TelegramWebApp {
     };
   };
   isFullscreen?: boolean;
+  platform?: string;
   safeAreaInset?: TelegramSafeAreaInset;
   contentSafeAreaInset?: TelegramSafeAreaInset;
   ready?: () => void;
   expand?: () => void;
   requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
   isVersionAtLeast?: (version: string) => boolean;
   onEvent?: (eventType: string, eventHandler: () => void) => void;
 }
@@ -37,11 +39,12 @@ interface TelegramWindow extends Window {
 }
 
 let boundWebApp: TelegramWebApp | null = null;
+let exitingDesktopFullscreen = false;
 
 function applySafeAreaCssVars(webApp: TelegramWebApp): void {
   const root = document.documentElement;
   root.setAttribute('data-tg-webapp', 'true');
-  if (webApp.isFullscreen) {
+  if (webApp.isFullscreen && !exitingDesktopFullscreen) {
     root.setAttribute('data-tg-fullscreen', 'true');
   } else {
     root.removeAttribute('data-tg-fullscreen');
@@ -81,10 +84,31 @@ function applySafeAreaCssVars(webApp: TelegramWebApp): void {
 }
 
 /**
- * Читает минимальный контекст Telegram WebApp и разворачивает Mini App на весь экран.
- * Fullscreen (Bot API 8.0+) убирает нативную шапку Telegram: сверху остаются только
- * плавающие кнопки «Закрыть/⌄/⋯», поэтому контент сдвигается вниз через
- * safeAreaInset + contentSafeAreaInset (атрибут data-tg-fullscreen).
+ * Десктопные клиенты Telegram (Desktop/Web): для них авто-разворот во fullscreen не нужен —
+ * Mini App должен открываться в обычном размере окна, как на сайте. Mobile — оставляем разворот.
+ * Значения platform см. в Telegram Web App SDK: tdesktop, macos, weba, webb, webk, webt.
+ */
+function isDesktopTelegramPlatform(platform: string | undefined): boolean {
+  if (!platform) {
+    return false;
+  }
+  const value = platform.toLowerCase();
+  return (
+    value === 'tdesktop' ||
+    value === 'macos' ||
+    value === 'weba' ||
+    value === 'webb' ||
+    value === 'webk' ||
+    value === 'webt'
+  );
+}
+
+/**
+ * Читает минимальный контекст Telegram WebApp и разворачивает Mini App.
+ * На мобильных клиентах запрашивает fullscreen (Bot API 8.0+): он убирает нативную шапку
+ * Telegram, сверху остаются плавающие кнопки «Закрыть/⌄/⋯», поэтому контент сдвигается
+ * вниз через safeAreaInset + contentSafeAreaInset (атрибут data-tg-fullscreen).
+ * На десктопных клиентах (Desktop/Web) авто-разворот не запрашивается.
  */
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
@@ -107,13 +131,17 @@ export function getTelegramContext(): TelegramWebAppContext {
     };
   }
 
+  const isNewWebApp = boundWebApp !== webApp;
+
   webApp.ready?.();
   webApp.expand?.();
 
-  // Запрашиваем fullscreen только на клиентах, где метод есть (Bot API 8.0+),
+  // Запрашиваем fullscreen только на мобильных клиентах, где метод есть (Bot API 8.0+),
   // и не раньше следующего кадра: insets приходят уже без нативной шапки.
+  // На десктопе (Desktop/Web) разворот не нужен — окно остаётся обычным.
   if (
     !webApp.isFullscreen &&
+    !isDesktopTelegramPlatform(webApp.platform) &&
     typeof webApp.requestFullscreen === 'function' &&
     (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
   ) {
@@ -124,14 +152,43 @@ export function getTelegramContext(): TelegramWebAppContext {
     }
   }
 
-  applySafeAreaCssVars(webApp);
-  if (boundWebApp !== webApp) {
+  // Новый объект WebApp (в т.ч. в тестах) — начинаем с чистого состояния выхода из fullscreen.
+  if (isNewWebApp) {
+    exitingDesktopFullscreen = false;
+  }
+
+  // Если в BotFather для бота включён Fullscreen, клиент (в т.ч. Desktop/Web) сам открывает
+  // Mini App во fullscreen и передаёт tgWebAppFullscreen=1 — тогда webApp.isFullscreen = true
+  // ещё до нашего кода. На десктопе явно выходим из fullscreen, чтобы окно было обычным.
+  if (
+    webApp.isFullscreen &&
+    isDesktopTelegramPlatform(webApp.platform) &&
+    typeof webApp.exitFullscreen === 'function' &&
+    (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
+  ) {
+    try {
+      exitingDesktopFullscreen = true;
+      webApp.exitFullscreen();
+    } catch {
+      exitingDesktopFullscreen = false;
+      // Игнорируем отказ на клиентах, где выход из полноэкранного режима не поддерживается.
+    }
+  }
+
+  if (isNewWebApp) {
     boundWebApp = webApp;
-    const syncInsets = () => applySafeAreaCssVars(webApp);
+    const syncInsets = () => {
+      if (!webApp.isFullscreen) {
+        exitingDesktopFullscreen = false;
+      }
+      applySafeAreaCssVars(webApp);
+    };
     webApp.onEvent?.('safeAreaChanged', syncInsets);
     webApp.onEvent?.('contentSafeAreaChanged', syncInsets);
     webApp.onEvent?.('fullscreenChanged', syncInsets);
   }
+
+  applySafeAreaCssVars(webApp);
 
   return {
     isTelegramEnvironment: true,

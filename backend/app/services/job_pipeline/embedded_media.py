@@ -33,6 +33,8 @@ from app.services.mime_sniff import sniff_format
 from app.services.s3 import S3StorageService
 
 _PAGE_LOCATOR_RE = re.compile(r"page=(\d+)")
+# Сколько товаров показывать кнопками в уточнении по картинке (плюс «пропустить»).
+_MAX_MEDIA_OPTIONS = 12
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +138,7 @@ def _attach_segmented_regions(
         ] or None
 
     page_bytes_map = _render_needed_pdf_pages(content, mime_type, vlm_image_regions)
+    page_products = _pdf_page_products(all_products) if mime_type.startswith("application/pdf") else {}
 
     count = 0
     for locator, regions in vlm_image_regions.items():
@@ -144,6 +147,8 @@ def _attach_segmented_regions(
         source_bytes = _region_source_bytes(locator, mime_type, content, page_bytes_map)
         if not source_bytes:
             continue
+        page_no = _extract_page_number(locator)
+        page_product_ids = page_products.get(page_no) if page_no is not None else None
 
         for region_idx, region in enumerate(regions):
             stored = _store_segmented_region(
@@ -159,13 +164,60 @@ def _attach_segmented_regions(
                 continue
             media_args, role = stored
             match_result = match_region_to_products(
-                region, all_products, variants_by_product, preferred_product_ids=doc_product_ids
+                region,
+                all_products,
+                variants_by_product,
+                preferred_product_ids=doc_product_ids,
+                page_product_ids=page_product_ids,
             )
             if not match_result.needs_clarification and match_result.product_ids:
                 count += _attach_media_to_products(session, media_args, match_result)
-            elif _create_ambiguous_media(session, media_args, region, all_products):
+            elif _create_ambiguous_media(
+                session, media_args, region, page_product_options(all_products, page_product_ids)
+            ):
                 count += 1
     return count
+
+
+def _pdf_page_products(products: list[Product]) -> dict[int, list[UUID]]:
+    """Страница PDF -> товары, распознанные с этой страницы.
+
+    Страницу дают метаданные товара (`source_metadata_raw.source_pages`, проставлены
+    из VLM-строк) или синтетический код страницы `P0002` / `P0003`… (`synthetic_rows_from_pages`).
+    Без этого контекста регион без кодов уходит в уточнение по всем товарам задачи.
+    """
+    by_page: dict[int, list[UUID]] = {}
+    for product in products:
+        pages = _product_source_pages(product)
+        code = (product.source_product_code or "").strip().upper()
+        if len(code) >= 2 and code[0] == "P" and code[1:].isdigit():
+            pages.add(int(code[1:]))
+        for page_no in sorted(pages):
+            bucket = by_page.setdefault(page_no, [])
+            if product.id not in bucket:
+                bucket.append(product.id)
+    return by_page
+
+
+def _product_source_pages(product: Product) -> set[int]:
+    """Номера страниц PDF из метаданных товара (`source_pages`)."""
+    meta = product.source_metadata_raw if isinstance(product.source_metadata_raw, dict) else {}
+    pages: set[int] = set()
+    for raw in meta.get("source_pages") or []:
+        try:
+            pages.add(int(raw))
+        except TypeError, ValueError:
+            continue
+    return pages
+
+
+def page_product_options(products: list[Product], page_product_ids: list[UUID] | None) -> list[Product]:
+    """Товары-кандидаты для вариантов ответа: товары своей страницы, иначе все товары задачи."""
+    if not page_product_ids:
+        return products
+    wanted = set(page_product_ids)
+    scoped = [item for item in products if item.id in wanted]
+    return scoped or products
 
 
 def _region_source_bytes(
@@ -299,7 +351,11 @@ def _attach_media_to_products(session: Session, spec: _MediaSpec, match_result: 
 def _create_ambiguous_media(
     session: Session, spec: _MediaSpec, region: dict[str, Any], all_products: list[Product]
 ) -> bool:
-    """Создаёт непривязанную ProductMedia и уточнение пользователю; False, если уже была."""
+    """Создаёт непривязанную ProductMedia и уточнение пользователю; False, если уже была.
+
+    `all_products` — товары-кандидаты в вариантах ответа (для PDF — товары своей
+    страницы, если они известны), чтобы список вариантов не разрастался до всей задачи.
+    """
     existing = session.execute(
         select(ProductMedia.id).where(
             ProductMedia.source_document_id == spec.document_id,
@@ -330,7 +386,7 @@ def _create_ambiguous_media(
     )
     options: list[dict[str, str]] = [
         {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}
-        for item in all_products
+        for item in all_products[:_MAX_MEDIA_OPTIONS]
     ]
     options.append({"action": "skip", "label": "Не товар / пропустить"})
     create_clarification(
@@ -342,6 +398,7 @@ def _create_ambiguous_media(
         target_field="media",
         reason="AMBIGUOUS_MEDIA_ASSOCIATION",
         question_text=question_text,
+        question_params={"summary": summary} if summary else {},
         is_blocking=False,
         answer_options=options,
     )
@@ -487,6 +544,7 @@ def _store_embedded_image(
             target_field="media",
             reason="AMBIGUOUS_MEDIA_ASSOCIATION",
             question_text="К какому товару относится это изображение из каталога?",
+            question_params={},
             is_blocking=False,
             answer_options=[
                 {"product_id": str(item.id), "label": item.title_raw or item.source_product_code or str(item.id)}

@@ -17,6 +17,7 @@ export interface MarketplaceReadinessIssue {
   severity: 'BLOCKING' | 'WARNING';
   message: string;
   field: string | null;
+  params?: Record<string, unknown>;
 }
 
 export interface MarketplaceReadinessReport {

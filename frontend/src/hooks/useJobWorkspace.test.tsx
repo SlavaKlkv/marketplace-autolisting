@@ -159,6 +159,47 @@ describe('useJobWorkspace', () => {
     expect(result.current.activeCardId).toBe('card-1');
   });
 
+  it('перезапрашивает пустой список карточек, если прогресс сообщает о карточках', async () => {
+    fetchJobProgress.mockResolvedValue({
+      job_id: 'job-1',
+      workflow_status: 'READY_FOR_REVIEW',
+      processing_outcome: 'COMPLETED',
+      stages_total: 4,
+      stages_succeeded: 4,
+      stages_failed: 0,
+      stages_running: 0,
+      percent: 100,
+      cards_total: 40,
+      cards_approved: 0,
+      open_clarifications: 0,
+      current_clarification_id: null,
+      is_terminal: true,
+    });
+    // Первый ответ списка пуст (воркер ещё не закоммитил карточки), второй — уже с карточками.
+    fetchCards.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        card_id: 'card-1',
+        version: 1,
+        fingerprint: 'fp',
+        approval_status: 'PENDING',
+        processing_job_id: 'job-1',
+        category_code: null,
+        category_path: null,
+        title: 'Item',
+        price: null,
+      },
+    ]);
+
+    const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
+
+    await act(async () => {
+      await result.current.loadJob('job-1');
+    });
+
+    expect(fetchCards).toHaveBeenCalledTimes(2);
+    expect(result.current.cards).toHaveLength(1);
+  });
+
   it('игнорирует пустой job id и переключает выбор карточек', async () => {
     const { result } = renderHook(() => useJobWorkspace(), { wrapper: workspaceWrapper });
 

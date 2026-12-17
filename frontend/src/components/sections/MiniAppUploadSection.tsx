@@ -93,7 +93,7 @@ export function MiniAppUploadSection({
   onJobInputChange,
   onLoadJob,
 }: MiniAppUploadSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [duplicateFiles, setDuplicateFiles] = useState<string[]>([]);
   // Файлы, отклонённые на этапе выбора из-за лимита: остаются в списке уведомления,
@@ -216,7 +216,7 @@ export function MiniAppUploadSection({
       });
     }
     return t('uploadTotalTooLargeTitle', {
-      maxTaskSize: formatLimitGiB(limits.max_task_size_gib),
+      maxTaskSize: formatLimitGiB(limits.max_task_size_gib, i18n.language),
     });
   };
 
@@ -374,7 +374,7 @@ export function MiniAppUploadSection({
                   oversizeFileIsOverLimit
                     ? t('uploadTooLargeTitle', { maxFileSize: limits.max_file_size_mib })
                     : t('uploadTotalTooLargeTitle', {
-                        maxTaskSize: formatLimitGiB(limits.max_task_size_gib),
+                        maxTaskSize: formatLimitGiB(limits.max_task_size_gib, i18n.language),
                       })
                 }
                 durationMs={STATUS_BANNER_EXTENDED_MS}
@@ -557,7 +557,7 @@ export function MiniAppUploadSection({
                   >
                     <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
                       <TruncatedText size="sm" fw={500}>
-                        {item.label}
+                        {item.label === 'Из чата' ? t('recentFromChat') : item.label}
                       </TruncatedText>
                       <Text size="xs" c="dimmed">
                         {t('recentFilesCount', { count: item.fileCount })}

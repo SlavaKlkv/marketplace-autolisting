@@ -1002,3 +1002,18 @@
 :root[data-tg-fullscreen='true'] .mp-save-bar[data-mode='exiting'] {
   bottom: calc(var(--mp-tg-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
 }
+
+/* Список уточнений: длинные подписи вариантов переносятся и не вылезают за экран. */
+.mp-clarification-options .mantine-Button-root {
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  min-height: calc(24px * var(--mantine-scale, 1));
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.mp-clarification-options .mantine-Button-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

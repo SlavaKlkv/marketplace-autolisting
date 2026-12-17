@@ -452,3 +452,45 @@ def test_model_code_is_normalized() -> None:
     )
     (evidence,) = CatalogExtractionAgent().run(JOB, [block]).evidence
     assert evidence.target_field == "model_code" and evidence.normalized_candidate == "AB-12"
+
+
+def test_notes_without_title_does_not_duplicate_description() -> None:
+    """Колонка Notes без названия товара даёт title, но не дублирует его в необязательный description."""
+    content = (
+        "Supplier SKU,Model,Price,Currency,Scope,Dimensions,Notes\n"
+        "TEST-VNT-800-OAK,VNT-800,329,USD,set,800x450x520 mm,Cabinet + basin\n"
+    )
+    blocks = CsvParser(LIMITS).parse(content.encode(), mime_type="text/csv", source_name="price.csv")
+    extraction, issues = CatalogExtractionAgent().extract_rows(blocks)
+    assert issues == []
+    row = extraction.rows[0]
+    assert row["title"] == "Cabinet + basin"
+    assert "description" not in row
+    assert "description" not in extraction.locators[0]
+
+
+def test_notes_with_separator_keeps_title_and_description() -> None:
+    """Если в Notes есть разделитель, title — до него, а полный текст остаётся описанием."""
+    content = 'SKU,Notes\nA1,"Стул офисный — мягкая обивка, чёрный"\n'
+    blocks = CsvParser(LIMITS).parse(content.encode(), mime_type="text/csv", source_name="price.csv")
+    extraction, _issues = CatalogExtractionAgent().extract_rows(blocks)
+    row = extraction.rows[0]
+    assert row["title"] == "Стул офисный"
+    assert row["description"] == "Стул офисный — мягкая обивка, чёрный"
+
+
+def test_long_notes_without_separator_truncates_title_and_keeps_description() -> None:
+    """Длинная заметка без разделителя: заголовок обрезается по словам, описание остаётся полным."""
+    long_note = (
+        "The Oppo K1 series offers a range of smartphones with various features and specifications. "
+        "Known for their stylish design and reliable performance, the Oppo K1 series caters to diverse "
+        "user preferences."
+    )
+    content = f'Supplier SKU,Notes\nA1,"{long_note}"\n'
+    blocks = CsvParser(LIMITS).parse(content.encode(), mime_type="text/csv", source_name="price.csv")
+    extraction, _issues = CatalogExtractionAgent().extract_rows(blocks)
+    row = extraction.rows[0]
+    assert row["title"] and row["title"] != long_note
+    assert len(row["title"]) <= 180
+    assert row["description"] == long_note
+    assert long_note.startswith(row["title"])

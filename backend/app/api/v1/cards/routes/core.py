@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -25,7 +25,7 @@ from app.api.v1.cards.schemas import (
     RestoreVersionRequest,
     UserRequestBody,
 )
-from app.api.v1.stage5_deps import get_card_agent, get_content_profile
+from app.api.v1.stage5_deps import get_card_agent, get_content_profile, get_request_locale, get_text_translator
 from app.deps import get_sync_session
 from app.errors import AppError, ErrorCategory
 from app.models import ProductCard, ProductCardChange
@@ -65,6 +65,8 @@ def get_card(
     version: int | None = Query(default=None, ge=1),
     session: Session = Depends(get_sync_session),
     profile: ContentProfileContract = Depends(get_content_profile),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
+    translator: Annotated[Any, Depends(get_text_translator)] = None,
 ) -> CardDetail:
     """Карточка для Side-by-side Review: версия, происхождение полей, локали, кандидаты, медиа, готовность."""
     card = (
@@ -75,7 +77,7 @@ def get_card(
     fields = card.payload.get("fields") if isinstance(card.payload, dict) else None
     etag = compute_card_etag(str(card.card_id), card.version, fields if isinstance(fields, dict) else None)
     response.headers["ETag"] = f'"{etag}"'
-    return mappers.detail(session, card, profile)
+    return mappers.detail(session, card, profile, locale=request_locale, translator=translator)
 
 
 @router.get("/{card_id}/versions", response_model=list[CardVersionOut])
@@ -134,11 +136,13 @@ def ensure_card_locale(
     session: Session = Depends(get_sync_session),
     profile: ContentProfileContract = Depends(get_content_profile),
     agent: CardContentAgent = Depends(get_card_agent),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
+    translator: Annotated[Any, Depends(get_text_translator)] = None,
 ) -> CardDetail:
     """Лениво создаёт и кеширует запрошенную локаль карточки, если её ещё нет."""
     card = versioning.ensure_card_locale(session, card_id, locale, profile=profile, agent=agent)
     session.commit()
-    return mappers.detail(session, card, profile)
+    return mappers.detail(session, card, profile, locale=request_locale, translator=translator)
 
 
 @router.get("/{card_id}/media", response_model=list[MediaOut])
@@ -152,10 +156,11 @@ def card_readiness(
     card_id: UUID,
     session: Session = Depends(get_sync_session),
     profile: ContentProfileContract = Depends(get_content_profile),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> ReadinessReport:
     """Предварительная Marketplace Listing Readiness."""
     card = versioning.get_latest_card(session, card_id)
-    return mappers.readiness(session, card, profile, mappers.media_for_card(session, card))
+    return mappers.readiness(session, card, profile, mappers.media_for_card(session, card), locale=request_locale)
 
 
 @router.patch("/{card_id}", response_model=EditResponse)
@@ -269,6 +274,8 @@ def user_request(
     body: UserRequestBody,
     session: Session = Depends(get_sync_session),
     agent: CardContentAgent = Depends(get_card_agent),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
+    translator: Annotated[Any, Depends(get_text_translator)] = None,
 ) -> ClarificationOut:
     """Свободный текстовый запрос: фиксируется, ставится в outbox и сразу применяется к карточке."""
     card = versioning.get_latest_card(session, card_id)
@@ -281,6 +288,7 @@ def user_request(
         scope_entity_ids=[str(card_id)],
         reason=f"USER_REQUEST:{body.target_field or ''}",
         question_text="Запрос пользователя",
+        question_params={},
         is_blocking=False,
     )
     answer_clarification(session, question_id, answer_text=body.text)
@@ -300,4 +308,4 @@ def user_request(
         processing_job_id=card.processing_job_id,
     )
     session.commit()
-    return mappers.clarification_out(item)
+    return mappers.clarification_out(item, locale=request_locale, translator=translator)

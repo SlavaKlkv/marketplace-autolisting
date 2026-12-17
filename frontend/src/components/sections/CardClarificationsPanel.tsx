@@ -1,22 +1,29 @@
+import type { LocalizedNotice } from '../../i18n/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionIcon,
   Button,
   Checkbox,
+  Collapse,
   Group,
   Stack,
   Text,
   TextInput,
   Textarea,
+  UnstyledButton,
 } from '@mantine/core';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { answerClarification, sendUserRequest, type CardDetail } from '../../api/client';
 import { useListPagination } from '../../hooks/useListPagination';
+import { ChevronIcon } from '../ChevronIcon';
 import { ListPagination } from '../ListPagination';
 
 const CLARIFICATIONS_PER_PAGE = 5;
+// Сколько вариантов ответа показывать сразу; остальные скрыты за «показать ещё»,
+// чтобы длинные каталоги не растягивали карточку на телефоне.
+const VISIBLE_OPTIONS = 5;
 
 interface ClarificationPreview {
   src: string;
@@ -34,7 +41,7 @@ interface CardClarificationsPanelProps {
   busy: boolean;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
 }
 
@@ -53,6 +60,8 @@ export function CardClarificationsPanel({
   const { t } = useTranslation();
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
   const [selectedMediaProducts, setSelectedMediaProducts] = useState<Record<string, string[]>>({});
+  const [expandedOptions, setExpandedOptions] = useState<Record<string, boolean>>({});
+  const [listOpened, setListOpened] = useState(true);
   const [sendingRequest, setSendingRequest] = useState(false);
   const [previewImage, setPreviewImage] = useState<ClarificationPreview | null>(null);
   const previewDialogRef = useRef<HTMLDivElement | null>(null);
@@ -61,6 +70,8 @@ export function CardClarificationsPanel({
   useEffect(() => {
     setDismissedIds(new Set());
     setSelectedMediaProducts({});
+    setExpandedOptions({});
+    setListOpened(true);
     setSendingRequest(false);
     setPreviewImage(null);
   }, [cardId]);
@@ -136,171 +147,228 @@ export function CardClarificationsPanel({
     });
   };
 
+  const hasClarifications = visibleClarifications.length > 0;
+  const listRegionId = `mp-clarifications-${cardId}`;
+
   return (
     <Stack gap="xs">
-      <Text fw={600} size="sm">
-        {t('clarificationHeading')}
-      </Text>
-      {pagination.pageItems.map((item) => {
-        const answer = clarificationAnswers[item.question_id] ?? '';
-        const mediaPreviewSrc = `/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`;
-        const options = item.answer_options.filter(
-          (option): option is { label: string; action?: string; product_id?: string } =>
-            typeof option === 'object' && option !== null && 'label' in option,
-        );
-        return (
-          <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
-            <Text size="sm">{item.question_text}</Text>
-            {item.scope_type === 'media' && (
-              <button
-                type="button"
-                className="mp-clarification-image-trigger"
-                aria-label={t('clarificationOpenImage', { alt: item.question_text })}
-                onClick={() => setPreviewImage({ src: mediaPreviewSrc, alt: item.question_text })}
-              >
-                <img src={mediaPreviewSrc} alt={item.question_text} width={120} height={120} />
-              </button>
-            )}
-            {item.target_field === 'product_merge' && (
-              <Group gap="xs">
-                {(['left', 'right'] as const).map((side) => {
-                  const alt = side === 'left' ? 'Первый товар' : 'Второй товар';
-                  const src = `${mediaPreviewSrc}?side=${side}`;
-                  return (
-                    <button
-                      key={side}
-                      type="button"
-                      className="mp-clarification-image-trigger"
-                      aria-label={t('clarificationOpenImage', { alt })}
-                      onClick={() => setPreviewImage({ src, alt })}
-                    >
-                      <img
-                        src={src}
-                        alt={alt}
-                        width={120}
-                        height={120}
-                        onError={(event) => {
-                          event.currentTarget.parentElement!.style.display = 'none';
-                        }}
-                      />
-                    </button>
-                  );
-                })}
-              </Group>
-            )}
-            {options.length > 0 && (
-              <Stack gap="xs">
-                <Group gap="xs">
-                  {options.map((option) => {
-                    const value = option.action ?? option.product_id ?? '';
-                    const isMultiMediaOption =
-                      item.scope_type === 'media' && Boolean(option.product_id);
-                    const checked =
-                      isMultiMediaOption &&
-                      (selectedMediaProducts[item.question_id] ?? []).includes(
-                        option.product_id ?? '',
+      {hasClarifications ? (
+        <UnstyledButton
+          type="button"
+          onClick={() => setListOpened((prev) => !prev)}
+          aria-expanded={listOpened}
+          aria-controls={listRegionId}
+          style={{ width: '100%', display: 'flex', alignItems: 'center' }}
+        >
+          <Group gap="xs" align="center" wrap="nowrap">
+            <ChevronIcon opened={listOpened} />
+            <Text fw={600} size="sm">
+              {t('clarificationHeading')}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {visibleClarifications.length}
+            </Text>
+          </Group>
+        </UnstyledButton>
+      ) : (
+        <Text fw={600} size="sm">
+          {t('clarificationHeading')}
+        </Text>
+      )}
+      <Collapse in={hasClarifications && listOpened} id={listRegionId}>
+        <Stack gap="xs">
+          {pagination.pageItems.map((item) => {
+            const answer = clarificationAnswers[item.question_id] ?? '';
+            const mediaPreviewSrc = `/api/v1/cards/clarifications/${encodeURIComponent(item.question_id)}/preview`;
+            const options = item.answer_options.filter(
+              (option): option is { label: string; action?: string; product_id?: string } =>
+                typeof option === 'object' && option !== null && 'label' in option,
+            );
+            return (
+              <Stack key={item.id} gap={6} className="mp-surface-subtle" p="sm">
+                <Text size="sm">{item.question_text}</Text>
+                {item.scope_type === 'media' && (
+                  <button
+                    type="button"
+                    className="mp-clarification-image-trigger"
+                    aria-label={t('clarificationOpenImage', { alt: item.question_text })}
+                    onClick={() =>
+                      setPreviewImage({ src: mediaPreviewSrc, alt: item.question_text })
+                    }
+                  >
+                    <img src={mediaPreviewSrc} alt={item.question_text} width={120} height={120} />
+                  </button>
+                )}
+                {item.target_field === 'product_merge' && (
+                  <Group gap="xs">
+                    {(['left', 'right'] as const).map((side) => {
+                      const alt = t(
+                        side === 'left'
+                          ? 'clarificationFirstProduct'
+                          : 'clarificationSecondProduct',
                       );
-                    return (
-                      <Group key={value} gap={4} wrap="nowrap">
-                        {isMultiMediaOption && (
-                          <Checkbox
-                            size="xs"
-                            aria-label={option.label}
-                            checked={checked}
-                            disabled={busy}
-                            onChange={() =>
-                              toggleMediaProduct(item.question_id, option.product_id ?? '')
-                            }
-                          />
-                        )}
-                        <Button
-                          size="xs"
-                          variant={option.action === 'skip' ? 'subtle' : 'default'}
-                          color={option.action === 'skip' ? 'gray' : undefined}
-                          disabled={busy || !value}
-                          onClick={() => {
-                            const successMessage =
-                              option.action === 'merge'
-                                ? t('clarificationMerged')
-                                : option.action === 'keep_separate'
-                                  ? t('clarificationKeptSeparate')
-                                  : t('clarificationAnswerSent');
-                            void onCardAction(async () => {
-                              await answerClarification(item.question_id, {
-                                answer_text: value,
-                                question_version: item.question_version,
-                              });
-                              dismissQuestion(item.question_id);
-                              onClarificationAnswerClear(item.question_id);
-                            }, successMessage);
-                          }}
+                      const src = `${mediaPreviewSrc}?side=${side}`;
+                      return (
+                        <button
+                          key={side}
+                          type="button"
+                          className="mp-clarification-image-trigger"
+                          aria-label={t('clarificationOpenImage', { alt })}
+                          onClick={() => setPreviewImage({ src, alt })}
                         >
-                          {option.label}
-                        </Button>
-                      </Group>
-                    );
-                  })}
-                </Group>
-                {item.scope_type === 'media' &&
-                  (selectedMediaProducts[item.question_id] ?? []).length > 1 && (
-                    <Group>
+                          <img
+                            src={src}
+                            alt={alt}
+                            width={120}
+                            height={120}
+                            onError={(event) => {
+                              event.currentTarget.parentElement!.style.display = 'none';
+                            }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </Group>
+                )}
+                {options.length > 0 && (
+                  <Stack gap="xs">
+                    <Group gap="xs" className="mp-clarification-options">
+                      {(expandedOptions[item.question_id]
+                        ? options
+                        : options.slice(0, VISIBLE_OPTIONS)
+                      ).map((option) => {
+                        const value = option.action ?? option.product_id ?? '';
+                        const isMultiMediaOption =
+                          item.scope_type === 'media' && Boolean(option.product_id);
+                        const checked =
+                          isMultiMediaOption &&
+                          (selectedMediaProducts[item.question_id] ?? []).includes(
+                            option.product_id ?? '',
+                          );
+                        return (
+                          <Group key={value} gap={4} wrap="nowrap" style={{ maxWidth: '100%' }}>
+                            {isMultiMediaOption && (
+                              <Checkbox
+                                size="xs"
+                                aria-label={option.label}
+                                checked={checked}
+                                disabled={busy}
+                                onChange={() =>
+                                  toggleMediaProduct(item.question_id, option.product_id ?? '')
+                                }
+                              />
+                            )}
+                            <Button
+                              size="xs"
+                              variant={option.action === 'skip' ? 'subtle' : 'default'}
+                              color={option.action === 'skip' ? 'gray' : undefined}
+                              disabled={busy || !value}
+                              onClick={() => {
+                                const successMessage =
+                                  option.action === 'merge'
+                                    ? 'clarificationMerged'
+                                    : option.action === 'keep_separate'
+                                      ? 'clarificationKeptSeparate'
+                                      : 'clarificationAnswerSent';
+                                void onCardAction(async () => {
+                                  await answerClarification(item.question_id, {
+                                    answer_text: value,
+                                    question_version: item.question_version,
+                                  });
+                                  dismissQuestion(item.question_id);
+                                  onClarificationAnswerClear(item.question_id);
+                                }, successMessage);
+                              }}
+                            >
+                              {option.label}
+                            </Button>
+                          </Group>
+                        );
+                      })}
+                    </Group>
+                    {options.length > VISIBLE_OPTIONS && (
                       <Button
                         size="xs"
-                        disabled={busy}
-                        onClick={() => {
-                          const ids = selectedMediaProducts[item.question_id] ?? [];
-                          void onCardAction(async () => {
-                            await answerClarification(item.question_id, {
-                              answer_text: ids.join(','),
-                              question_version: item.question_version,
-                            });
-                            setSelectedMediaProducts((prev) => ({
-                              ...prev,
-                              [item.question_id]: [],
-                            }));
-                            dismissQuestion(item.question_id);
-                            onClarificationAnswerClear(item.question_id);
-                          }, t('clarificationAnswerSent'));
-                        }}
+                        variant="subtle"
+                        color="gray"
+                        aria-expanded={Boolean(expandedOptions[item.question_id])}
+                        onClick={() =>
+                          setExpandedOptions((prev) => ({
+                            ...prev,
+                            [item.question_id]: !prev[item.question_id],
+                          }))
+                        }
                       >
-                        Привязать к выбранным (
-                        {(selectedMediaProducts[item.question_id] ?? []).length})
+                        {expandedOptions[item.question_id]
+                          ? t('clarificationOptionsShowLess')
+                          : t('clarificationOptionsShowMore', {
+                              count: options.length - VISIBLE_OPTIONS,
+                            })}
                       </Button>
-                    </Group>
-                  )}
+                    )}
+                    {item.scope_type === 'media' &&
+                      (selectedMediaProducts[item.question_id] ?? []).length > 1 && (
+                        <Group>
+                          <Button
+                            size="xs"
+                            disabled={busy}
+                            onClick={() => {
+                              const ids = selectedMediaProducts[item.question_id] ?? [];
+                              void onCardAction(async () => {
+                                await answerClarification(item.question_id, {
+                                  answer_text: ids.join(','),
+                                  question_version: item.question_version,
+                                });
+                                setSelectedMediaProducts((prev) => ({
+                                  ...prev,
+                                  [item.question_id]: [],
+                                }));
+                                dismissQuestion(item.question_id);
+                                onClarificationAnswerClear(item.question_id);
+                              }, 'clarificationAnswerSent');
+                            }}
+                          >
+                            {t('clarificationAttachSelected', {
+                              count: (selectedMediaProducts[item.question_id] ?? []).length,
+                            })}
+                          </Button>
+                        </Group>
+                      )}
+                  </Stack>
+                )}
+                {options.length === 0 && (
+                  <Group align="flex-end">
+                    <TextInput
+                      style={{ flex: 1 }}
+                      value={answer}
+                      onChange={(event) =>
+                        onClarificationAnswerChange(item.question_id, event.currentTarget.value)
+                      }
+                      placeholder={t('clarificationAnswerPlaceholder')}
+                    />
+                    <Button
+                      size="xs"
+                      disabled={!answer.trim() || busy}
+                      onClick={() =>
+                        void onCardAction(async () => {
+                          await answerClarification(item.question_id, {
+                            answer_text: answer,
+                            question_version: item.question_version,
+                          });
+                          dismissQuestion(item.question_id);
+                          onClarificationAnswerClear(item.question_id);
+                        }, 'clarificationAnswerSent')
+                      }
+                    >
+                      {t('sendAnswer')}
+                    </Button>
+                  </Group>
+                )}
               </Stack>
-            )}
-            {options.length === 0 && (
-              <Group align="flex-end">
-                <TextInput
-                  style={{ flex: 1 }}
-                  value={answer}
-                  onChange={(event) =>
-                    onClarificationAnswerChange(item.question_id, event.currentTarget.value)
-                  }
-                  placeholder={t('clarificationAnswerPlaceholder')}
-                />
-                <Button
-                  size="xs"
-                  disabled={!answer.trim() || busy}
-                  onClick={() =>
-                    void onCardAction(async () => {
-                      await answerClarification(item.question_id, {
-                        answer_text: answer,
-                        question_version: item.question_version,
-                      });
-                      dismissQuestion(item.question_id);
-                      onClarificationAnswerClear(item.question_id);
-                    }, t('clarificationAnswerSent'))
-                  }
-                >
-                  {t('sendAnswer')}
-                </Button>
-              </Group>
-            )}
-          </Stack>
-        );
-      })}
+            );
+          })}
+        </Stack>
+      </Collapse>
       {previewImage
         ? createPortal(
             <div
@@ -338,7 +406,7 @@ export function CardClarificationsPanel({
             document.body,
           )
         : null}
-      {visibleClarifications.length > 0 && (
+      {visibleClarifications.length > 0 && listOpened && (
         <ListPagination
           page={pagination.page}
           totalPages={pagination.totalPages}
@@ -366,7 +434,7 @@ export function CardClarificationsPanel({
               onCardAction(async () => {
                 await sendUserRequest(cardId, { text: requestText });
                 onRequestTextChange('');
-              }, t('requestSent')),
+              }, 'requestSent'),
             ).finally(() => setSendingRequest(false));
           }}
         >

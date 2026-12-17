@@ -84,6 +84,7 @@ class ClarificationOut(BaseModel):
     target_field: str | None
     reason: str | None
     question_text: str
+    question_params: dict[str, Any] = Field(default_factory=dict)
     is_blocking: bool
     answer_options: list[Any]
     answer_text: str | None

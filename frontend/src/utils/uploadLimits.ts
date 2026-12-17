@@ -1,4 +1,5 @@
 import type { SystemLimits } from '../api/meta';
+import i18n from '../i18n';
 
 /** Байт в MiB/GiB — как считает backend (1024 * 1024). */
 const MIB = 1024 * 1024;
@@ -20,6 +21,7 @@ export function totalFilesSize(files: File[]): number {
 }
 
 /** Человекочитаемый лимит в ГБ: целое число без дробной части, иначе один знак. */
-export function formatLimitGiB(gib: number): string {
-  return Number.isInteger(gib) ? `${gib} ГБ` : `${gib.toFixed(1)} ГБ`;
+export function formatLimitGiB(gib: number, locale = 'ru'): string {
+  const amount = Number.isInteger(gib) ? `${gib}` : gib.toFixed(1);
+  return `${amount} ${i18n.t('sizeUnitGiB', { lng: locale })}`;
 }

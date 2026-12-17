@@ -320,6 +320,7 @@ def attach_source_image_media(
         target_field="media",
         reason="AMBIGUOUS_MEDIA_ASSOCIATION",
         question_text=f"К какому товару привязать изображение «{document.original_filename}»?",
+        question_params={"filename": document.original_filename},
         is_blocking=False,
         answer_options=[
             {

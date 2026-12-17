@@ -151,12 +151,17 @@ class IssueSeverity(StrEnum):
 
 
 class ReadinessIssue(BaseModel):
-    """Одно замечание readiness-проверки."""
+    """Одно замечание readiness-проверки.
+
+    `code` — машинный идентификатор, `params` — параметры шаблона для локализации,
+    `message` — человекочитаемый текст (по умолчанию на `ru`).
+    """
 
     code: str
     severity: IssueSeverity = IssueSeverity.BLOCKING
     message: str
     field: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
 
 
 class ReadinessReport(BaseModel):

@@ -96,6 +96,7 @@ def create_clarification(
     evidence_id: UUID | None = None,
     is_blocking: bool = True,
     answer_options: list[Any] | None = None,
+    question_params: dict[str, Any] | None = None,
 ) -> UserClarification:
     """Создаёт вопрос идемпотентно: тот же `question_id` с тем же текстом возвращает существующий,
     с изменённым текстом — повышает `question_version` и снова открывает вопрос."""
@@ -105,13 +106,19 @@ def create_clarification(
         select(UserClarification).where(UserClarification.question_id == question_id)
     ).scalar_one_or_none()
     options = list(answer_options or [])
+    params = dict(question_params or {})
     if existing is not None:
         if existing.processing_job_id != processing_job_id:
             raise _error("CLARIFICATION_ID_CONFLICT", "question_id уже используется другой задачей.")
-        if existing.question_text == question_text and existing.answer_options == options:
+        if (
+            existing.question_text == question_text
+            and existing.answer_options == options
+            and (existing.question_params or {}) == params
+        ):
             return existing
         existing.question_text = question_text
         existing.answer_options = options
+        existing.question_params = params
         existing.question_version += 1
         existing.status = ClarificationStatus.OPEN.value
         existing.answer_text = None
@@ -128,6 +135,7 @@ def create_clarification(
         target_field=target_field,
         reason=reason,
         question_text=question_text,
+        question_params=params,
         evidence_id=evidence_id,
         is_blocking=is_blocking,
         answer_options=options,

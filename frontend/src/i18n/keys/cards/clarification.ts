@@ -2,10 +2,27 @@
 import type { LocaleDictionary } from '../../types';
 
 export const cardClarificationKeys = {
+  clarificationFirstProduct: { ru: 'Первый товар', en: 'First product', 'zh-CN': '第一个商品' },
+  clarificationSecondProduct: { ru: 'Второй товар', en: 'Second product', 'zh-CN': '第二个商品' },
+  clarificationAttachSelected: {
+    ru: 'Привязать к выбранным ({{count}})',
+    en: 'Attach to selected ({{count}})',
+    'zh-CN': '关联到已选商品（{{count}}）',
+  },
   clarificationHeading: {
     ru: 'Вопросы и правки',
     en: 'Questions & edits',
     'zh-CN': '确认与修改',
+  },
+  clarificationOptionsShowMore: {
+    ru: 'Показать ещё ({{count}})',
+    en: 'Show more ({{count}})',
+    'zh-CN': '显示更多（{{count}}）',
+  },
+  clarificationOptionsShowLess: {
+    ru: 'Свернуть',
+    en: 'Show less',
+    'zh-CN': '收起',
   },
   clarificationOpenImage: {
     ru: 'Открыть изображение: {{alt}}',

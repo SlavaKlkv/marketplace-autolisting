@@ -4,7 +4,7 @@ from functools import lru_cache
 import os
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -92,7 +92,11 @@ class Settings(BaseSettings):
 
     # Кросс-документное сопоставление товаров из разных файлов одной задачи
     # (слияние дублей по SKU/GTIN/названию/фото и SKU-reconcile медиа). По умолчанию выключено.
-    product_match_enabled: bool = False
+    # Внутри одного документа сопоставление работает всегда (match_and_merge_within_document).
+    cross_document_match_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("cross_document_match_enabled", "product_match_enabled"),
+    )
 
     # Stage 5: профили контента, внутренняя админ-панель и валютные курсы
     content_profile_code: str = "default"

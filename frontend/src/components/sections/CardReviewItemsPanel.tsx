@@ -1,3 +1,4 @@
+import type { LocalizedNotice } from '../../i18n/types';
 import { Badge, Button, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
@@ -19,7 +20,7 @@ interface CardReviewItemsPanelProps {
   busy: boolean;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
 }
 

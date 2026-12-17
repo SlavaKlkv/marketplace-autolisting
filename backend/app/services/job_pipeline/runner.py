@@ -26,7 +26,7 @@ from app.services.job_pipeline.field_governance import (
     analyze_job_anomalies,
     persist_price_observations,
 )
-from app.services.job_pipeline.matching import match_and_merge_job_products
+from app.services.job_pipeline.matching import match_and_merge_job_products, match_and_merge_within_document
 from app.services.job_pipeline.media_reconcile import (
     filename_sku_from_original_name,
     find_catalog_product_for_image_filename,
@@ -101,7 +101,7 @@ def _resolve_image_target(
         return None, None
     filename_sku = filename_sku_from_original_name(document.original_filename)
     target = None
-    if settings.product_match_enabled:
+    if settings.cross_document_match_enabled:
         target = find_catalog_product_for_image_filename(session, job_id=job_id, filename=document.original_filename)
     return filename_sku, target
 
@@ -381,14 +381,18 @@ def _structure_rows(
         if created_product_ids_state
         else []
     )
-    if _is_image_mime(doc_mime) and created_products:
-        for product in created_products:
-            meta = dict(product.source_metadata_raw or {})
+    for product in created_products:
+        # Документ-источник товара: нужен внутридокументному сопоставлению (без флага)
+        # и кросс-документному (PRODUCT_MATCH_ENABLED).
+        meta = dict(product.source_metadata_raw or {})
+        meta["source_document_id"] = str(document_id)
+        if _is_image_mime(doc_mime):
             meta["origin_image_document_id"] = str(document_id)
             if filename_sku:
                 product.source_product_code = filename_sku
                 meta["filename_sku"] = filename_sku
-            product.source_metadata_raw = meta
+        product.source_metadata_raw = meta
+    if created_products:
         session.flush()
     persist_price_observations(
         session,
@@ -617,17 +621,36 @@ def continue_after_parse(
         session, job_id=job_id, document_id=document_id, stage_name="product_matching", input_fp=input_fp
     )
     commit_if_enabled(session, commit_progress)
-    if settings.product_match_enabled:
-        match_summary = match_and_merge_job_products(
+    # Внутри документа — всегда: дубли одного файла сливаются в одну карточку, разные остаются раздельно.
+    within_summary = match_and_merge_within_document(
+        session, job_id=job_id, document_id=document_id, new_product_ids=created_product_ids
+    )
+    if settings.cross_document_match_enabled:
+        cross_summary = match_and_merge_job_products(
             session, job_id=job_id, new_product_ids=created_product_ids, provider=text_provider
         )
         finish_stage(
             match_run,
             status=StageRunStatus.SUCCEEDED,
-            checkpoint={"auto_merged": match_summary.auto_merged, "conflicts": match_summary.conflicts},
+            checkpoint={
+                "auto_merged": within_summary.auto_merged + cross_summary.auto_merged,
+                "conflicts": within_summary.conflicts + cross_summary.conflicts,
+                "within_document_merged": within_summary.auto_merged,
+                "cross_document_merged": cross_summary.auto_merged,
+            },
         )
     else:
-        finish_stage(match_run, status=StageRunStatus.SKIPPED, checkpoint={"reason": "product_match_disabled"})
+        auto_merged = within_summary.auto_merged
+        conflicts = within_summary.conflicts
+        finish_stage(
+            match_run,
+            status=StageRunStatus.SUCCEEDED if (auto_merged or conflicts) else StageRunStatus.SKIPPED,
+            checkpoint={
+                "auto_merged": auto_merged,
+                "conflicts": conflicts,
+                "reason": "within_document_only" if not (auto_merged or conflicts) else None,
+            },
+        )
     # Привязываем evidence к товарам по строкам/группам, чтобы источники карточки
     # показывались только для её документации, а не для всех файлов задачи.
     link_evidence_to_products(session, job_id=job_id)

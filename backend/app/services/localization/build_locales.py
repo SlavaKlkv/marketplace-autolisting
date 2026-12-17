@@ -49,6 +49,24 @@ def _non_empty_strings(values: Any) -> list[str]:
     return [str(item) for item in (values or []) if str(item).strip()]
 
 
+def _is_description_duplicate(title: str | None, description: str | None) -> bool:
+    """Описание пустое или дословно повторяет заголовок (артефакт fallback/кривого факта)."""
+    title_text = (title or "").strip().casefold()
+    description_text = (description or "").strip().casefold()
+    return not description_text or (bool(title_text) and description_text == title_text)
+
+
+def _meaningful_generated_description(
+    context_fields: Mapping[str, Any],
+    original_title: str | None,
+) -> str | None:
+    """Сгенерированное описание, если оно осмысленное (не пустое и не дубль заголовка)."""
+    generated = context_fields.get("description")
+    if isinstance(generated, str) and generated.strip() and not _is_description_duplicate(original_title, generated):
+        return generated
+    return None
+
+
 def _build_context(
     payload: Mapping[str, Any],
     *,
@@ -76,6 +94,10 @@ def _build_context(
         if origins.get("description") == ORIGIN_USER and fields.get("description")
         else original_description
     )
+    if _is_description_duplicate(original_title, source_description):
+        # Факт описания дублирует заголовок (мусорный fallback) — источником для перевода
+        # берём осмысленное сгенерированное описание, иначе поле в локалях останется пустым.
+        source_description = _meaningful_generated_description(fields, original_title) or source_description
     language = (
         source_language
         or str(facts.get("language") or "")
@@ -288,6 +310,7 @@ def _resolve_title_description(
         return title, description
 
     title, description = ctx.original_title, ctx.original_description
+    description_duplicate = _is_description_duplicate(title, description)
     extra["translation_status"] = "ORIGINAL"
     if gen_title is not None:
         # Сгенерированное значение уже проверено `_generated_value`: оно пригодно для
@@ -310,6 +333,15 @@ def _resolve_title_description(
     if gen_desc is not None:
         description = gen_desc
         extra["translation_status"] = "TRANSLATED"
+    elif description_duplicate:
+        # Факт описания в исходной локали повторяет заголовок: показываем переведённый/
+        # сгенерированный осмысленный текст, чтобы поле не выглядело пустым.
+        desc_tr = translated_batch.get("description")
+        if desc_tr:
+            description = desc_tr
+            extra["translation_status"] = "TRANSLATED"
+        else:
+            description = _meaningful_generated_description(ctx.fields, ctx.original_title) or description
     elif ctx.original_description and ctx.description_language != locale:
         desc_tr = translated_batch.get("description")
         if desc_tr and detect_language(desc_tr) == locale:

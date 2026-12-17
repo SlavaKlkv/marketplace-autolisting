@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.v1.stage5_deps import get_request_locale
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.services import card_versioning as versioning
 from app.services.advisory_locks import resolve_lock_database_url
 from app.services.bulk_preview import BulkPreviewResult, CardSnapshot, apply_bulk_changes, build_bulk_preview
 from app.services.health_audit import PreflightHealthSummary, audit_card_preflight, send_preflight_alerts
+from app.services.localization import system_messages
 from app.utils.concurrency import gather_bounded
 
 router = APIRouter(prefix="/cards", tags=["cards · bulk"])
@@ -59,6 +61,7 @@ def _extract_card_fields(payload: Any) -> dict[str, Any]:
 def bulk_preview_cards(
     body: BulkPreviewRequest,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> BulkPreviewResult:
     """Строит diff, pre-flight аудит и expected_versions для пакета карточек."""
     snapshots: dict[str, CardSnapshot] = {}
@@ -69,7 +72,14 @@ def bulk_preview_cards(
             version_number=card.version,
             payload=_extract_card_fields(card.payload),
         )
-    return build_bulk_preview(snapshots, body.patches, require_images=body.require_images)
+    result = build_bulk_preview(snapshots, body.patches, require_images=body.require_images)
+    items = [
+        item.model_copy(
+            update={"preflight": system_messages.localize_preflight_summary(item.preflight, request_locale)}
+        )
+        for item in result.items
+    ]
+    return result.model_copy(update={"items": items})
 
 
 @router.post("/bulk/apply", response_model=BulkApplyResponse)
@@ -126,11 +136,13 @@ def card_preflight_audit(
     card_id: UUID,
     require_images: bool = True,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> PreflightHealthSummary:
     """Возвращает результат pre-flight аудита актуальной версии карточки."""
     card = versioning.get_latest_card(session, card_id)
     fields = _extract_card_fields(card.payload)
-    return audit_card_preflight(fields, require_images=require_images)
+    summary = audit_card_preflight(fields, require_images=require_images)
+    return system_messages.localize_preflight_summary(summary, request_locale)
 
 
 class PreflightNotifyRequest(BaseModel):
@@ -163,6 +175,7 @@ async def notify_card_preflight(
     card_id: UUID,
     body: PreflightNotifyRequest,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> PreflightNotifyResponse:
     """Запускает pre-flight аудит карточки и отправляет алерты в Webhook/Telegram."""
     card = versioning.get_latest_card(session, card_id)
@@ -176,7 +189,7 @@ async def notify_card_preflight(
     )
     return PreflightNotifyResponse(
         card_id=str(card_id),
-        summary=summary,
+        summary=system_messages.localize_preflight_summary(summary, request_locale),
         delivered=delivered,
         errors=errors,
     )
@@ -186,6 +199,7 @@ async def notify_card_preflight(
 async def bulk_notify_card_preflight(
     body: BulkPreflightNotifyRequest,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> list[PreflightNotifyResponse]:
     """Пакетно проверяет карточки и рассылает алерты через ограниченный параллелизм gather_bounded."""
     audited: list[tuple[str, PreflightHealthSummary]] = []
@@ -204,7 +218,7 @@ async def bulk_notify_card_preflight(
         )
         return PreflightNotifyResponse(
             card_id=cid_str,
-            summary=summary,
+            summary=system_messages.localize_preflight_summary(summary, request_locale),
             delivered=delivered,
             errors=errors,
         )

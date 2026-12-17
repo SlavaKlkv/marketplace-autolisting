@@ -3,7 +3,8 @@
 	dev dev-tunnel dev-tunnel-rebuild tunnel-url dev-down dev-logs dev-restart dev-rebuild dev-ps dev-clean \
 	test test-backend test-frontend lint lint-host lint-host-backend lint-host-frontend clamav-smoke check \
 	migrate-dev migration-dev migrate-prod \
-	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db
+	prod prod-build prod-down prod-restart prod-logs prod-ps prod-clean backup-db \
+	monitor-up monitor-down monitor-ps monitor-logs
 
 # --- Compose: environments/docker/{base,dev,test,prod} ---
 COMPOSE_PROJECT_DIR = --project-directory .
@@ -52,6 +53,7 @@ compose-config: ## Проверить слияние compose-конфигов д
 	$(COMPOSE_TEST) config --quiet
 	$(COMPOSE_PROD) config --quiet
 	$(COMPOSE_PROD) --profile vps config --quiet
+	$(COMPOSE_PROD) --profile vps --profile monitoring config --quiet
 	@echo "compose config: OK (dev, tunnel, quick-tunnel, test, prod, prod+vps)"
 
 # ─── DEV ─────────────────────────────────────────────────────────────────────
@@ -180,3 +182,24 @@ backup-db: ## Создать SQL-дамп PROD-БД в backups/
 	FILE="backups/autolisting_$$(date +%Y%m%d_%H%M%S).sql"; \
 	$(COMPOSE_PROD) exec -T postgres pg_dump -U "$${POSTGRES_USER:-postgres}" "$${POSTGRES_DB:-autolisting}" > "$$FILE"; \
 	echo "Бэкап сохранён: $$FILE"
+
+
+# ─── MONITORING (PROD VPS; профиль monitoring) ───────────────────────────────
+
+monitor-up: ## Поднять мониторинг на PROD/VPS (Uptime Kuma + docker-events-notify + caddy-monitor)
+	@test -f environments/docker/prod/.env || $(MAKE) env-init
+	@test -n "$$(grep -E '^MONITOR_BASIC_AUTH_HASH=.+' environments/docker/prod/.env || true)" || { echo "ERROR: задайте MONITOR_BASIC_AUTH_HASH в environments/docker/prod/.env (docker run --rm caddy:2-alpine caddy hash-password --plaintext пароль)"; exit 1; }
+	$(COMPOSE_PROD) --profile monitoring up -d --no-build uptime-kuma caddy-monitor docker-events-notify
+	@mkdir -p .deploy-state && touch .deploy-state/monitoring
+	@echo "Мониторинг поднят; UI: ssh -L 8443:127.0.0.1:8443 $(VPS_USER)@$(VPS_HOST) → http://127.0.0.1:8443"
+
+monitor-down: ## Остановить сервисы мониторинга (volumes с историей сохраняются)
+	$(COMPOSE_PROD) --profile monitoring stop uptime-kuma caddy-monitor docker-events-notify
+	@rm -f .deploy-state/monitoring
+
+monitor-ps: ## Статус контейнеров мониторинга
+	$(COMPOSE_PROD) --profile monitoring ps uptime-kuma caddy-monitor docker-events-notify
+
+monitor-logs: ## Логи мониторинга
+	$(COMPOSE_PROD) --profile monitoring logs -f --tail=100 uptime-kuma caddy-monitor docker-events-notify
+

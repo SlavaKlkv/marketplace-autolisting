@@ -13,6 +13,7 @@ import {
   skipFileRetries,
   type MetaPayload,
 } from '../api/client';
+import { localizedErrorMessage } from '../api/http';
 import { StatusBanner } from '../components/StatusBanner';
 import { CardDetailSection } from '../components/sections/CardDetailSection';
 import { JobReviewSection } from '../components/sections/JobReviewSection';
@@ -71,7 +72,7 @@ export function MiniAppPage({
   const workspace = useJobWorkspace();
   const upload = useFileUpload(limits);
   const market = useMarketplacePublishing(workspace.jobId, isActive);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<unknown | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
   const [pendingJobAction, setPendingJobAction] = useState<
@@ -102,7 +103,7 @@ export function MiniAppPage({
     setUploadError(null);
     setForceUploadView(false);
     void workspace.loadJob(openJobRequest.jobId).catch((error: unknown) => {
-      setUploadError(error instanceof Error ? error.message : String(error));
+      setUploadError(error);
     });
   }, [openJobRequest, workspace]);
 
@@ -131,7 +132,7 @@ export function MiniAppPage({
         clearMiniAppDeepLinkCard();
       })
       .catch((error: unknown) => {
-        setUploadError(error instanceof Error ? error.message : String(error));
+        setUploadError(error);
       });
   }, [isActive, workspace]);
 
@@ -210,7 +211,7 @@ export function MiniAppPage({
         { existingJobId },
       )
       .catch((error: unknown) => {
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+        setUploadError(error);
       });
   };
 
@@ -220,7 +221,7 @@ export function MiniAppPage({
     void workspace
       .loadJob(jobId)
       .catch((error: unknown) => {
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+        setUploadError(error);
       })
       .finally(() => setLoadingJob(false));
   };
@@ -262,7 +263,7 @@ export function MiniAppPage({
       })
       .catch((error: unknown) => {
         onError?.();
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+        setUploadError(error);
       })
       .finally(() => {
         setCancelling(false);
@@ -293,9 +294,7 @@ export function MiniAppPage({
     setPendingJobAction('skip');
     void skipFileRetries(workspace.jobId)
       .then(() => workspace.refreshJobData())
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
+      .catch((error: unknown) => setUploadError(error))
       .finally(() => {
         setCancelling(false);
         setPendingJobAction(null);
@@ -308,9 +307,7 @@ export function MiniAppPage({
     setPendingJobAction('ai');
     void decideAIFallback(workspace.jobId, decision)
       .then(() => workspace.refreshJobData())
-      .catch((error: unknown) =>
-        setUploadError(error instanceof Error ? error.message : t('uploadFailed')),
-      )
+      .catch((error: unknown) => setUploadError(error))
       .finally(() => {
         setDecidingAI(false);
         setPendingJobAction(null);
@@ -378,7 +375,9 @@ export function MiniAppPage({
     { num: 3, label: t('stepReview') },
   ];
 
-  const errorMessage = uploadError ?? loadError ?? market.publishError;
+  const errorMessage = uploadError
+    ? localizedErrorMessage(uploadError, 'uploadFailed')
+    : (loadError ?? market.publishError);
 
   return (
     <Stack gap="md">
@@ -459,7 +458,7 @@ export function MiniAppPage({
                   await workspace.refreshJobData();
                   workspace.setActiveCardId(targetCardId);
                 } catch (error) {
-                  setUploadError(error instanceof Error ? error.message : t('uploadFailed'));
+                  setUploadError(error);
                 }
               }}
               guard={guard}

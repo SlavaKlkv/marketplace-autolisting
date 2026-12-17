@@ -1,3 +1,4 @@
+import type { LocalizedNotice } from '../../i18n/types';
 import { useState } from 'react';
 import { Button, Group, Select, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +12,7 @@ interface CardMediaOrganizePanelProps {
   busy: boolean;
   onCardAction: (
     action: () => Promise<unknown>,
-    successMessage?: string,
+    successMessage?: LocalizedNotice,
   ) => Promise<boolean | void> | void;
   onMergeCards?: (targetCardId: string) => Promise<void>;
 }

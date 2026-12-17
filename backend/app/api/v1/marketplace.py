@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.v1.stage5_deps import get_request_locale
 from app.config import Settings, get_settings
 from app.deps import get_sync_session
 from app.marketplace.base import ReadinessReport
 from app.marketplace.woocommerce.adapter import WooCommerceAdapter, build_woocommerce_adapter
+from app.services.localization import system_messages
 from app.services.marketplace_publishing import (
     BulkCardPublishResult,
     CardPublicationResult,
@@ -72,9 +75,10 @@ def woocommerce_status(adapter: WooCommerceAdapter = Depends(get_woocommerce_ada
 def woocommerce_job_publications(
     job_id: UUID,
     session: Session = Depends(get_sync_session),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> list[CardPublicationResult]:
     """Возвращает последние статусы публикаций по всем карточкам задачи."""
-    return get_job_publications(session, job_id)
+    return [_localize_publication_result(result, request_locale) for result in get_job_publications(session, job_id)]
 
 
 @router.post(
@@ -87,9 +91,10 @@ def woocommerce_publish_cards_bulk(
     session: Session = Depends(get_sync_session),
     adapter: WooCommerceAdapter = Depends(get_woocommerce_adapter),
     settings: Settings = Depends(get_settings),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> BulkCardPublishResult:
     """Публикует выбранные одобренные карточки в WooCommerce и возвращает сводку итогов."""
-    return publish_cards_bulk(session, body.card_ids, adapter, settings)
+    return _localize_bulk_result(publish_cards_bulk(session, body.card_ids, adapter, settings), request_locale)
 
 
 @router.post(
@@ -102,9 +107,11 @@ def woocommerce_card_readiness(
     session: Session = Depends(get_sync_session),
     adapter: WooCommerceAdapter = Depends(get_woocommerce_adapter),
     settings: Settings = Depends(get_settings),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> ReadinessReport:
     """Проверяет готовность конкретной карточки (версия, SKU, заголовок, цена в валюте магазина)."""
-    return check_card_readiness(session, card_id, adapter, settings)
+    report = check_card_readiness(session, card_id, adapter, settings)
+    return system_messages.localize_marketplace_report(report, request_locale)
 
 
 @router.post(
@@ -118,10 +125,13 @@ def woocommerce_publish_card(
     session: Session = Depends(get_sync_session),
     adapter: WooCommerceAdapter = Depends(get_woocommerce_adapter),
     settings: Settings = Depends(get_settings),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> CardPublicationResult:
     """Публикует одну одобренную карточку в WooCommerce с read-back подтверждением."""
     key = body.idempotency_key if body is not None else None
-    return publish_card(session, card_id, adapter, settings, idempotency_key=key)
+    return _localize_publication_result(
+        publish_card(session, card_id, adapter, settings, idempotency_key=key), request_locale
+    )
 
 
 @router.post(
@@ -133,6 +143,28 @@ def woocommerce_refresh_card_publication(
     card_id: UUID,
     session: Session = Depends(get_sync_session),
     adapter: WooCommerceAdapter = Depends(get_woocommerce_adapter),
+    request_locale: Annotated[str | None, Depends(get_request_locale)] = None,
 ) -> CardPublicationResult:
     """Сверяет фактический статус товара в WooCommerce и обновляет запись в БД."""
-    return refresh_card_publication(session, card_id, adapter)
+    return _localize_publication_result(refresh_card_publication(session, card_id, adapter), request_locale)
+
+
+def _localize_publication_result(result: CardPublicationResult, locale: str | None) -> CardPublicationResult:
+    """Локализует сообщение об ошибке и замечания готовности в результате публикации."""
+    update: dict[str, object] = {}
+    if result.error_message:
+        update["error_message"] = system_messages.localize_publication_error(
+            result.error_code, result.error_message, locale
+        )
+    if result.issues:
+        update["issues"] = system_messages.localize_marketplace_issue_list(list(result.issues), locale)
+    return result.model_copy(update=update) if update else result
+
+
+def _localize_bulk_result(result: BulkCardPublishResult, locale: str | None) -> BulkCardPublishResult:
+    """Локализует замечания во всех результатах массовой публикации."""
+    if not result.results:
+        return result
+    return result.model_copy(
+        update={"results": [_localize_publication_result(item, locale) for item in result.results]}
+    )

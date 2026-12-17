@@ -54,6 +54,9 @@ asyncio_default_fixture_loop_scope = "function"
 # Unclosed sqlite/SSL при GC StaticPool+aiogram/прокси — инфраструктурный шум teardown, не продуктовый баг.
 filterwarnings = [
     "error",
+    # SWIG-инициализация PyMuPDF (builtin-типы без `__module__`) под `error` роняет
+    # импорт C-расширения segfault-ом; это шум биндинга, а не код проекта.
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
     "ignore:unclosed database in <sqlite3.Connection:ResourceWarning",
     "ignore:unclosed <ssl.SSLSocket:ResourceWarning",
 ]
