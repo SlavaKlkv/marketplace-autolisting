@@ -24,7 +24,7 @@ def _result_field(result: Any, name: str, default: Any = None) -> Any:
 
 
 def format_publish_reply(result: Any) -> str:
-    """Собирает ответ на кнопку «Опубликовать в магазин»: ссылки при успехе, причину при отказе."""
+    """Собирает ответ на кнопку «Разместить»: ссылки при успехе, причину при отказе."""
     listing, admin = extract_listing_links(result)
     raw_status = _result_field(result, "status")
     status_value = str(raw_status) if raw_status is not None else ""

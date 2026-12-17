@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 710" width="1280" height="710" role="img" aria-labelledby="title description"><title id="title">Telegram-бот: путь от сообщения до готовой карточки</title><desc id="description">Сообщение или файл поступает в чат, бот определяет задачу, проверяет файл, создаёт карточки и показывает понятные действия в чате.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-labelledby="title description"><title id="title">Telegram-бот: путь от сообщения до готовой карточки</title><desc id="description">Сообщение или файл поступает в чат, бот определяет задачу, проверяет файл, создаёт карточки и показывает понятные действия в чате.</desc>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;fill:#f0f3f8}.title{font-size:34px;font-weight:750}.step{font-size:19px;font-weight:750}.body{font-size:17px}.muted{fill:#bec9d7}.label{font-size:15px;font-weight:750;letter-spacing:1px}.button{font-size:17px;font-weight:700}</style>
 <text x="36" y="58" class="title" text-anchor="start">Telegram-бот: от сообщения до карточки</text>
 <path d="M36 78 H1244" stroke="#8e9db0" opacity=".55"/>
@@ -54,13 +54,16 @@
 <text x="52" y="616" class="button" text-anchor="start">Ответить на вопрос</text>
 <text x="52" y="643" class="body muted" text-anchor="start">Обработка продолжится</text>
 <rect x="350" y="583" width="266" height="82" rx="14" fill="#1c2a3b" stroke="#83ade0" stroke-width="2"/>
-<text x="366" y="616" class="button" text-anchor="start">Одобрить или отклонить</text>
-<text x="366" y="643" class="body muted" text-anchor="start">Опубликовать в магазине</text>
+<text x="366" y="616" class="button" text-anchor="start">Одобрить / Отклонить</text>
+<text x="366" y="643" class="body muted" text-anchor="start">Проверить карточку</text>
 <rect x="664" y="583" width="266" height="82" rx="14" fill="#222b35" stroke="#8e9db0" stroke-width="2"/>
 <text x="680" y="616" class="button" text-anchor="start">Исправить карточку</text>
-<text x="680" y="643" class="body muted" text-anchor="start">Название, цена, описание</text>
+<text x="680" y="643" class="body muted" text-anchor="start">Редактируемые поля</text>
 <rect x="978" y="583" width="266" height="82" rx="14" fill="#1b332a" stroke="#69c4a4" stroke-width="2"/>
-<text x="994" y="616" class="button" text-anchor="start">Экспортировать</text>
-<text x="994" y="643" class="body muted" text-anchor="start">Скачать JSON или CSV</text>
-<text x="36" y="694" class="body muted" text-anchor="start">Большой файл: загрузите через Mini App. Готовую карточку можно открыть в приложении или магазине.</text>
+<text x="994" y="616" class="button" text-anchor="start">Экспортировать (JSON, CSV)</text>
+<text x="994" y="643" class="body muted" text-anchor="start">Скачать файлом</text>
+<rect x="36" y="683" width="266" height="82" rx="14" fill="#1c2a3b" stroke="#83ade0" stroke-width="2"/>
+<text x="52" y="716" class="button" text-anchor="start">Разместить</text>
+<text x="52" y="743" class="body muted" text-anchor="start">Публикация в магазин</text>
+<text x="36" y="802" class="body muted" text-anchor="start">Большой файл: загрузите через Mini App. Готовую карточку можно открыть в приложении или магазине.</text>
 </svg>
