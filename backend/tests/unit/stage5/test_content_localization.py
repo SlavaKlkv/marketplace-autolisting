@@ -613,3 +613,90 @@ def test_edit_card_marks_pending_translations_and_ensure_translates_only_changed
     # Повторное переключение не дергает переводчик.
     ensure_card_locale(session, card.card_id, "en", profile=load_profile(), translator=translator)
     assert provider.calls == 1
+
+
+def test_ensure_card_locale_keeps_pending_when_translation_fails(session: Session, make_card: Any) -> None:
+    """Сбой/отсутствие переводчика не должен снимать очередь: иначе текст навсегда остаётся непереведённым."""
+    from app.services.card_versioning import edit_card, ensure_card_locale, list_locales
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair", "color": "Black"})
+    edited = edit_card(session, card.card_id, locale_edits={"en": {"description": "Chair for office"}})
+    ru_before = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    pending_before = ru_before.fields.get("pending_translations")
+    assert pending_before == {"description": {"text": "Chair for office", "source_locale": "en"}}
+
+    # Провайдер недоступен — очередь должна остаться для следующей попытки.
+    failing = ProviderTextTranslator(_Provider(RuntimeError("provider down")))
+    ensure_card_locale(session, card.card_id, "ru", profile=load_profile(), translator=failing)
+    ru_after_fail = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    assert ru_after_fail.fields.get("pending_translations") == pending_before
+    assert ru_after_fail.description == ru_before.description
+
+    # Без переводчика (translator=None) тоже не снимаем очередь.
+    ensure_card_locale(session, card.card_id, "ru", profile=load_profile(), translator=None)
+    ru_after_none = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    assert ru_after_none.fields.get("pending_translations") == pending_before
+
+    # Успешный перевод снимает только выполненное поле.
+    ok = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+    ensure_card_locale(session, card.card_id, "ru", profile=load_profile(), translator=ok)
+    ru_after_ok = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    assert ru_after_ok.description == "[ru] Chair for office"
+    assert "pending_translations" not in ru_after_ok.fields
+
+
+def test_batch_translation_receives_source_languages(session: Session, make_card: Any) -> None:
+    """Пакетный перевод получает исходный язык каждого поля, чтобы модель не вернула текст без перевода."""
+    from app.services.card_versioning import edit_card, ensure_card_locale, list_locales
+
+    seen: list[dict[str, Any]] = []
+
+    class _SpyProvider:
+        provider_name = "spy"
+
+        def generate_structured(self, *, prompt, schema_name, payload):  # noqa: ANN001
+            seen.append(payload)
+            if schema_name == "BatchTranslationResult":
+                items = payload["items"]
+                return {"items": {key: f"[{payload['target_language']}] {text}" for key, text in items.items()}}
+            return {"text": f"[{payload['target_language']}] {payload['text']}"}
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair"})
+    edited = edit_card(session, card.card_id, locale_edits={"en": {"description": "Ergonomic chair for office"}})
+    translator = ProviderTextTranslator(_SpyProvider())
+    ensure_card_locale(session, card.card_id, "ru", profile=load_profile(), translator=translator)
+
+    batch_calls = [payload for payload in seen if "items" in payload]
+    assert batch_calls, "ожидался пакетный запрос перевода"
+    from app.agents.card_content.generators import LOCALE_LANGUAGE_NAMES
+
+    assert batch_calls[0]["source_languages"] == {"description": LOCALE_LANGUAGE_NAMES["en"]}
+
+    ru_after = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    assert ru_after.description == "[ru] Ergonomic chair for office"
+
+
+def test_batch_translation_rejects_echo_for_foreign_language(session: Session, make_card: Any) -> None:
+    """Если модель вернула исходный текст без перевода (язык не целевой), pending сохраняется."""
+    from app.services.card_versioning import edit_card, ensure_card_locale, list_locales
+
+    class _EchoProvider:
+        provider_name = "echo"
+
+        def generate_structured(self, *, prompt, schema_name, payload):  # noqa: ANN001
+            if schema_name == "BatchTranslationResult":
+                return {"items": dict(payload["items"])}
+            return {"text": payload["text"]}
+
+    card = make_card({"title": "Office Chair", "description": "Ergonomic chair"})
+    edited = edit_card(session, card.card_id, locale_edits={"en": {"description": "Office chair description"}})
+    ru_before = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    pending_before = ru_before.fields.get("pending_translations")
+    assert isinstance(pending_before, dict) and "description" in pending_before
+
+    ensure_card_locale(
+        session, card.card_id, "ru", profile=load_profile(), translator=ProviderTextTranslator(_EchoProvider())
+    )
+    ru_after = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
+    assert ru_after.description == ru_before.description
+    assert ru_after.fields.get("pending_translations") == pending_before

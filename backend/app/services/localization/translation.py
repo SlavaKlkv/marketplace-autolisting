@@ -161,8 +161,13 @@ def _translate_batch_safely(
     batch_fn = getattr(translator, "translate_batch", None)
     if callable(batch_fn):
         raw_texts = {key: text for key, (text, _) in items.items()}
+        batch_sources = {key: source_lang for key, (_, source_lang) in items.items()}
         try:
-            raw_translated = batch_fn(items=raw_texts, target_language=target)
+            try:
+                raw_translated = batch_fn(items=raw_texts, target_language=target, source_languages=batch_sources)
+            except TypeError:
+                # Старые переводчики без source_languages — используем прежний вызов.
+                raw_translated = batch_fn(items=raw_texts, target_language=target)
         except Exception as exc:
             source_lang = next(iter(items.values()))[1]
             logger.warning(
@@ -176,13 +181,17 @@ def _translate_batch_safely(
         if not isinstance(raw_translated, Mapping):
             return {}
         verified: dict[str, str] = {}
-        for key, (orig_text, _) in items.items():
+        for key, (orig_text, source_lang) in items.items():
             candidate = raw_translated.get(key)
             if not isinstance(candidate, str):
                 continue
             cleaned = candidate.strip()
-            if cleaned and extract_numbers(cleaned) == extract_numbers(orig_text):
-                verified[key] = cleaned
+            if not cleaned or extract_numbers(cleaned) != extract_numbers(orig_text):
+                continue
+            if cleaned == orig_text.strip() and source_lang != target and detect_language(cleaned) != target:
+                # Модель вернула текст без перевода — не считаем поле переведённым.
+                continue
+            verified[key] = cleaned
         return verified
     result: dict[str, str] = {}
     for key, (orig_text, source_lang) in items.items():
