@@ -549,11 +549,17 @@ class CatalogExtractionAgent:
         desc_key, raw_desc = desc_entry
         first_line = raw_desc.splitlines()[0].strip()
         title_part = re.split(r"\s+[—–]\s+|;\s*", first_line, maxsplit=1)[0].strip()
-        if title_part and len(title_part) <= 180:
-            row["title"] = title_part
-            if desc_key in locators:
-                locators["title"] = locators[desc_key]
-        if not row.get("description"):
+        if not (title_part and len(title_part) <= 180):
+            return
+        row["title"] = title_part
+        if desc_key in locators:
+            locators["title"] = locators[desc_key]
+        # Описание необязательно: если заголовок выведен из всего текста (без разделителя),
+        # не дублируем его в description.
+        if title_part == raw_desc:
+            row.pop("description", None)
+            locators.pop("description", None)
+        elif not row.get("description"):
             row["description"] = raw_desc
             if desc_key in locators:
                 locators["description"] = locators[desc_key]
