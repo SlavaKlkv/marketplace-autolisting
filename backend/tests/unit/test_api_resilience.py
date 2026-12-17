@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import MutableMapping
+import json
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -132,7 +133,7 @@ def test_payload_too_large_returns_413_before_handler() -> None:
 
 
 def test_inflight_limit_returns_503() -> None:
-    """При исчерпании лимита одновременных запросов возвращается 503."""
+    """При исчерпании лимита in-flight возвращается 503 SERVER_BUSY с Retry-After, слот освобождается."""
     app = FastAPI()
     gate = asyncio.Event()
 
@@ -146,21 +147,27 @@ def test_inflight_limit_returns_503() -> None:
         settings=_settings(api_max_inflight_requests=1),
     )
 
-    async def scenario() -> tuple[int, int]:
+    async def scenario() -> tuple[int, dict[str, Any], int]:
         first = asyncio.create_task(_asgi_get(app, "/slow"))
         await asyncio.sleep(0.05)
-        second_code = await _asgi_get_code(app, "/slow")
+        rejected = await _asgi_get(app, "/slow")
         gate.set()
         first_code = (await first)["status"]
-        return first_code, second_code
+        return first_code, rejected, await _asgi_get_code(app, "/slow")
 
-    first_code, second_code = asyncio.run(scenario())
+    first_code, rejected, after_release = asyncio.run(scenario())
     assert first_code == 200
-    assert second_code == 503
+    assert rejected["status"] == 503
+    assert rejected["headers"]["retry-after"] == "1"
+    assert rejected["json"]["error"]["code"] == "SERVER_BUSY"
+    assert rejected["error"]["category"] == "PROVIDER_UNAVAILABLE"
+    assert rejected["error"]["retryable"] is True
+    # После освобождения слота воркер снова принимает запросы (счётчик in-flight не течёт).
+    assert after_release == 200
 
 
 async def _asgi_get(app: FastAPI, path: str) -> dict[str, Any]:
-    """Выполняет ASGI-запрос и возвращает `{"status": ...}` без TestClient (для конкурентной проверки)."""
+    """Выполняет ASGI-запрос и возвращает статус, заголовки и JSON-тело без TestClient."""
     scope = {
         "type": "http",
         "method": "GET",
@@ -173,14 +180,23 @@ async def _asgi_get(app: FastAPI, path: str) -> dict[str, Any]:
     async def receive() -> dict[str, Any]:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    status_holder: dict[str, Any] = {}
+    result: dict[str, Any] = {"status": None, "headers": {}, "json": None}
 
     async def send(message: MutableMapping[str, Any]) -> None:
         if message["type"] == "http.response.start":
-            status_holder["status"] = message["status"]
+            result["status"] = message["status"]
+            result["headers"] = {
+                k.decode("latin-1").lower(): v.decode("latin-1") for k, v in message.get("headers", [])
+            }
+        elif message["type"] == "http.response.body":
+            raw = bytes(message.get("body", b""))
+            if raw:
+                result["json"] = json.loads(raw)
 
     await app(scope, receive, send)
-    return status_holder
+    error = (result["json"] or {}).get("error") or {}
+    result["error"] = error
+    return result
 
 
 async def _asgi_get_code(app: FastAPI, path: str) -> int:
@@ -244,6 +260,14 @@ def test_heavy_paths_config_default_covers_media_and_bulk() -> None:
         assert _is_heavy_path(path, heavy), path
     for path in ("/api/v1/meta", "/api/v1/cards", "/api/v1/cards/1", "/health"):
         assert not _is_heavy_path(path, heavy), path
+
+
+def test_default_rate_limit_values() -> None:
+    """Дефолты: обычный лимит 300/мин, тяжёлые операции 120/мин, окно 60 с."""
+    settings = _settings()
+    assert settings.api_rate_limit_default == 300
+    assert settings.api_rate_limit_heavy == 120
+    assert settings.api_rate_limit_window_seconds == 60
 
 
 def test_db_pool_settings_defaults_and_sqlite_ignored() -> None:
