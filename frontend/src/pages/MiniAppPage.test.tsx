@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../test-utils';
 import { MiniAppPage } from './MiniAppPage';
@@ -653,5 +653,115 @@ describe('MiniAppPage — баннер готовности к публикац�
       await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
     }
     expect(screen.queryByText('Цена продажи должна быть подтверждена.')).not.toBeInTheDocument();
+  });
+});
+
+describe('MiniAppPage — deep-link карточки одноразовый', () => {
+  const jobId = '00000000-0000-0000-0000-000000000001';
+  const makeDetail = (cardId: string) => ({
+    card_id: cardId,
+    version: 1,
+    fingerprint: `fp-${cardId}`,
+    approval_status: 'PENDING',
+    processing_job_id: jobId,
+    category_code: null,
+    category_path: null,
+    title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+    price: null,
+    payload: {},
+    field_origins: {},
+    locales: [
+      {
+        locale: 'ru',
+        title: cardId === 'card-1' ? 'Товар 1' : 'Товар 2',
+        description: 'd',
+        original_title: '商品',
+        original_description: '描述',
+        original_language: 'zh',
+        is_original: false,
+        origin_label: '',
+        fields: {},
+      },
+    ],
+    review_items: [],
+    media: [],
+    sources: [],
+    clarifications: [],
+    readiness: { ready: true, checks: [] },
+    approval_current: true,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    fetchJobProgress.mockResolvedValue({
+      job_id: jobId,
+      workflow_status: 'READY_FOR_REVIEW',
+      processing_outcome: 'NONE',
+      stages_total: 2,
+      stages_succeeded: 2,
+      stages_failed: 0,
+      stages_running: 0,
+      percent: 100,
+      cards_total: 2,
+      cards_approved: 0,
+      open_clarifications: 0,
+      current_clarification_id: null,
+      is_terminal: false,
+    });
+    fetchCards.mockResolvedValue([
+      {
+        card_id: 'card-1',
+        version: 1,
+        fingerprint: 'fp-card-1',
+        approval_status: 'PENDING',
+        processing_job_id: jobId,
+        category_code: null,
+        category_path: null,
+        title: 'Товар 1',
+        price: null,
+      },
+      {
+        card_id: 'card-2',
+        version: 1,
+        fingerprint: 'fp-card-2',
+        approval_status: 'PENDING',
+        processing_job_id: jobId,
+        category_code: null,
+        category_path: null,
+        title: 'Товар 2',
+        price: null,
+      },
+    ]);
+    fetchCard.mockImplementation(async (cardId: string) => makeDetail(cardId));
+    getMarketplaceStatus.mockResolvedValue({
+      provider: 'woocommerce',
+      store_url: 'http://localhost:8081',
+      admin_url: 'http://localhost:8081/wp-admin/',
+      currency: 'RUB',
+      credentials: true,
+      connected: true,
+    });
+    getJobPublications.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('по deep-link открывает карточку и сразу убирает card_id из URL', async () => {
+    window.history.replaceState({}, '', `/?job_id=${jobId}&card_id=card-1`);
+
+    renderWithProviders(<MiniAppPage />);
+
+    await waitFor(() => expect(screen.getByText('1/2')).toBeInTheDocument());
+    expect(window.location.search).toContain(`job_id=${jobId}`);
+    expect(window.location.search).not.toContain('card_id=');
+
+    // Возврат к списку: карточка закрыта, card_id не возвращается.
+    fireEvent.click(screen.getByRole('button', { name: /Назад к списку/ }));
+    await waitFor(() => expect(screen.getByText('Товар 1')).toBeInTheDocument());
+    expect(window.location.search).not.toContain('card_id=');
   });
 });

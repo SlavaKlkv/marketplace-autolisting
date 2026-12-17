@@ -19,7 +19,11 @@ import { JobReviewSection } from '../components/sections/JobReviewSection';
 import { MiniAppUploadSection } from '../components/sections/MiniAppUploadSection';
 import { useCardDetail } from '../hooks/useCardDetail';
 import { useFileUpload } from '../hooks/useFileUpload';
-import { readMiniAppDeepLink, useJobWorkspace } from '../hooks/useJobWorkspace';
+import {
+  clearMiniAppDeepLinkCard,
+  readMiniAppDeepLink,
+  useJobWorkspace,
+} from '../hooks/useJobWorkspace';
 import {
   type MarketplaceReadinessEntry,
   useMarketplacePublishing,
@@ -122,6 +126,9 @@ export function MiniAppPage({
         if (cardId) {
           workspace.setActiveCardId(cardId);
         }
+        // card_id/view одноразовые: после применения убираем их из URL, чтобы перезагрузка
+        // не открывала карточку повторно (выглядело как «после экспорта перекинуло в карточку»).
+        clearMiniAppDeepLinkCard();
       })
       .catch((error: unknown) => {
         setUploadError(error instanceof Error ? error.message : String(error));
@@ -314,6 +321,14 @@ export function MiniAppPage({
   const activeCardIndex = workspace.cards.findIndex(
     (card) => card.card_id === workspace.activeCardId,
   );
+  const openCard = useCallback(
+    (cardId: string) => {
+      clearMiniAppDeepLinkCard();
+      workspace.setActiveCardId(cardId);
+    },
+    [workspace],
+  );
+
   const navigateCard = (direction: -1 | 1) => {
     const total = workspace.cards.length;
     if (busy || activeCardIndex < 0 || total <= 1) {
@@ -322,6 +337,7 @@ export function MiniAppPage({
     const nextIndex = (activeCardIndex + direction + total) % total;
     const nextCard = workspace.cards[nextIndex];
     if (nextCard) {
+      clearMiniAppDeepLinkCard();
       workspace.setActiveCardId(nextCard.card_id);
     }
   };
@@ -423,7 +439,10 @@ export function MiniAppPage({
               variant="subtle"
               color="gray"
               size="sm"
-              onClick={() => workspace.setActiveCardId(null)}
+              onClick={() => {
+                clearMiniAppDeepLinkCard();
+                workspace.setActiveCardId(null);
+              }}
             >
               ← {t('backToCatalog')}
             </Button>
@@ -435,6 +454,7 @@ export function MiniAppPage({
               onMergeCards={async (targetCardId) => {
                 try {
                   await mergeCards(cardDetail.card_id, targetCardId);
+                  clearMiniAppDeepLinkCard();
                   workspace.setActiveCardId(null);
                   await workspace.refreshJobData();
                   workspace.setActiveCardId(targetCardId);
@@ -507,7 +527,7 @@ export function MiniAppPage({
             onToggleSelection={workspace.toggleCardSelection}
             onToggleAllSelection={workspace.toggleAllSelection}
             activeCardId={workspace.activeCardId}
-            onOpenCard={workspace.setActiveCardId}
+            onOpenCard={openCard}
             busy={busy}
             onBulkReview={handleBulkReview}
             onPauseProcessing={handlePauseProcessing}
