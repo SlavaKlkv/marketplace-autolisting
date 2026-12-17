@@ -111,6 +111,62 @@ describe('getTelegramContext', () => {
     expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBe('true');
   });
 
+  it.each(['tdesktop', 'macos', 'weba', 'webb', 'webk', 'webt'])(
+    'на десктопной платформе %s не запрашивает fullscreen (разворот только на мобиле)',
+    (platform) => {
+      const requestFullscreen = vi.fn();
+      const ready = vi.fn();
+      const expand = vi.fn();
+      Object.defineProperty(window, 'Telegram', {
+        configurable: true,
+        value: {
+          WebApp: {
+            initData: 'query=4',
+            isFullscreen: false,
+            platform,
+            ready,
+            expand,
+            requestFullscreen,
+            isVersionAtLeast: vi.fn(() => true),
+            onEvent: vi.fn(),
+          },
+        },
+      });
+
+      expect(getTelegramContext()).toEqual({
+        isTelegramEnvironment: true,
+        initData: 'query=4',
+        languageCode: null,
+      });
+      expect(ready).toHaveBeenCalledOnce();
+      expect(expand).toHaveBeenCalledOnce();
+      expect(requestFullscreen).not.toHaveBeenCalled();
+      expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBeNull();
+    },
+  );
+
+  it('на мобильном Telegram (android/ios) продолжает запрашивать fullscreen', () => {
+    const requestFullscreen = vi.fn();
+    Object.defineProperty(window, 'Telegram', {
+      configurable: true,
+      value: {
+        WebApp: {
+          initData: 'query=5',
+          isFullscreen: false,
+          platform: 'ios',
+          ready: vi.fn(),
+          expand: vi.fn(),
+          requestFullscreen,
+          isVersionAtLeast: vi.fn(() => true),
+          onEvent: vi.fn(),
+        },
+      },
+    });
+
+    expect(getTelegramContext().isTelegramEnvironment).toBe(true);
+    expect(requestFullscreen).toHaveBeenCalledOnce();
+  });
+
   it('не падает, если requestFullscreen() недоступен или выбрасывает ошибку', () => {
     const ready = vi.fn();
     const expand = vi.fn();
