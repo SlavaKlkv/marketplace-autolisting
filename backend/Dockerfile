@@ -88,8 +88,9 @@ COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser alembic.ini .
 COPY --chown=appuser:appuser alembic ./alembic
 COPY --chown=appuser:appuser entrypoint.sh /app/entrypoint.sh
+COPY --chown=appuser:appuser start_api.sh /app/start_api.sh
 
-RUN chmod 755 /app/entrypoint.sh \
+RUN chmod 755 /app/entrypoint.sh /app/start_api.sh \
     && chown -R appuser:appuser /app
 
 USER appuser
@@ -100,4 +101,4 @@ EXPOSE 8000
 # поэтому общий для образа чек на :8000 делал их unhealthy.
 
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["/app/start_api.sh"]

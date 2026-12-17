@@ -18,7 +18,7 @@ test('загрузка списка задач и открытие диагно�
   await page.getByRole('button', { name: fixtures.jobId }).click();
 
   await expect(page.getByText('Детали загрузки')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Повторить с ошибками' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить неуспешные' })).toBeVisible();
 
   await page.getByRole('tab', { name: /Пайплайн/ }).click();
   await expect(page.getByText('parse', { exact: true })).toBeVisible();
@@ -30,7 +30,7 @@ test('загрузка списка задач и открытие диагно�
 });
 
 test('правая панель деталей скроллится сама, страница не растёт под неё', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.setViewportSize({ width: 1280, height: 520 });
   await page.getByRole('button', { name: 'Показать загрузки' }).click();
   await page.getByRole('button', { name: fixtures.jobId }).click();
   await expect(page.getByText('Детали загрузки')).toBeVisible();
@@ -53,6 +53,63 @@ test('правая панель деталей скроллится сама, с
   });
   const after = await detail.evaluate((el) => el.scrollTop);
   expect(after).toBeGreaterThan(0);
+
+  // После конца панели колесо продолжает прокручивать страницу (скролл-цепочка не блокируется).
+  const overscroll = await detail.evaluate((el) => getComputedStyle(el).overscrollBehaviorY);
+  expect(overscroll).toBe('auto');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await detail.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const box = await detail.boundingBox();
+  expect(box).not.toBeNull();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  const pageMaxBefore = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  expect(pageMaxBefore).toBeGreaterThan(scrollBefore);
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + 100);
+  for (let i = 0; i < 10; i += 1) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(30);
+  }
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  expect(scrollAfter).toBeGreaterThan(scrollBefore);
+
+  // Левая колонка в master-detail тоже имеет собственный скролл: колесо над ней
+  // листает только список загрузок, не трогая правую панель и страницу.
+  const list = page.locator('.mp-admin-jobs-column');
+  await expect(list).toBeVisible();
+  await list.evaluate((el) => {
+    el.scrollIntoView({ block: 'start' });
+    el.scrollTop = 0;
+  });
+  const listBefore = await list.evaluate((el) => ({
+    overflowY: getComputedStyle(el).overflowY,
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+  }));
+  expect(listBefore.overflowY).toBe('auto');
+  expect(listBefore.scrollHeight).toBeGreaterThan(listBefore.clientHeight);
+
+  const listBox = await list.boundingBox();
+  expect(listBox).not.toBeNull();
+  const detailTopBeforeList = await detail.evaluate((el) => el.scrollTop);
+  await page.mouse.move(listBox!.x + listBox!.width / 2, listBox!.y + 250);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(80);
+  // Колесо над колонкой двигает именно её, а не правую панель деталей.
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await detail.evaluate((el) => el.scrollTop)).toBe(detailTopBeforeList);
+
+  // Колесо над правой панелью не двигает левый список.
+  const listTopAfterWheel = await list.evaluate((el) => el.scrollTop);
+  const detailBox = await detail.boundingBox();
+  expect(detailBox).not.toBeNull();
+  await page.mouse.move(detailBox!.x + detailBox!.width / 2, detailBox!.y + 250);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(80);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(listTopAfterWheel);
 });
 
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {

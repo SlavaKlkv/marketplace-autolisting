@@ -31,10 +31,13 @@ fail-closed; в pipeline допускаются только verified `VersionId
   <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
 </p>
 
-<p align="center">
-  <img src="docs/assets/preview-card.png" alt="MP AutoListing: карточка ноутбука с фото, названием, ценой и описанием" width="320" style="vertical-align: top">
-  <img src="docs/assets/preview-dashboard.png" alt="MP AutoListing: дашборд — детали загрузки и покрытие качества" width="320" style="vertical-align: top">
-</p>
+## Демо
+
+https://github.com/user-attachments/assets/2570f36d-6f75-4526-b6e3-2fbd5c996280
+
+*≈2 мин, 1280×800: переключение тем и языка интерфейса → загрузка трёх файлов каталога → сводка и экспорт → локали карточки и превью фото → регенерация названия → обновление курсов и валюта в рубли → правка описания → одобрение/отклонение карточек → история версий с применением редактируемых полей → предпросмотр источника → перенос фото → публикация в локальный WooCommerce → разбор загрузки в дашборде (диагностика, пайплайн, «Открыть в мастере»).*
+
+Ролик записан скриптом [`scripts/record_demo.py`](scripts/record_demo.py) по живому DEV-стенду; механика и пайплайн записи — в [`scripts/README.md`](scripts/README.md); исходный MP4 — в [`docs/assets/demo.mp4`](docs/assets/demo.mp4).
 
 ## Ключевые инварианты
 
@@ -132,6 +135,7 @@ marketplace-autolisting/
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
 ├── environments/            # host/ + docker/{base,dev,test,prod}/ + vps/
 ├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
+├── scripts/                 # Запись демо-скринкаста (Playwright) — см. scripts/README.md
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── Makefile
 ├── LICENSE

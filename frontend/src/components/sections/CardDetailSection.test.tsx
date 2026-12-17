@@ -913,7 +913,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
+    const titleNotice = await screen.findByText('Поле перегенерировано');
+    expect(titleNotice.closest('.mp-regenerated-notice')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
@@ -925,7 +926,8 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByText('Поле перегенерировано')).toHaveAttribute('role', 'status');
+    const descriptionNotice = await screen.findByText('Поле перегенерировано');
+    expect(descriptionNotice.closest('.mp-regenerated-notice')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
   });
 
@@ -1501,6 +1503,76 @@ describe('CardDetailSection', () => {
 
     resolveAction();
     await waitFor(() => expect(saveBtn).not.toHaveAttribute('data-loading', 'true'));
+  });
+
+  it('дизейблит кнопку одобрения, если подтверждение текущей версии уже действует', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'APPROVED', approval_current: true }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    const approveBtn = screen.getByRole('button', { name: 'Одобрить карточку' });
+    expect(approveBtn).toBeDisabled();
+    fireEvent.click(approveBtn);
+    expect(reviewCard).not.toHaveBeenCalled();
+  });
+
+  it('оставляет кнопку одобрения активной, если одобрение устарело после правок', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'APPROVED', approval_current: false }}
+        guard={{ version: 4, fingerprint: 'fp-4' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Одобрить карточку' })).toBeEnabled();
+  });
+
+  it('дизейблит кнопку отклонения, если карточка уже отклонена', () => {
+    renderWithProviders(
+      <CardDetailSection
+        cardDetail={{ ...cardDetail, approval_status: 'REJECTED', approval_current: false }}
+        guard={{ version: 3, fingerprint: 'fp-3' }}
+        locale="ru"
+        onLocaleChange={vi.fn()}
+        activeLocale={cardDetail.locales[0]}
+        busy={false}
+        clarificationAnswers={{}}
+        onClarificationAnswerChange={vi.fn()}
+        onClarificationAnswerClear={vi.fn()}
+        requestText=""
+        onRequestTextChange={vi.fn()}
+        onCardAction={vi.fn()}
+      />,
+    );
+
+    const rejectButtons = screen.getAllByRole('button', { name: 'Отклонить' });
+    const rejectBtn = rejectButtons[rejectButtons.length - 1];
+    expect(rejectBtn).toBeDisabled();
+    fireEvent.click(rejectBtn);
+    expect(reviewCard).not.toHaveBeenCalled();
   });
 
   it('при одобрении спиннер только на кнопке одобрения, отклонение остаётся дизейблом', async () => {

@@ -31,14 +31,20 @@
   );
 }
 
-/* В fullscreen Telegram нативной шапки нет: сверху плавают кнопки «Закрыть/⌄/⋯».
-   Запас под них (safe-area + content-safe-area) отдан контейнеру (.mp-shell-container),
-   а не sticky-шапке: иначе при прокрутке шапка занимает 120–200px и перекрывает
-   содержимое. Здесь оставляем обычный (не Telegram-овский) отступ, без 8px-зазора,
-   чтобы компактная шапка не прыгала при прилипании. */
+/*
+  В fullscreen Telegram нативной шапки нет: сверху плавают кнопки «Закрыть/⌄/⋯» — их полоса
+  равна --mp-tg-top-inset (safe-area + content-safe-area). Шапка sticky, и весь запас под
+  кнопки отдан её padding-top: бренд стоит сразу под кнопками, без «мёртвого» зазора;
+  при прокрутке шапка прилипает к top: 0 (без сдвига вверх) — полоса кнопок остаётся её
+  прозрачным отступом, поэтому контент не подлезает под кнопки, а элементы шапки
+  не просвечивают под ними.
+*/
 :root[data-tg-fullscreen='true'] .mp-shell-header {
-  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+  padding-top: calc(var(--mp-tg-top-inset, 0px) + 12px);
 }
+
+/* Если в узком Telegram-окне шапке не хватает ширины на бренд + AI/тема/локаль в строке 1,
+   служебные переносятся во вторую строку (см. @media 380–479px ниже). */
 
 .mp-shell-brand {
   grid-area: brand;
@@ -74,6 +80,66 @@
 :root[data-tg-webapp='true']:not([data-tg-fullscreen='true']) .mp-shell-brand {
   gap: 0;
   min-height: var(--mp-shell-util-h);
+}
+
+/*
+  Только в Telegram Mini App (fullscreen): бренд с логотипом поднимается на верхнюю полосу
+  плавающих кнопок «Закрыть/⌄/⋯» и стоит по центру свободного промежутка между ними
+  (ширины кнопок SDK не отдаёт — берём типовые значения мобильного Telegram). В обычном
+  браузере и в Telegram без fullscreen бренд остаётся в первой строке шапки.
+*/
+:root[data-tg-fullscreen='true'][data-tg-webapp='true'] {
+  --mp-tg-btn-left: 10px;
+  --mp-tg-btn-right: 10px;
+  --mp-tg-btn-w-left: 132px;
+  --mp-tg-btn-w-right: 48px;
+}
+
+:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-header > .mp-shell-brand {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: center;
+  padding-left: calc(var(--mp-tg-btn-left) + var(--mp-tg-btn-w-left));
+  padding-right: calc(var(--mp-tg-btn-right) + var(--mp-tg-btn-w-right));
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  gap: 8px;
+  /* В полосе кнопок бренд целиком по центру этой полосы по вертикали: сдвигаем на
+     (высота полосы − высота бренда) / 2 вверх. Высота полосы = inset + 12px (padding-top шапки). */
+  transform: translateY(
+    calc(
+      -1 * (var(--mp-tg-top-inset, 0px) + 12px) + (var(--mp-tg-top-inset, 0px) + 12px - 100%) / 2
+    )
+  );
+}
+
+/* В полосе кнопок — только логотип и название (подпись не помещается по высоте). */
+:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand svg,
+:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand img {
+  height: 22px;
+}
+
+:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand-text .mantine-Title-root {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* Подпись не помещается по высоте полосы кнопок — в ней только логотип и название. */
+:root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-brand-text .mantine-Text-root {
+  display: none;
+}
+
+/* Десктоп: кнопки разнесены по краям окна — бренд поднимается в полосу кнопок в своей
+   ячейке (слева), без полей-распорок. */
+@media (min-width: 760px) {
+  :root[data-tg-fullscreen='true'][data-tg-webapp='true'] .mp-shell-header > .mp-shell-brand {
+    grid-column: auto;
+    width: auto;
+    justify-content: flex-start;
+    padding: 0;
+  }
 }
 
 .mp-shell-utils {
@@ -162,25 +228,104 @@
   }
 }
 
+/*
+  Сетка шапки на 380px+:
+  - 380–479px: строка 1 — бренд + локали (RU/EN/中文), строка 2 — разделы слева + AI/тема
+    справа. AI/тема намеренно во второй строке: в строку 1 рядом с брендом и локалями они
+    не помещаются (остаётся ~10px), а ломать строку 1 переносом подписи бренда хуже.
+  - 480–759px: места хватает на всё в строке 1 (бренд + AI/тема + локаль), строка 2 —
+    разделы.
+  - 760px+ (десктоп): одна строка — бренд, разделы по центру, AI/тема/локаль справа.
+
+  На 380–759px .mp-shell-utils распускается (display: contents), чтобы AI/тема/локаль
+  разложились по ячейкам сетки напрямую; бренд тянется по ширине до следующей ячейки.
+*/
 @media (min-width: 380px) and (max-width: 759px) {
   .mp-shell-utils {
     display: contents;
   }
+
+  .mp-shell-brand {
+    width: 100%;
+  }
 }
 
-@media (min-width: 380px) {
+@media (min-width: 380px) and (max-width: 479px) {
   .mp-shell-header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'brand brand locale'
-      'role settings settings';
+      'brand brand locale locale'
+      'role role role settings';
     column-gap: 10px;
     row-gap: 10px;
     padding-bottom: 14px;
   }
 
-  .mp-shell-settings {
+  .mp-shell-brand {
+    grid-column: 1 / span 2;
+  }
+
+  .mp-shell-locale {
+    grid-column: 3 / span 2;
     justify-self: end;
+  }
+
+  .mp-shell-role {
+    grid-column: 1 / span 3;
+  }
+
+  .mp-shell-settings {
+    grid-column: 4;
+    justify-self: end;
+    flex-wrap: nowrap;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root {
+    white-space: nowrap;
+  }
+
+  /* Подпись бренда — в одну строку и с многоточием, если колонка до локалей уже неё:
+     на 390px «MP AutoListing» и «Карточки для маркетплейсов» целиком рядом с RU/EN/中文
+     не помещаются, а перенос на два ряда ломает высоту строки 1. */
+  .mp-shell-brand-text .mantine-Text-root {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (min-width: 480px) and (max-width: 759px) {
+  .mp-shell-header {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'brand brand settings locale'
+      'role role role role';
+    column-gap: 10px;
+    row-gap: 10px;
+    padding-bottom: 14px;
+  }
+
+  .mp-shell-brand {
+    grid-column: 1 / span 2;
+  }
+
+  .mp-shell-settings {
+    grid-column: 3;
+    justify-self: end;
+    flex-wrap: nowrap;
+  }
+
+  .mp-shell-locale {
+    grid-column: 4;
+  }
+
+  .mp-shell-role {
+    grid-column: 1 / -1;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root,
+  .mp-shell-brand-text .mantine-Text-root {
+    white-space: nowrap;
   }
 }
 
@@ -191,6 +336,14 @@
     column-gap: 10px;
     padding-bottom: 18px;
     margin-bottom: 4px;
+  }
+
+  .mp-shell-utils {
+    display: flex;
+  }
+
+  .mp-shell-brand {
+    width: auto;
   }
 
   .mp-shell-settings {

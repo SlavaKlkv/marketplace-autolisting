@@ -447,29 +447,80 @@
   line-height: 1.2;
 }
 
-/* Компактный inline-индикатор статуса рядом с полем (например, после перегенерации). */
-.mp-field-status {
-  display: inline-flex;
+/*
+ * Уведомление о перегенерации поля/карточки: крупный всплывающий тост в нижней части вьюпорта,
+ * но над липкой панелью рецензии («Одобрить/Отклонить»), чтобы не перекрывать кнопки.
+ */
+.mp-regenerated-notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(128px + env(safe-area-inset-bottom, 0px) + var(--mp-tg-bottom-inset, 0px));
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--success) 38%, var(--line));
-  background-color: var(--panel-2);
+  gap: calc(12px * var(--mantine-scale, 1));
+  width: max-content;
+  max-width: min(420px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: calc(12px * var(--mantine-scale, 1)) calc(16px * var(--mantine-scale, 1));
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--success);
+  background-color: color-mix(in srgb, var(--panel) 96%, transparent);
+  backdrop-filter: blur(12px);
   color: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.3;
-  white-space: nowrap;
-  animation: mp-field-status-in 160ms ease-out;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  animation: mp-regenerated-notice-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mp-field-status-dot {
-  width: 6px;
-  height: 6px;
+:root[data-theme='light'] .mp-regenerated-notice {
+  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.16);
+}
+
+.mp-regenerated-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: calc(34px * var(--mantine-scale, 1));
+  height: calc(34px * var(--mantine-scale, 1));
   border-radius: 999px;
-  background-color: var(--success);
-  flex-shrink: 0;
+  background-color: var(--success-soft);
+  color: var(--success);
+}
+
+.mp-regenerated-notice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-regenerated-notice-title {
+  font-size: calc(14px * var(--mantine-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.mp-regenerated-notice-hint {
+  font-size: calc(12px * var(--mantine-scale, 1));
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+@keyframes mp-regenerated-notice-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 @keyframes mp-field-status-in {
@@ -675,7 +726,8 @@
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  overscroll-behavior-y: contain;
+  /* После конца списка версий скролл продолжает страницу (цепочка не блокируется). */
+  overscroll-behavior-y: auto;
   scrollbar-width: thin;
   padding-right: 4px;
 }
@@ -934,7 +986,16 @@
 /* В полноэкранном Telegram верх занят плавающими кнопками «Закрыть/⌄/⋯», а снизу —
    системный индикатор: плавающие баннер статуса и панель сохранения уводим за их пределы. */
 :root[data-tg-fullscreen='true'] .mp-status-banner[data-floating='true'] {
-  top: calc(var(--mp-tg-top-inset, 0px) + 16px);
+  /* Уведомление не должно вылезать над шапкой/кнопками Telegram: прижимаем его
+     к нижней границе шапки, а не к верху окна. */
+  top: calc(var(--mp-tg-top-inset, 0px) + var(--mp-tg-header-h, 0px) + 12px);
+}
+
+/* В обычном (не fullscreen) Telegram шапка sticky с верхним инсетом = 0,
+   поэтому баннер ставим сразу под её реальной высотой. */
+:root[data-tg-webapp='true']:not([data-tg-fullscreen='true'])
+  .mp-status-banner[data-floating='true'] {
+  top: calc(var(--mp-tg-header-h, 0px) + 12px);
 }
 
 :root[data-tg-fullscreen='true'] .mp-save-bar[data-mode='floating'],

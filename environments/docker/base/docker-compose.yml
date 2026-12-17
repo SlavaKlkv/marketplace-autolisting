@@ -33,7 +33,7 @@ x-backend-common: &backend-common
     S3_STORAGE_BUCKET: ${S3_STORAGE_BUCKET:-autolisting-storage}
     CLAMAV_HOST: clamav
     CLAMAV_PORT: "3310"
-    CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-300}
+    CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-600}
     CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3080,http://127.0.0.1:3080}
   # Шаблоны MarketplaceListingMapping (Этап 6) читаются backend из /app/configs
@@ -54,6 +54,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-autolisting}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # Ограничение одновременных соединений (защита от исчерпания backend-пулами и бурста).
+      POSTGRES_MAX_CONNECTIONS: ${POSTGRES_MAX_CONNECTIONS:-200}
+    # Передаём max_connections серверу флагом `-c`.
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-200}"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -68,6 +72,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Ограничиваем память и вытесняем ключи rate-limit'ов вместо OOM: ключи с TTL,
+    # поэтому LRU-политика безопасна. `volatile-lru` не трогает данные без TTL (очереди/кеши).
+    command: ["redis-server", "--maxmemory", "${REDIS_MAXMEMORY:-256mb}", "--maxmemory-policy", "volatile-lru"]
     volumes:
       - redis_data:/data
     healthcheck:

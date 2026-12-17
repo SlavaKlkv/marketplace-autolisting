@@ -25,11 +25,12 @@ from app.domain.normalization import format_money_amount, normalize_currency, pa
 from app.errors import AppError, ErrorCategory
 from app.export.mapping_resolver import load_mapping_or_error
 from app.export.service import ExportContext, ExportService, S3ExportStorage, export_card_from_orm
+from app.logging_config import get_logger
 from app.marketplace.woocommerce.adapter import build_woocommerce_adapter
 from app.models import ExportArtifact, ProcessingJob, ProductCard
 from app.schemas.enums import ApprovalStatus, ClarificationStatus
 from app.services import card_versioning as versioning
-from app.services.card_versioning.queries import current_locales
+from app.services.card_versioning.queries import current_locales, list_locales, locale_to_dict
 from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS
 from app.services.card_versioning.versions import spawn_version
 from app.services.clarification import list_clarifications
@@ -38,6 +39,8 @@ from app.services.marketplace_publishing.service import publish_card
 from app.services.s3 import S3StorageService
 
 _DIRECT_TEXT_EDIT_FIELDS = frozenset({"title", "description"}) & EDITABLE_TEXT_FIELDS
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,11 +149,36 @@ def _apply_hints_to_card(session: Session, card_id: UUID, hints: ChatFieldHints)
     if hints.description:
         field_edits["description"] = hints.description
     if field_edits:
+        # Правки из чата должны попадать и в видимую строку локали: Mini App
+        # показывает `product_card_locales`, а не только payload.fields.
+        current = versioning.get_latest_card(session, card_id)
+        locales = [locale_to_dict(row) for row in list_locales(session, current)]
+        locale_edits: dict[str, dict[str, Any]] = {}
+        for item in locales:
+            if item.get("is_original"):
+                locale_edits[item["locale"]] = dict(field_edits)
+                break
+        if not locale_edits and locales:
+            # У карточки нет строки исходной локали (данные старого импорта/миграции) —
+            # правку кладём в первую доступную, чтобы она не потерялась в UI.
+            locale_edits[locales[0]["locale"]] = dict(field_edits)
+            logger.info(
+                "chat_hints_locale_fallback",
+                card_id=str(card_id),
+                locale=locales[0]["locale"],
+            )
         versioning.edit_card(
             session,
             card_id,
             field_edits=field_edits,
+            locale_edits=locale_edits,
             change_source="CHAT_FIELD_HINTS",
+        )
+        logger.info(
+            "chat_hints_applied",
+            card_id=str(card_id),
+            fields=sorted(field_edits.keys()),
+            locales=sorted(locale_edits.keys()),
         )
         changed = True
     if hints.sku:

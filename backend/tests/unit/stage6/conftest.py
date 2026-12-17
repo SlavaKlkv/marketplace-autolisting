@@ -114,8 +114,8 @@ class FakeStorage:
             )
         self.objects[key] = data
 
-    def download_url(self, *, key: str) -> str:
-        """Псевдо-ссылка на объект."""
+    def download_url(self, *, key: str, filename: str | None = None, content_type: str | None = None) -> str:
+        """Псевдо-ссылка на объект; имя файла и тип игнорируются."""
         return f"https://s3.test/{key}?sig=1"
 
 

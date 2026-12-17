@@ -17,6 +17,7 @@ import type { CardDetail, RegeneratableCardField } from '../../../api/client';
 import { StatusBanner } from '../../StatusBanner';
 import { CardPhotoGallery } from '../CardPhotoGallery';
 import { renderFieldLabel } from './fieldOriginLabel';
+import { RegeneratedNotice } from './RegeneratedNotice';
 import { convertAmountByFx } from './convertAmountByFx';
 import type { CardDraft } from '../productCardDraft';
 
@@ -116,10 +117,10 @@ export function ProductCardMainFields({
             </Text>
             <Group gap={6} align="center" wrap="nowrap">
               {regeneratedField === 'title' ? (
-                <span className="mp-field-status" role="status" aria-live="polite">
-                  <span className="mp-field-status-dot" aria-hidden="true" />
-                  {t('cardFieldRegenerated')}
-                </span>
+                <RegeneratedNotice
+                  message={t('cardFieldRegenerated')}
+                  hint={t('cardFieldRegeneratedHint')}
+                />
               ) : null}
               {onRegenerateField ? (
                 <Tooltip label={t('regenerateTitleAria')} withArrow>
@@ -240,10 +241,10 @@ export function ProductCardMainFields({
             </Text>
             <Group gap={6} align="center" wrap="nowrap">
               {regeneratedField === 'description' ? (
-                <span className="mp-field-status" role="status" aria-live="polite">
-                  <span className="mp-field-status-dot" aria-hidden="true" />
-                  {t('cardFieldRegenerated')}
-                </span>
+                <RegeneratedNotice
+                  message={t('cardFieldRegenerated')}
+                  hint={t('cardFieldRegeneratedHint')}
+                />
               ) : null}
               {onRegenerateField ? (
                 <Tooltip label={t('regenerateDescriptionAria')} withArrow>

@@ -163,15 +163,26 @@ function ShellContent() {
   };
 
   useEffect(() => {
-    // Высота sticky-шапки нужна CSS для scroll-padding-top/scroll-margin-top:
-    // шапка многострочная на узких экранах, поэтому меряем, а не хардкодим.
+    // Высота sticky-шапки нужна CSS для scroll-padding-top/scroll-margin-top,
+    // а в Telegram — для отступа плавающих баннеров/линз, поэтому меряем, а не хардкодим.
     const header = headerRef.current;
     if (!header) {
       return;
     }
     const root = document.documentElement;
     const update = () => {
-      root.style.setProperty('--mp-shell-header-h', `${Math.round(header.offsetHeight)}px`);
+      const height = Math.round(header.getBoundingClientRect().height);
+      // В fullscreen Telegram sticky-шапка сдвинута вверх на полосу плавающих кнопок
+      // (padding-top + отрицательный top): для отступов важна только видимая под кнопками
+      // часть — высота без padding-top шапки (он равен полосе кнопок).
+      const isFullscreen = root.getAttribute('data-tg-fullscreen') === 'true';
+      const paddingTop = isFullscreen
+        ? Number.parseFloat(getComputedStyle(header).paddingTop) || 0
+        : 0;
+      const tgHeight = `${Math.round(height)}px`;
+      const visible = `${Math.max(0, Math.round(height - paddingTop))}px`;
+      root.style.setProperty('--mp-shell-header-h', isFullscreen ? visible : tgHeight);
+      root.style.setProperty('--mp-tg-header-h', isFullscreen ? visible : tgHeight);
     };
     update();
     if (typeof ResizeObserver === 'undefined') {

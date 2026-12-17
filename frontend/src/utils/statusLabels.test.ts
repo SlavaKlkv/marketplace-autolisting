@@ -24,7 +24,7 @@ describe('statusLabels', () => {
       color: 'yellow',
     });
     expect(getWorkflowStatusMeta('PARTIALLY_APPROVED', t)).toMatchObject({
-      label: 'Готово с замечаниями',
+      label: 'На проверке',
       color: 'yellow',
     });
     expect(getWorkflowStatusMeta('APPROVED', t)).toMatchObject({

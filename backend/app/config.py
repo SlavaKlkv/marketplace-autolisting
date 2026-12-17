@@ -1,6 +1,7 @@
 """Конфигурация приложения Marketplace AutoListing из переменных окружения."""
 
 from functools import lru_cache
+import os
 from typing import Literal
 
 from pydantic import Field
@@ -53,7 +54,7 @@ class Settings(BaseSettings):
     clamav_host: str = "clamav"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
     # Должен покрывать стрим до max_file_size_mib и сканирование (см. clamd ReadTimeout).
-    clamav_timeout_seconds: int = Field(default=300, ge=5)
+    clamav_timeout_seconds: int = Field(default=600, ge=5)
     clamav_enabled: bool = True
 
     # Начальные конфигурируемые лимиты загрузки MVP (раздел 12 ТЗ)
@@ -149,6 +150,36 @@ class Settings(BaseSettings):
     vlm_max_consecutive_failures: int = Field(default=5, ge=1)
     vlm_stage_max_seconds: int = Field(default=1200, ge=60)
 
+    # Защита HTTP API от перегрузки: rate limiting по клиенту и лимиты бурста.
+    # Входящий rate limiting (middleware по клиенту IP/токен, окно в секундах).
+    # Пусто/не задано — авто: включён в dev/prod и выключен в test (чтобы не ломать unit-тесты).
+    # Явно `true`/`false` переопределяет авто-режим.
+    api_rate_limit_enabled: bool | None = None
+    api_rate_limit_window_seconds: int = Field(default=60, ge=1)
+    # Отдельные лимиты запросов за окно: общий API, тяжёлые операции и health-пробы.
+    api_rate_limit_default: int = Field(default=300, ge=1, le=100_000)
+    # Тяжёлые операции (uploads, bulk, review, media, regenerate, exports, marketplace, admin)
+    # считаются по более тесной корзине, но 120/мин на клиента не упирается в массовую
+    # публикацию/экспорт одной кампании.
+    api_rate_limit_heavy: int = Field(default=120, ge=1, le=100_000)
+    # Максимальный размер тела запроса (JSON/формы) до чтения, чтобы не читать гигантские payload'ы.
+    api_max_body_bytes: int = Field(default=4 * 1024 * 1024, ge=1024)
+    # Сколько одновременных in-flight запросов принимает API (защита БД/CPU от бурста).
+    api_max_inflight_requests: int = Field(default=200, ge=1)
+    # Пути, которым разрешён размер тела больше общего лимита (загрузка фото через raw body);
+    # фактический лимит всё равно проверяет обработчик (`max_file_size_mib`).
+    api_body_limit_exempt_paths: str = "/cards/"
+    # Какие роуты/методы считаются тяжёлыми (участки URL через запятую).
+    api_heavy_path_substrings: str = (
+        "/uploads,/cards/bulk,/cards/review,/review/bulk,/media,/regenerate,/clarifications,"
+        "/requests,/exports,/marketplace,/admin,/restore,/preflight,/merge,/fx-snapshot"
+    )
+
+    # Пул SQLAlchemy: ограничивает число одновременных соединений с Postgres (защита БД от бурста).
+    # Для SQLite-URL (unit-тесты) параметры пула не применяются.
+    db_pool_size: int = Field(default=10, ge=1)
+    db_max_overflow: int = Field(default=20, ge=0)
+
     # Дедлайны и таймауты обработки: задача не должна висеть вечно.
     # Максимальный wall-clock задачи от created_at (сутки), включая тяжёлые файлы и цепочку моделей.
     job_max_wall_seconds: int = Field(default=86_400, ge=60)
@@ -230,6 +261,29 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """Возвращает очищенный список разрешённых CORS-источников."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def api_rate_limit_active(self) -> bool:
+        """Итоговое решение: rate limit включён, если не выключен явно и среда не `test`.
+
+        Под pytest (переменная `PYTEST_CURRENT_TEST`) лимит тоже выключен, даже если
+        хост-`.env` резолвится как `dev`: иначе массовые TestClient-запросы получили бы 429.
+        """
+        if self.api_rate_limit_enabled is not None:
+            return self.api_rate_limit_enabled
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return False
+        return self.environment != "test"
+
+    @property
+    def api_heavy_paths(self) -> list[str]:
+        """Возвращает нормализованные фрагменты путей тяжёлых эндпоинтов."""
+        return [item.strip().lower() for item in self.api_heavy_path_substrings.split(",") if item.strip()]
+
+    @property
+    def api_body_exempt_paths(self) -> list[str]:
+        """Возвращает подстроки путей, исключённых из общего лимита размера тела."""
+        return [item.strip().lower() for item in self.api_body_limit_exempt_paths.split(",") if item.strip()]
 
 
 @lru_cache(maxsize=1)

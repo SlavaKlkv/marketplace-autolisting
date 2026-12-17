@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.errors import register_exception_handlers
 from app.logging_config import bind_log_context, clear_log_context, configure_logging, get_logger
 from app.services.advisory_locks import close_lock_engines
+from app.services.api_resilience import ApiResilienceMiddleware, close_api_resilience
 from app.services.http_client import close_http_clients
 
 logger = get_logger(__name__)
@@ -39,6 +40,7 @@ async def _lifespan(_application: FastAPI) -> AsyncIterator[None]:
     finally:
         close_http_clients()
         close_lock_engines()
+        await close_api_resilience()
 
 
 def create_app() -> FastAPI:
@@ -58,6 +60,11 @@ def create_app() -> FastAPI:
         openapi_tags=_OPENAPI_TAGS,
         lifespan=_lifespan,
     )
+
+    # Защита от перегрузки ставится ПЕРЕД CORS и логированием: отклонённые запросы
+    # (413/429/503) не выполняют работу обработчиков и не пишут лишние логи запросов.
+    # `add_middleware` в Starlette оборачивает: последний добавленный становится внешним.
+    application.add_middleware(ApiResilienceMiddleware, settings=settings)
 
     application.add_middleware(
         CORSMiddleware,

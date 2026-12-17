@@ -6,6 +6,7 @@ import { AdminDiagnosticsSection } from '../components/sections/AdminDiagnostics
 import { AdminJobDetailSection } from '../components/sections/AdminJobDetailSection';
 import { AdminJobsListSection } from '../components/sections/AdminJobsListSection';
 import { useAdminWorkspace } from '../hooks/useAdminWorkspace';
+import { handleScrollChainWheel } from '../utils/wheelScrollChain';
 
 export function AdminPage() {
   const admin = useAdminWorkspace();
@@ -22,32 +23,37 @@ export function AdminPage() {
       <AdminDiagnosticsSection />
 
       <div className="mp-admin-workspace" data-has-detail={showSideDetail ? 'true' : 'false'}>
-        <AdminJobsListSection
-          jobs={admin.jobs}
-          selectedJobId={admin.selectedJobId}
-          detail={isDesktop ? null : admin.detail}
-          evidence={admin.evidence}
-          prices={admin.prices}
-          pages={admin.pages}
-          blocks={admin.blocks}
-          qualityReport={admin.qualityReport}
-          busy={jobBusy}
-          loadingJobs={admin.loadingJobs}
-          loadingJob={admin.loadingJob}
-          restarting={admin.restarting}
-          status={admin.jobsStatus}
-          onDismissStatus={() => admin.setJobsStatus(null)}
-          detailStatus={admin.detailStatus}
-          onDismissDetailStatus={() => admin.setDetailStatus(null)}
-          onLoadJobs={() => void admin.loadJobs()}
-          onOpenJob={(jobId) => void admin.openJob(jobId)}
-          onCloseJob={admin.closeJob}
-          onRestart={() => void admin.restart()}
-          onOpenInWizard={admin.openInWizard}
-        />
+        <div
+          className="mp-admin-jobs-column"
+          onWheel={showSideDetail ? handleScrollChainWheel : undefined}
+        >
+          <AdminJobsListSection
+            jobs={admin.jobs}
+            selectedJobId={admin.selectedJobId}
+            detail={isDesktop ? null : admin.detail}
+            evidence={admin.evidence}
+            prices={admin.prices}
+            pages={admin.pages}
+            blocks={admin.blocks}
+            qualityReport={admin.qualityReport}
+            busy={jobBusy}
+            loadingJobs={admin.loadingJobs}
+            loadingJob={admin.loadingJob}
+            restarting={admin.restarting}
+            status={admin.jobsStatus}
+            onDismissStatus={() => admin.setJobsStatus(null)}
+            detailStatus={admin.detailStatus}
+            onDismissDetailStatus={() => admin.setDetailStatus(null)}
+            onLoadJobs={() => void admin.loadJobs()}
+            onOpenJob={(jobId) => void admin.openJob(jobId)}
+            onCloseJob={admin.closeJob}
+            onRestart={() => void admin.restart()}
+            onOpenInWizard={admin.openInWizard}
+          />
+        </div>
 
         {showSideDetail && admin.detail ? (
-          <div className="mp-admin-side-detail">
+          <div className="mp-admin-side-detail" onWheel={handleScrollChainWheel}>
             <AdminJobDetailSection
               detail={admin.detail}
               evidence={admin.evidence}

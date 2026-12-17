@@ -382,12 +382,18 @@ test('в полноэкранном Telegram шапка не перекрыва�
   await expect(page.locator('.mp-step-chip').first()).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-tg-fullscreen', 'true');
 
-  // Шапка целиком ниже плавающих кнопок Telegram (62 + 52 = 114px), а не только по тексту.
-  const headerTop = await page.locator('.mp-shell-header').evaluate((el) => {
-    const item = el.querySelector('.mp-shell-brand') ?? el;
-    return Math.round(item.getBoundingClientRect().top);
-  });
-  expect(headerTop).toBeGreaterThanOrEqual(114);
+  // В Telegram Mini App бренд с лого — на верхней полосе плавающих кнопок Telegram
+  // (62 + 52 = 114px): шапка sticky к top: 0, её padding-top = полоса кнопок, бренд поднят
+  // в неё и отцентрирован в свободном промежутке между «Закрыть» и «⌄ ⋯».
+  const brandBox = await page.locator('.mp-shell-brand').boundingBox();
+  const brandCenterY = (brandBox?.y ?? 0) + (brandBox?.height ?? 0) / 2;
+  expect(brandCenterY).toBeGreaterThanOrEqual(40);
+  expect(brandCenterY).toBeLessThanOrEqual(74);
+  // Горизонтально: лого/текст не заезжают под кнопки (132px слева, 48px справа).
+  const logoBox = await page.locator('.mp-shell-brand img').boundingBox();
+  const titleBox = await page.locator('.mp-shell-brand-text .mantine-Title-root').boundingBox();
+  expect(logoBox?.x ?? 0).toBeGreaterThanOrEqual(142);
+  expect((titleBox?.x ?? 0) + (titleBox?.width ?? 0)).toBeLessThanOrEqual(390 - 48);
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-home.png') });
 
   // Список карточек: sticky-шапка компактная (без 100+px отступа под плавающие кнопки),
@@ -396,8 +402,13 @@ test('в полноэкранном Telegram шапка не перекрыва�
   await page.getByRole('textbox', { name: 'ID загрузки', exact: true }).fill(fixtures.jobId);
   await page.getByRole('button', { name: 'Открыть', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Проверка карточек' })).toBeVisible();
+  // Видимая под кнопками Telegram часть sticky-шапки: box.height включает padding-top
+  // (полоса кнопок 126px + 12), а при прокрутке шапка дополнительно сдвинута вверх на полосу
+  // кнопок — видимая часть = низ шапки минус 114px, и она компактна.
   const reviewHeader = await page.locator('.mp-shell-header').boundingBox();
-  expect(reviewHeader?.height ?? 0).toBeLessThan(160);
+  const reviewHeaderBottom = (reviewHeader?.y ?? 0) + (reviewHeader?.height ?? 0);
+  const reviewVisibleH = reviewHeaderBottom - 114;
+  expect(reviewVisibleH).toBeLessThan(160);
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-review.png') });
 
   // Карточка товара: при прокрутке шапка остаётся компактной и не наезжает на верх карточки.
@@ -407,11 +418,14 @@ test('в полноэкранном Telegram шапка не перекрыва�
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(300);
   const cardHeader = await page.locator('.mp-shell-header').boundingBox();
-  expect(cardHeader?.height ?? 0).toBeLessThan(160);
+  const cardHeaderBottom = (cardHeader?.y ?? 0) + (cardHeader?.height ?? 0);
+  // В fullscreen sticky-шапка после прокрутки уходит вверх на полосу кнопок: видимая часть
+  // = низ шапки минус полоса кнопок (114px) — компактна и не наезжает на верх карточки.
+  expect(cardHeaderBottom - 114).toBeLessThan(160);
   const cardSurfaceTop = await page
     .locator('.mp-card-detail')
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(cardSurfaceTop).toBeGreaterThanOrEqual((cardHeader?.height ?? 0) - 2);
+  expect(cardSurfaceTop).toBeGreaterThanOrEqual(cardHeaderBottom - 2);
 
   // Sticky-панель модерации не упирается в системный индикатор Telegram (34px).
   const reviewBar = await page.locator('.mp-card-review-bar').boundingBox();
@@ -454,36 +468,41 @@ test('в полноэкранном Telegram на десктопе шапка к
     .evaluate((el) => getComputedStyle(el).display);
   expect(brandTextDisplay).not.toBe('none');
 
-  // Запас под плавающие кнопки Telegram (62 + 52 = 114px) — у контейнера; шапка под ним,
-  // а не «утоплена» в кнопках и не получает лишний пустой зазор сверху.
-  const brandTop = await page
-    .locator('.mp-shell-brand')
-    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(brandTop).toBeGreaterThanOrEqual(114);
+  // Запас под плавающие кнопки Telegram (62 + 52 = 114px) — у sticky-шапки: бренд поднят в
+  // полосу кнопок и стоит по центру свободного промежутка между ними.
+  const brandBox = await page.locator('.mp-shell-brand').boundingBox();
+  const brandCenterY = (brandBox?.y ?? 0) + (brandBox?.height ?? 0) / 2;
+  expect(brandCenterY).toBeGreaterThanOrEqual(40);
+  expect(brandCenterY).toBeLessThanOrEqual(74);
   const headerTop = await page
     .locator('.mp-shell-header')
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(headerTop).toBeGreaterThanOrEqual(114);
+  expect(headerTop).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
     false,
   );
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-top.png') });
 
-  // После прокрутки sticky-шапка прилипает к верху окна (не уезжает вниз на высоту инсетов)
-  // и остаётся компактной — контент под ней не прячется.
+  // После прокрутки sticky-шапка прилипает к top: 0 (без сдвига вверх): полоса кнопок
+  // остаётся её padding-top, видимая под кнопками часть компактна, контент не прячется.
   await page.evaluate(() => window.scrollTo(0, 500));
   await page.waitForTimeout(200);
   const scrolled = await page.evaluate(() => {
     const header = document.querySelector<HTMLElement>('.mp-shell-header')!;
     const rootStyle = getComputedStyle(document.documentElement);
+    const box = header.getBoundingClientRect();
     return {
-      top: Math.round(header.getBoundingClientRect().top),
-      height: Math.round(header.getBoundingClientRect().height),
+      top: Math.round(box.top),
+      height: Math.round(box.height),
+      bottom: Math.round(box.bottom),
       headerVar: rootStyle.getPropertyValue('--mp-shell-header-h').trim(),
     };
   });
-  expect(scrolled.top).toBeLessThanOrEqual(1);
-  expect(scrolled.height).toBeLessThanOrEqual(120);
-  expect(scrolled.headerVar).toBe(`${scrolled.height}px`);
+  expect(scrolled.top).toBe(0);
+  // Видимая часть (низ шапки ниже полосы кнопок) компактна и равна --mp-shell-header-h
+  // (переменная — видимая высота для scroll-padding-top и плавающих баннеров).
+  expect(scrolled.bottom - 114).toBeLessThanOrEqual(120);
+  const visibleH = scrolled.height - 126; // 126px = padding-top шапки в fullscreen (114 + 12)
+  expect(Math.abs(Number.parseFloat(scrolled.headerVar) - visibleH)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-scrolled.png') });
 });

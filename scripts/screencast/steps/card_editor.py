@@ -1,0 +1,110 @@
+"""Работа с карточкой: локали, фото, FX, регенерация, правка, решение."""
+
+from __future__ import annotations
+
+
+class CardEditorSteps:
+    """Работа с карточкой: локали, фото, FX, регенерация, правка, решение."""
+
+    def card_locales(self) -> None:
+        """Переключает локали карточки по очереди: RU → EN → 中文 → RU, проматывая перевод."""
+        page = self.page
+        rec = self.rec
+        seg = page.get_by_role("radiogroup", name="Язык карточки")
+        title = page.locator("textarea[id^='card-title-']").first
+        before = title.input_value()
+        rec.click(seg.get_by_text("EN", exact=True), pause_after=0.0)
+        self.wait_cut_until(
+            lambda: bool(title.input_value()) and title.input_value() != before,
+            timeout_s=60,
+        )
+        rec.pause(0.5)
+        en_title = title.input_value()
+        rec.click(seg.get_by_text("中文", exact=True), pause_after=0.0)
+        self.wait_cut_until(
+            lambda: bool(title.input_value()) and title.input_value() != en_title,
+            timeout_s=60,
+        )
+        rec.pause(0.5)
+        rec.click(seg.get_by_text("RU", exact=True), pause_after=0.8)
+
+    def photo_lightbox(self) -> None:
+        """Открывает главное фото в превью, пролистывает все и закрывает."""
+        page = self.page
+        rec = self.rec
+        zone = page.locator(".mp-photo-zone[data-has-media='true']")
+        rec.hover(zone)
+        rec.click(zone, pause_after=0.5)
+        lightbox = page.locator(".mp-photo-lightbox-root")
+        lightbox.wait_for(state="visible")
+        next_btn = lightbox.get_by_role("button", name="Следующее фото")
+        thumbs = lightbox.locator(".mp-photo-lightbox-thumbs .mp-photo-thumb").count()
+        for _ in range(max(thumbs, 1)):
+            rec.click(next_btn, pause_after=0.35)
+        rec.pause(0.2)
+        rec.click(lightbox.get_by_role("button", name="Закрыть просмотр"), pause_after=0.5)
+
+    def refresh_fx_and_ruble(self) -> None:
+        """Обновляет курсы и меняет валюту цены на рубли.
+
+        Нативный `<select>` валюты не кликаем: клик открывает системный попап, и после
+        `select_option` + `Escape` браузер откатывает значение к прежнему (USD). Поэтому
+        наводим курсор и выбираем значение программно — React получает `change`, цена
+        пересчитывается по курсу.
+        """
+        page = self.page
+        rec = self.rec
+        refresh = page.get_by_role("button", name="Обновить курсы", exact=True)
+        rec.scroll_to(refresh, align=0.5)
+        rec.pause(0.25)
+        rec.click(refresh, pause_after=1.4)
+        currency = page.get_by_label("Валюта")
+        rec.hover(currency)
+        rec.pause(0.25)
+        currency.select_option("RUB")
+        rec.pause(0.7)
+        # Пока черновик не сохранён, кнопки регенерации полей дизейблятся — сохраняем.
+        rec.click(page.get_by_role("button", name="Сохранить изменения"), pause_after=1.2)
+
+    def regenerate_title(self) -> None:
+        """Нажимает «Перегенерировать название» и ждёт обновления."""
+        page = self.page
+        rec = self.rec
+        btn = page.get_by_role("button", name="Перегенерировать название")
+        rec.scroll_to(btn, align=0.4)
+        rec.pause(0.2)
+        rec.click(btn, pause_after=0.1)
+        notice = page.get_by_text("Поле перегенерировано", exact=True)
+        self.wait_cut(notice, timeout_ms=120000)
+        rec.pause(0.3)
+        notice.wait_for(state="detached", timeout=10000)
+
+    def edit_description_and_save(self) -> None:
+        """Правит описание вручную и сохраняет изменения."""
+        page = self.page
+        rec = self.rec
+        desc = page.locator("textarea[id^='card-description-']")
+        rec.scroll_to(desc, align=0.5)
+        rec.pause(0.2)
+        rec.click(desc, settle=0.12, pause_after=0.0)
+        page.keyboard.press("ControlOrMeta+a")
+        rec.pause(0.15)
+        page.keyboard.type(
+            "Лёгкие кроссовки для города и тренировок: перфорированный верх дышит, "
+            "мягкая амортизация в подошве, фиксация на шнуровке.",
+            delay=28,
+        )
+        rec.pause(0.3)
+        rec.click(page.get_by_role("button", name="Сохранить изменения"), pause_after=1.2)
+
+    def approve_card(self) -> None:
+        """Нажимает «Одобрить карточку» на sticky-панели внизу."""
+        page = self.page
+        rec = self.rec
+        rec.click(page.get_by_role("button", name="Одобрить карточку"), pause_after=1.1)
+
+    def reject_card(self) -> None:
+        """Нажимает «Отклонить» на текущей карточке."""
+        page = self.page
+        rec = self.rec
+        rec.click(page.get_by_role("button", name="Отклонить", exact=True), pause_after=1.1)

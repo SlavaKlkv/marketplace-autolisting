@@ -2,6 +2,7 @@ import { Button, Collapse, Group } from '@mantine/core';
 
 import type { CardDetail, CardLocaleCode, VersionGuard } from '../../api/client';
 import { CardVersionHistoryList } from './cardVersions/CardVersionHistoryList';
+import { RegeneratedNotice } from './productCard/RegeneratedNotice';
 import { useCardVersionsPanel } from './cardVersions/useCardVersionsPanel';
 
 interface CardVersionsPanelProps {
@@ -57,17 +58,15 @@ export function CardVersionsPanel(props: CardVersionsPanelProps) {
         >
           {versionsOpen ? t('cardVersionsHide') : t('cardVersionsShow')}
         </Button>
-        {regeneratedAll ? (
-          <span className="mp-field-status" role="status" aria-live="polite">
-            <span className="mp-field-status-dot" aria-hidden="true" />
-            {t('cardRegenerated')}
-          </span>
-        ) : null}
       </Group>
 
       <Collapse in={versionsOpen}>
         <CardVersionHistoryList panel={panel} />
       </Collapse>
+
+      {regeneratedAll ? (
+        <RegeneratedNotice message={t('cardRegenerated')} hint={t('cardRegeneratedHint')} />
+      ) : null}
     </>
   );
 }
