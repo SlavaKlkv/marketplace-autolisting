@@ -35,9 +35,19 @@ export interface JobProgressHeaderProps {
   onAIDecision?: (decision: 'retry_ai' | 'deterministic') => void;
 }
 
+/**
+ * Обработка завершена: бэкенд не помечает APPROVED/PARTIALLY_APPROVED терминальными,
+ * но решение по карточкам уже принято — управлять обработкой нельзя.
+ */
+function isFinishedWorkflowStatus(progress: JobProgress): boolean {
+  return (
+    progress.is_terminal || ['APPROVED', 'PARTIALLY_APPROVED'].includes(progress.workflow_status)
+  );
+}
+
 /** Определяет активный номер этапа пайплайна (1..3) для компактного индикатора. */
 function getActivePipelineStage(progress: JobProgress | null): 1 | 2 | 3 | null {
-  if (!progress || progress.is_terminal) {
+  if (!progress || isFinishedWorkflowStatus(progress)) {
     return null;
   }
   // current_stage надёжнее workflow_status: AI-resume мог оставить PROCESSING.
@@ -93,7 +103,7 @@ export function JobProgressHeader({
       ? Math.min(100, Math.round((100 * (progress?.cards_total ?? 0)) / cardsExpected))
       : Math.max(0, Math.min(100, progress?.percent ?? 0));
   const hasProgress = progress !== null;
-  const isTerminal = progress?.is_terminal ?? false;
+  const isTerminal = progress ? isFinishedWorkflowStatus(progress) : false;
   const displayWorkflowStatus =
     creatingCards &&
     progress &&
@@ -263,7 +273,7 @@ export function JobProgressHeader({
           ) : null}
           {onPauseProcessing &&
           progress &&
-          !progress.is_terminal &&
+          !isTerminal &&
           [
             'SCANNING',
             'PROCESSING',
@@ -301,7 +311,7 @@ export function JobProgressHeader({
           ) : null}
           {onStopProcessing &&
           progress &&
-          !progress.is_terminal &&
+          !isTerminal &&
           [
             'SCANNING',
             'PROCESSING',
@@ -327,7 +337,7 @@ export function JobProgressHeader({
               </span>
             </Tooltip>
           ) : null}
-          {onCancelProcessing && progress && !progress.is_terminal ? (
+          {onCancelProcessing && progress && !isTerminal ? (
             <Tooltip
               label={t('cancelProcessingHint')}
               withArrow
@@ -365,7 +375,7 @@ export function JobProgressHeader({
         </Text>
       ) : null}
 
-      {progress && !progress.is_terminal ? (
+      {progress && !isTerminal ? (
         <Stack gap="xs">
           {showStatusDescription || showProgressBar ? (
             <Group
@@ -397,7 +407,7 @@ export function JobProgressHeader({
             <Progress
               value={displayedPercent}
               animated={
-                !progress.is_terminal &&
+                !isTerminal &&
                 !['AWAITING_AI_DECISION', 'PAUSED'].includes(progress.workflow_status)
               }
               size="md"
