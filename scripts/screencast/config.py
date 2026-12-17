@@ -12,5 +12,3 @@ DEMO_FILES_DIR = Path("/Users/slavakulikov/Desktop/mpa/товары для де�
 TARGET_ADMIN_JOB = "a508aac8-a3b0-468f-9982-af790fe552e9"
 
 VIEWPORT = {"width": 1280, "height": 800}
-SCROLL_STEP = 24
-SCROLL_WAIT_MS = 16

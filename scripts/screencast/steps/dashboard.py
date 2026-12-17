@@ -21,7 +21,7 @@ class DashboardSteps:
         self.wait_cut(list_column.locator(".mp-surface-subtle").first, timeout_ms=60000)
         rec.pause(0.4)
         # Проскроллить в самый низ списка загрузок и перейти на стр. 5.
-        rec.scroll_container_to_bottom(list_column, step=120, wait=12)
+        rec.scroll_container_to_bottom(list_column)
         rec.pause(0.3)
         rec.click(page.get_by_role("button", name="Страница 5"), pause_after=0.8)
         rec.pause(0.4)
@@ -30,7 +30,7 @@ class DashboardSteps:
         rec.click(job_id_text, pause_after=0.15)
         side = page.locator(".mp-admin-side-detail")
         side.wait_for(state="visible")
-        rec.scroll_container_to_top(side, step=-120, wait=12)
+        rec.scroll_container_to_top(side)
         rec.pause(0.4)
 
     def pipeline_tab_and_open_wizard(self) -> None:
@@ -40,9 +40,9 @@ class DashboardSteps:
         tab = page.get_by_role("tab", name=re.compile(r"Пайплайн"))
         rec.click(tab, pause_after=0.8)
         side = page.locator(".mp-admin-side-detail")
-        rec.scroll_container_to_bottom(side, step=120, wait=12)
+        rec.scroll_container_to_bottom(side)
         rec.pause(0.5)
-        rec.scroll_container_to_top(side, step=-120, wait=12)
+        rec.scroll_container_to_top(side)
         rec.pause(0.4)
         rec.click(page.get_by_role("button", name="Открыть в мастере"), pause_after=0.5)
         self.wait_cut(page.get_by_role("heading", name="Проверка карточек"), timeout_ms=60000)

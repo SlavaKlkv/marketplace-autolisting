@@ -6,7 +6,7 @@ import math
 
 from playwright.sync_api import Locator, Page  # pyright: ignore[reportMissingImports]
 
-from .config import SCROLL_STEP, SCROLL_WAIT_MS, VIEWPORT
+from .config import VIEWPORT
 
 
 class Point:
@@ -41,15 +41,31 @@ class Recorder:
             self.page.wait_for_timeout(step_ms)
         self.pos = Point(x, y)
 
-    def _wheel_by(self, delta: float, step: int = SCROLL_STEP, wait: int = SCROLL_WAIT_MS) -> None:
-        """Прокручивает окно равномерными шагами колеса."""
-        direction = 1 if delta > 0 else -1
-        remaining = abs(delta)
-        while remaining > 0.5:
-            amount = min(step, remaining)
-            self.page.mouse.wheel(0, direction * amount)
-            self.page.wait_for_timeout(wait)
-            remaining -= amount
+    def scroll_by(self, delta: float, duration: float | None = None) -> None:
+        """Плавно прокручивает окно на `delta` px rAF-анимацией (ease-out).
+
+        Колесо Playwright шлёт дискретные шаги, а браузер применяет их рывками: в записи
+        25 fps это выглядит как дёрганье (кадр с шагом, кадр без движения). Анимация через
+        requestAnimationFrame обновляет позицию каждый кадр — движение ровное.
+        """
+        if abs(delta) < 0.5:
+            return
+        if duration is None:
+            duration = min(0.9, max(0.18, abs(delta) / 1400.0))
+        self.page.evaluate(
+            """([delta, duration]) => new Promise((resolve) => {
+                const start = window.scrollY;
+                const t0 = performance.now();
+                const ease = (k) => 1 - Math.pow(1 - k, 3);
+                const step = (now) => {
+                    const k = Math.min(1, (now - t0) / (duration * 1000));
+                    window.scrollTo(0, start + delta * ease(k));
+                    if (k < 1) requestAnimationFrame(step); else resolve(null);
+                };
+                requestAnimationFrame(step);
+            })""",
+            [delta, duration],
+        )
 
     def _header_bottom(self) -> float:
         """Нижняя граница sticky-шапки: клик по перекрытому ею элементу попадёт в шапку."""
@@ -82,7 +98,7 @@ class Recorder:
             reach = min(max(info["y"] + delta, 0.0), info["max"]) - info["y"]
             if abs(reach) <= tolerance:
                 return
-            self._wheel_by(reach)
+            self.scroll_by(reach)
             self.page.wait_for_timeout(100)
 
     def hover(
@@ -134,85 +150,85 @@ class Recorder:
         """Пауза для чтения результата действия."""
         self.page.wait_for_timeout(int(seconds * 1000))
 
-    def scroll_amount(self, delta: float, step: int = SCROLL_STEP, wait: int = SCROLL_WAIT_MS) -> None:
-        """Плавно листает страницу колесом на заданное расстояние."""
-        self._wheel_by(delta, step=step, wait=wait)
+    def scroll_amount(self, delta: float, duration: float | None = None) -> None:
+        """Плавно листает страницу на заданное расстояние."""
+        self.scroll_by(delta, duration=duration)
         self.pause(0.10)
 
-    def _container_can_scroll(self, container: Locator, direction: int) -> bool:
-        """Есть ли у контейнера куда скроллиться в сторону (1 — вниз, -1 — вверх)."""
-        metrics = container.evaluate("(el) => ({top: el.scrollTop, height: el.clientHeight, scroll: el.scrollHeight})")
-        if direction > 0:
-            return metrics["top"] + metrics["height"] < metrics["scroll"] - 1
-        return metrics["top"] > 1
+    def _smooth_container_scroll(self, container: Locator, delta: float, duration: float | None = None) -> None:
+        """Плавно прокручивает скролл-контейнер на `delta` px rAF-анимацией (ease-out)."""
+        if abs(delta) < 0.5:
+            return
+        if duration is None:
+            duration = min(0.9, max(0.18, abs(delta) / 1400.0))
+        container.evaluate(
+            """(el, [delta, duration]) => new Promise((resolve) => {
+                const start = el.scrollTop;
+                const t0 = performance.now();
+                const ease = (k) => 1 - Math.pow(1 - k, 3);
+                const step = (now) => {
+                    const k = Math.min(1, (now - t0) / (duration * 1000));
+                    el.scrollTop = start + delta * ease(k);
+                    if (k < 1) requestAnimationFrame(step); else resolve(null);
+                };
+                requestAnimationFrame(step);
+            })""",
+            [delta, duration],
+        )
 
-    def _wheel_container(self, container: Locator, delta: int, wait: int) -> bool:
-        """Один шаг колеса над контейнером.
+    def _container_metrics(self, container: Locator) -> dict[str, float]:
+        """scrollTop/высота видимой части/полная высота скролл-контейнера."""
+        return container.evaluate("(el) => ({top: el.scrollTop, height: el.clientHeight, scroll: el.scrollHeight})")
 
-        Прокрутка применяется браузером асинхронно: фиксированной паузы может не хватить,
-        и тогда цикл ошибочно решает, что контейнер упёрся в конец. Поэтому ждём, пока
-        `scrollTop` реально изменится (опросом), и только потом считаем шаг неудачным.
+    def scroll_container_to_bottom(self, container: Locator) -> None:
+        """Прокручивает собственный скролл-контейнер (панель, модалку) до конца."""
+        self._move_over(container)
+        metrics = self._container_metrics(container)
+        self._smooth_container_scroll(container, metrics["scroll"] - metrics["height"] - metrics["top"])
+        self.pause(0.10)
+
+    def scroll_container_to_top(self, container: Locator) -> None:
+        """Прокручивает собственный скролл-контейнер до начала."""
+        self._move_over(container)
+        metrics = self._container_metrics(container)
+        self._smooth_container_scroll(container, -metrics["top"])
+        self.pause(0.10)
+
+    def scroll_container_to_element(self, container: Locator, element: Locator) -> None:
+        """Прокручивает собственный скролл-контейнер, пока элемент не попадёт в кадр.
+
+        Сдвиг считается по краям элемента (а не по направлению «выше/ниже» с полем допуска):
+        у границы элемент мог не помещаться ни на пиксель, и колесо дёргалось туда-обратно,
+        пока не кончится лимит шагов.
         """
-        before = container.evaluate("(el) => el.scrollTop")
-        self.page.mouse.wheel(0, delta)
-        polls = max(6, int(240 / max(wait, 1)))
-        for _ in range(polls):
-            self.page.wait_for_timeout(max(wait, 8))
-            if container.evaluate("(el) => el.scrollTop") != before:
-                return True
-        return False
-
-    def _wheel_container_until(
-        self,
-        container: Locator,
-        direction: int,
-        step: int,
-        wait: int,
-    ) -> None:
-        """Листает контейнер колесом в сторону, пока он может двигаться."""
-        for _ in range(400):
-            if not self._container_can_scroll(container, direction):
-                return
-            if not self._wheel_container(container, direction * step, wait):
-                return
-
-    def scroll_container_to_bottom(self, container: Locator, step: int = 48, wait: int = 12) -> None:
-        """Прокручивает собственный скролл-контейнер (панель, модалку) до конца колесом."""
         self._move_over(container)
-        self._wheel_container_until(container, direction=1, step=step, wait=wait)
-        self.pause(0.10)
-
-    def scroll_container_to_element(self, container: Locator, element: Locator, step: int = 24, wait: int = 16) -> None:
-        """Прокручивает собственный скролл-контейнер колесом, пока элемент не попадёт в кадр."""
-        self._move_over(container)
-        for _ in range(400):
+        margin = 8
+        for _ in range(8):
             box = container.bounding_box()
             if box is None:
                 raise RuntimeError("Контейнер не виден")
             el_box = element.bounding_box()
-            if (
-                el_box is not None
-                and box["y"] + 8 <= el_box["y"]
-                and el_box["y"] + el_box["height"] <= box["y"] + box["height"] - 8
-            ):
+            if el_box is None:
                 break
-            direction = -1 if el_box is not None and el_box["y"] < box["y"] else 1
-            if not self._container_can_scroll(container, direction):
+            top = box["y"] + margin
+            bottom = box["y"] + box["height"] - margin
+            if top <= el_box["y"] and el_box["y"] + el_box["height"] <= bottom:
                 break
-            if not self._wheel_container(container, direction * step, wait):
+            if el_box["y"] < top:
+                delta = el_box["y"] - top
+            else:
+                delta = el_box["y"] + el_box["height"] - bottom
+            before = container.evaluate("(el) => el.scrollTop")
+            self._smooth_container_scroll(container, delta)
+            after = container.evaluate("(el) => el.scrollTop")
+            if abs(after - before) < 1:
                 break
         box = container.bounding_box()
         if box is not None:
             self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
-    def scroll_container_to_top(self, container: Locator, step: int = 48, wait: int = 12) -> None:
-        """Прокручивает собственный скролл-контейнер до начала колесом."""
-        self._move_over(container)
-        self._wheel_container_until(container, direction=-1, step=step, wait=wait)
-        self.pause(0.10)
-
     def _move_over(self, container: Locator) -> None:
-        """Ставит курсор в центр контейнера, чтобы колесо прокручивало именно его."""
+        """Ставит курсор в центр контейнера, чтобы прокрутка относилась именно к нему."""
         box = container.bounding_box()
         if box is None:
             raise RuntimeError("Контейнер не виден")

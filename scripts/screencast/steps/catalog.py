@@ -56,7 +56,7 @@ class CatalogSteps:
             remaining = info["max"] - info["y"]
             if remaining <= 4:
                 break
-            rec._wheel_by(min(remaining, 600), step=24, wait=16)
+            rec.scroll_by(remaining)
             page.wait_for_timeout(60)
         rec.pause(0.5)
 
@@ -68,7 +68,7 @@ class CatalogSteps:
             current_y = page.evaluate("() => window.scrollY")
             if current_y <= 4:
                 break
-            rec._wheel_by(-current_y, step=24, wait=16)
+            rec.scroll_by(-current_y)
             page.wait_for_timeout(60)
         rec.pause(0.4)
 
@@ -85,6 +85,6 @@ class CatalogSteps:
             box = back.bounding_box()
             if box is None or box["y"] + box["height"] < header_bottom - 8:
                 break
-            rec._wheel_by(48, step=24, wait=16)
+            rec.scroll_by(48)
             page.wait_for_timeout(40)
         rec.pause(0.5)
