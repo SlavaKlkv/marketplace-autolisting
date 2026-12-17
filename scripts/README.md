@@ -25,7 +25,17 @@
 - [`screencast/config.py`](screencast/config.py) — стенд (`BASE_URL`), папка демо-файлов, `VIEWPORT`, путь вывода.
 - [`screencast/cursor.py`](screencast/cursor.py) — SVG-формы курсора macOS и JS-слой-оверлей (`build_cursor_init_script`).
 - [`screencast/recorder.py`](screencast/recorder.py) — `Recorder`: `move_to`/`hover`/`click`/`type_text`/`scroll_to` и прокрутка скролл-контейнеров.
-- [`screencast/scenario.py`](screencast/scenario.py) — `DemoRunner`: шаги ролика (`run_all`) и вырезание статичных ожиданий (`wait_cut`).
+- [`screencast/core.py`](screencast/core.py) — `RunnerCore`: общее состояние прогона, `now`/`step`, `wait_cut` и `wait_cut_until`.
+- [`screencast/scenario.py`](screencast/scenario.py) — `DemoRunner`: собирает миксины шагов и задаёт их порядок в `run_all`.
+- [`screencast/steps/`](screencast/steps/) — шаги ролика по темам:
+  - [`intro.py`](screencast/steps/intro.py) — темы и язык интерфейса;
+  - [`upload.py`](screencast/steps/upload.py) — загрузка каталога, ожидание карточек, сводка, экспорт;
+  - [`catalog.py`](screencast/steps/catalog.py) — открыть карточку, перелистнуть, скроллы;
+  - [`card_editor.py`](screencast/steps/card_editor.py) — локали, фото, FX, регенерация, правка, одобрение/отклонение;
+  - [`versions.py`](screencast/steps/versions.py) — регенерация всей карточки, история версий, источник;
+  - [`media_move.py`](screencast/steps/media_move.py) — «Фото для переноса»;
+  - [`publish.py`](screencast/steps/publish.py) — готовность, публикация в WooCommerce, витрина;
+  - [`dashboard.py`](screencast/steps/dashboard.py) — диагностика, список загрузок, «Пайплайн», «Открыть в мастере».
 - [`screencast/media.py`](screencast/media.py) — `convert_webm_to_mp4` с `cuts`/`trim_start`.
 - [`screencast/cleanup.py`](screencast/cleanup.py) — удаление созданных прогоном загрузки и товара Woo (`MPA_DEMO_CLEANUP=1`).
 
