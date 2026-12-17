@@ -139,7 +139,9 @@ describe('getTelegramContext', () => {
         languageCode: null,
       });
       expect(ready).toHaveBeenCalledOnce();
-      expect(expand).toHaveBeenCalledOnce();
+      // На десктопе (включая Telegram Web) expand() не вызываем: иначе модалка
+      // растягивается на всё окно браузера.
+      expect(expand).not.toHaveBeenCalled();
       expect(requestFullscreen).not.toHaveBeenCalled();
       expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBeNull();
     },
@@ -165,6 +167,27 @@ describe('getTelegramContext', () => {
 
     expect(getTelegramContext().isTelegramEnvironment).toBe(true);
     expect(requestFullscreen).toHaveBeenCalledOnce();
+  });
+
+  it('на мобильном Telegram (ios) по-прежнему вызывает expand()', () => {
+    const expand = vi.fn();
+    Object.defineProperty(window, 'Telegram', {
+      configurable: true,
+      value: {
+        WebApp: {
+          initData: 'query=8',
+          isFullscreen: false,
+          platform: 'ios',
+          ready: vi.fn(),
+          expand,
+          isVersionAtLeast: vi.fn(() => true),
+          onEvent: vi.fn(),
+        },
+      },
+    });
+
+    expect(getTelegramContext().isTelegramEnvironment).toBe(true);
+    expect(expand).toHaveBeenCalledOnce();
   });
 
   it.each(['tdesktop', 'macos', 'weba', 'webb', 'webk', 'webt'])(
