@@ -31,11 +31,6 @@ fail-closed; в pipeline допускаются только verified `VersionId
   <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
 </p>
 
-<p align="center">
-  <img src="docs/assets/preview-card.png" alt="MP AutoListing: карточка ноутбука с фото, названием, ценой и описанием" width="320" style="vertical-align: top">
-  <img src="docs/assets/preview-dashboard.png" alt="MP AutoListing: дашборд — детали загрузки и покрытие качества" width="320" style="vertical-align: top">
-</p>
-
 ## Ключевые инварианты
 
 | Правило | Поведение |
@@ -57,9 +52,11 @@ fail-closed; в pipeline допускаются только verified `VersionId
 
 ## Демо
 
-Полный демо-скринкаст — [`docs/assets/demo.mp4`](docs/assets/demo.mp4) (≈2.5 мин, 1280×800): переключение тем и языка интерфейса, загрузка трёх файлов каталога, сводка и экспорт, локали карточки и превью фото, обновление курсов и рубли, регенерация названия и правка описания, одобрение/отклонение карточек, история версий с применением редактируемых полей, предпросмотр источника, перенос фото, публикация в локальный WooCommerce и разбор загрузки в дашборде (диагностика, пайплайн, «Открыть в мастере»).
+https://github.com/user-attachments/assets/0f883404-c9c1-4232-afeb-327ffe1f8ac8
 
-Ролик воспроизводится скриптом [`scripts/record_demo.py`](scripts/record_demo.py) по живому DEV-стенду; механика и пайплайн записи — в [`scripts/README.md`](scripts/README.md).
+*≈2.5 мин, 1280×800: переключение тем и языка интерфейса → загрузка трёх файлов каталога → сводка и экспорт → локали карточки и превью фото → обновление курсов и рубли → регенерация названия и правка описания → одобрение/отклонение карточек → история версий с применением редактируемых полей → предпросмотр источника → перенос фото → публикация в локальный WooCommerce → разбор загрузки в дашборде (диагностика, пайплайн, «Открыть в мастере»).*
+
+Ролик записан скриптом [`scripts/record_demo.py`](scripts/record_demo.py) по живому DEV-стенду; механика и пайплайн записи — в [`scripts/README.md`](scripts/README.md); исходный MP4 — в [`docs/assets/demo.mp4`](docs/assets/demo.mp4).
 
 ## Возможности
 
