@@ -113,9 +113,10 @@ cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 MONITOR_TELEGRAM_CHAT_ID=9123013525
 MONITOR_TELEGRAM_BOT_TOKEN=
 # Пароль-хэш для Basic Auth (обязателен, иначе caddy-monitor не стартует):
-# docker run --rm caddy:2-alpine caddy hash-password -- "ваш-пароль"
+# docker run --rm caddy:2-alpine caddy hash-password --plaintext "ваш-пароль"
 MONITOR_BASIC_AUTH_USER=monitor
-MONITOR_BASIC_AUTH_HASH=$2a$14$...
+# bcrypt-хэш содержит `$`: в .env для docker compose удвойте каждый `$` → `$$2a$$14$$...`
+MONITOR_BASIC_AUTH_HASH=$$2a$$14$$...
 ```
 
 2. На VPS поднимите профиль:

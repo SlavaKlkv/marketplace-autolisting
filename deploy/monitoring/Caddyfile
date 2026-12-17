@@ -8,7 +8,7 @@
 # Basic Auth обязателен: без MONITOR_BASIC_AUTH_HASH конфиг не стартует (fail-closed).
 #
 # Хэш пароля:
-#   docker run --rm caddy:2-alpine caddy hash-password -- "пароль"
+#   docker run --rm caddy:2-alpine caddy hash-password --plaintext "пароль"
 :8443 {
 	encode gzip
 	basic_auth {
