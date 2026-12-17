@@ -1,4 +1,4 @@
-"""Флаг `product_match_enabled`: кросс-файловое сопоставление товаров выключено по умолчанию."""
+"""Флаг `cross_document_match_enabled`: кросс-файловое сопоставление товаров выключено по умолчанию."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ from app.workers.stages.finalize import run_finalize_job_products
 def test_product_match_flag_is_disabled_by_default() -> None:
     """Без переменной окружения кросс-сопоставление выключено."""
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert settings.product_match_enabled is False
-    assert Settings(_env_file=None, product_match_enabled=True).product_match_enabled is True  # type: ignore[call-arg]
+    assert settings.cross_document_match_enabled is False
+    assert Settings(_env_file=None, cross_document_match_enabled=True).cross_document_match_enabled is True  # type: ignore[call-arg]
 
 
 def _two_same_sku_products(session: Session, job: ProcessingJob) -> tuple[Product, Product]:
@@ -72,7 +72,7 @@ def test_pipeline_skips_product_matching_stage_when_flag_disabled(
     session.commit()
 
     settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
-    assert settings.product_match_enabled is False
+    assert settings.cross_document_match_enabled is False
     result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
     session.commit()
 
@@ -85,8 +85,9 @@ def test_pipeline_skips_product_matching_stage_when_flag_disabled(
             )
         ).scalars()
     )
+    # Флаг выключен: кросс-документное сравнение не идёт; внутри одного товара (1 строка) сливать нечего.
     assert runs and runs[-1].status == StageRunStatus.SKIPPED.value
-    assert runs[-1].checkpoint.get("reason") == "product_match_disabled"
+    assert runs[-1].checkpoint.get("reason") == "within_document_only"
 
 
 def test_finalize_skips_matching_when_flag_disabled(
@@ -108,22 +109,22 @@ def test_finalize_skips_matching_when_flag_disabled(
 
     def _fail_collapse(*_args: object, **_kwargs: object) -> int:
         called.append("collapse")
-        raise AssertionError("matching must not run when flag is disabled")
+        raise AssertionError("cross-document collapse must not run when flag is disabled")
 
-    def _fail_match(*_args: object, **_kwargs: object) -> object:
+    def _fail_cross_match(*_args: object, **_kwargs: object) -> object:
         called.append("match")
-        raise AssertionError("matching must not run when flag is disabled")
+        raise AssertionError("cross-document matching must not run when flag is disabled")
 
     def _fail_reconcile(*_args: object, **_kwargs: object) -> object:
         called.append("reconcile")
-        raise AssertionError("reconcile must not run when flag is disabled")
+        raise AssertionError("cross-document reconcile must not run when flag is disabled")
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     with (
         patch("app.workers.stages.finalize.get_worker_sync_session_factory", return_value=(None, factory)),
         patch("app.workers.stages.finalize.get_settings", return_value=settings),
         patch("app.workers.stages.finalize.collapse_exact_identity_duplicates", side_effect=_fail_collapse),
-        patch("app.workers.stages.finalize.match_and_merge_job_products", side_effect=_fail_match),
+        patch("app.workers.stages.finalize.match_and_merge_job_products", side_effect=_fail_cross_match),
         patch("app.workers.stages.finalize.reconcile_sku_named_media", side_effect=_fail_reconcile),
     ):
         result = run_finalize_job_products(str(job.id))
@@ -156,7 +157,7 @@ def test_pipeline_runs_product_matching_stage_when_flag_enabled(
     )
     session.commit()
 
-    settings = Settings(_env_file=None, pipeline_max_cards=10, product_match_enabled=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, pipeline_max_cards=10, cross_document_match_enabled=True)  # type: ignore[call-arg]
     result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
     session.commit()
 
@@ -170,3 +171,62 @@ def test_pipeline_runs_product_matching_stage_when_flag_enabled(
         ).scalars()
     )
     assert runs and runs[-1].status == StageRunStatus.SUCCEEDED.value
+
+
+def test_within_document_duplicates_merge_without_cross_document_flag(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+) -> None:
+    """Внутри одного файла дубли сливаются в одну карточку всегда, даже при выключенном флаге."""
+    from app.services.job_pipeline.matching import match_and_merge_within_document
+
+    job, document = make_job_and_doc("catalog.csv", sha_char="f", size_bytes=64)
+    doc_id = str(document.id)
+    first = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="S1",
+        title_raw="Стул офисный",
+        attributes={},
+        source_metadata_raw={"source_document_id": doc_id},
+    )
+    duplicate = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="S1",
+        title_raw="Стул офисный",
+        attributes={},
+        source_metadata_raw={"source_document_id": doc_id},
+    )
+    other = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="S2",
+        title_raw="Стол письменный",
+        attributes={},
+        source_metadata_raw={"source_document_id": doc_id},
+    )
+    foreign = Product(
+        processing_job_id=job.id,
+        entity_role=ProductEntityRole.STANDALONE_SELLABLE.value,
+        source_product_code="S1",
+        title_raw="Стул офисный",
+        attributes={},
+        source_metadata_raw={"source_document_id": "00000000-0000-0000-0000-000000000000"},
+    )
+    session.add_all([first, duplicate, other, foreign])
+    session.flush()
+
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.cross_document_match_enabled is False
+    summary = match_and_merge_within_document(
+        session, job_id=job.id, document_id=document.id, new_product_ids=[duplicate.id]
+    )
+    session.flush()
+
+    assert summary.auto_merged == 1
+    assert session.get(Product, duplicate.id) is None
+    assert session.get(Product, first.id) is not None
+    # Разные товары того же документа не слиты; чужой документ не тронут.
+    assert session.get(Product, other.id) is not None
+    assert session.get(Product, foreign.id) is not None
