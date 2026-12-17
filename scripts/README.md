@@ -19,6 +19,16 @@
   показываются ~1.2 с и вырезаются из финального MP4 через `ffmpeg trim`-сегменты (`cuts`);
 - конвертация WebM → MP4: `libx264`, `yuv420p`, `preset medium`, `crf 22`, `+faststart`.
 
+### Структура
+
+- [`record_demo.py`](record_demo.py) — launcher: Chromium, запись видео, вызов сценария, конвертация и очистка.
+- [`screencast/config.py`](screencast/config.py) — стенд (`BASE_URL`), папка демо-файлов, `VIEWPORT`, путь вывода.
+- [`screencast/cursor.py`](screencast/cursor.py) — SVG-формы курсора macOS и JS-слой-оверлей (`build_cursor_init_script`).
+- [`screencast/recorder.py`](screencast/recorder.py) — `Recorder`: `move_to`/`hover`/`click`/`type_text`/`scroll_to` и прокрутка скролл-контейнеров.
+- [`screencast/scenario.py`](screencast/scenario.py) — `DemoRunner`: шаги ролика (`run_all`) и вырезание статичных ожиданий (`wait_cut`).
+- [`screencast/media.py`](screencast/media.py) — `convert_webm_to_mp4` с `cuts`/`trim_start`.
+- [`screencast/cleanup.py`](screencast/cleanup.py) — удаление созданных прогоном загрузки и товара Woo (`MPA_DEMO_CLEANUP=1`).
+
 ### Пайплайн сценария
 
 1. **Темы и язык интерфейса** — тёмная → светлая → системная; RU → EN → 中文 → RU.
