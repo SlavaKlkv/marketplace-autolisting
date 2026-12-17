@@ -168,7 +168,9 @@ def _cell_value(block: dict[str, Any], issues: list[dict[str, Any]]) -> str | No
     return value.strip() or None
 
 
-MAX_DERIVED_TITLE_LENGTH = 180
+# Предел длины заголовка — как `ContentLimits.title_max_length` в профиле контента (120).
+# Извлечение не зависит от профиля, поэтому держим согласованную константу.
+MAX_DERIVED_TITLE_LENGTH = 120
 
 
 def _title_from_note(first_line: str) -> str:

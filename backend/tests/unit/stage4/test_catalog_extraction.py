@@ -491,6 +491,6 @@ def test_long_notes_without_separator_truncates_title_and_keeps_description() ->
     extraction, _issues = CatalogExtractionAgent().extract_rows(blocks)
     row = extraction.rows[0]
     assert row["title"] and row["title"] != long_note
-    assert len(row["title"]) <= 180
+    assert len(row["title"]) <= 120
     assert row["description"] == long_note
     assert long_note.startswith(row["title"])
