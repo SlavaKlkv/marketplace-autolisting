@@ -20,7 +20,11 @@ _bound_sync_url: str | None = None
 def _ensure_async(settings: Settings) -> None:
     global _async_engine, _async_session_factory
     if _async_session_factory is None:
-        _async_engine, _async_session_factory = create_async_engine_and_session(settings.database_url)
+        _async_engine, _async_session_factory = create_async_engine_and_session(
+            settings.database_url,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
 
 
 def _ensure_sync(settings: Settings) -> None:
@@ -29,7 +33,11 @@ def _ensure_sync(settings: Settings) -> None:
     if _sync_session_factory is None or _bound_sync_url != url:
         if _sync_engine is not None:
             _sync_engine.dispose()
-        _sync_engine, _sync_session_factory = create_sync_engine_and_session(url)
+        _sync_engine, _sync_session_factory = create_sync_engine_and_session(
+            url,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
         _bound_sync_url = url
 
 

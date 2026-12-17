@@ -12,7 +12,7 @@ from app.workers import worker_db
 def test_worker_sync_engine_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     creates = 0
 
-    def fake_create(url: str) -> tuple[Engine, sessionmaker[Session]]:
+    def fake_create(url: str, **_kwargs: object) -> tuple[Engine, sessionmaker[Session]]:
         nonlocal creates
         creates += 1
         from sqlalchemy import create_engine
@@ -24,7 +24,15 @@ def test_worker_sync_engine_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         worker_db,
         "get_settings",
-        lambda: type("S", (), {"sync_database_url": "sqlite+pysqlite:///:memory:"})(),
+        lambda: type(
+            "S",
+            (),
+            {
+                "sync_database_url": "sqlite+pysqlite:///:memory:",
+                "db_pool_size": 5,
+                "db_max_overflow": 10,
+            },
+        )(),
     )
     worker_db.dispose_worker_sync_engine()
     _, first = worker_db.get_worker_sync_session_factory()

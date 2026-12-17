@@ -20,7 +20,11 @@ def get_worker_sync_session_factory() -> tuple[Engine, sessionmaker[Session]]:
     url = settings.sync_database_url
     if _session_factory is None or _bound_url != url:
         dispose_worker_sync_engine()
-        _engine, _session_factory = create_sync_engine_and_session(url)
+        _engine, _session_factory = create_sync_engine_and_session(
+            url,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
         _bound_url = url
     assert _engine is not None and _session_factory is not None
     return _engine, _session_factory
