@@ -702,3 +702,75 @@ def test_batch_translation_rejects_echo_for_foreign_language(session: Session, m
     ru_after = next(row for row in list_locales(session, edited.card) if row.locale == "ru")
     assert ru_after.description == ru_before.description
     assert ru_after.fields.get("pending_translations") == pending_before
+
+
+def test_duplicated_description_fact_uses_generated_description_for_other_locales() -> None:
+    """Если факт описания повторяет заголовок, остальные локали переводят сгенерированное описание."""
+    facts = {"title": "Cabinet + basin", "description": "Cabinet + basin", "price": "10", "currency": "USD"}
+    payload = _payload(facts)
+    payload["fields"]["description"] = "Комплект включает напольный шкаф и раковину."
+    payload["field_origins"]["description"] = "GENERATED"
+    payload["generation"]["regenerated_fields"] = ["description"]
+    translator = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+
+    assert locales["ru"]["description"] == "Комплект включает напольный шкаф и раковину."
+    for locale in ("en", "zh-CN"):
+        assert locales[locale]["description"] == f"[{locale}] Комплект включает напольный шкаф и раковину."
+
+
+def test_meaningful_description_fact_stays_source_even_with_generated_text() -> None:
+    """Осмысленный факт описания не подменяется сгенерированным текстом."""
+    facts = {"title": "Office Chair", "description": "Ergonomic chair for office", "price": "10", "currency": "USD"}
+    payload = _payload(facts)
+    payload["fields"]["description"] = "Сгенерированное описание"
+    payload["field_origins"]["description"] = "GENERATED"
+    payload["generation"]["regenerated_fields"] = ["description"]
+    translator = ProviderTextTranslator(_Provider(lambda p: f"[{p['target_language']}] {p['text']}"))
+
+    locales = {item["locale"]: item for item in build_locales(payload, profile=load_profile(), translator=translator)}
+
+    # В исходной локали регенерация берёт сгенерированное значение, а не факт.
+    assert locales["ru"]["description"] == "Сгенерированное описание"
+    # for English facts, en is the original locale, so the fact stays verbatim
+    assert locales["en"]["description"] == "Ergonomic chair for office"
+    assert locales["zh-CN"]["description"] == "[zh-CN] Ergonomic chair for office"
+
+
+def test_ensure_card_locale_translates_generated_description_when_fact_duplicates_title(
+    session: Session, make_card: Any
+) -> None:
+    """При ensure en/zh-CN описание берётся из сгенерированного ru-описания, а не из дубля title."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.services.card_versioning import ensure_card_locale, list_locales
+
+    card = make_card({"title": "Cabinet + basin", "description": "Cabinet + basin", "price": "10", "currency": "USD"})
+    payload = dict(card.payload)
+    fields = dict(payload.get("fields") or {})
+    fields["description"] = "Комплект включает напольный шкаф и раковину."
+    payload["fields"] = fields
+    origins = dict(payload.get("field_origins") or {})
+    origins["description"] = "GENERATED"
+    payload["field_origins"] = origins
+    generation = dict(payload.get("generation") or {})
+    generation["regenerated_fields"] = ["description"]
+    payload["generation"] = generation
+    card.payload = payload
+    flag_modified(card, "payload")
+
+    # Оставляем только исходную ru-локаль, чтобы ensure строил en/zh-CN с нуля.
+    for row in list(list_locales(session, card)):
+        if row.locale != "ru":
+            session.delete(row)
+        else:
+            row.description = "Комплект включает напольный шкаф и раковину."
+    session.flush()
+
+    provider = _Provider(lambda p: f"[{p['target_language']}] {p['text']}")
+    translator = ProviderTextTranslator(provider)
+    for locale in ("en", "zh-CN"):
+        ensure_card_locale(session, card.card_id, locale, profile=load_profile(), translator=translator)
+        row = next(r for r in list_locales(session, card) if r.locale == locale)
+        assert row.description != row.title, (locale, row.title, row.description)
