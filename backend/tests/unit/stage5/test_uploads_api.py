@@ -251,7 +251,7 @@ def test_multipart_presign_and_complete(
     [
         (ScanStatus.INFECTED, "обнаружил угрозу"),
         (ScanStatus.SCAN_LIMIT_EXCEEDED, "превышен лимит"),
-        (ScanStatus.SCAN_ERROR, "Не удалось завершить"),
+        (ScanStatus.SCAN_ERROR, "Антивирус временно недоступен"),
     ],
 )
 def test_complete_upload_rejects_non_clean_scan(
