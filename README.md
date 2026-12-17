@@ -31,6 +31,14 @@ fail-closed; в pipeline допускаются только verified `VersionId
   <a href="https://t.me/mp_autolisting_bot"><strong>@mp_autolisting_bot</strong></a>
 </p>
 
+## Демо
+
+https://github.com/user-attachments/assets/2570f36d-6f75-4526-b6e3-2fbd5c996280
+
+*≈2 мин, 1280×800: переключение тем и языка интерфейса → загрузка трёх файлов каталога → сводка и экспорт → локали карточки и превью фото → регенерация названия → обновление курсов и валюта в рубли → правка описания → одобрение/отклонение карточек → история версий с применением редактируемых полей → предпросмотр источника → перенос фото → публикация в локальный WooCommerce → разбор загрузки в дашборде (диагностика, пайплайн, «Открыть в мастере»).*
+
+Ролик записан скриптом [`scripts/record_demo.py`](scripts/record_demo.py) по живому DEV-стенду; механика и пайплайн записи — в [`scripts/README.md`](scripts/README.md); исходный MP4 — в [`docs/assets/demo.mp4`](docs/assets/demo.mp4).
+
 ## Ключевые инварианты
 
 | Правило | Поведение |
@@ -49,14 +57,6 @@ fail-closed; в pipeline допускаются только verified `VersionId
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/pipeline-light.svg">
   <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или WooCommerce; админка с X-Admin-Token">
 </picture>
-
-## Демо
-
-https://github.com/user-attachments/assets/2570f36d-6f75-4526-b6e3-2fbd5c996280
-
-*≈2 мин, 1280×800: переключение тем и языка интерфейса → загрузка трёх файлов каталога → сводка и экспорт → локали карточки и превью фото → регенерация названия → обновление курсов и валюта в рубли → правка описания → одобрение/отклонение карточек → история версий с применением редактируемых полей → предпросмотр источника → перенос фото → публикация в локальный WooCommerce → разбор загрузки в дашборде (диагностика, пайплайн, «Открыть в мастере»).*
-
-Ролик записан скриптом [`scripts/record_demo.py`](scripts/record_demo.py) по живому DEV-стенду; механика и пайплайн записи — в [`scripts/README.md`](scripts/README.md); исходный MP4 — в [`docs/assets/demo.mp4`](docs/assets/demo.mp4).
 
 ## Возможности
 
