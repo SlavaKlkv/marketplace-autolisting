@@ -46,6 +46,8 @@ class UploadSteps:
         rec.scroll_to_top()
         rec.pause(0.25)
         rec.fast_forward_progress(1.8)
+        # Второй этап пайплайна: «Сопоставление товаров» со спиннером (без полосы).
+        rec.show_matching_stage(2.0)
 
     def wait_cards_and_tools(self) -> None:
         """Ждёт создания всех карточек после обработки (с вырезкой статичного ожидания)."""
