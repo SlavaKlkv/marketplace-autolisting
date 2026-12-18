@@ -280,3 +280,70 @@ def test_continue_after_parse_uses_llm_header_mapping(monkeypatch: pytest.Monkey
         assert card.payload["price"]["currency"] == "USD"
 
     engine.dispose()
+
+
+def test_extract_rows_fallback_identity_for_manifest_columns() -> None:
+    """Манифест без SKU/title (`Sample ID`, `Catalog ID`, `Observed scenario`) даёт отдельные строки."""
+    agent = CatalogExtractionAgent()
+    blocks = _make_table_blocks(
+        [
+            ["Sample ID", "Catalog ID", "Observed scenario"],
+            ["SLM-001", "QX-HW-03", "electrical outlets and switches"],
+            ["SLM-002", "QX-HW-03", "ventilation fans"],
+            ["SLM-003", "QX-BATH-01", "bathroom vanity sets"],
+        ]
+    )
+
+    extraction, issues = agent.extract_rows(blocks)
+
+    assert issues == []
+    assert len(extraction.rows) == 3
+    assert [row["source_product_code"] for row in extraction.rows] == ["SLM-001", "SLM-002", "SLM-003"]
+    assert [row["title"] for row in extraction.rows] == [
+        "electrical outlets and switches",
+        "ventilation fans",
+        "bathroom vanity sets",
+    ]
+    # Групповая колонка остаётся атрибутом, а не моделью/SKU.
+    assert all("model_code" not in row for row in extraction.rows)
+    assert extraction.rows[0]["Catalog ID"] == "QX-HW-03"
+
+
+def test_extract_rows_fallback_identity_does_not_override_canonical_headers() -> None:
+    """При наличии канонического заголовка fallback не включается."""
+    agent = CatalogExtractionAgent()
+    blocks = _make_table_blocks(
+        [
+            ["SKU", "Catalog ID", "Sample ID"],
+            ["A-1", "QX", "S-1"],
+            ["A-2", "QX", "S-2"],
+        ]
+    )
+
+    extraction, _ = agent.extract_rows(blocks)
+
+    assert len(extraction.rows) == 2
+    assert [row["source_product_code"] for row in extraction.rows] == ["A-1", "A-2"]
+    assert all("Sample ID" in row and "Catalog ID" in row for row in extraction.rows)
+    assert all("model_code" not in row for row in extraction.rows)
+
+
+def test_extract_rows_headerless_csv_splits_rows() -> None:
+    """CSV без строки заголовков: строки данных дают отдельные товары, а не одну склейку."""
+    agent = CatalogExtractionAgent()
+    blocks = _make_table_blocks(
+        [
+            ["A-1", "Chair", "100"],
+            ["A-2", "Desk", "200"],
+        ]
+    )
+    # CSV-парсер считает шапкой row=0; уберём флаг, как это делает `_detect_header_row_index`.
+    for block in blocks:
+        block["block_type"] = "cell"
+        block["metadata"]["is_header_row"] = "false"
+
+    extraction, _ = agent.extract_rows(blocks)
+
+    assert len(extraction.rows) == 2
+    assert [row["source_product_code"] for row in extraction.rows] == ["A-1", "A-2"]
+    assert [row["title"] for row in extraction.rows] == ["Chair", "Desk"]
