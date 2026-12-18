@@ -332,6 +332,7 @@ export function MiniAppUploadSection({
               <Text size="xs" c="dimmed">
                 {t('limitsLine', {
                   maxFileSize: limits.max_file_size_mib,
+                  maxTaskSize: formatLimitGiB(limits.max_task_size_gib, i18n.language),
                   maxFiles: limits.max_files_per_task,
                   maxPdfPages: limits.max_pdf_pages,
                 })}
