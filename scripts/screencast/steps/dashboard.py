@@ -25,13 +25,38 @@ class DashboardSteps:
         rec.pause(0.3)
         rec.click(page.get_by_role("button", name="Страница 5"), pause_after=0.8)
         rec.pause(0.4)
-        job_id_text = page.get_by_text(TARGET_ADMIN_JOB).first
+        job_id = self._pick_admin_job(list_column)
+        job_id_text = page.get_by_text(job_id, exact=True).first
         job_id_text.wait_for(state="visible", timeout=15000)
         rec.click(job_id_text, pause_after=0.15)
         side = page.locator(".mp-admin-side-detail")
         side.wait_for(state="visible")
         rec.scroll_container_to_top(side)
         rec.pause(0.4)
+
+    def _pick_admin_job(self, list_column) -> str:
+        """Выбирает загрузку на стр. 5: целевую из конфига или первую «Готово к проверке».
+
+        Админка отдаёт 50 последних загрузок (по 10 на страницу), поэтому
+        захардкоженный `TARGET_ADMIN_JOB` со временем уезжает за пределы окна —
+        тогда берём первую готовую к проверке загрузку на этой странице.
+        """
+        rows = list_column.locator(".mp-surface-subtle")
+        rows.first.wait_for(state="visible", timeout=15000)
+        first_ready: str | None = None
+        for index in range(rows.count()):
+            text = rows.nth(index).inner_text()
+            match = re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", text)
+            if not match:
+                continue
+            job_id = match.group(0)
+            if job_id == TARGET_ADMIN_JOB:
+                return TARGET_ADMIN_JOB
+            if first_ready is None and "ГОТОВО К ПРОВЕРКЕ" in text.upper():
+                first_ready = job_id
+        if first_ready is None:
+            raise RuntimeError("На стр. 5 списка загрузок нет загрузки «Готово к проверке»")
+        return first_ready
 
     def pipeline_tab_and_open_wizard(self) -> None:
         """Открывает вкладку «Пайплайн», листает до конца, возвращается и открывает в мастере."""

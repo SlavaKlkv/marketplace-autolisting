@@ -60,31 +60,49 @@ class CatalogSteps:
             page.wait_for_timeout(60)
         rec.pause(0.5)
 
-    def scroll_to_top(self) -> None:
-        """Плавно возвращает прокрутку страницы к началу (колесом вверх, до нуля)."""
+    def scroll_to_card_top(self) -> None:
+        """Поднимает прокрутку ровно до верха карточки — без «Назад к списку» в кадре.
+
+        Верх `.mp-card-detail` выставляется под sticky-шапку (как при обычном открытии
+        карточки): кнопка «Назад к списку» выше карточки остаётся скрытой за шапкой,
+        а страница дальше вниз не прокручивается.
+        """
         page = self.page
         rec = self.rec
-        for _ in range(40):
-            current_y = page.evaluate("() => window.scrollY")
-            if current_y <= 4:
-                break
-            rec.scroll_by(-current_y)
-            page.wait_for_timeout(60)
+        info = page.evaluate(
+            """() => {
+                const header = document.querySelector('.mp-shell-header');
+                const card = document.querySelector('.mp-card-detail');
+                const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+                const cardTop = card ? card.getBoundingClientRect().top + window.scrollY : 0;
+                return {
+                    y: window.scrollY,
+                    target: Math.max(0, Math.round(cardTop - headerBottom - 8)),
+                };
+            }"""
+        )
+        delta = info["target"] - info["y"]
+        if abs(delta) > 4:
+            rec.scroll_by(delta)
+            page.wait_for_timeout(80)
         rec.pause(0.4)
 
     def scroll_until_back_link_hidden(self) -> None:
-        """Прокручивает вниз, пока кнопка «Назад к списку» не уедет за шапку."""
+        """Доскролливает вниз ровно настолько, чтобы «Назад к списку» ушла под шапку.
+
+        Ссылку не подводим в кадр: если она уже скрыта (например, после переключения
+        с карточки, прокрученной до верха карточки), прокрутка не делается вовсе.
+        """
         page = self.page
         rec = self.rec
         back = page.get_by_role("button", name=re.compile(r"Назад к списку"))
-        rec.scroll_to(back, align=0.2)
-        rec.pause(0.2)
         header = page.locator(".mp-shell-header")
-        header_bottom = header.bounding_box()["y"] + header.bounding_box()["height"]
+        header_box = header.bounding_box()
+        header_bottom = header_box["y"] + header_box["height"] if header_box else 0.0
         for _ in range(30):
-            box = back.bounding_box()
+            box = back.bounding_box() if back.count() > 0 else None
             if box is None or box["y"] + box["height"] < header_bottom - 8:
                 break
             rec.scroll_by(48)
             page.wait_for_timeout(40)
-        rec.pause(0.5)
+        rec.pause(0.4)
