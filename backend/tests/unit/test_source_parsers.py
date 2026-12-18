@@ -83,3 +83,17 @@ def test_factory_registers_mvp_mimes() -> None:
     assert "text/csv" in mimes
     assert "image/png" in mimes
     assert "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" in mimes
+
+
+def test_csv_without_header_row_marks_first_row_as_data(limits: ParserResourceLimits) -> None:
+    """CSV без шапки (число в первой строке) помечает строку 0 как данные, а не заголовок."""
+    csv_bytes = b"A-1,Chair,100\nA-2,Desk,200\n"
+    csv_blocks = CsvParser(limits).parse(csv_bytes, mime_type="text/csv", source_name="plain.csv")
+    assert all(b.block_type == "cell" for b in csv_blocks)
+    assert all(b.metadata.get("is_header_row") == "false" for b in csv_blocks)
+
+
+def test_csv_with_header_row_keeps_header_markers(limits: ParserResourceLimits) -> None:
+    """Обычный CSV сохраняет header_cell для первой строки."""
+    csv_blocks = CsvParser(limits).parse(b"name,price\nA,10\nB,20\n", mime_type="text/csv", source_name="p.csv")
+    assert any(b.block_type == "header_cell" and b.raw_content == "name" for b in csv_blocks)

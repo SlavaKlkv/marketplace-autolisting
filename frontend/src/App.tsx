@@ -249,19 +249,35 @@ function ShellContent() {
             </div>
           </a>
 
-          <SegmentedControl
-            className="mp-shell-role"
-            aria-label={t('navLabel')}
-            size="xs"
-            value={route}
-            onChange={(value) => handleRouteChange(value as AppRoute)}
-            data={[
-              { label: t('navMiniApp'), value: 'miniapp' },
-              { label: t('navAdmin'), value: 'admin' },
-            ]}
-          />
+          <div className="mp-shell-role-row">
+            <SegmentedControl
+              className="mp-shell-role"
+              aria-label={t('navLabel')}
+              size="xs"
+              value={route}
+              onChange={(value) => handleRouteChange(value as AppRoute)}
+              data={[
+                { label: t('navMiniApp'), value: 'miniapp' },
+                { label: t('navAdmin'), value: 'admin' },
+              ]}
+            />
+          </div>
 
           <div className="mp-shell-utils">
+            <div className="mp-shell-locale-row">
+              <SegmentedControl
+                className="mp-shell-locale"
+                aria-label={t('localeLabel')}
+                size="xs"
+                value={i18n.language}
+                onChange={handleLocaleChange}
+                data={[
+                  { label: 'RU', value: 'ru' },
+                  { label: 'EN', value: 'en' },
+                  { label: '中文', value: 'zh-CN' },
+                ]}
+              />
+            </div>
             <div className="mp-shell-settings">
               <AiAccessControl
                 meta={meta}
@@ -270,19 +286,6 @@ function ShellContent() {
               />
               <ThemeToggle />
             </div>
-
-            <SegmentedControl
-              className="mp-shell-locale"
-              aria-label={t('localeLabel')}
-              size="xs"
-              value={i18n.language}
-              onChange={handleLocaleChange}
-              data={[
-                { label: 'RU', value: 'ru' },
-                { label: 'EN', value: 'en' },
-                { label: '中文', value: 'zh-CN' },
-              ]}
-            />
           </div>
         </header>
 

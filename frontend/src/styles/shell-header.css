@@ -1,9 +1,11 @@
 /*
-  Адаптивная шапка на CSS Grid — без наездов, с плотным заполнением пространства:
-  - < 380px (очень узкий экран): строка 1 — бренд; строка 2 — служебные по всей ширине; строка 3 — разделы на всю ширину;
-  - 380px–449px: строка 1 — бренд слева + языки справа; строка 2 — AI + тема справа под языками; строка 3 — разделы;
-  - 450px–959px: строка 1 — бренд слева + языки справа; строка 2 — разделы слева под брендом, AI + тема справа под языками;
-  - >= 960px (десктоп): 1 строка — бренд слева, разделы строго по центру, AI + тема + языки справа.
+  Адаптивная шапка без наездов:
+  - < 380px (очень узкий экран): grid — строка 1 бренд; строка 2 служебные; строка 3 разделы;
+  - 380–759px: flex с переносом — строка 1 бренд слева + язык (RU/EN/中文) справа;
+    строка 2 роли («Мастер / Дашборд») слева + AI и тема справа. Если бренд с подписью
+    и язык не помещаются — язык переносится на следующую строку; если роли и AI/тема не
+    помещаются — AI/тема переносятся ниже (справа);
+  - >= 760px (десктоп): grid в одну строку — бренд слева, разделы по центру, утилиты справа.
 */
 .mp-shell-header {
   position: sticky;
@@ -42,9 +44,6 @@
 :root[data-tg-fullscreen='true'] .mp-shell-header {
   padding-top: calc(var(--mp-tg-top-inset, 0px) + 12px);
 }
-
-/* Если в узком Telegram-окне шапке не хватает ширины на бренд + AI/тема/локаль в строке 1,
-   служебные переносятся во вторую строку (см. @media 380–479px ниже). */
 
 .mp-shell-brand {
   grid-area: brand;
@@ -103,6 +102,13 @@
   overflow: visible;
 }
 
+.mp-shell-locale-row {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .mp-shell-settings {
   grid-area: settings;
   display: flex;
@@ -113,9 +119,14 @@
   min-width: 0;
 }
 
-.mp-shell-role {
+.mp-shell-role-row {
   grid-area: role;
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mp-shell-role {
   min-width: 0;
   max-width: 100%;
 }
@@ -168,56 +179,79 @@
   }
 }
 
-/*
-  Сетка шапки на 380px+:
-  - 380–759px: строка 1 — бренд слева + AI/тема/локаль справа, строка 2 — разделы;
-  - 760px+ (десктоп): одна строка — бренд, разделы по центру, AI/тема/локаль справа.
-
-  AI/тема/локаль собраны в одну flex-строку (grid-колонка 2) с flex-wrap: при нехватке
-  ширины (обычный браузер с подписью бренда на 480–540px) утилиты переносятся на вторую
-  строку под брендом, а не наезжают на него; в Telegram Web (платформа weba/webb) окно
-  ~400–460px, бренд там без подписи (только логотип) и утилиты помещаются в строке 1.
-  На 380–479px в браузере бренд с подписью тоже не помещается с утилитами — перенос
-  срабатывает, и строки выстраиваются: бренд / утилиты / разделы.
-*/
 @media (min-width: 380px) and (max-width: 759px) {
+  /*
+    Мобильная шапка — две смысловые пары, каждая переносится сама по себе:
+      строка 1: бренд слева + язык (RU/EN/中文) справа;
+      строка 2: роли («Мастер / Дашборд») слева + AI/тема справа.
+    Когда пара не помещается в строку, её правый блок уходит на следующую строку
+    влево (язык — под бренд, AI/тема — под роли), без наездов.
+  */
   .mp-shell-header {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      'brand utils'
-      'role role';
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     column-gap: 10px;
-    row-gap: 10px;
+    /* Вертикальный отступ между строками 1 и 2 даёт переносчик ::before (height: 10px):
+       row-gap: 0, иначе вокруг пустого элемента-разрыва он суммируется дважды (20px). */
+    row-gap: 0;
     padding-bottom: 14px;
   }
 
   .mp-shell-brand {
-    grid-column: 1;
-    justify-self: start;
+    flex: 0 1 auto;
+    order: 1;
+    min-width: 0;
+    width: max-content;
+    max-width: 100%;
   }
 
+  /* Утилиты распускаются: язык и AI/тема становятся отдельными flex-элементами шапки. */
   .mp-shell-utils {
+    display: contents;
+  }
+
+  /* Пара 1: бренд + язык. locale-row прижат вправо и при нехватке переносится под бренд. */
+  .mp-shell-locale-row {
+    order: 2;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  /* Полноширинный переносчик-распорка перед ролью: order 3 (между языком и ролью)
+     заканчивает строку 1, role-row и settings начинают строку 2. Его height — сам
+     межстрочный отступ (10px), поэтому row-gap у шапки 0. */
+  .mp-shell-header::before {
+    content: '';
+    order: 3;
+    flex: 0 0 100%;
+    height: 10px;
+  }
+
+  .mp-shell-role-row {
+    order: 4;
+    flex: 0 0 auto;
     display: flex;
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
+    min-width: 0;
+  }
+
+  .mp-shell-role {
+    flex: 0 0 auto;
+    width: max-content;
     max-width: 100%;
   }
 
   .mp-shell-settings {
+    order: 5;
+    flex: 0 0 auto;
     flex-wrap: nowrap;
+    margin-left: auto;
+    justify-content: flex-end;
   }
 
-  .mp-shell-locale {
-    flex-shrink: 0;
-  }
-
-  .mp-shell-role {
-    grid-column: 1 / -1;
-    justify-self: start;
+  /* Контролы внутри сегмент-контрола не растягиваем на пол-строки: у Mantine flex: 1. */
+  .mp-shell-role.mantine-SegmentedControl-root .mantine-SegmentedControl-control {
+    flex: 0 0 auto;
   }
 
   .mp-shell-role .mantine-SegmentedControl-label {
@@ -230,7 +264,7 @@
     text-overflow: ellipsis;
   }
 
-  /* Подпись в 380–759px переносится, а не обрезается многоточием. */
+  /* Подпись бренда в 380–759px переносится, а не обрезается многоточием. */
   .mp-shell-brand-text .mantine-Text-root {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -239,6 +273,7 @@
 
 @media (min-width: 760px) {
   .mp-shell-header {
+    display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'brand role utils';
     column-gap: 10px;
@@ -246,30 +281,41 @@
     margin-bottom: 4px;
   }
 
-  .mp-shell-utils {
-    display: flex;
-  }
-
   .mp-shell-brand {
+    order: 0;
     width: auto;
-  }
-
-  .mp-shell-settings {
-    flex-wrap: nowrap;
-  }
-
-  .mp-shell-brand {
     justify-self: start;
   }
 
   .mp-shell-role {
+    order: 0;
+    flex: none;
     justify-self: center;
   }
 
   .mp-shell-utils {
-    justify-self: end;
-    justify-content: flex-end;
+    display: flex;
+    order: 0;
+    margin-left: 0;
     flex-wrap: nowrap;
+    justify-content: flex-end;
+    justify-self: end;
+  }
+
+  .mp-shell-locale-row {
+    margin-left: 0;
+  }
+
+  /* На десктопе порядок внутри утилит — прежний: AI/тема слева, локали справа. */
+  .mp-shell-settings {
+    order: 1;
+    flex-wrap: nowrap;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .mp-shell-locale-row {
+    order: 2;
   }
 
   .mp-shell-role .mantine-SegmentedControl-label {

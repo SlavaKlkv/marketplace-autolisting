@@ -42,7 +42,7 @@ describe('getTelegramContext', () => {
     expect(document.documentElement.getAttribute('data-tg-webapp')).toBeNull();
   });
 
-  it('читает WebApp, разворачивает, запрашивает fullscreen и применяет safe area', () => {
+  it('читает WebApp, применяет safe area, но не разворачивается автоматически', () => {
     const ready = vi.fn();
     const expand = vi.fn();
     const requestFullscreen = vi.fn();
@@ -71,8 +71,9 @@ describe('getTelegramContext', () => {
       languageCode: 'en',
     });
     expect(ready).toHaveBeenCalledOnce();
-    expect(expand).toHaveBeenCalledOnce();
-    expect(requestFullscreen).toHaveBeenCalledOnce();
+    // Авторазворот выключен везде, как в боте: ни expand(), ни requestFullscreen().
+    expect(expand).not.toHaveBeenCalled();
+    expect(requestFullscreen).not.toHaveBeenCalled();
     expect(onEvent).toHaveBeenCalledTimes(3);
     expect(document.documentElement.getAttribute('data-tg-webapp')).toBe('true');
     expect(document.documentElement.style.getPropertyValue('--tg-safe-area-inset-top')).toBe(
@@ -83,7 +84,7 @@ describe('getTelegramContext', () => {
     ).toBe('46px');
   });
 
-  it('не запрашивает fullscreen повторно, если Mini App уже в полноэкранном режиме', () => {
+  it('не разворачивает и не запрашивает fullscreen, если Mini App уже в полноэкранном режиме', () => {
     const ready = vi.fn();
     const expand = vi.fn();
     const requestFullscreen = vi.fn();
@@ -106,13 +107,13 @@ describe('getTelegramContext', () => {
       languageCode: null,
     });
     expect(ready).toHaveBeenCalledOnce();
-    expect(expand).toHaveBeenCalledOnce();
+    expect(expand).not.toHaveBeenCalled();
     expect(requestFullscreen).not.toHaveBeenCalled();
     expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBe('true');
   });
 
   it.each(['tdesktop', 'macos', 'weba', 'webb', 'webk', 'webt'])(
-    'на десктопной платформе %s не запрашивает fullscreen (разворот только на мобиле)',
+    'на десктопной платформе %s не разворачивается (авторазворот выключен)',
     (platform) => {
       const requestFullscreen = vi.fn();
       const ready = vi.fn();
@@ -139,15 +140,14 @@ describe('getTelegramContext', () => {
         languageCode: null,
       });
       expect(ready).toHaveBeenCalledOnce();
-      // На десктопе (включая Telegram Web) expand() не вызываем: иначе модалка
-      // растягивается на всё окно браузера.
+      // Авторазворот выключен везде: expand() не вызываем ни на одной платформе.
       expect(expand).not.toHaveBeenCalled();
       expect(requestFullscreen).not.toHaveBeenCalled();
       expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBeNull();
     },
   );
 
-  it('на мобильном Telegram (android/ios) продолжает запрашивать fullscreen', () => {
+  it('на мобильном Telegram (android/ios) тоже не запрашивает fullscreen (авторазворот выключен)', () => {
     const requestFullscreen = vi.fn();
     Object.defineProperty(window, 'Telegram', {
       configurable: true,
@@ -166,29 +166,32 @@ describe('getTelegramContext', () => {
     });
 
     expect(getTelegramContext().isTelegramEnvironment).toBe(true);
-    expect(requestFullscreen).toHaveBeenCalledOnce();
+    expect(requestFullscreen).not.toHaveBeenCalled();
   });
 
-  it('на мобильном Telegram (ios) по-прежнему вызывает expand()', () => {
-    const expand = vi.fn();
-    Object.defineProperty(window, 'Telegram', {
-      configurable: true,
-      value: {
-        WebApp: {
-          initData: 'query=8',
-          isFullscreen: false,
-          platform: 'ios',
-          ready: vi.fn(),
-          expand,
-          isVersionAtLeast: vi.fn(() => true),
-          onEvent: vi.fn(),
+  it.each(['ios', 'android'])(
+    'на мобильном Telegram (%s) тоже не вызывает expand() (авторазворот выключен)',
+    (platform) => {
+      const expand = vi.fn();
+      Object.defineProperty(window, 'Telegram', {
+        configurable: true,
+        value: {
+          WebApp: {
+            initData: 'query=8',
+            isFullscreen: false,
+            platform,
+            ready: vi.fn(),
+            expand,
+            isVersionAtLeast: vi.fn(() => true),
+            onEvent: vi.fn(),
+          },
         },
-      },
-    });
+      });
 
-    expect(getTelegramContext().isTelegramEnvironment).toBe(true);
-    expect(expand).toHaveBeenCalledOnce();
-  });
+      expect(getTelegramContext().isTelegramEnvironment).toBe(true);
+      expect(expand).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['tdesktop', 'macos', 'weba', 'webb', 'webk', 'webt'])(
     'на десктопной платформе %s не разворачивается во fullscreen, если клиент Telegram открыл его сам',
@@ -204,7 +207,6 @@ describe('getTelegramContext', () => {
             platform,
             ready: vi.fn(),
             expand: vi.fn(),
-            requestFullscreen,
             exitFullscreen,
             isVersionAtLeast: vi.fn(() => true),
             onEvent: vi.fn(),
@@ -245,12 +247,8 @@ describe('getTelegramContext', () => {
     expect(requestFullscreen).not.toHaveBeenCalled();
   });
 
-  it('не падает, если requestFullscreen() недоступен или выбрасывает ошибку', () => {
+  it('не падает на клиентах без expand()/requestFullscreen() и с пустым платформенным значением', () => {
     const ready = vi.fn();
-    const expand = vi.fn();
-    const requestFullscreen = vi.fn(() => {
-      throw new Error('unsupported');
-    });
     Object.defineProperty(window, 'Telegram', {
       configurable: true,
       value: {
@@ -258,10 +256,6 @@ describe('getTelegramContext', () => {
           initData: 'query=3',
           isFullscreen: false,
           ready,
-          expand,
-          requestFullscreen,
-          isVersionAtLeast: vi.fn(() => true),
-          onEvent: vi.fn(),
         },
       },
     });
@@ -272,7 +266,6 @@ describe('getTelegramContext', () => {
       languageCode: null,
     });
     expect(ready).toHaveBeenCalledOnce();
-    expect(expand).toHaveBeenCalledOnce();
-    expect(requestFullscreen).toHaveBeenCalledOnce();
+    expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBeNull();
   });
 });
