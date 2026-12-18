@@ -488,7 +488,7 @@ test('в Telegram Web (десктоп) Mini App не разворачивает�
   await page.screenshot({ path: testInfo.outputPath('telegram-web-desktop-windowed.png') });
 });
 
-test('на мобильном Telegram авторазворот тоже выключен (как в боте): без expand и requestFullscreen', async ({
+test('на мобильном Telegram Mini App разворачивается: expand и requestFullscreen вызваны', async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => {
@@ -531,11 +531,12 @@ test('на мобильном Telegram авторазворот тоже вык�
   const calls = await page.evaluate(
     () => (window as unknown as { __tgCalls?: string[] }).__tgCalls ?? [],
   );
-  expect(calls).not.toContain('expand');
-  expect(calls).not.toContain('requestFullscreen');
-  // Клиент сам не открывал fullscreen — data-tg-fullscreen не ставим.
-  await expect(page.locator('html')).not.toHaveAttribute('data-tg-fullscreen', 'true');
-  await page.screenshot({ path: testInfo.outputPath('telegram-mobile-windowed.png') });
+  // На телефоне разворачиваем Mini App: expand() + requestFullscreen() (Bot API 8.0+).
+  expect(calls).toContain('ready');
+  expect(calls).toContain('expand');
+  expect(calls).toContain('requestFullscreen');
+  await expect(page.locator('html')).toHaveAttribute('data-tg-webapp', 'true');
+  await page.screenshot({ path: testInfo.outputPath('telegram-mobile-expanded.png') });
 });
 
 test('шапка не перекрывает бренд/бейджи на узких вьюпортах: бренд+язык, разделы+AI/тема', async ({
