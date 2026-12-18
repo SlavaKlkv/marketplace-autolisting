@@ -198,12 +198,12 @@ test('файл сверх лимита на файл не добавляется
   const warning = page.getByRole('alert');
   await expect(warning).toBeVisible();
   await expect(warning).toContainText('too-big.pdf');
-  await expect(warning).toContainText('бот не принимает файлы больше 1 МБ');
+  await expect(warning).toContainText('превышен лимит 1 МБ на файл');
   await expect(page.getByText('Каталог или прайс-лист (1)')).toHaveCount(0);
 
   await warning.getByRole('button', { name: 'too-big.pdf' }).click();
-  await expect(page.getByRole('alert')).toContainText('больше лимита бота 1 МБ');
-  await expect(page.getByRole('alert')).toContainText('только через Mini App');
+  await expect(page.getByRole('alert')).toContainText('больше лимита 1 МБ');
+  await expect(page.getByRole('alert')).not.toContainText(/бот|Mini App/);
 
   // Даём баннеру доехать из анимации появления, чтобы скриншот был стабильным.
   await page.waitForTimeout(300);

@@ -116,6 +116,15 @@ function applySafeAreaCssVars(webApp: TelegramWebApp): void {
  * (Desktop/Web) явно выходим из него и не ставим data-tg-fullscreen; на мобильном
  * fullscreen-инсеты остаются, чтобы контент не уходил под плавающие кнопки «Закрыть/⌄/⋯».
  */
+/**
+ * Открыта ли SPA в клиенте Telegram (Mini App). В обычном браузере (в т.ч. со
+ * загруженным telegram-web-app.js без initData) возвращает false — это основа для
+ * «веб vs бот» текстов интерфейса.
+ */
+export function isTelegramEnvironment(): boolean {
+  return getTelegramContext().isTelegramEnvironment;
+}
+
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
   const webApp = tgWindow.Telegram?.WebApp;

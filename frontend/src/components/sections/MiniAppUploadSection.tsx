@@ -14,6 +14,7 @@ import {
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { isTelegramEnvironment } from '../../adapters/telegram';
 import type { SystemLimits } from '../../api/client';
 import { useFileDropzone } from '../../hooks/useFileDropzone';
 import { RECENT_FROM_CHAT_LABEL, type RecentUploadEntry } from '../../hooks/useJobWorkspace';
@@ -97,6 +98,8 @@ export function MiniAppUploadSection({
   onLoadJob,
 }: MiniAppUploadSectionProps) {
   const { t, i18n } = useTranslation();
+  // В клиенте Telegram лимиты — лимиты бота (загрузка из чата), в обычном браузере — лимиты веб-загрузки.
+  const inTelegram = isTelegramEnvironment();
   const [rejectedFiles, setRejectedFiles] = useState<string[]>([]);
   const [duplicateFiles, setDuplicateFiles] = useState<string[]>([]);
   // Файлы, отклонённые на этапе выбора из-за лимита: остаются в списке уведомления,
@@ -209,16 +212,17 @@ export function MiniAppUploadSection({
 
   const totalOverLimit = totalFilesSize(files) > maxTaskBytes;
 
-  // Клик по файлу из уведомления объясняет, почему он не добавлен, и отсылает в аплоад Mini App.
+  // Клик по файлу из уведомления объясняет, почему он не добавлен: в Telegram — со ссылкой
+  // на загрузку через Mini App/в обход чата, в браузере — в пределах лимита веб-загрузки.
   const describeFileNotice = (file: File): string | null => {
     if (file.size > maxFileBytes) {
-      return t('uploadTooLargeFileNotice', {
+      return t(inTelegram ? 'uploadTooLargeFileNoticeBot' : 'uploadTooLargeFileNotice', {
         name: file.name,
         size: formatFileSize(file.size),
         maxFileSize: limits.max_file_size_mib,
       });
     }
-    return t('uploadTotalTooLargeTitle', {
+    return t(inTelegram ? 'uploadTotalTooLargeTitleBot' : 'uploadTotalTooLargeTitle', {
       maxTaskSize: formatLimitGiB(limits.max_task_size_gib, i18n.language),
     });
   };
@@ -375,8 +379,10 @@ export function MiniAppUploadSection({
                 tone="error"
                 title={
                   oversizeFileIsOverLimit
-                    ? t('uploadTooLargeTitle', { maxFileSize: limits.max_file_size_mib })
-                    : t('uploadTotalTooLargeTitle', {
+                    ? t(inTelegram ? 'uploadTooLargeTitleBot' : 'uploadTooLargeTitle', {
+                        maxFileSize: limits.max_file_size_mib,
+                      })
+                    : t(inTelegram ? 'uploadTotalTooLargeTitleBot' : 'uploadTotalTooLargeTitle', {
                         maxTaskSize: formatLimitGiB(limits.max_task_size_gib, i18n.language),
                       })
                 }
@@ -407,7 +413,9 @@ export function MiniAppUploadSection({
                   </Text>
                 ) : null}
                 <Text size="sm" mt="xs">
-                  {oversizeFileIsOverLimit ? t('uploadTooLargeHint') : t('uploadTotalTooLargeHint')}
+                  {oversizeFileIsOverLimit
+                    ? t(inTelegram ? 'uploadTooLargeHintBot' : 'uploadTooLargeHint')
+                    : t(inTelegram ? 'uploadTotalTooLargeHintBot' : 'uploadTotalTooLargeHint')}
                 </Text>
               </StatusBanner>
             ) : null}
