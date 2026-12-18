@@ -20,7 +20,6 @@ interface TelegramWebApp {
   contentSafeAreaInset?: TelegramSafeAreaInset;
   ready?: () => void;
   expand?: () => void;
-  requestFullscreen?: () => void;
   exitFullscreen?: () => void;
   isVersionAtLeast?: (version: string) => boolean;
   onEvent?: (eventType: string, eventHandler: () => void) => void;
@@ -42,8 +41,8 @@ let boundWebApp: TelegramWebApp | null = null;
 let exitingDesktopFullscreen = false;
 
 /**
- * Десктопные клиенты Telegram (Desktop/Web): для них разворот и fullscreen не нужны —
- * Mini App должен открываться в обычном размере окна, как на сайте. Mobile — оставляем разворот.
+ * Десктопные клиенты Telegram (Desktop/Web): если клиент сам открыл Mini App во fullscreen,
+ * выходим из него, чтобы окно оставалось обычным. Авторазворот при этом выключен везде.
  * Значения platform см. в Telegram Web App SDK: tdesktop, macos, weba, webb, webk, webt.
  */
 function isDesktopTelegramPlatform(platform: string | undefined): boolean {
@@ -110,13 +109,12 @@ function applySafeAreaCssVars(webApp: TelegramWebApp): void {
 }
 
 /**
- * Читает минимальный контекст Telegram WebApp и разворачивает Mini App.
- * На мобильных клиентах запрашивает fullscreen (Bot API 8.0+): он убирает нативную шапку
- * Telegram, сверху остаются плавающие кнопки «Закрыть/⌄/⋯», поэтому контент сдвигается
- * вниз через safeAreaInset + contentSafeAreaInset (атрибут data-tg-fullscreen).
- * На десктопных клиентах (Desktop/Web) ни expand(), ни fullscreen не вызываются;
- * если клиент сам открыл Mini App во fullscreen — явно выходим из него и не ставим
- * data-tg-fullscreen, чтобы окно оставалось обычным.
+ * Читает минимальный контекст Telegram WebApp. Авторазворот выключен везде (как в боте):
+ * expand() и requestFullscreen() не вызываются ни на мобильных, ни на десктопных
+ * клиентах — Mini App остаётся в обычном окне, размер которого задаёт клиент Telegram.
+ * Если клиент сам открыл Mini App во fullscreen (BotFather → Fullscreen), на десктопе
+ * (Desktop/Web) явно выходим из него и не ставим data-tg-fullscreen; на мобильном
+ * fullscreen-инсеты остаются, чтобы контент не уходил под плавающие кнопки «Закрыть/⌄/⋯».
  */
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
@@ -144,28 +142,10 @@ export function getTelegramContext(): TelegramWebAppContext {
 
   webApp.ready?.();
 
-  // expand() — это web_app_expand: на мобильном он разворачивает Mini App на весь
-  // экран (нужно), а в Telegram Web растягивает модалку на всё окно браузера —
-  // поэтому на десктопных платформах не вызываем, окно остаётся обычным.
-  if (!isDesktop) {
-    webApp.expand?.();
-  }
-
-  // Запрашиваем fullscreen только на мобильных клиентах, где метод есть (Bot API 8.0+),
-  // и не раньше следующего кадра: insets приходят уже без нативной шапки.
-  // На десктопе (Desktop/Web) разворот не нужен — окно остаётся обычным.
-  if (
-    !webApp.isFullscreen &&
-    !isDesktop &&
-    typeof webApp.requestFullscreen === 'function' &&
-    (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
-  ) {
-    try {
-      webApp.requestFullscreen();
-    } catch {
-      // Игнорируем отказ на клиентах, где полноэкранный режим не поддерживается.
-    }
-  }
+  // Авторазворот выключен везде, как в боте: ни expand(), ни requestFullscreen() не
+  // вызываем — Mini App остаётся в обычном окне, размер которого задаёт клиент Telegram
+  // (Launch Mode в BotFather), а не приложение. Если клиент сам открыл fullscreen
+  // (tgWebAppFullscreen=1), на десктопе явно выходим из него ниже.
 
   // Новый объект WebApp (в т.ч. в тестах) — начинаем с чистого состояния выхода из fullscreen.
   if (isNewWebApp) {
