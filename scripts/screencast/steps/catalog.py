@@ -40,6 +40,14 @@ class CatalogSteps:
         """Текущее название открытой карточки (поле «Название»)."""
         return self.page.locator("textarea[id^='card-title-']").first.input_value()
 
+    def current_card_id(self) -> str | None:
+        """ID открытой карточки из `id` поля «Название» (`card-title-<id>`)."""
+        locator = self.page.locator("textarea[id^='card-title-']")
+        if locator.count() == 0:
+            return None
+        element_id = locator.first.get_attribute("id") or ""
+        return element_id.removeprefix("card-title-") or None
+
     def _card_matches(self, name_part: str) -> bool:
         """Совпадает ли название открытой карточки с искомым фрагментом."""
         return name_part.lower() in self._card_title().lower()

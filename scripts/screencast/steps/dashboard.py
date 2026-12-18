@@ -17,6 +17,10 @@ class DashboardSteps:
         page = self.page
         rec = self.rec
         rec.click(page.get_by_text("Дашборд", exact=True).first, pause_after=0.8)
+        # Переход из карточки оставлял окно прокрученным: поднимаем страницу до самого
+        # верха («Мониторинг обработок»), и только потом идём к диагностике и списку.
+        rec.scroll_to_top()
+        rec.pause(0.3)
         rec.click(page.get_by_role("button", name="Проверить", exact=True), pause_after=1.3)
         rec.click(page.get_by_role("button", name="Показать загрузки"), pause_after=0.1)
         list_column = page.locator(".mp-admin-jobs-column")
@@ -50,6 +54,33 @@ class DashboardSteps:
         side = page.locator(".mp-admin-side-detail")
         side.wait_for(state="visible", timeout=15000)
         rec.pause(0.6)
+        self._bring_workspace_below_header()
+        rec.pause(0.5)
+
+    def _bring_workspace_below_header(self) -> None:
+        """Прокручивает окно так, чтобы панель дашборда встала целиком под шапкой.
+
+        Панель деталей закреплена (`sticky`, `top: 16px`) и при прокрученном вниз окне
+        заезжает под sticky-шапку — тогда её заголовок и «Открыть в мастере» скрыты.
+        Если окно уже вверху/панель не перекрыта, прокрутка не делается.
+        """
+        info = self.page.evaluate(
+            """() => {
+                const header = document.querySelector('.mp-shell-header');
+                const workspace = document.querySelector('.mp-admin-workspace');
+                const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+                const rect = workspace ? workspace.getBoundingClientRect() : null;
+                return {
+                    y: window.scrollY,
+                    top: rect ? rect.top + window.scrollY : 0,
+                    gap: Math.round(headerBottom) + 8,
+                };
+            }"""
+        )
+        delta = info["top"] - info["gap"] - info["y"]
+        if abs(delta) > 8:
+            self.rec.scroll_by(delta)
+            self.page.wait_for_timeout(120)
 
     def _target_job_page(self, job_id: str) -> int | None:
         """Номер страницы списка загрузок с `job_id` (None — загрузки нет среди 50 последних).
@@ -101,6 +132,10 @@ class DashboardSteps:
         # началу мягко, чтобы шаги пайплайна были видны перед переходом.
         rec.scroll_container_to_top(side)
         rec.pause(0.5)
+        # Окно докручиваем до самого верха: панель встаёт под шапкой целиком, а
+        # «Открыть в мастере» (маршрут в мастер) откроется тоже в самом верху страницы.
+        rec.scroll_to_top()
+        rec.pause(0.4)
         # Клик по координатам, а не `click()`: кнопка стоит вплотную под sticky-шапкой,
         # и `scroll_to` перед кликом пытался «поднять» её к середине окна — страница
         # дёргалась вверх. Кнопка уже в кадре, просто наводим курсор и нажимаем.

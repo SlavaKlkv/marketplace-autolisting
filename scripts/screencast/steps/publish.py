@@ -14,6 +14,7 @@ class PublishSteps:
         """Проверяет готовность, публикует в WooCommerce и открывает товар в магазине."""
         page = self.page
         rec = self.rec
+        card_id = self.current_card_id()
         check_btn = page.get_by_role("button", name="Проверить готовность")
         rec.scroll_to(check_btn, align=0.5)
         rec.pause(0.25)
@@ -60,11 +61,20 @@ class PublishSteps:
             # пишется Playwright отдельным видео и в ролик не попадает.
             page.goto(store_url, wait_until="domcontentloaded")
             rec.pause(3.0)
+            # «Закрытие вкладки магазина» возвращает в ту же карточку, что и до
+            # перехода: deep-link `job_id` + `card_id` открывает её снова, а затем
+            # прокручиваем к низу карточки — где была публикация и «Открыть в магазине».
             job_id = self.job_source[0] if self.job_source else None
-            return_url = f"{BASE_URL}/?job_id={job_id}" if job_id else f"{BASE_URL}/"
+            params = []
+            if job_id:
+                params.append(f"job_id={job_id}")
+            if card_id:
+                params.append(f"card_id={card_id}")
+            return_url = f"{BASE_URL}/?{'&'.join(params)}" if params else f"{BASE_URL}/"
             page.goto(return_url, wait_until="domcontentloaded")
-            self.wait_cut(page.locator(".mp-shell-header"), timeout_ms=60000)
-            rec.pause(0.6)
+            self.wait_cut(page.locator(".mp-card-detail"), timeout_ms=60000)
+            rec.pause(0.5)
+            self.scroll_to_bottom()
 
     def _dismiss_readiness_banner(self) -> None:
         """Закрывает баннер «Карточка готова к публикации в магазин» крестиком его же."""

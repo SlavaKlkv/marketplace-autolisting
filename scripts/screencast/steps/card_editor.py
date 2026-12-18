@@ -73,14 +73,14 @@ class CardEditorSteps:
         rec.click(page.get_by_role("button", name="Сохранить изменения"), pause_after=1.2)
 
     def _pick_currency(self, select, code: str) -> None:
-        """Показывает список валют кастомным дропдауном и выбирает строку `code`.
+        """Показывает список валют поверх страницы в стиле нативного попапа и выбирает `code`.
 
-        Нативный `<select>` не раскрываем: его системный список (`size = число опций`)
-        рисуется серым прямоугольником без панели, поверх соседних полей и не похож на
-        выпадающий список приложения. Поэтому рисуем собственную панель поверх страницы
-        в стиле UI (тёмная поверхность, скругление, тень, галочка у текущей валюты,
-        красная подсветка выбранной строки), кликаем по строке `code` и ставим значение
-        в `<select>` так, чтобы React получил обычный `change`.
+        Нативный `<select>` не раскрываем: его попап — виджет браузера, в запись
+        Playwright (CDP-скринкаст вкладки) он не попадает ни в headless, ни в headed.
+        Поэтому рисуем панель под селектом, как у Chrome: ширина по полю, компактные
+        строки, галочка у текущей валюты, единственная подсветка под курсором (как
+        у нативного списка — следует за мышью, а не копится на пройденных строках).
+        После клика по строке ставим значение в `<select>` и шлём `change` для React.
         """
         rec = self.rec
         panel_info = select.evaluate(
@@ -88,57 +88,66 @@ class CardEditorSteps:
                 const rect = el.getBoundingClientRect();
                 const codes = [...el.options].map((o) => o.value);
                 const cur = el.value;
+                const HOVER = '#e5484d';
                 const panel = document.createElement('div');
                 panel.dataset.demoCurrencyList = 'panel';
                 panel.style.cssText = [
                     'position: fixed',
                     `left: ${Math.round(rect.left)}px`,
                     `top: ${Math.round(rect.bottom + 4)}px`,
-                    'min-width: ' + Math.max(150, Math.round(rect.width)) + 'px',
+                    `width: ${Math.max(104, Math.round(rect.width))}px`,
                     'padding: 4px 0',
-                    'border-radius: 10px',
+                    'border-radius: 8px',
                     'background: #2b2b2f',
                     'border: 1px solid rgba(255,255,255,0.08)',
                     'box-shadow: 0 12px 32px rgba(0,0,0,0.55)',
                     'z-index: 2147483000',
-                    'font: 14px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+                    'font: 13px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
                     'color: #f1f1f3',
+                    'box-sizing: border-box',
                     'overflow: hidden',
                 ].join(';');
                 const list = document.createElement('div');
-                list.style.cssText = 'max-height: 360px; overflow-y: auto;';
+                list.style.cssText = 'max-height: 520px; overflow-y: auto;';
+                const rows = [];
                 for (const c of codes) {
                     const row = document.createElement('div');
                     row.dataset.demoCurrencyOption = c;
-                    const selected = c === cur;
                     row.style.cssText = [
                         'display: flex',
                         'align-items: center',
-                        'gap: 8px',
-                        'padding: 7px 14px 7px 10px',
+                        'gap: 6px',
+                        'padding: 5px 12px 5px 8px',
                         'cursor: pointer',
                         'white-space: nowrap',
-                        selected ? 'background: #e5484d' : 'background: transparent',
-                        selected ? 'color: #fff' : 'color: #e6e6ea',
                     ].join(';');
                     const check = document.createElement('span');
                     check.textContent = '✓';
-                    check.style.cssText =
-                        'width: 14px; text-align: center; font-size: 13px; ' +
-                        (selected ? 'opacity: 1' : 'opacity: 0');
+                    check.style.cssText = 'width: 12px; text-align: center; font-size: 12px;';
                     const label = document.createElement('span');
                     label.textContent = c;
                     row.appendChild(check);
                     row.appendChild(label);
-                    row.addEventListener('mousemove', () => {
-                        if (row.dataset.hovered !== 'true') {
-                            row.dataset.hovered = 'true';
-                            if (!selected) row.style.background = 'rgba(255,255,255,0.08)';
-                        }
-                    });
+                    rows.push({ code: c, row, check });
                     list.appendChild(row);
                 }
+                const highlight = (hovered) => {
+                    for (const item of rows) {
+                        const active = item.code === hovered;
+                        item.row.style.background = active ? HOVER : 'transparent';
+                        item.row.style.color = active ? '#fff' : '#e6e6ea';
+                        item.check.style.opacity = item.code === cur ? '1' : '0';
+                    }
+                };
                 panel.appendChild(list);
+                panel.addEventListener('mousemove', (event) => {
+                    const node = event.target;
+                    const hit = node instanceof Element
+                        ? node.closest('[data-demo-currency-option]')
+                        : null;
+                    highlight(hit ? hit.dataset.demoCurrencyOption : undefined);
+                });
+                highlight(cur);
                 document.body.appendChild(panel);
                 const target = panel.querySelector(`[data-demo-currency-option="${code}"]`);
                 const box = target.getBoundingClientRect();
