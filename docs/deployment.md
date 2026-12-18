@@ -86,6 +86,7 @@ cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 - **DEV ([`Makefile`](../Makefile)):** `COMPOSE_DEV` всегда включает `--profile clamav`, поэтому `make dev` поднимает контейнер `clamav` вместе со стеком (в [`environments/docker/dev/.env.example`](../environments/docker/dev/.env.example) по умолчанию `CLAMAV_ENABLED=true`).
 - **PROD ([`deploy/scripts/deploy.sh`](../deploy/scripts/deploy.sh)):** профиль `--profile clamav` подключается автоматически только если в `environments/docker/prod/.env` задано `CLAMAV_ENABLED=true` (`1` / `yes`). При `CLAMAV_ENABLED=false` контейнер `clamav` не запускается.
 - **Локальный PROD (`make prod`):** `COMPOSE_PROD` в [`Makefile`](../Makefile) запускается без `--profile clamav` (в [`environments/docker/prod/.env.example`](../environments/docker/prod/.env.example) по умолчанию `CLAMAV_ENABLED=false`); для сборки образа `make prod-build` передаёт `--profile clamav` явно.
+- **Память (`mem_limit: 3g`, `memswap_limit: 4g`):** пик `clamd` на крупном PDF-каталоге (256 MiB, 500 стр.) — ~2 GiB. На маленькой Docker VM (5 GiB) без лимита контейнер `clamav` вытесняется OOM-killer'ом хоста (exit 137) и пользователь получает `SCAN_ERROR`; лимит фиксирует демону память под пик и даёт 1 GiB swap-запаса.
 
 ## 5. Мониторинг падений (профиль `monitoring`)
 
