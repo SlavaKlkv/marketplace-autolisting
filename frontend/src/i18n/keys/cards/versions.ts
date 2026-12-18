@@ -12,20 +12,10 @@ export const cardVersionsKeys = {
     en: 'Card regenerated',
     'zh-CN': '商品卡已重新生成',
   },
-  cardRegeneratedHint: {
-    ru: 'ИИ обновил текст карточки',
-    en: 'AI refreshed the card text',
-    'zh-CN': 'AI 已更新商品卡文案',
-  },
   cardFieldRegenerated: {
     ru: 'Поле перегенерировано',
     en: 'Field regenerated',
     'zh-CN': '字段已重新生成',
-  },
-  cardFieldRegeneratedHint: {
-    ru: 'ИИ обновил текст поля',
-    en: 'AI refreshed the field',
-    'zh-CN': 'AI 已更新该字段文案',
   },
   cardVersionsHeading: {
     ru: 'История версий',

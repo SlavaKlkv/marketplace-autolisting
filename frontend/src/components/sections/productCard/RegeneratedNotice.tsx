@@ -1,15 +1,15 @@
 /**
- * Заметное уведомление о перегенерации поля или всей карточки: всплывающий тост у нижнего края
- * экрана с иконкой, заголовком и подписью.
+ * Заметное уведомление о перегенерации поля или всей карточки: одна строка с иконкой и заголовком
+ * в всплывающем тосте у нижнего края экрана.
  */
-export function RegeneratedNotice({ message, hint }: { message: string; hint: string }) {
+export function RegeneratedNotice({ message }: { message: string }) {
   return (
     <span className="mp-regenerated-notice" role="status" aria-live="polite">
       <span className="mp-regenerated-notice-icon" aria-hidden="true">
         <svg
           viewBox="0 0 24 24"
-          width="18"
-          height="18"
+          width="16"
+          height="16"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
@@ -20,10 +20,7 @@ export function RegeneratedNotice({ message, hint }: { message: string; hint: st
           <polyline points="21 3 21 9 15 9" />
         </svg>
       </span>
-      <span className="mp-regenerated-notice-text">
-        <span className="mp-regenerated-notice-title">{message}</span>
-        <span className="mp-regenerated-notice-hint">{hint}</span>
-      </span>
+      <span className="mp-regenerated-notice-title">{message}</span>
     </span>
   );
 }

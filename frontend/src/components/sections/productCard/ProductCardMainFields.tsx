@@ -122,10 +122,7 @@ export function ProductCardMainFields({
             </Text>
             <Group gap={6} align="center" wrap="nowrap">
               {regeneratedField === 'title' ? (
-                <RegeneratedNotice
-                  message={t('cardFieldRegenerated')}
-                  hint={t('cardFieldRegeneratedHint')}
-                />
+                <RegeneratedNotice message={t('cardFieldRegenerated')} />
               ) : null}
               {onRegenerateField ? (
                 <Tooltip label={t('regenerateTitleAria')} withArrow>
@@ -246,10 +243,7 @@ export function ProductCardMainFields({
             </Text>
             <Group gap={6} align="center" wrap="nowrap">
               {regeneratedField === 'description' ? (
-                <RegeneratedNotice
-                  message={t('cardFieldRegenerated')}
-                  hint={t('cardFieldRegeneratedHint')}
-                />
+                <RegeneratedNotice message={t('cardFieldRegenerated')} />
               ) : null}
               {onRegenerateField ? (
                 <Tooltip label={t('regenerateDescriptionAria')} withArrow>
