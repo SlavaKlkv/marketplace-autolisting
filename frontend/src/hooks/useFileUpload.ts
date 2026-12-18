@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { UiError } from '../api/http';
+import { UploadAbortedError, UiError, isUploadAbortedError } from '../api/http';
 
 import {
+  cancelJob,
   completeUpload,
   confirmJobUploads,
   createJob,
@@ -18,6 +19,12 @@ export function useFileUpload(limits?: SystemLimits) {
   const [files, setFiles] = useState<File[]>([]);
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState(false);
+  // Активный запрос загрузки: прерываем его по кнопке «Отменить».
+  const abortRef = useRef<AbortController | null>(null);
+
+  const cancelUpload = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
 
   const submitUpload = async (
     onSuccess: (jobId: string, fileCount: number) => Promise<void>,
@@ -45,42 +52,69 @@ export function useFileUpload(limits?: SystemLimits) {
         }));
       }
     }
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
     let jobId = options?.existingJobId?.trim() || '';
     let uploaded = 0;
+    const isAborted = () => controller.signal.aborted;
     try {
       if (!jobId) {
-        jobId = (
-          await createJob({
-            task_instructions: instructions || undefined,
-            expected_files: files.length,
-          })
-        ).id;
+        const created = await createJob({
+          task_instructions: instructions || undefined,
+          expected_files: files.length,
+        });
+        jobId = created.id;
+      }
+      if (isAborted()) {
+        throw new UploadAbortedError();
       }
       for (const file of files) {
+        if (isAborted()) {
+          throw new UploadAbortedError();
+        }
         // MIME по расширению, если браузер не заполняет file.type (часто для .txt/.csv).
         const contentType = resolveSourceContentType(file);
-        const session = await createUploadSession({
-          job_id: jobId,
-          filename: file.name,
-          content_type: contentType,
-          size_bytes: file.size,
-        });
-        await uploadFileForSession(file, session);
-        await completeUpload({
-          job_id: jobId,
-          object_key: session.object_key,
-          filename: file.name,
-          declared_mime_type: contentType,
-          expected_size_bytes: file.size,
-        });
+        const session = await createUploadSession(
+          {
+            job_id: jobId,
+            filename: file.name,
+            content_type: contentType,
+            size_bytes: file.size,
+          },
+          controller.signal,
+        );
+        await uploadFileForSession(file, session, controller.signal);
+        if (isAborted()) {
+          throw new UploadAbortedError();
+        }
+        await completeUpload(
+          {
+            job_id: jobId,
+            object_key: session.object_key,
+            filename: file.name,
+            declared_mime_type: contentType,
+            expected_size_bytes: file.size,
+          },
+          controller.signal,
+        );
         uploaded += 1;
       }
       await confirmJobUploads(jobId);
       await onSuccess(jobId, uploaded);
-    } catch (error) {
-      // Часть файлов могла уже лечь в задачу — снимаем ожидание «призрачных» слотов.
-      if (jobId && uploaded > 0) {
+    } catch (rawError) {
+      // Пользователь отменил загрузку: прерываем текущий запрос и отменяем саму задачу,
+      // чтобы частично загруженные файлы не ушли в обработку и задача не висела вечно.
+      const aborted = isAborted() || isUploadAbortedError(rawError);
+      const error = aborted ? new UploadAbortedError() : rawError;
+      if (aborted && jobId) {
+        try {
+          await cancelJob(jobId);
+        } catch {
+          // Причина отмены важнее сбоя /cancel; задачу добьёт reconcile по дедлайну.
+        }
+      } else if (jobId && uploaded > 0) {
+        // Часть файлов могла уже лечь в задачу — снимаем ожидание «призрачных» слотов.
         try {
           await confirmJobUploads(jobId);
         } catch {
@@ -89,6 +123,7 @@ export function useFileUpload(limits?: SystemLimits) {
       }
       throw error;
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
   };
@@ -101,5 +136,6 @@ export function useFileUpload(limits?: SystemLimits) {
     busy,
     setBusy,
     submitUpload,
+    cancelUpload,
   };
 }

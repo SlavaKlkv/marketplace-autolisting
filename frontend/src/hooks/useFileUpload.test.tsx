@@ -9,6 +9,7 @@ const createUploadSession = vi.fn();
 const uploadFileForSession = vi.fn();
 const completeUpload = vi.fn();
 const confirmJobUploads = vi.fn();
+const cancelJob = vi.fn();
 
 vi.mock('../api/client', () => ({
   createJob: (...args: unknown[]) => createJob(...args),
@@ -16,6 +17,7 @@ vi.mock('../api/client', () => ({
   uploadFileForSession: (...args: unknown[]) => uploadFileForSession(...args),
   completeUpload: (...args: unknown[]) => completeUpload(...args),
   confirmJobUploads: (...args: unknown[]) => confirmJobUploads(...args),
+  cancelJob: (...args: unknown[]) => cancelJob(...args),
 }));
 
 describe('useFileUpload', () => {
@@ -103,20 +105,30 @@ describe('useFileUpload', () => {
     });
 
     expect(createJob).toHaveBeenCalledWith({ task_instructions: 'аккуратно', expected_files: 1 });
-    expect(createUploadSession).toHaveBeenCalledWith({
-      job_id: 'job-42',
-      filename: 'catalog.pdf',
-      content_type: 'application/pdf',
-      size_bytes: file.size,
-    });
-    expect(uploadFileForSession).toHaveBeenCalled();
-    expect(completeUpload).toHaveBeenCalledWith({
-      job_id: 'job-42',
-      object_key: 'obj/1',
-      filename: 'catalog.pdf',
-      declared_mime_type: 'application/pdf',
-      expected_size_bytes: file.size,
-    });
+    expect(createUploadSession).toHaveBeenCalledWith(
+      {
+        job_id: 'job-42',
+        filename: 'catalog.pdf',
+        content_type: 'application/pdf',
+        size_bytes: file.size,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(uploadFileForSession).toHaveBeenCalledWith(
+      file,
+      expect.objectContaining({ object_key: 'obj/1' }),
+      expect.any(AbortSignal),
+    );
+    expect(completeUpload).toHaveBeenCalledWith(
+      {
+        job_id: 'job-42',
+        object_key: 'obj/1',
+        filename: 'catalog.pdf',
+        declared_mime_type: 'application/pdf',
+        expected_size_bytes: file.size,
+      },
+      expect.any(AbortSignal),
+    );
     expect(confirmJobUploads).toHaveBeenCalledWith('job-42');
     expect(onSuccess).toHaveBeenCalledWith('job-42', 1);
     await waitFor(() => expect(result.current.busy).toBe(false));
@@ -147,5 +159,42 @@ describe('useFileUpload', () => {
       await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow('network');
     });
     expect(confirmJobUploads).toHaveBeenCalledWith('job-partial');
+  });
+
+  it('отмена прерывает загрузку, отменяет задачу и не вызывает onSuccess', async () => {
+    createJob.mockResolvedValue({ id: 'job-cancel' });
+    createUploadSession.mockResolvedValue({
+      object_key: 'obj/1',
+      upload_url: 'https://s3',
+      headers: {},
+      multipart: false,
+    });
+    // Загрузка «висит», пока пользователь не нажмёт отмену.
+    uploadFileForSession.mockImplementation(
+      (_file: File, _session: unknown, signal?: AbortSignal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+    cancelJob.mockResolvedValue({ id: 'job-cancel', workflow_status: 'CANCELLED' });
+
+    const onSuccess = vi.fn().mockResolvedValue(undefined);
+    const file = new File(['data'], 'catalog.pdf', { type: 'application/pdf' });
+    const { result } = renderHook(() => useFileUpload());
+    act(() => {
+      result.current.setFiles([file]);
+    });
+
+    const pending = result.current.submitUpload(onSuccess);
+    await waitFor(() => expect(uploadFileForSession).toHaveBeenCalled());
+    act(() => result.current.cancelUpload());
+
+    await act(async () => {
+      await expect(pending).rejects.toMatchObject({ name: 'UploadAbortedError' });
+    });
+    expect(cancelJob).toHaveBeenCalledWith('job-cancel');
+    expect(confirmJobUploads).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.busy).toBe(false));
   });
 });

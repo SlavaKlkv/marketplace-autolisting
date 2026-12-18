@@ -45,6 +45,8 @@ interface MiniAppUploadSectionProps {
   /** Идёт именно загрузка задачи по коду — спиннер показывает только соответствующая кнопка. */
   loadingJob?: boolean;
   onSubmit: () => void;
+  /** Прерывает текущую загрузку файлов по кнопке «Отменить загрузку». */
+  onCancelUpload?: () => void;
   recentUploads: RecentUploadEntry[];
   onOpenRecent: (jobId: string) => void;
   jobInput: string;
@@ -87,6 +89,7 @@ export function MiniAppUploadSection({
   uploading = false,
   loadingJob = false,
   onSubmit,
+  onCancelUpload,
   recentUploads,
   onOpenRecent,
   jobInput,
@@ -528,6 +531,11 @@ export function MiniAppUploadSection({
               <Button onClick={onSubmit} loading={uploading} disabled={files.length === 0 || busy}>
                 {t('uploadSubmit')}
               </Button>
+              {uploading && onCancelUpload ? (
+                <Button variant="light" color="red" onClick={onCancelUpload}>
+                  {t('uploadCancel')}
+                </Button>
+              ) : null}
             </Group>
           </Stack>
         </div>

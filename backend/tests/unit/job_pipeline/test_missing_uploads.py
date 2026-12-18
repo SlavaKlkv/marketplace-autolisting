@@ -127,3 +127,31 @@ def test_reconcile_advances_after_missing_upload_grace(
     assert refreshed.settings_snapshot["uploads_complete"] is True
     assert refreshed.settings_snapshot["missing_uploads"] == 2
     assert session.execute(select(OutboxEvent).where(OutboxEvent.event_type == "job.finalize_products")).first()
+
+
+def test_finalize_after_cancel_does_not_revive_job(
+    session: Session, make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]]
+) -> None:
+    """Отмена загрузки: поздний complete-upload не должен воскрешать CANCELLED-задачу."""
+    from app.errors import AppError
+    from app.services.upload_finalize import ensure_job_accepts_upload
+
+    job, _ = make_job_and_doc()
+    job.workflow_status = "CANCELLED"
+    job.processing_outcome = "CANCELLED"
+    session.commit()
+
+    confirm_job_uploads(session, job)
+    session.commit()
+    session.refresh(job)
+    assert job.workflow_status == "CANCELLED"
+    assert job.settings_snapshot is None or "uploads_complete" not in job.settings_snapshot
+
+    from app.config import Settings
+
+    try:
+        ensure_job_accepts_upload(session, job, Settings())
+    except AppError as exc:
+        assert exc.code == "JOB_CANCELLED"
+    else:  # pragma: no cover - защитный assert
+        raise AssertionError("ensure_job_accepts_upload должен отказать для CANCELLED-задачи")

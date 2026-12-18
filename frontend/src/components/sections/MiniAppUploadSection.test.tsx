@@ -528,4 +528,57 @@ describe('MiniAppUploadSection', () => {
       'true',
     );
   });
+
+  it('во время загрузки показывает «Отменить загрузку» и вызывает onCancelUpload', () => {
+    const files = [new File(['a'], 'catalog-a.pdf', { type: 'application/pdf' })];
+    const onCancelUpload = vi.fn();
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={vi.fn()}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy
+        uploading
+        onSubmit={vi.fn()}
+        onCancelUpload={onCancelUpload}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    const cancelBtn = screen.getByRole('button', { name: 'Отменить загрузку' });
+    expect(cancelBtn).toBeEnabled();
+    fireEvent.click(cancelBtn);
+    expect(onCancelUpload).toHaveBeenCalledOnce();
+  });
+
+  it('без активной загрузки кнопки отмены нет', () => {
+    const files = [new File(['a'], 'catalog-a.pdf', { type: 'application/pdf' })];
+    renderWithProviders(
+      <MiniAppUploadSection
+        formats={['PDF']}
+        limits={limits}
+        files={files}
+        onFilesChange={vi.fn()}
+        instructions=""
+        onInstructionsChange={vi.fn()}
+        busy={false}
+        onSubmit={vi.fn()}
+        onCancelUpload={vi.fn()}
+        recentUploads={[]}
+        onOpenRecent={vi.fn()}
+        jobInput=""
+        onJobInputChange={vi.fn()}
+        onLoadJob={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Отменить загрузку' })).not.toBeInTheDocument();
+  });
 });

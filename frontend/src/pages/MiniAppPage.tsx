@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   bulkReviewCards,
   cancelJob,
+  isUploadAbortedError,
   pauseJob,
   resumeJob,
   stopJob,
@@ -73,6 +74,7 @@ export function MiniAppPage({
   const upload = useFileUpload(limits);
   const market = useMarketplacePublishing(workspace.jobId, isActive);
   const [uploadError, setUploadError] = useState<unknown | null>(null);
+  const [uploadCancelled, setUploadCancelled] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [decidingAI, setDecidingAI] = useState(false);
   const [pendingJobAction, setPendingJobAction] = useState<
@@ -90,6 +92,7 @@ export function MiniAppPage({
     }
     lastHomeTriggerRef.current = homeTrigger;
     setUploadError(null);
+    setUploadCancelled(false);
     market.setPublishError(null);
     setForceUploadView(false);
     workspace.resetWorkspace();
@@ -194,6 +197,7 @@ export function MiniAppPage({
 
   const handleUpload = () => {
     setUploadError(null);
+    setUploadCancelled(false);
     const snapshot = [...upload.files];
     const existingJobId =
       forceUploadView || workspace.progress?.workflow_status === 'AWAITING_UPLOAD'
@@ -211,6 +215,10 @@ export function MiniAppPage({
         { existingJobId },
       )
       .catch((error: unknown) => {
+        if (isUploadAbortedError(error)) {
+          setUploadCancelled(true);
+          return;
+        }
         setUploadError(error);
       });
   };
@@ -405,6 +413,14 @@ export function MiniAppPage({
         />
       ) : null}
 
+      {uploadCancelled ? (
+        <StatusBanner
+          message={t('uploadCancelled')}
+          tone="neutral"
+          onDismiss={() => setUploadCancelled(false)}
+        />
+      ) : null}
+
       {actions.status ? (
         <StatusBanner
           message={actions.status}
@@ -425,6 +441,7 @@ export function MiniAppPage({
           uploading={upload.busy}
           loadingJob={loadingJob}
           onSubmit={handleUpload}
+          onCancelUpload={upload.cancelUpload}
           recentUploads={workspace.recentUploads}
           onOpenRecent={handleLoadJobById}
           jobInput={workspace.jobInput}

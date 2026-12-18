@@ -1,6 +1,6 @@
 /** Публичный фасад API: реэкспорт модулей для минимального churn импортов. */
 
-export { ApiError } from './http';
+export { ApiError, UploadAbortedError, isUploadAbortedError } from './http';
 
 export type { SystemLimits, MetaPayload } from './meta';
 export { fetchMeta } from './meta';
