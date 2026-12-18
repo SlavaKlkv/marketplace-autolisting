@@ -188,7 +188,7 @@ backup-db: ## Создать SQL-дамп PROD-БД в backups/
 
 monitor-up: ## Поднять мониторинг на PROD/VPS (Uptime Kuma + docker-events-notify + caddy-monitor)
 	@test -f environments/docker/prod/.env || $(MAKE) env-init
-	@test -n "$$(grep -E '^MONITOR_BASIC_AUTH_HASH=.+' environments/docker/prod/.env || true)" || { echo "ERROR: задайте MONITOR_BASIC_AUTH_HASH в environments/docker/prod/.env (docker run --rm caddy:2-alpine caddy hash-password)"; exit 1; }
+	@test -n "$$(grep -E '^MONITOR_BASIC_AUTH_HASH=.+' environments/docker/prod/.env || true)" || { echo "ERROR: задайте MONITOR_BASIC_AUTH_HASH в environments/docker/prod/.env (docker run --rm caddy:2-alpine caddy hash-password --plaintext пароль)"; exit 1; }
 	$(COMPOSE_PROD) --profile monitoring up -d --no-build uptime-kuma caddy-monitor docker-events-notify
 	@mkdir -p .deploy-state && touch .deploy-state/monitoring
 	@echo "Мониторинг поднят; UI: ssh -L 8443:127.0.0.1:8443 $(VPS_USER)@$(VPS_HOST) → http://127.0.0.1:8443"
