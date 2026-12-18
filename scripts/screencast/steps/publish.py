@@ -20,12 +20,12 @@ class PublishSteps:
         rec.click(check_btn, pause_after=0.1)
         banner = page.get_by_text("Карточка готова к публикации в магазин")
         self.wait_cut(banner, timeout_ms=60000)
-        rec.pause(0.6)
-        # Сразу закрываем уведомление готовности крестиком, чтобы не висело баннером
-        # при публикации (и не перекрывало блок «Публикация в WooCommerce»).
-        close = page.locator(".mp-status-banner-close").first
-        if close.count() > 0:
-            rec.click(close, pause_after=0.35)
+        rec.pause(0.5)
+        # Сразу закрываем именно это уведомление готовности крестиком его баннера, чтобы
+        # оно не висело при публикации. Кликаем по координатам (без scroll_to): крестик
+        # уже в кадре, а скролл к нему дёргал бы страницу вверх. Крестик другого баннера
+        # (например, «Карточка одобрена» выше формы) не подходит — он вне потока.
+        self._dismiss_readiness_banner()
         publish = page.get_by_role("button", name="Опубликовать в магазин")
         rec.click(publish, pause_after=0.1)
         open_link = page.get_by_role("link", name="Открыть в магазине").first
@@ -65,3 +65,17 @@ class PublishSteps:
             page.goto(return_url, wait_until="domcontentloaded")
             self.wait_cut(page.locator(".mp-shell-header"), timeout_ms=60000)
             rec.pause(0.6)
+
+    def _dismiss_readiness_banner(self) -> None:
+        """Закрывает баннер «Карточка готова к публикации в магазин» крестиком его же."""
+        page = self.page
+        rec = self.rec
+        banner = page.get_by_text("Карточка готова к публикации в магазин")
+        close = banner.locator("xpath=ancestor::div[contains(@class,'mp-status-banner')]").locator(
+            ".mp-status-banner-close"
+        )
+        box = close.bounding_box() if close.count() > 0 else None
+        if box is None:
+            return
+        rec.click_point(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        rec.pause(0.3)

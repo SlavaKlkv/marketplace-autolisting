@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from ..config import API_URL
+
 
 class CatalogSteps:
     """Навигация по списку карточек: открыть/перелистнуть/назад и скроллы."""
@@ -43,12 +45,13 @@ class CatalogSteps:
         return name_part.lower() in self._card_title().lower()
 
     def next_card_until(self, name_part: str) -> None:
-        """Перелистывает стрелками, пока не откроется карточка с нужным фрагментом названия.
+        """Переключает на карточку с нужным фрагментом названия — одним шагом.
 
-        Порядок карточек в списке меняется от прогона к прогону, поэтому нужную карточку
-        ищем среди соседних: сначала `Следующая карточка`, затем `Предыдущая карточка`
-        (со «стола» на «ноутбук» и с «ноутбука» на «стол» без промежуточной обуви), и
-        только потом — оставшуюся через круг (не больше длины списка).
+        Порядок карточек от прогона к прогону меняется, поэтому направление считаем
+        заранее: берём порядок названий из `/api/v1/cards?job_id=` (тот же список, что
+        рисует UI), находим в нём цель и текущую позицию из счётчика «N/M» нижней панели,
+        и кликаем «Следующая карточка» или «Предыдущая карточка» ровно один раз.
+        Если порядок/названия определить не удалось — перебираем по кругу вперёд.
         """
         page = self.page
         rec = self.rec
@@ -56,18 +59,22 @@ class CatalogSteps:
             return
         next_btn = page.get_by_role("button", name="Следующая карточка")
         prev_btn = page.get_by_role("button", name="Предыдущая карточка")
-        total = self._cards_total()
-        # Соседняя вперёд (обувь → ноутбук через круг, обувь → стол) и соседняя назад
-        # (стол → ноутбук, ноутбук → стол) — по одному шагу в каждую сторону.
-        if not next_btn.is_disabled():
-            rec.click(next_btn, pause_after=0.7)
+        position, total = self._cards_position()
+        titles = self._card_titles()
+        target = next(
+            (index + 1 for index, title in enumerate(titles) if name_part.lower() in title.lower()),
+            None,
+        )
+        if position is not None and total > 1 and target is not None and 1 <= target <= total:
+            forward = (target - position) % total
+            backward = (position - target) % total
+            step_btn = next_btn if forward <= backward else prev_btn
+            if step_btn.is_disabled():
+                step_btn = prev_btn if step_btn is next_btn else next_btn
+            rec.click(step_btn, pause_after=0.7)
             if self._card_matches(name_part):
                 return
-        if not prev_btn.is_disabled():
-            rec.click(prev_btn, pause_after=0.7)
-            if self._card_matches(name_part):
-                return
-        # Оставшаяся карточка — через круг вперёд, не больше длины списка.
+        # Запасной путь: порядок или названия не совпали с ожиданиями — идём по кругу.
         for _ in range(max(total, 2)):
             if next_btn.is_disabled():
                 break
@@ -76,13 +83,35 @@ class CatalogSteps:
                 return
         raise RuntimeError(f"Карточка «{name_part}» не найдена перелистыванием: {self._card_title()!r}")
 
-    def _cards_total(self) -> int:
-        """Сколько всего карточек в счётчике «N/M» нижней панели (0, если не видно)."""
+    def _cards_position(self) -> tuple[int | None, int]:
+        """Текущая позиция и всего карточек из счётчика «N/M» нижней панели."""
         counter = self.page.locator(".mp-card-review-counter")
         if counter.count() == 0:
-            return 0
-        match = re.search(r"/(\d+)", counter.first.inner_text())
-        return int(match.group(1)) if match else 0
+            return None, 0
+        match = re.search(r"(\d+)\s*/\s*(\d+)", counter.first.inner_text())
+        if not match:
+            return None, 0
+        return int(match.group(1)), int(match.group(2))
+
+    def _cards_total(self) -> int:
+        """Сколько всего карточек в счётчике «N/M» нижней панели (0, если не видно)."""
+        return self._cards_position()[1]
+
+    def _card_titles(self) -> list[str]:
+        """Названия карточек в порядке счётчика «N/M» (из `/api/v1/cards?job_id=`)."""
+        job_id = self.job_source[0] if self.job_source else None
+        if not job_id:
+            return []
+        try:
+            response = self.page.request.get(f"{API_URL}/api/v1/cards", params={"job_id": job_id})
+            if not response.ok:
+                return []
+            rows = response.json()
+        except Exception:
+            return []
+        if not isinstance(rows, list):
+            return []
+        return [str(row.get("title") or "") for row in rows if isinstance(row, dict)]
 
     def scroll_to_bottom(self) -> None:
         """Плавно прокручивает страницу до конца."""

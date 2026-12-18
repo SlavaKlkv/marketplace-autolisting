@@ -101,6 +101,14 @@ class DashboardSteps:
         # началу мягко, чтобы шаги пайплайна были видны перед переходом.
         rec.scroll_container_to_top(side)
         rec.pause(0.5)
-        rec.click(page.get_by_role("button", name="Открыть в мастере"), pause_after=0.5)
+        # Клик по координатам, а не `click()`: кнопка стоит вплотную под sticky-шапкой,
+        # и `scroll_to` перед кликом пытался «поднять» её к середине окна — страница
+        # дёргалась вверх. Кнопка уже в кадре, просто наводим курсор и нажимаем.
+        wizard = page.get_by_role("button", name="Открыть в мастере")
+        box = wizard.bounding_box()
+        if box is None:
+            raise RuntimeError("Кнопка «Открыть в мастере» не видна")
+        rec.click_point(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        rec.pause(0.5)
         self.wait_cut(page.get_by_role("heading", name="Проверка карточек"), timeout_ms=60000)
         rec.pause(0.5)
