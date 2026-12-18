@@ -65,9 +65,7 @@ export function CardVersionsPanel(props: CardVersionsPanelProps) {
         <CardVersionHistoryList panel={panel} />
       </Collapse>
 
-      {regeneratedAll ? (
-        <RegeneratedNotice message={t('cardRegenerated')} hint={t('cardRegeneratedHint')} />
-      ) : null}
+      {regeneratedAll ? <RegeneratedNotice message={t('cardRegenerated')} /> : null}
     </>
   );
 }
