@@ -430,20 +430,32 @@ test('в полноэкранном Telegram шапка не перекрыва�
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-card.png') });
 });
 
-test('в полноэкранном Telegram на десктопе шапка компактная и не перекрывает контент при прокрутке', async ({
+test('в Telegram Web (десктоп) Mini App не разворачивается во fullscreen и остаётся обычным окном', async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => {
+    const calls: string[] = [];
+    (window as unknown as { __tgCalls?: string[] }).__tgCalls = calls;
     (window as unknown as { Telegram?: unknown }).Telegram = {
       WebApp: {
         initData: 'query_id=fake&user=%7B%22id%22%3A7687963688%7D&hash=fake',
         initDataUnsafe: { user: { id: 7687963688, language_code: 'ru' } },
         isFullscreen: true,
+        platform: 'weba',
         safeAreaInset: { top: 62, bottom: 34, left: 0, right: 0 },
         contentSafeAreaInset: { top: 52, bottom: 0, left: 0, right: 0 },
-        ready() {},
-        expand() {},
-        requestFullscreen() {},
+        ready() {
+          calls.push('ready');
+        },
+        expand() {
+          calls.push('expand');
+        },
+        requestFullscreen() {
+          calls.push('requestFullscreen');
+        },
+        exitFullscreen() {
+          calls.push('exitFullscreen');
+        },
         isVersionAtLeast() {
           return true;
         },
@@ -457,49 +469,23 @@ test('в полноэкранном Telegram на десктопе шапка к
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await expect(page.locator('.mp-step-chip').first()).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-tg-fullscreen', 'true');
 
-  // В fullscreen на десктопе бренд показывается полностью, а не одним логотипом.
-  const brandTextDisplay = await page
-    .locator('.mp-shell-brand-text')
-    .evaluate((el) => getComputedStyle(el).display);
-  expect(brandTextDisplay).not.toBe('none');
+  // Даже если клиент передал isFullscreen=true, на десктопе остаёмся в обычном окне.
+  await expect(page.locator('html')).not.toHaveAttribute('data-tg-fullscreen', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-tg-webapp', 'true');
 
-  // Бренд в первой строке шапки под системными кнопками Telegram.
-  const brandBox = await page.locator('.mp-shell-brand').boundingBox();
-  expect(brandBox?.y ?? 0).toBeGreaterThanOrEqual(114);
-  expect(brandBox?.x ?? 0).toBeLessThan(80);
-  const headerTop = await page
-    .locator('.mp-shell-header')
-    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(headerTop).toBe(0);
+  const calls = await page.evaluate(
+    () => (window as unknown as { __tgCalls?: string[] }).__tgCalls ?? [],
+  );
+  expect(calls).toContain('exitFullscreen');
+  expect(calls).not.toContain('expand');
+  expect(calls).not.toContain('requestFullscreen');
+
+  // Никакого разворота на весь экран: горизонтальной прокрутки нет.
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
     false,
   );
-  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-top.png') });
-
-  // После прокрутки sticky-шапка прилипает к top: 0 (без сдвига вверх): полоса кнопок
-  // остаётся её padding-top, видимая под кнопками часть компактна, контент не прячется.
-  await page.evaluate(() => window.scrollTo(0, 500));
-  await page.waitForTimeout(200);
-  const scrolled = await page.evaluate(() => {
-    const header = document.querySelector<HTMLElement>('.mp-shell-header')!;
-    const rootStyle = getComputedStyle(document.documentElement);
-    const box = header.getBoundingClientRect();
-    return {
-      top: Math.round(box.top),
-      height: Math.round(box.height),
-      bottom: Math.round(box.bottom),
-      headerVar: rootStyle.getPropertyValue('--mp-shell-header-h').trim(),
-    };
-  });
-  expect(scrolled.top).toBe(0);
-  // Видимая часть (низ шапки ниже полосы кнопок) компактна и равна --mp-shell-header-h
-  // (переменная — видимая высота для scroll-padding-top и плавающих баннеров).
-  expect(scrolled.bottom - 114).toBeLessThanOrEqual(120);
-  const visibleH = scrolled.height - 126; // 126px = padding-top шапки в fullscreen (114 + 12)
-  expect(Math.abs(Number.parseFloat(scrolled.headerVar) - visibleH)).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-scrolled.png') });
+  await page.screenshot({ path: testInfo.outputPath('telegram-web-desktop-windowed.png') });
 });
 
 test('шапка не перекрывает бренд утилитами на узких вьюпортах', async ({ page }) => {

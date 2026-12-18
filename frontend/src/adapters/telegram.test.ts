@@ -191,7 +191,7 @@ describe('getTelegramContext', () => {
   });
 
   it.each(['tdesktop', 'macos', 'weba', 'webb', 'webk', 'webt'])(
-    'на десктопной платформе %s выходит из fullscreen, если клиент Telegram открыл Mini App во fullscreen',
+    'на десктопной платформе %s не разворачивается во fullscreen, если клиент Telegram открыл его сам',
     (platform) => {
       const exitFullscreen = vi.fn();
       const requestFullscreen = vi.fn();
@@ -215,7 +215,7 @@ describe('getTelegramContext', () => {
       expect(getTelegramContext().isTelegramEnvironment).toBe(true);
       expect(exitFullscreen).toHaveBeenCalledOnce();
       expect(requestFullscreen).not.toHaveBeenCalled();
-      // До подтверждения выхода от клиента уже не ставим data-tg-fullscreen (layout — обычный).
+      // На десктопе окно всегда обычное — data-tg-fullscreen не ставим.
       expect(document.documentElement.getAttribute('data-tg-fullscreen')).toBeNull();
     },
   );

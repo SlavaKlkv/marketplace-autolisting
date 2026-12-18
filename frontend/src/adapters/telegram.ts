@@ -41,10 +41,36 @@ interface TelegramWindow extends Window {
 let boundWebApp: TelegramWebApp | null = null;
 let exitingDesktopFullscreen = false;
 
+/**
+ * Десктопные клиенты Telegram (Desktop/Web): для них разворот и fullscreen не нужны —
+ * Mini App должен открываться в обычном размере окна, как на сайте. Mobile — оставляем разворот.
+ * Значения platform см. в Telegram Web App SDK: tdesktop, macos, weba, webb, webk, webt.
+ */
+function isDesktopTelegramPlatform(platform: string | undefined): boolean {
+  if (!platform) {
+    return false;
+  }
+  const value = platform.toLowerCase();
+  return (
+    value === 'tdesktop' ||
+    value === 'macos' ||
+    value === 'weba' ||
+    value === 'webb' ||
+    value === 'webk' ||
+    value === 'webt'
+  );
+}
+
 function applySafeAreaCssVars(webApp: TelegramWebApp): void {
   const root = document.documentElement;
   root.setAttribute('data-tg-webapp', 'true');
-  if (webApp.isFullscreen && !exitingDesktopFullscreen) {
+  // На десктопе fullscreen не поддерживаем: даже если клиент открыл Mini App
+  // во fullscreen (BotFather → Fullscreen), layout остаётся обычным окном.
+  const isFullscreenActive =
+    webApp.isFullscreen === true &&
+    !isDesktopTelegramPlatform(webApp.platform) &&
+    !exitingDesktopFullscreen;
+  if (isFullscreenActive) {
     root.setAttribute('data-tg-fullscreen', 'true');
   } else {
     root.removeAttribute('data-tg-fullscreen');
@@ -84,32 +110,13 @@ function applySafeAreaCssVars(webApp: TelegramWebApp): void {
 }
 
 /**
- * Десктопные клиенты Telegram (Desktop/Web): для них авто-разворот во fullscreen не нужен —
- * Mini App должен открываться в обычном размере окна, как на сайте. Mobile — оставляем разворот.
- * Значения platform см. в Telegram Web App SDK: tdesktop, macos, weba, webb, webk, webt.
- */
-function isDesktopTelegramPlatform(platform: string | undefined): boolean {
-  if (!platform) {
-    return false;
-  }
-  const value = platform.toLowerCase();
-  return (
-    value === 'tdesktop' ||
-    value === 'macos' ||
-    value === 'weba' ||
-    value === 'webb' ||
-    value === 'webk' ||
-    value === 'webt'
-  );
-}
-
-/**
  * Читает минимальный контекст Telegram WebApp и разворачивает Mini App.
  * На мобильных клиентах запрашивает fullscreen (Bot API 8.0+): он убирает нативную шапку
  * Telegram, сверху остаются плавающие кнопки «Закрыть/⌄/⋯», поэтому контент сдвигается
  * вниз через safeAreaInset + contentSafeAreaInset (атрибут data-tg-fullscreen).
- * На десктопных клиентах (Desktop/Web) авто-разворот не запрашивается, и expand() не
- * вызывается — Mini App остаётся в обычном окне, а не растягивается на весь экран.
+ * На десктопных клиентах (Desktop/Web) ни expand(), ни fullscreen не вызываются;
+ * если клиент сам открыл Mini App во fullscreen — явно выходим из него и не ставим
+ * data-tg-fullscreen, чтобы окно оставалось обычным.
  */
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
@@ -133,13 +140,14 @@ export function getTelegramContext(): TelegramWebAppContext {
   }
 
   const isNewWebApp = boundWebApp !== webApp;
+  const isDesktop = isDesktopTelegramPlatform(webApp.platform);
 
   webApp.ready?.();
 
   // expand() — это web_app_expand: на мобильном он разворачивает Mini App на весь
   // экран (нужно), а в Telegram Web растягивает модалку на всё окно браузера —
   // поэтому на десктопных платформах не вызываем, окно остаётся обычным.
-  if (!isDesktopTelegramPlatform(webApp.platform)) {
+  if (!isDesktop) {
     webApp.expand?.();
   }
 
@@ -148,7 +156,7 @@ export function getTelegramContext(): TelegramWebAppContext {
   // На десктопе (Desktop/Web) разворот не нужен — окно остаётся обычным.
   if (
     !webApp.isFullscreen &&
-    !isDesktopTelegramPlatform(webApp.platform) &&
+    !isDesktop &&
     typeof webApp.requestFullscreen === 'function' &&
     (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
   ) {
@@ -169,7 +177,7 @@ export function getTelegramContext(): TelegramWebAppContext {
   // ещё до нашего кода. На десктопе явно выходим из fullscreen, чтобы окно было обычным.
   if (
     webApp.isFullscreen &&
-    isDesktopTelegramPlatform(webApp.platform) &&
+    isDesktop &&
     typeof webApp.exitFullscreen === 'function' &&
     (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
   ) {
