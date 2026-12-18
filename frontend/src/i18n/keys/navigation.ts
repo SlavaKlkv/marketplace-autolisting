@@ -298,21 +298,41 @@ export const navigationKeys = {
     'zh-CN': '以下文件已在列表中，未再次添加',
   },
   uploadTooLargeTitle: {
+    ru: 'Эти файлы не добавлены: превышен лимит {{maxFileSize}} МБ на файл',
+    en: 'These files were not added: exceeds the {{maxFileSize}} MiB per-file limit',
+    'zh-CN': '以下文件未添加：超过单文件 {{maxFileSize}} MiB 的限制',
+  },
+  uploadTotalTooLargeTitle: {
+    ru: 'Файлы не добавлены: превышен общий лимит загрузки {{maxTaskSize}}',
+    en: 'Files were not added: exceeds the total upload limit of {{maxTaskSize}}',
+    'zh-CN': '文件未添加：超过上传总大小限制 {{maxTaskSize}}',
+  },
+  uploadTooLargeTitleBot: {
     ru: 'Эти файлы не добавлены: бот не принимает файлы больше {{maxFileSize}} МБ',
     en: 'These files were not added: the bot does not accept files over {{maxFileSize}} MiB',
     'zh-CN': '以下文件未添加：机器人不接受大于 {{maxFileSize}} MiB 的文件',
   },
-  uploadTotalTooLargeTitle: {
+  uploadTotalTooLargeTitleBot: {
     ru: 'Файлы не добавлены: бот не принимает загрузку больше {{maxTaskSize}}',
     en: 'Files were not added: the bot does not accept uploads over {{maxTaskSize}}',
     'zh-CN': '文件未添加：机器人不接受超过 {{maxTaskSize}} 的上传',
   },
   uploadTotalTooLargeHint: {
+    ru: 'Уберите лишние файлы из списка, чтобы уложиться в лимит.',
+    en: 'Remove extra files from the list to stay within the limit.',
+    'zh-CN': '请从列表中移除多余的文件以符合限制。',
+  },
+  uploadTooLargeHint: {
+    ru: 'Уменьшите файл или разделите его на части в пределах лимита.',
+    en: 'Reduce the file size or split it into parts within the limit.',
+    'zh-CN': '请压缩文件或将其拆分为符合限制的多个部分。',
+  },
+  uploadTotalTooLargeHintBot: {
     ru: 'Откройте Mini App — там можно загрузить файлы до лимита. Или уберите лишние из списка.',
     en: 'Open the Mini App to upload files up to the limit. Or remove extra files from the list.',
     'zh-CN': '打开 Mini App 以上传限制内的文件，或从列表中移除多余文件。',
   },
-  uploadTooLargeHint: {
+  uploadTooLargeHintBot: {
     ru: 'Такой файл можно загрузить только через Mini App — он принимает файлы большего размера.',
     en: 'This file can only be uploaded via the Mini App — it accepts larger files.',
     'zh-CN': '此文件只能通过 Mini App 上传——它支持更大的文件。',
@@ -323,12 +343,22 @@ export const navigationKeys = {
     'zh-CN': '{{name}}：点击查看详情',
   },
   uploadTooLargeFileNotice: {
+    ru: 'Файл «{{name}}» ({{size}}) больше лимита {{maxFileSize}} МБ.',
+    en: 'File "{{name}}" ({{size}}) exceeds the {{maxFileSize}} MiB limit.',
+    'zh-CN': '文件“{{name}}”（{{size}}）超过 {{maxFileSize}} MiB 的限制。',
+  },
+  uploadTooLargeFileNoticeBot: {
     ru: 'Файл «{{name}}» ({{size}}) больше лимита бота {{maxFileSize}} МБ — в чате он не отправится. Загрузите его через Mini App.',
     en: 'File "{{name}}" ({{size}}) exceeds the bot limit of {{maxFileSize}} MiB — it will not be sent in the chat. Upload it via the Mini App.',
     'zh-CN':
       '文件“{{name}}”（{{size}}）超过机器人 {{maxFileSize}} MiB 的限制——无法在聊天中发送。请通过 Mini App 上传。',
   },
   uploadTooLargeTotalNotice: {
+    ru: 'Общий размер файлов ({{total}}) больше лимита загрузки {{maxTaskSize}}.',
+    en: 'Total size of files ({{total}}) exceeds the upload limit of {{maxTaskSize}}.',
+    'zh-CN': '文件总大小（{{total}}）超过上传限制 {{maxTaskSize}}。',
+  },
+  uploadTooLargeTotalNoticeBot: {
     ru: 'Общий размер файлов ({{total}}) больше лимита бота {{maxTaskSize}} — в чате такая загрузка не отправится. Используйте Mini App.',
     en: 'Total size of files ({{total}}) exceeds the bot limit of {{maxTaskSize}} — such an upload will not be sent in the chat. Use the Mini App.',
     'zh-CN':

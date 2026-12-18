@@ -53,8 +53,10 @@ class Recorder:
         return min(SCROLL_MAX_DURATION, max(SCROLL_MIN_DURATION, abs(delta) / SCROLL_SPEED))
 
     def scroll_by(self, delta: float, duration: float | None = None) -> None:
-        """Плавно прокручивает окно на `delta` px rAF-анимацией (ease-out).
+        """Плавно прокручивает окно на `delta` px rAF-анимацией с равномерной скоростью.
 
+        Скорость постоянная на всём пути (без разгона и торможения): движение читается
+        спокойнее, чем ease-out, который в начале «вылетает», а в конце почти стоит.
         Колесо Playwright шлёт дискретные шаги, а браузер применяет их рывками: в записи
         25 fps это выглядит как дёрганье (кадр с шагом, кадр без движения). Анимация через
         requestAnimationFrame обновляет позицию каждый кадр — движение ровное.
@@ -67,10 +69,9 @@ class Recorder:
             """([delta, duration]) => new Promise((resolve) => {
                 const start = window.scrollY;
                 const t0 = performance.now();
-                const ease = (k) => 1 - Math.pow(1 - k, 3);
                 const step = (now) => {
                     const k = Math.min(1, (now - t0) / (duration * 1000));
-                    window.scrollTo(0, start + delta * ease(k));
+                    window.scrollTo(0, start + delta * k);
                     if (k < 1) requestAnimationFrame(step); else resolve(null);
                 };
                 requestAnimationFrame(step);
@@ -218,11 +219,27 @@ class Recorder:
         """
         self.page.evaluate(
             """(duration) => {
-                const ease = (k) => 1 - Math.pow(1 - k, 3);
-                const state = { start: performance.now(), duration, stop: false, observer: null };
+                for (const st of window.__demoStates || []) {
+                    st.stop = true;
+                    if (st.observer) st.observer.disconnect();
+                    for (const el of st.stageHidden || []) {
+                        if (el && el.style) { el.style.display = ''; el.style.visibility = ''; }
+                    }
+                }
+                window.__demoStates = [];
+                for (const el of document.querySelectorAll('[data-demo-matching]')) el.remove();
+                const state = {
+                    start: performance.now(),
+                    duration,
+                    stop: false,
+                    observer: null,
+                    stageHidden: [],
+                    restore: [],
+                };
+                window.__demoStates = [state];
                 window.__demoProgress = state;
-                const pctNow = () => Math.round(100 * ease(
-                    Math.min(1, (performance.now() - state.start) / (duration * 1000)),
+                const pctNow = () => Math.round(100 * Math.min(
+                    1, (performance.now() - state.start) / (duration * 1000),
                 ));
                 const apply = () => {
                     if (state.stop) return;
@@ -274,7 +291,19 @@ class Recorder:
                 const MATCH = 'Сопоставление товаров';
                 const HEADINGS = ['Обработка файлов', 'Создание карточек', MATCH];
                 const HINT = 'Объединяем совпадения и готовим товары к созданию карточек…';
-                const state = { start: performance.now(), duration, stop: false, observer: null, stageHidden: [] };
+                for (const st of window.__demoStates || []) {
+                    st.stop = true;
+                    if (st.observer) st.observer.disconnect();
+                    for (const el of st.stageHidden || []) {
+                        if (el && el.style) { el.style.display = ''; el.style.visibility = ''; }
+                    }
+                }
+                window.__demoStates = [];
+                for (const el of document.querySelectorAll('[data-demo-matching]')) el.remove();
+                const state = {
+                    start: performance.now(), duration, stop: false, observer: null, stageHidden: [], restore: [],
+                };
+                window.__demoStates = [state];
                 window.__demoProgress = state;
                 const heading = () => [...document.querySelectorAll('h1, h2, h3, h4')]
                     .find((el) => HEADINGS.includes(el.textContent.trim()));
@@ -389,28 +418,198 @@ class Recorder:
         )
         self.page.wait_for_timeout(int(duration * 1000))
 
+    def show_card_creation_stage(self, duration: float = 2.4, total: int = 3) -> None:
+        """Показывает этап «Создание карточек»: шаг 3, полоса 0→100% и счётчик карточек.
+
+        Реальная генерация уходит в фон на минуты; чтобы зритель увидел финальный этап
+        пайплайна, подменяем шапку `JobProgressHeader` на `duration` секунд (как
+        `show_matching_stage`): заголовок «Создание карточек», активный шаг 3, полоса
+        прогресса и подписи «Создание карточек: N%» и «Создано карточек: X из total»
+        набегают линейно, пока `stop_progress()` не вернёт реальное состояние.
+        """
+        self.page.evaluate(
+            r"""(args) => {
+                const duration = args.duration;
+                const total = args.total;
+                const CARDS = 'Создание карточек';
+                const HEADINGS = ['Обработка файлов', 'Создание карточек', 'Сопоставление товаров'];
+                const HINT_RE = /^(Объединяем совпадения|Разбираем страницы каталога)/;
+                for (const st of window.__demoStates || []) {
+                    st.stop = true;
+                    if (st.observer) st.observer.disconnect();
+                    for (const el of st.stageHidden || []) {
+                        if (el && el.style) { el.style.display = ''; el.style.visibility = ''; }
+                    }
+                }
+                window.__demoStates = [];
+                for (const el of document.querySelectorAll('[data-demo-matching]')) el.remove();
+                const state = {
+                    start: performance.now(), duration, stop: false, observer: null, stageHidden: [], restore: [],
+                };
+                window.__demoStates = [state];
+                window.__demoProgress = state;
+
+                const heading = () => [...document.querySelectorAll('h1, h2, h3, h4')]
+                    .find((el) => HEADINGS.includes(el.textContent.trim()));
+                const setStepStyles = () => {
+                    for (const n of [1, 2, 3]) {
+                        const el = document.querySelector(`[data-stage-step="${n}"]`);
+                        if (!el) continue;
+                        const active = n === 3;
+                        const completed = n < 3;
+                        el.setAttribute('data-stage-state', active ? 'active' : completed ? 'completed' : 'pending');
+                        if (active) el.setAttribute('aria-current', 'step');
+                        else el.removeAttribute('aria-current');
+                        el.style.backgroundColor = active
+                            ? 'var(--mantine-primary-color-filled)'
+                            : completed
+                                ? 'var(--mantine-primary-color-light)'
+                                : 'transparent';
+                        el.style.color = active
+                            ? 'var(--mantine-color-body)'
+                            : completed
+                                ? 'var(--mantine-primary-color-light-color)'
+                                : 'var(--mantine-color-dimmed)';
+                        el.style.border = active
+                            ? '1px solid var(--mantine-primary-color-filled)'
+                            : completed
+                                ? '1px solid var(--mantine-primary-color-light-color)'
+                                : '1px solid var(--mantine-color-default-border)';
+                        const conn = el.parentElement && el.parentElement.querySelector('[aria-hidden="true"]');
+                        if (conn) {
+                            conn.style.backgroundColor = completed
+                                ? 'var(--mantine-primary-color-filled)'
+                                : 'var(--mantine-color-default-border)';
+                        }
+                    }
+                };
+                const setText = (el, wanted) => {
+                    if (el && el.textContent !== wanted) el.textContent = wanted;
+                };
+                const apply = () => {
+                    if (state.stop) return;
+                    const h = heading();
+                    if (!h) return;
+                    setText(h, CARDS);
+                    const group = h.parentElement;
+                    // Бейдж статуса и длинное описание этапа на этом этапе не показываем:
+                    // в реальном UI «Создание карточек» заголовок совпадает с ними.
+                    for (const b of group.querySelectorAll('.mantine-Badge-root')) {
+                        if (b.style.display !== 'none') b.style.display = 'none';
+                    }
+                    const k = Math.min(1, (performance.now() - state.start) / (duration * 1000));
+                    const pct = Math.round(100 * k);
+                    // Полоса прогресса: если React в этот момент не рисует этап с баром
+                    // (например, статус MATCHING), создаём свой — как в шапке реального UI.
+                    let bar = document.querySelector('[role="progressbar"]');
+                    if (!bar) {
+                        bar = document.createElement('div');
+                        bar.dataset.demoMatching = 'bar';
+                        bar.setAttribute('role', 'progressbar');
+                        bar.className = 'mantine-Progress-root';
+                        bar.style.cssText =
+                            'height:8px;border-radius:4px;overflow:hidden;' +
+                            'background:var(--mantine-color-dark-4,#333);position:relative';
+                        const sec = document.createElement('div');
+                        sec.dataset.demoMatching = 'bar-section';
+                        sec.style.cssText =
+                            'height:100%;background:var(--mantine-primary-color-filled,#228be6);' +
+                            'transition:none;width:var(--progress-section-width,0%)';
+                        bar.appendChild(sec);
+                        const anchorEl = document.querySelector('[data-demo-matching="meta"]')
+                            || group.nextElementSibling || group;
+                        if (anchorEl.parentElement) anchorEl.parentElement.insertBefore(bar, anchorEl.nextSibling);
+                        else anchorEl.appendChild(bar);
+                    }
+                    if (bar.style.getPropertyValue('--progress-section-width') !== pct + '%') {
+                        bar.style.setProperty('--progress-section-width', pct + '%');
+                    }
+                    // Подпись процента: у React она может быть «Обработка файлов: N%» или
+                    // «Создание карточек: N%» (если реальный статус уже GENERATING_CARDS).
+                    let pctText = null;
+                    for (const el of document.querySelectorAll('p, span, div')) {
+                        if (el.children.length) continue;
+                        if (el.dataset.demoMatching === 'pct') continue;
+                        if (/:\s*\d+%$/.test(el.textContent.trim())) { pctText = el; break; }
+                    }
+                    const ownPct = document.querySelector('[data-demo-matching="pct"]');
+                    if (pctText) {
+                        // Свой дубль не нужен, если React отрисовал настоящую подпись.
+                        if (ownPct) ownPct.remove();
+                        setText(pctText, `${CARDS}: ${pct}%`);
+                    } else if (!ownPct) {
+                        const p = document.createElement('div');
+                        p.dataset.demoMatching = 'pct';
+                        p.textContent = `${CARDS}: ${pct}%`;
+                        p.style.cssText = 'font-size:14px;font-weight:600;margin-top:8px;';
+                        const host = bar.parentElement || group;
+                        host.insertBefore(p, bar.nextSibling);
+                    } else {
+                        setText(ownPct, `${CARDS}: ${pct}%`);
+                    }
+                    // Счётчик «Создано карточек: X из total».
+                    const done = Math.round((pct / 100) * total);
+                    let counter = [...document.querySelectorAll('p, span, div')].find(
+                        (el) => el.children.length === 0 && el.textContent.trim().startsWith('Создано карточек:'),
+                    );
+                    if (counter) {
+                        setText(counter, `Создано карточек: ${done} из ${total}`);
+                    }
+                    // Строка «Текущий этап: …».
+                    const stageLine = [...document.querySelectorAll('p, span, div')].find(
+                        (el) => el.children.length === 0 && el.textContent.trim().startsWith('Текущий этап:'),
+                    );
+                    if (stageLine) setText(stageLine, `Текущий этап: ${CARDS}`);
+                    // Подсказку «Разбираем страницы каталога…» на этапе создания карточек скрываем.
+                    for (const el of document.querySelectorAll('p, span, div')) {
+                        if (el.children.length !== 0) continue;
+                        const txt = el.textContent.trim();
+                        if (HINT_RE.test(txt) && !el.dataset.demoMatching && el.style.visibility !== 'hidden') {
+                            el.style.visibility = 'hidden';
+                            state.stageHidden.push(el);
+                        }
+                    }
+                    setStepStyles();
+                };
+                const tick = () => {
+                    if (state.stop) return;
+                    apply();
+                    requestAnimationFrame(tick);
+                };
+                state.observer = new MutationObserver(apply);
+                state.observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+                requestAnimationFrame(tick);
+            }""",
+            {"duration": duration, "total": total},
+        )
+        self.page.wait_for_timeout(int(duration * 1000))
+
     def stop_progress(self) -> None:
         """Останавливает анимацию процента и фейковый этап (`fast_forward_progress`)."""
         self.page.evaluate(
             """() => {
-                const p = window.__demoProgress;
-                if (!p) return;
-                p.stop = true;
-                if (p.observer) p.observer.disconnect();
+                for (const p of window.__demoStates || []) {
+                    p.stop = true;
+                    if (p.observer) p.observer.disconnect();
+                    for (const el of p.stageHidden || []) {
+                        if (el && el.style) { el.style.display = ''; el.style.visibility = ''; }
+                    }
+                    for (const fix of p.restore || []) {
+                        if (fix && fix.el && fix.el.style) fix.el.style[fix.prop] = '';
+                    }
+                }
+                window.__demoStates = [];
                 window.__demoProgress = null;
                 for (const el of document.querySelectorAll('[data-demo-matching]')) el.remove();
-                for (const el of (p.stageHidden || [])) {
-                    if (el && el.style) { el.style.display = ''; el.style.visibility = ''; }
-                }
                 // Заголовок вернёт React на следующем рендере (этап «Создание карточек»).
                 const h = [...document.querySelectorAll('h1,h2,h3,h4')]
-                    .find((x) => x.textContent.trim() === 'Сопоставление товаров');
+                    .find((x) => ['Сопоставление товаров', 'Создание карточек'].includes(x.textContent.trim()));
                 if (h) h.textContent = 'Создание карточек';
             }"""
         )
 
     def _smooth_container_scroll(self, container: Locator, delta: float, duration: float | None = None) -> None:
-        """Плавно прокручивает скролл-контейнер на `delta` px rAF-анимацией (ease-out)."""
+        """Плавно прокручивает скролл-контейнер на `delta` px rAF-анимацией (равномерно)."""
         if abs(delta) < 0.5:
             return
         if duration is None:
@@ -419,10 +618,9 @@ class Recorder:
             """(el, [delta, duration]) => new Promise((resolve) => {
                 const start = el.scrollTop;
                 const t0 = performance.now();
-                const ease = (k) => 1 - Math.pow(1 - k, 3);
                 const step = (now) => {
                     const k = Math.min(1, (now - t0) / (duration * 1000));
-                    el.scrollTop = start + delta * ease(k);
+                    el.scrollTop = start + delta * k;
                     if (k < 1) requestAnimationFrame(step); else resolve(null);
                 };
                 requestAnimationFrame(step);

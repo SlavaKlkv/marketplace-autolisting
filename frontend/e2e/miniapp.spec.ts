@@ -198,12 +198,12 @@ test('файл сверх лимита на файл не добавляется
   const warning = page.getByRole('alert');
   await expect(warning).toBeVisible();
   await expect(warning).toContainText('too-big.pdf');
-  await expect(warning).toContainText('бот не принимает файлы больше 1 МБ');
+  await expect(warning).toContainText('превышен лимит 1 МБ на файл');
   await expect(page.getByText('Каталог или прайс-лист (1)')).toHaveCount(0);
 
   await warning.getByRole('button', { name: 'too-big.pdf' }).click();
-  await expect(page.getByRole('alert')).toContainText('больше лимита бота 1 МБ');
-  await expect(page.getByRole('alert')).toContainText('только через Mini App');
+  await expect(page.getByRole('alert')).toContainText('больше лимита 1 МБ');
+  await expect(page.getByRole('alert')).not.toContainText(/бот|Mini App/);
 
   // Даём баннеру доехать из анимации появления, чтобы скриншот был стабильным.
   await page.waitForTimeout(300);
@@ -488,7 +488,7 @@ test('в Telegram Web (десктоп) Mini App не разворачивает�
   await page.screenshot({ path: testInfo.outputPath('telegram-web-desktop-windowed.png') });
 });
 
-test('на мобильном Telegram авторазворот тоже выключен (как в боте): без expand и requestFullscreen', async ({
+test('на мобильном Telegram Mini App разворачивается: expand и requestFullscreen вызваны', async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => {
@@ -531,11 +531,12 @@ test('на мобильном Telegram авторазворот тоже вык�
   const calls = await page.evaluate(
     () => (window as unknown as { __tgCalls?: string[] }).__tgCalls ?? [],
   );
-  expect(calls).not.toContain('expand');
-  expect(calls).not.toContain('requestFullscreen');
-  // Клиент сам не открывал fullscreen — data-tg-fullscreen не ставим.
-  await expect(page.locator('html')).not.toHaveAttribute('data-tg-fullscreen', 'true');
-  await page.screenshot({ path: testInfo.outputPath('telegram-mobile-windowed.png') });
+  // На телефоне разворачиваем Mini App: expand() + requestFullscreen() (Bot API 8.0+).
+  expect(calls).toContain('ready');
+  expect(calls).toContain('expand');
+  expect(calls).toContain('requestFullscreen');
+  await expect(page.locator('html')).toHaveAttribute('data-tg-webapp', 'true');
+  await page.screenshot({ path: testInfo.outputPath('telegram-mobile-expanded.png') });
 });
 
 test('шапка не перекрывает бренд/бейджи на узких вьюпортах: бренд+язык, разделы+AI/тема', async ({
