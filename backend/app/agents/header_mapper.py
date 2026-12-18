@@ -8,7 +8,6 @@ from typing import Any
 from app.agents.catalog_extraction import _as_dict, _cell_position, _looks_like_key_value_headers
 from app.logging_config import get_logger
 from app.providers.contracts import ModelProvider
-from app.services.job_pipeline.sheet_roles import NON_PRODUCT_SHEET_ROLES, sheet_role_from_hint
 
 logger = get_logger(__name__)
 
@@ -126,6 +125,10 @@ def extract_table_preview(
 
 def _blocks_for_product_sheets(blocks: list[Any]) -> list[Any]:
     """Оставляет ячейки каталога/прайса; Variants/Components не гоняем в LLM-маппинг шапки."""
+    # Импорт внутри: `sheet_roles` живёт в пакете job_pipeline, чей `__init__`
+    # тянет runner → header_mapper — иначе получается цикл при импорте модуля первым.
+    from app.services.job_pipeline.sheet_roles import NON_PRODUCT_SHEET_ROLES, sheet_role_from_hint
+
     filtered: list[Any] = []
     saw_sheet = False
     for raw in blocks:

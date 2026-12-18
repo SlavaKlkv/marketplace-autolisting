@@ -108,7 +108,8 @@ function isDesktopTelegramPlatform(platform: string | undefined): boolean {
  * На мобильных клиентах запрашивает fullscreen (Bot API 8.0+): он убирает нативную шапку
  * Telegram, сверху остаются плавающие кнопки «Закрыть/⌄/⋯», поэтому контент сдвигается
  * вниз через safeAreaInset + contentSafeAreaInset (атрибут data-tg-fullscreen).
- * На десктопных клиентах (Desktop/Web) авто-разворот не запрашивается.
+ * На десктопных клиентах (Desktop/Web) авто-разворот не запрашивается, и expand() не
+ * вызывается — Mini App остаётся в обычном окне, а не растягивается на весь экран.
  */
 export function getTelegramContext(): TelegramWebAppContext {
   const tgWindow = window as TelegramWindow;
@@ -134,7 +135,13 @@ export function getTelegramContext(): TelegramWebAppContext {
   const isNewWebApp = boundWebApp !== webApp;
 
   webApp.ready?.();
-  webApp.expand?.();
+
+  // expand() — это web_app_expand: на мобильном он разворачивает Mini App на весь
+  // экран (нужно), а в Telegram Web растягивает модалку на всё окно браузера —
+  // поэтому на десктопных платформах не вызываем, окно остаётся обычным.
+  if (!isDesktopTelegramPlatform(webApp.platform)) {
+    webApp.expand?.();
+  }
 
   // Запрашиваем fullscreen только на мобильных клиентах, где метод есть (Bot API 8.0+),
   // и не раньше следующего кадра: insets приходят уже без нативной шапки.

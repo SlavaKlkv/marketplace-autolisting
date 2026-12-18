@@ -50,10 +50,12 @@ describe('uploads API', () => {
         content_type: 'application/pdf',
         size_bytes: 10,
       },
+      signal: undefined,
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(2, '/api/v1/uploads/complete', {
       method: 'POST',
       body: { job_id: 'job', object_key: 'k', filename: 'a.pdf' },
+      signal: undefined,
     });
   });
 
@@ -71,7 +73,7 @@ describe('uploads API', () => {
 
     await uploadFileForSession(file, session);
 
-    expect(mockedPut).toHaveBeenCalledWith('https://s3/put', { 'x-amz': '1' }, file);
+    expect(mockedPut).toHaveBeenCalledWith('https://s3/put', { 'x-amz': '1' }, file, undefined);
   });
 
   it('uploadFileForSession требует URL для single upload', async () => {
@@ -113,6 +115,7 @@ describe('uploads API', () => {
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/uploads/multipart/presign-part', {
       method: 'POST',
       body: { object_key: 'k', upload_id: 'up-1', part_number: 1 },
+      signal: undefined,
     });
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/uploads/multipart/complete', {
       method: 'POST',
@@ -124,6 +127,7 @@ describe('uploads API', () => {
           { part_number: 2, etag: '"etag-2"' },
         ],
       },
+      signal: undefined,
     });
   });
 
@@ -158,7 +162,13 @@ describe('uploads API', () => {
       await vi.advanceTimersByTimeAsync(500);
       await promise;
 
-      expect(mockedPut).toHaveBeenNthCalledWith(2, 'https://s3/p1-retry', {}, expect.any(Blob));
+      expect(mockedPut).toHaveBeenNthCalledWith(
+        2,
+        'https://s3/p1-retry',
+        {},
+        expect.any(Blob),
+        undefined,
+      );
       expect(mockedRequest).toHaveBeenLastCalledWith('/api/v1/uploads/multipart/complete', {
         method: 'POST',
         body: {
@@ -169,6 +179,7 @@ describe('uploads API', () => {
             { part_number: 2, etag: '"etag-2"' },
           ],
         },
+        signal: undefined,
       });
     } finally {
       vi.useRealTimers();

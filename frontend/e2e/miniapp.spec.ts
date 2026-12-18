@@ -501,3 +501,36 @@ test('в полноэкранном Telegram на десктопе шапка к
   expect(Math.abs(Number.parseFloat(scrolled.headerVar) - visibleH)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath('telegram-fullscreen-desktop-scrolled.png') });
 });
+
+test('шапка не перекрывает бренд утилитами на узких вьюпортах', async ({ page }) => {
+  for (const viewport of [
+    { width: 380, height: 844 },
+    { width: 420, height: 844 },
+    { width: 460, height: 844 },
+    { width: 500, height: 844 },
+    { width: 600, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const boxes = await page.evaluate(() => {
+      const pick = (sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el) {
+          return null;
+        }
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      return { brand: pick('.mp-shell-brand'), utils: pick('.mp-shell-utils') };
+    });
+    expect(boxes.brand && boxes.utils).toBeTruthy();
+    if (!boxes.brand || !boxes.utils) {
+      continue;
+    }
+    const overlapX = boxes.brand.right > boxes.utils.left && boxes.utils.right > boxes.brand.left;
+    const overlapY = boxes.brand.bottom > boxes.utils.top && boxes.utils.bottom > boxes.brand.top;
+    expect(overlapX && overlapY, `перекрытие на ${viewport.width}px`).toBe(false);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
+});

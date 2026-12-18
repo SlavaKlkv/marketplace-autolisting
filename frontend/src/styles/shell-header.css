@@ -170,98 +170,70 @@
 
 /*
   Сетка шапки на 380px+:
-  - 380–479px: строка 1 — бренд + локали (RU/EN/中文), строка 2 — разделы слева + AI/тема
-    справа. AI/тема намеренно во второй строке: в строку 1 рядом с брендом и локалями они
-    не помещаются (остаётся ~10px), а ломать строку 1 переносом подписи бренда хуже.
-  - 480–759px: места хватает на всё в строке 1 (бренд + AI/тема + локаль), строка 2 —
-    разделы.
+  - 380–759px: строка 1 — бренд слева + AI/тема/локаль справа, строка 2 — разделы;
   - 760px+ (десктоп): одна строка — бренд, разделы по центру, AI/тема/локаль справа.
 
-  На 380–759px .mp-shell-utils распускается (display: contents), чтобы AI/тема/локаль
-  разложились по ячейкам сетки напрямую; бренд тянется по ширине до следующей ячейки.
+  AI/тема/локаль собраны в одну flex-строку (grid-колонка 2) с flex-wrap: при нехватке
+  ширины (обычный браузер с подписью бренда на 480–540px) утилиты переносятся на вторую
+  строку под брендом, а не наезжают на него; в Telegram Web (платформа weba/webb) окно
+  ~400–460px, бренд там без подписи (только логотип) и утилиты помещаются в строке 1.
+  На 380–479px в браузере бренд с подписью тоже не помещается с утилитами — перенос
+  срабатывает, и строки выстраиваются: бренд / утилиты / разделы.
 */
 @media (min-width: 380px) and (max-width: 759px) {
+  .mp-shell-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'brand utils'
+      'role role';
+    column-gap: 10px;
+    row-gap: 10px;
+    padding-bottom: 14px;
+  }
+
+  .mp-shell-brand {
+    grid-column: 1;
+    justify-self: start;
+  }
+
   .mp-shell-utils {
-    display: contents;
-  }
-
-  .mp-shell-brand {
-    width: 100%;
-  }
-}
-
-@media (min-width: 380px) and (max-width: 479px) {
-  .mp-shell-header {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'brand brand locale locale'
-      'role role role settings';
-    column-gap: 10px;
-    row-gap: 10px;
-    padding-bottom: 14px;
-  }
-
-  .mp-shell-brand {
-    grid-column: 1 / span 2;
-  }
-
-  .mp-shell-locale {
-    grid-column: 3 / span 2;
+    display: flex;
+    grid-column: 2;
+    grid-row: 1;
     justify-self: end;
-  }
-
-  .mp-shell-role {
-    grid-column: 1 / span 3;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    max-width: 100%;
   }
 
   .mp-shell-settings {
-    grid-column: 4;
-    justify-self: end;
-    flex-wrap: nowrap;
-  }
-
-  .mp-shell-brand-text .mantine-Title-root {
-    white-space: nowrap;
-  }
-
-  .mp-shell-brand-text .mantine-Text-root {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-@media (min-width: 480px) and (max-width: 759px) {
-  .mp-shell-header {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'brand brand settings locale'
-      'role role role role';
-    column-gap: 10px;
-    row-gap: 10px;
-    padding-bottom: 14px;
-  }
-
-  .mp-shell-brand {
-    grid-column: 1 / span 2;
-  }
-
-  .mp-shell-settings {
-    grid-column: 3;
-    justify-self: end;
     flex-wrap: nowrap;
   }
 
   .mp-shell-locale {
-    grid-column: 4;
+    flex-shrink: 0;
   }
 
   .mp-shell-role {
     grid-column: 1 / -1;
+    justify-self: start;
   }
 
-  .mp-shell-brand-text .mantine-Title-root,
-  .mp-shell-brand-text .mantine-Text-root {
+  .mp-shell-role .mantine-SegmentedControl-label {
+    padding-inline: 10px;
+  }
+
+  .mp-shell-brand-text .mantine-Title-root {
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Подпись в 380–759px переносится, а не обрезается многоточием. */
+  .mp-shell-brand-text .mantine-Text-root {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

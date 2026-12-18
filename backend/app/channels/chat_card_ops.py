@@ -28,12 +28,11 @@ from app.export.service import ExportContext, ExportService, S3ExportStorage, ex
 from app.logging_config import get_logger
 from app.marketplace.woocommerce.adapter import build_woocommerce_adapter
 from app.models import ExportArtifact, ProcessingJob, ProductCard
-from app.schemas.enums import ApprovalStatus, ClarificationStatus
+from app.schemas.enums import ApprovalStatus
 from app.services import card_versioning as versioning
 from app.services.card_versioning.queries import current_locales, list_locales, locale_to_dict
 from app.services.card_versioning.types import EDITABLE_TEXT_FIELDS
 from app.services.card_versioning.versions import spawn_version
-from app.services.clarification import list_clarifications
 from app.services.job_progress import build_job_progress
 from app.services.marketplace_publishing.service import publish_card
 from app.services.s3 import S3StorageService
@@ -356,11 +355,6 @@ def job_status_html(session: Session, job: ProcessingJob) -> str:
         f"Прогресс: {progress_line}\n"
         f"Карточек: {progress.cards_total} · уточнений: {progress.open_clarifications}"
     )
-
-
-def open_clarifications_count(session: Session, job_id: UUID) -> int:
-    items = list_clarifications(session, job_id)
-    return sum(1 for item in items if item.status != ClarificationStatus.RESOLVED.value)
 
 
 def export_job(session: Session, settings: Settings, job: ProcessingJob) -> list[ExportArtifact]:

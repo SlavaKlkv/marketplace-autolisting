@@ -44,6 +44,15 @@ def _load(env: str) -> dict:
     return yaml.load(_compose_path(env).read_text(encoding="utf-8"), Loader=_ComposeLoader) or {}  # noqa: S506
 
 
+def _load_base() -> dict:
+    path = COMPOSE_DIR / "base" / "docker-compose.yml"
+    if not path.is_file():
+        pytest.skip(
+            f"{path} недоступен (в CI tests копирует только backend/) — compose-регрессия проверяется на полном дереве"
+        )
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=_ComposeLoader) or {}  # noqa: S506
+
+
 def _service_volume_targets(service: dict) -> list[str]:
     volumes: list = service.get("volumes") or []
     targets = []
@@ -84,3 +93,13 @@ def test_development_compose_keeps_woocommerce_secrets_volume() -> None:
 
     prod_text = _compose_path("prod").read_text(encoding="utf-8")
     assert re.search(r"^\s{2}woocommerce_secrets:\s*$", prod_text, re.MULTILINE)
+
+
+def test_clamav_service_has_memory_limit() -> None:
+    """Регрессия OOM: у clamd должен быть лимит памяти, иначе на маленькой Docker VM
+    контейнер вытесняется OOM-killer'ом хоста (exit 137 → SCAN_ERROR у пользователя).
+    """
+    base = _load_base()
+    clamav = (base.get("services") or {}).get("clamav") or {}
+    assert clamav.get("mem_limit"), "clamav без mem_limit — возможен OOM-kill и SCAN_ERROR на крупных PDF"
+    assert clamav.get("memswap_limit"), "clamav без memswap_limit — лимит ОЗУ без запаса swap"

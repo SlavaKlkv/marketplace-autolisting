@@ -86,10 +86,11 @@ cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 - **DEV ([`Makefile`](../Makefile)):** `COMPOSE_DEV` всегда включает `--profile clamav`, поэтому `make dev` поднимает контейнер `clamav` вместе со стеком (в [`environments/docker/dev/.env.example`](../environments/docker/dev/.env.example) по умолчанию `CLAMAV_ENABLED=true`).
 - **PROD ([`deploy/scripts/deploy.sh`](../deploy/scripts/deploy.sh)):** профиль `--profile clamav` подключается автоматически только если в `environments/docker/prod/.env` задано `CLAMAV_ENABLED=true` (`1` / `yes`). При `CLAMAV_ENABLED=false` контейнер `clamav` не запускается.
 - **Локальный PROD (`make prod`):** `COMPOSE_PROD` в [`Makefile`](../Makefile) запускается без `--profile clamav` (в [`environments/docker/prod/.env.example`](../environments/docker/prod/.env.example) по умолчанию `CLAMAV_ENABLED=false`); для сборки образа `make prod-build` передаёт `--profile clamav` явно.
+- **Память (`mem_limit: 3g`, `memswap_limit: 4g`):** пик `clamd` на крупном PDF-каталоге (256 MiB, 500 стр.) — ~2 GiB. На маленькой Docker VM (5 GiB) без лимита контейнер `clamav` вытесняется OOM-killer'ом хоста (exit 137) и пользователь получает `SCAN_ERROR`; лимит фиксирует демону память под пик и даёт 1 GiB swap-запаса.
 
 ## 5. Мониторинг падений (профиль `monitoring`)
 
-Профиль `monitoring` добавляет в [`environments/docker/base/docker-compose.yml`](../environments/docker/base/docker-compose.yml) три сервиса. Он **не** подключается при обычном деплое (`deploy.sh` поднимает `vps` и, по флагу, `clamav`); его запускают отдельно на VPS.
+Профиль `monitoring` добавляет в [`environments/docker/base/docker-compose.yml`](../environments/docker/base/docker-compose.yml) три сервиса. Обычный деплой (`deploy.sh`) поднимает `vps` и, по флагу, `clamav`; профиль `monitoring` подключается к нему автоматически, если мониторинг уже запущен (маркер `.deploy-state/monitoring` или живой контейнер `mpa-prod-uptime-kuma-*`) — иначе `up --remove-orphans` снёс бы его контейнеры как лишние. Первый запуск — вручную командой ниже.
 
 | Сервис | Назначение |
 | --- | --- |
@@ -110,7 +111,7 @@ cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 1. Добавьте в `environments/docker/prod/.env` (локально, затем `make sync-env-prod`):
 
 ```bash
-MONITOR_TELEGRAM_CHAT_ID=9123013525
+MONITOR_TELEGRAM_CHAT_ID=<ваш личный chat_id>
 MONITOR_TELEGRAM_BOT_TOKEN=
 # Пароль-хэш для Basic Auth (обязателен, иначе caddy-monitor не стартует):
 # docker run --rm caddy:2-alpine caddy hash-password --plaintext "ваш-пароль"
@@ -136,7 +137,7 @@ ssh -L 8443:127.0.0.1:8443 deploy@mp-autolisting.slvklkv.com
 # затем в браузере: http://127.0.0.1:8443  (логин MONITOR_BASIC_AUTH_USER / ваш пароль)
 ```
 
-4. В UI Uptime Kuma создайте мониторы (пример): `https://$APP_DOMAIN/health` (ожидается `200` и JSON `"status":"ok"`), `https://$APP_DOMAIN/`, `https://$APP_DOMAIN/store/`, `tcp://postgres:5432`, `tcp://rabbitmq:5672`, `tcp://s3:9000`; в **Settings → Notifications** добавьте Telegram-бот (токен `TELEGRAM_BOT_TOKEN`) и укажите себе в качестве получателя.
+4. В UI Uptime Kuma создайте мониторы (пример): `https://$APP_DOMAIN/health` (ожидается `200` и JSON `"status":"ok"`), `https://$APP_DOMAIN/`, `https://$APP_DOMAIN/store/`, `tcp://postgres:5432`, `tcp://rabbitmq:5672`, `tcp://s3:9000`; в **Settings → Notifications** добавьте Telegram-бот (токен `TELEGRAM_BOT_TOKEN`) и укажите себе в качестве получателя. Тип уведомления `Telegram — владелец` назначьте по умолчанию.
 
 Быстрые команды (локально):
 
@@ -146,4 +147,4 @@ make monitor-logs
 make monitor-up
 ```
 
-> Внешний монитор (UptimeRobot и т. п.) на `https://$APP_DOMAIN/health` остаётся полезным как страховка: локальный Uptime Kuma и `docker-events-notify` живут на том же VPS и не смогут сообщить, если недоступен сам сервер.
+> Внешний монитор на `https://$APP_DOMAIN/health` — обязательная страховка: локальный Uptime Kuma и `docker-events-notify` живут на том же VPS и не смогут сообщить, если недоступен сам сервер. На проде настроен UptimeRobot (HTTP-монитор `/health`, интервал 5 мин); на бесплатном тарифе доступен только e-mail-канал, Telegram-алерты полностью покрыты локальной Uptime Kuma.

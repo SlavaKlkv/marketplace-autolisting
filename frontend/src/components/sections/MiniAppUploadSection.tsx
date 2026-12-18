@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { SystemLimits } from '../../api/client';
 import { useFileDropzone } from '../../hooks/useFileDropzone';
-import type { RecentUploadEntry } from '../../hooks/useJobWorkspace';
+import { RECENT_FROM_CHAT_LABEL, type RecentUploadEntry } from '../../hooks/useJobWorkspace';
 import { useListPagination } from '../../hooks/useListPagination';
 import { isSupportedSourceFormat, sourceFormatsAcceptAttribute } from '../../utils/sourceFormats';
 import {
@@ -45,6 +45,8 @@ interface MiniAppUploadSectionProps {
   /** Идёт именно загрузка задачи по коду — спиннер показывает только соответствующая кнопка. */
   loadingJob?: boolean;
   onSubmit: () => void;
+  /** Прерывает текущую загрузку файлов по кнопке «Отменить загрузку». */
+  onCancelUpload?: () => void;
   recentUploads: RecentUploadEntry[];
   onOpenRecent: (jobId: string) => void;
   jobInput: string;
@@ -87,6 +89,7 @@ export function MiniAppUploadSection({
   uploading = false,
   loadingJob = false,
   onSubmit,
+  onCancelUpload,
   recentUploads,
   onOpenRecent,
   jobInput,
@@ -528,6 +531,11 @@ export function MiniAppUploadSection({
               <Button onClick={onSubmit} loading={uploading} disabled={files.length === 0 || busy}>
                 {t('uploadSubmit')}
               </Button>
+              {uploading && onCancelUpload ? (
+                <Button variant="light" color="red" onClick={onCancelUpload}>
+                  {t('uploadCancel')}
+                </Button>
+              ) : null}
             </Group>
           </Stack>
         </div>
@@ -557,7 +565,7 @@ export function MiniAppUploadSection({
                   >
                     <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>
                       <TruncatedText size="sm" fw={500}>
-                        {item.label === 'Из чата' ? t('recentFromChat') : item.label}
+                        {item.label === RECENT_FROM_CHAT_LABEL ? t('recentFromChat') : item.label}
                       </TruncatedText>
                       <Text size="xs" c="dimmed">
                         {t('recentFilesCount', { count: item.fileCount })}

@@ -177,6 +177,11 @@ services:
     volumes:
       - clamav_data:/var/lib/clamav
       - ./deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    # На маленькой Docker VM (5 GiB) без лимита clamd может быть вытеснен OOM-killer'ом
+    # хоста (exit 137 → SCAN_ERROR у пользователя). Лимит 3 GiB ОЗУ + 1 GiB swap
+    # покрывает пик сканирования крупного PDF (~2 GiB) и запрещает разбухание выше 4 GiB.
+    mem_limit: 3g
+    memswap_limit: 4g
     healthcheck:
       test: ["CMD-SHELL", "printf 'PING\\n' | nc -w 2 127.0.0.1 3310 | grep -q PONG"]
       interval: 15s

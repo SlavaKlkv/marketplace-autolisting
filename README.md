@@ -55,7 +55,7 @@ https://github.com/user-attachments/assets/2570f36d-6f75-4526-b6e3-2fbd5c996280
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/pipeline-light.svg">
-  <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review → Export или WooCommerce; админка с X-Admin-Token">
+  <img src="docs/assets/pipeline-light.svg" alt="Пайплайн: Telegram-чат / Mini App и API uploads → S3 Quarantine и ClamAV → Outbox/Celery (parsers, extract, content, quality) → Review в чате / Mini App → Export или WooCommerce; админка с X-Admin-Token">
 </picture>
 
 ## Возможности
@@ -96,7 +96,7 @@ https://github.com/user-attachments/assets/2570f36d-6f75-4526-b6e3-2fbd5c996280
 | **Явные поля** | «цена 23000», «SKU …», «артикул …» в сообщении или подписи сохраняются в `chat_field_hints` и применяются к карточке без лишнего вопроса |
 | **Уточнения pipeline** | Открытые `UserClarification` (media / product_merge) приходят в чат с фото из S3 и кнопками; ответ (`pcq:{token}:{idx}`) продолжает обработку и повторный finalize |
 | **Статус всегда в хвосте** | Пока задача идёт, статус-сообщение редактируется; перед уточнением/ack старое удаляется и шлётся заново, чтобы оставаться последним |
-| **Готовые карточки** | Приходят с главным фото и кнопками: «Одобрить / Отклонить», «Править» (название, цена, описание, свободный текст), «К списку» с пагинацией, «Экспорт» (JSON/CSV файлами) и «В магазин» для `APPROVED` |
+| **Готовые карточки** | Приходят с главным фото и кнопками: «Одобрить / Отклонить», «Править» (редактируемые поля и свободный текст), «К списку» с пагинацией, «Экспорт» (JSON/CSV файлами) и «Разместить» для `APPROVED` |
 | **Файл больше лимита** | Бот отвечает кнопкой Web App «Загрузить файлы» на тот же `job_id` (`view=upload`), задача продолжается в Mini App |
 | **Mini App — опция** | Menu button «App» (ставится при старте и на `/start`) и кнопки «Открыть карточку» / «Открыть задачу» в превью |
 
@@ -109,7 +109,7 @@ https://github.com/user-attachments/assets/2570f36d-6f75-4526-b6e3-2fbd5c996280
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fallback-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/fallback-light.svg">
-  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; VLM: Gemini API primary → OpenRouter / Lite fallback → auto-free; openrouter/free — последним">
+  <img src="docs/assets/fallback-light.svg" alt="OCR: native → Paddle primary → Docling fallback; LLM/VLM: OpenRouter :free → OpenRouter платные → Gemini API; openrouter/free — финальный fallback">
 </picture>
 
 Без `GEMINI_API_KEY` и `OPENROUTER_API_KEY` облачный VLM пропускается; детерминированный парсинг и OCR
@@ -134,7 +134,7 @@ marketplace-autolisting/
 ├── configs/                 # CatalogProfile, ContentProfile, MarketplaceListingMapping
 ├── deploy/                  # ClamAV, S3 CORS, Caddy, WooCommerce setup, скрипты деплоя
 ├── environments/            # host/ + docker/{base,dev,test,prod}/ + vps/
-├── docs/                    # Документация (деплой, WooCommerce), SVG-схемы и скриншоты
+├── docs/                    # Документация (деплой и мониторинг, WooCommerce, LLM-роутинг), SVG-схемы и скриншоты
 ├── scripts/                 # Запись демо-скринкаста (Playwright) — см. scripts/README.md
 ├── .github/workflows/       # CI (тесты, security, E2E) и CD (ghcr.io + VPS deploy)
 ├── Makefile
