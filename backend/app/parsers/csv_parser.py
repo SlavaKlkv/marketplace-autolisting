@@ -66,6 +66,7 @@ class CsvParser:
 
         expected_cols = max((len(row) for row in rows), default=0)
         role_hint = _guess_csv_role(source_name, rows)
+        header_idx = _detect_header_row_index(rows)
         blocks: list[ParsedBlock] = []
         for row_idx, row in enumerate(rows):
             if not any(cell.strip() for cell in row):
@@ -87,7 +88,7 @@ class CsvParser:
                 )
                 continue
 
-            is_header = row_idx == 0
+            is_header = row_idx == header_idx
             ragged = len(row) != expected_cols
             for col_idx, cell in enumerate(row):
                 blocks.append(
@@ -124,6 +125,39 @@ def _detect_delimiter(sample: str) -> str:
         return csv.Sniffer().sniff(sample, delimiters="".join(candidates)).delimiter
     except csv.Error:
         return ","
+
+
+def _detect_header_row_index(rows: list[list[str]]) -> int:
+    """Номер строки шапки: 0 обычно, но в CSV без заголовков шапки нет (возвращает -1).
+
+    Если первая строка выглядит как данные (число в колонке, повтор кода в соседних
+    строках), она не шапка — иначе `extract_rows` возьмёт её вместо реальных товаров
+    и все строки склеятся в одну. `-1` означает «шапки нет»: первая строка станет
+    обычной строкой товара.
+    """
+    if not rows:
+        return 0
+    first = [cell.strip() for cell in rows[0]]
+    if not any(first):
+        return 0
+    if any(_looks_like_number(cell) for cell in first if cell):
+        return -1
+    # Строка, полностью повторяющая другую строку данных, — не уникальная шапка.
+    if len(rows) > 1 and first == [cell.strip() for cell in rows[1]]:
+        return -1
+    return 0
+
+
+def _looks_like_number(text: str) -> bool:
+    """Похоже ли значение на число/цену (шапка таблицы так почти не выглядит)."""
+    normalized = text.replace(" ", "").replace("\u00a0", "").replace(",", ".").lstrip("$€£¥₽")
+    if not normalized:
+        return False
+    try:
+        float(normalized)
+    except ValueError:
+        return False
+    return True
 
 
 def _guess_csv_role(source_name: str, rows: list[list[str]]) -> str:

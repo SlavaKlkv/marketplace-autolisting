@@ -21,7 +21,17 @@ from app.schemas.enums import AssociationStatus, EvidenceSourceType, ExtractionR
 
 # Синонимы заголовков (RU/EN) → каноническое поле; сравнение по нижнему регистру
 DEFAULT_HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "title": ("название", "наименование", "товар", "title", "name", "product name"),
+    "title": (
+        "название",
+        "наименование",
+        "товар",
+        "название товара",
+        "наименование товара",
+        "title",
+        "name",
+        "product name",
+        "product",
+    ),
     "model_code": (
         "модель",
         "код модели",
@@ -181,6 +191,43 @@ def _title_from_note(first_line: str) -> str:
     return truncate(title_part, MAX_DERIVED_TITLE_LENGTH).strip()
 
 
+# Колонки-идентификаторы строки регламентных таблиц (манифестов), когда канонических полей нет.
+_FALLBACK_ID_HEADER_RE = re.compile(
+    r"^(?:id|sample[_\s-]?id|row[_\s-]?id|item[_\s-]?id|record[_\s-]?id|code|no|№|номер)$",
+    re.IGNORECASE,
+)
+_FALLBACK_TITLE_HEADER_RE = re.compile(
+    r"^(?:scenario|observed[_\s-]?scenario|description|desc|summary|subject|caption|about|name)$",
+    re.IGNORECASE,
+)
+
+
+def _fallback_identity_for_headers(headers: dict[int, str]) -> dict[int, str]:
+    """Канонические поля-идентификаторы для таблиц без SKU/title/model (регламентные манифесты).
+
+    Обычный каталог без узнаваемых заголовков (например, выгрузка с колонками
+    `Sample ID`, `Catalog ID`, `Observed scenario`) иначе схлопывается
+    в один безымянный товар: у строк нет ни SKU, ни title, ни price/model.
+    Групповая колонка (`Catalog ID`) остаётся обычным атрибутом, чтобы разные
+    строки одной группы не склеивались в один товар-вариант.
+    """
+    if any(
+        header.strip().lower() in ("title", "source_product_code", "model_code", "gtin") for header in headers.values()
+    ):
+        return {}
+    by_norm = {header.strip().lower(): col for col, header in headers.items() if header.strip()}
+    mapping: dict[int, str] = {}
+    for norm, col in by_norm.items():
+        if _FALLBACK_ID_HEADER_RE.match(norm):
+            mapping.setdefault(col, "source_product_code")
+        elif _FALLBACK_TITLE_HEADER_RE.match(norm):
+            mapping.setdefault(col, "title")
+    # Без идентификатора и без заголовка fallback не включаем: это не каталог.
+    if not any(field in mapping.values() for field in ("source_product_code", "title")):
+        return {}
+    return mapping
+
+
 class CatalogExtractionAgent:
     """Извлекает кандидатов evidence из таблиц и «Поле: значение» текста по словарю заголовков."""
 
@@ -208,13 +255,45 @@ class CatalogExtractionAgent:
                 return header_mapping[key_spaced]
         return self._lookup.get(key) or self._lookup.get(key_spaced)
 
+    def fallback_header_fields(
+        self,
+        headers: dict[int, str],
+        header_mapping: dict[str, str] | None = None,
+    ) -> dict[int, str]:
+        """Fallback-маппинг колонок таблицы без канонических заголовков.
+
+        Возвращает dict[col -> canonical_field] для служебных/манифестных таблиц
+        (колонки вроде `Sample ID`, `Catalog ID`, `Observed scenario`), где иначе
+        строки не имеют ни SKU, ни `title`, ни `model_code`, ни `price` и склеиваются
+        в один пустой товар. При наличии любого канонического заголовка (или его
+        подтверждённого LLM-маппинга) fallback не применяется.
+        """
+        effective_headers = dict(headers)
+        if header_mapping:
+            for col, header in list(effective_headers.items()):
+                mapped = header_mapping.get(header.strip().lower()) or header_mapping.get(
+                    header.strip().lower().replace("_", " ").replace("-", " ")
+                )
+                if mapped:
+                    effective_headers[col] = mapped
+        # Синонимы-заголовки (SKU/Артикул/title) тоже блокируют fallback.
+        if any(self.map_header(header, header_mapping) for header in effective_headers.values()):
+            return {}
+        return _fallback_identity_for_headers(effective_headers)
+
     def extract_rows(
         self, blocks: list[Any], header_mapping: dict[str, str] | None = None
     ) -> tuple[TableExtraction, list[dict[str, Any]]]:
-        """Собирает строки таблиц из ячеек; неизвестные заголовки остаются атрибутами под своим именем."""
+        """Собирает строки таблиц из ячеек; неизвестные заголовки остаются атрибутами под своим именем.
+
+        Для таблиц без канонических заголовков (манифесты с `Sample ID`,
+        `Observed scenario`) включается fallback-идентичность, иначе все строки
+        выглядят одинаково пустыми и склеиваются в один товар.
+        """
         issues: list[dict[str, Any]] = []
         cells: dict[str, dict[int, dict[int, dict[str, Any]]]] = {}
         header_rows: dict[str, int] = {}
+        explicit_headers: dict[str, bool] = {}
         for raw in blocks:
             block = _as_dict(raw)
             btype = block.get("block_type")
@@ -230,19 +309,52 @@ class CatalogExtractionAgent:
             meta = block.get("metadata") or {}
             if btype == "header_cell" or meta.get("is_header_row") == "true":
                 header_rows[table] = row
+                explicit_headers[table] = True
             cells.setdefault(table, {}).setdefault(row, {})[col] = block
         result = TableExtraction()
         for table in sorted(cells):
             grid = cells[table]
+            has_explicit_header = bool(explicit_headers.get(table))
             header_row = header_rows[table] if table in header_rows else self._detect_header_row(grid, header_mapping)
             headers = {col: str(block.get("raw_content", "")).strip() for col, block in grid[header_row].items()}
+            fallback: dict[int, str] = {}
+            headerless = (
+                not has_explicit_header
+                and header_row == min(grid)
+                and not self._row_has_known_header(headers, header_mapping)
+            )
+            # XLSX-ячейки без `is_header_row` (cell/coordinate) — не CSV-без-шапки: у них
+            # шапка может быть просто не помечена; позиционные имена ломают существующий разбор.
+            has_row_metadata = bool(grid[min(grid)]) and all(
+                "row" in (block.get("metadata") or {}) for block in grid[min(grid)].values()
+            )
+            # Таблица-обрывок без шапки (одна ячейка `x` в row=1) — не CSV-каталог:
+            # позиционные имена даём только многоколоночным таблицам с данными ниже.
+            has_data_rows = any(row_no > header_row for row_no in grid)
+            use_positional = headerless and has_row_metadata and len(headers) >= 2 and has_data_rows
+            if use_positional:
+                # CSV без строки заголовков: колонки получают позиционные имена, а строка 0 —
+                # обычная строка товара (иначе Data-значения `A-1/Chair/100` станут ключами полей).
+                headers = {col: f"column_{col + 1}" for col in headers}
+                first_col = min(headers) if headers else None
+                if first_col is not None and grid[min(grid)].get(first_col):
+                    fallback = {first_col: "source_product_code"}
+                    title_col = first_col + 1
+                    if title_col in headers:
+                        fallback[title_col] = "title"
             if self._pivot_key_value_sheet(result, grid, header_row, headers, header_mapping, issues):
                 continue
             if self._recover_misdetected_key_value_sheet(result, grid, header_mapping, issues):
                 continue
-            for row_no in sorted(r for r in grid if r != header_row and r > header_row):
-                self._add_row(result, grid[row_no], headers, header_mapping, issues)
+            fallback = fallback or self.fallback_header_fields(headers, header_mapping)
+            first_data_row = header_row if use_positional else header_row + 1
+            for row_no in sorted(r for r in grid if r >= first_data_row):
+                self._add_row(result, grid[row_no], headers, header_mapping, issues, fallback_fields=fallback)
         return result, issues
+
+    def _row_has_known_header(self, headers: dict[int, str], header_mapping: dict[str, str] | None) -> bool:
+        """Похожа ли строка на шапку: хотя бы один заголовок распознан по синонимам/маппингу."""
+        return any(self.map_header(header, header_mapping) for header in headers.values() if header)
 
     def _row_header_texts(self, grid: dict[int, dict[int, dict[str, Any]]], row_no: int) -> list[str]:
         """Непустые тексты ячеек строки слева направо."""
@@ -515,6 +627,8 @@ class CatalogExtractionAgent:
         headers: dict[int, str],
         header_mapping: dict[str, str] | None,
         issues: list[dict[str, Any]],
+        *,
+        fallback_fields: dict[int, str] | None = None,
     ) -> None:
         """Добавляет одну строку: поля, локаторы и флаги скрытых строк."""
         row: dict[str, Any] = {}
@@ -532,7 +646,10 @@ class CatalogExtractionAgent:
             value = _cell_value(block, issues)
             if value is None:
                 continue
-            field = self.map_header(header, header_mapping) or header
+            mapped = self.map_header(header, header_mapping)
+            if not mapped and fallback_fields and col in fallback_fields:
+                mapped = fallback_fields[col]
+            field = mapped or header
             row[field] = value
             locators[field] = str(block.get("source_locator"))
         if not row or self._is_repeated_header(row, header_mapping):

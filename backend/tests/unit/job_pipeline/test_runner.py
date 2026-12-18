@@ -320,3 +320,45 @@ def test_pipeline_model_cycle_exhausted_does_not_finish_as_success(
     with pytest.raises(ProviderCycleExhausted):
         continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
     assert session.execute(select(Product)).scalars().first() is None
+
+
+def test_pipeline_builds_cards_from_manifest_csv_without_canonical_headers(
+    session: Session,
+    make_job_and_doc: Callable[..., tuple[ProcessingJob, SourceDocument]],
+    add_table_cells: Callable[[SourceDocument, list[tuple[str, str, int, int, bool]], str], None],
+) -> None:
+    """CSV-манифест с колонками Sample ID/Catalog ID/Observed scenario даёт карточки на review.
+
+    Раньше неизвестные заголовки оставляли все строки без SKU/title/model/price,
+    группировка склеивала их в один пустой товар, и задача завершалась с 0 карточек.
+    """
+    job, document = make_job_and_doc("manifest.csv", sha_char="m", size_bytes=64)
+    cells = [
+        ("header_cell", "Sample ID", 0, 0, True),
+        ("header_cell", "Catalog ID", 0, 1, True),
+        ("header_cell", "Observed scenario", 0, 2, True),
+        ("cell", "LLM-HO-001", 1, 0, False),
+        ("cell", "QX-HW-03", 1, 1, False),
+        ("cell", "electrical outlets and switches", 1, 2, False),
+        ("cell", "LLM-HO-002", 2, 0, False),
+        ("cell", "QX-HW-03", 2, 1, False),
+        ("cell", "ventilation fans", 2, 2, False),
+    ]
+    add_table_cells(document, cells, "manifest.csv")
+    session.commit()
+
+    settings = Settings(_env_file=None, pipeline_max_cards=10)  # type: ignore[call-arg]
+    result = continue_after_parse(session, settings, job_id=job.id, document_id=document.id)
+    session.commit()
+
+    assert result.products == 2
+    assert result.cards == 2
+    cards = list(session.execute(select(ProductCard).where(ProductCard.processing_job_id == job.id)).scalars())
+    assert len(cards) == 2
+    titles = {str(card.payload["fields"].get("title") or "") for card in cards}
+    assert titles == {"electrical outlets and switches", "ventilation fans"}
+    # SKU сохраняется в фактах карточки (в fields его кладёт UI-редактор, facts — источник).
+    skus = {str(card.payload["facts"].get("sku") or "") for card in cards}
+    assert skus == {"LLM-HO-001", "LLM-HO-002"}
+    session.refresh(job)
+    assert job.workflow_status == WorkflowStatus.READY_FOR_REVIEW.value
