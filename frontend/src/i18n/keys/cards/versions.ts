@@ -98,9 +98,9 @@ export const cardVersionsKeys = {
     'zh-CN': '已应用 v{{version}} 的内容',
   },
   cardVersionsFieldRestored: {
-    ru: 'Поле из v{{version}} подставлено',
-    en: 'Field from v{{version}} applied',
-    'zh-CN': '已应用 v{{version}} 的字段',
+    ru: 'v{{version}} генерация применена',
+    en: 'v{{version}} generation applied',
+    'zh-CN': '已应用 v{{version}} 的生成',
   },
   cardVersionsSameAsCurrent: {
     ru: 'Совпадает с текущим',

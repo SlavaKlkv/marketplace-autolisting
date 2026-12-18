@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 
-from ..config import TARGET_ADMIN_JOB
+from ..config import API_URL, TARGET_ADMIN_JOB
+
+JOBS_PER_PAGE = 10
 
 
 class DashboardSteps:
@@ -21,39 +23,55 @@ class DashboardSteps:
         self.wait_cut(list_column.locator(".mp-surface-subtle").first, timeout_ms=60000)
         rec.pause(0.4)
         # Целевая загрузка (как в прежних роликах: `a508aac8…`). Админка отдаёт
-        # 50 последних, и цель со временем уезжает за это окно — тогда открываем
-        # её по ID через поле «ID загрузки» (без лишних перещёлкиваний страниц,
-        # на которых её нет); если она в списке — находим на нужной странице.
+        # 50 последних; если цель среди них — сразу переходим на её страницу
+        # пагинации и открываем строку (без перебора промежуточных страниц).
+        # Если её в списке нет — спускаемся в самый низ, возвращаемся к полю
+        # «ID загрузки» и открываем по ID.
         target = TARGET_ADMIN_JOB
-        row = list_column.get_by_text(target, exact=True).first
-        if self._has_job(list_column.locator(".mp-surface-subtle"), target):
-            rec.scroll_to(row, align=0.5)
-            rec.pause(0.25)
-        else:
-            total_pages = page.locator(".mp-pagination-page").count()
-            found_page = None
-            for page_no in range(2, max(total_pages, 1) + 1):
+        page_no = self._target_job_page(target)
+        if page_no is not None:
+            if page_no > 1:
                 rec.click(page.get_by_role("button", name=f"Страница {page_no}"), pause_after=0.7)
                 rec.pause(0.2)
-                if self._has_job(list_column.locator(".mp-surface-subtle"), target):
-                    found_page = page_no
-                    break
-            if found_page is None:
-                self._open_job_by_id(target)
-            else:
-                rec.scroll_to(row, align=0.5)
-                rec.pause(0.25)
-        # Клик по строке — по координатам: locator.click() делает
-        # `scrollIntoViewIfNeeded`, а после открытия панели деталей строка сжимается
-        # и такой «докрут» даёт лишний рывок.
-        if page.locator(".mp-admin-side-detail").count() == 0:
+            row = list_column.get_by_text(target, exact=True).first
+            rec.scroll_to(row, align=0.5)
+            rec.pause(0.25)
+            # Клик по строке — по координатам: locator.click() делает
+            # `scrollIntoViewIfNeeded`, а после открытия панели деталей строка сжимается
+            # и такой «докрут» даёт лишний рывок.
             box = row.bounding_box()
             if box is not None:
                 rec.click_point(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
                 rec.pause(0.4)
+        else:
+            self.scroll_to_bottom()
+            rec.pause(0.5)
+            self._open_job_by_id(target)
         side = page.locator(".mp-admin-side-detail")
         side.wait_for(state="visible", timeout=15000)
         rec.pause(0.6)
+
+    def _target_job_page(self, job_id: str) -> int | None:
+        """Номер страницы списка загрузок с `job_id` (None — загрузки нет среди 50 последних).
+
+        Страница списка получает последние 50 загрузок через `/api/v1/admin/jobs`;
+        номер страницы считается по позиции в этом порядке с учётом размера страницы
+        (`JOBS_PER_PAGE = 10`). Так сценарий сразу кликает нужную страницу пагинации,
+        а не листает все подряд.
+        """
+        try:
+            response = self.page.request.get(f"{API_URL}/api/v1/admin/jobs", params={"limit": 50})
+            if not response.ok:
+                return None
+            jobs = response.json()
+        except Exception:
+            return None
+        if not isinstance(jobs, list):
+            return None
+        ids = [job.get("id") for job in jobs if isinstance(job, dict)]
+        if job_id not in ids:
+            return None
+        return ids.index(job_id) // JOBS_PER_PAGE + 1
 
     def _open_job_by_id(self, job_id: str) -> None:
         """Открывает загрузку по ID из поля «ID загрузки» в списке загрузок."""
@@ -61,21 +79,14 @@ class DashboardSteps:
         rec = self.rec
         input_box = page.get_by_label("ID загрузки").first
         rec.scroll_to(input_box, align=0.3)
-        rec.pause(0.2)
+        rec.pause(0.25)
         rec.click(input_box, settle=0.12, pause_after=0.0)
         page.keyboard.press("ControlOrMeta+a")
         rec.pause(0.15)
-        page.keyboard.type(job_id, delay=8)
-        rec.pause(0.3)
+        # Ввод ID вручную: посимвольно и размеренно, чтобы было читаемо в ролике.
+        page.keyboard.type(job_id, delay=55)
+        rec.pause(0.35)
         rec.click(page.get_by_role("button", name="Открыть", exact=True), pause_after=0.8)
-
-    @staticmethod
-    def _has_job(rows, job_id: str) -> bool:
-        """Есть ли в строках страницы загрузка с указанным `job_id`."""
-        for index in range(rows.count()):
-            if job_id in rows.nth(index).inner_text():
-                return True
-        return False
 
     def pipeline_tab_and_open_wizard(self) -> None:
         """Открывает вкладку «Пайплайн», листает до конца, возвращается и открывает в мастере."""
