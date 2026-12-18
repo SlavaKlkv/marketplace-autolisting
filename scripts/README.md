@@ -77,3 +77,23 @@ cd backend && uv run --with playwright==1.65.2 python ../scripts/record_demo.py
 Нужен поднятый DEV-стек (`make dev`) и локальный WooCommerce. После записи скрипт печатает
 созданную загрузку и `listing_id` товара в магазине; с `MPA_DEMO_CLEANUP=1` удаляет их из
 DEV-БД и WooCommerce (чтобы следующий прогон шёл с тем же состоянием дашборда).
+
+## `make_heavy_fixture_pdfs.py` — тяжёлые синтетические PDF-каталоги
+
+Генерирует проверочный корпус из тяжёлых PDF-каталогов: каждый файл — **ровно 500 страниц**
+(предел `MAX_PDF_PAGES=500`, проверка строгая `>`), размер **< 256 МиБ** (`MAX_FILE_SIZE_MIB`),
+и ~**70% страниц** несут товарную фотографию (3:4, как ждёт карточка).
+
+Материал годится не только для проверки лимитов (ClamAV, загрузка, парсер), но и для
+проверки пайплайна карточек: страница = один товар, текст страницы — блок «Поле: значение»,
+который `CatalogExtractionAgent.extract_labeled_rows` детерминированно собирает в карточку
+(title, SKU, модель, бренд, цена, валюта, размеры, материал, цвет, GTIN, описание).
+
+```sh
+# из корня репозитория; 20 файлов, 6 параллельно
+backend/.venv/bin/python scripts/make_heavy_fixture_pdfs.py tmp/heavy-fixtures --count 20 --jobs 6
+# догенерировать пропущенные индексы (0-based)
+backend/.venv/bin/python scripts/make_heavy_fixture_pdfs.py tmp/heavy-fixtures --start 12 --count 8 --jobs 4
+```
+
+Генератор детерминирован, не требует сети; использует `pymupdf` и `Pillow` из backend-venv.
