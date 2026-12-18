@@ -5,6 +5,28 @@
 
 set -Eeuo pipefail
 
+# Загружает KEY=VALUE из .env без shell-интерпретации: `source` раскрывает
+# `$`/`$$` (bcrypt-хэши MONITOR_BASIC_AUTH_HASH и другие секреты), поэтому
+# значения экспортируются как есть.
+load_env_file() {
+  local file="$1" line key value
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    # Снимаем парные кавычки (только внешние), не трогая содержимое значения.
+    if [[ ${#value} -ge 2 && "${value:0:1}" == '"' && "${value: -1}" == '"' ]]; then
+      value="${value:1:${#value}-2}"
+    elif [[ ${#value} -ge 2 && "${value:0:1}" == "'" && "${value: -1}" == "'" ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+    export "$key=$value"
+  done < "$file"
+}
+
 DEPLOY_DIR="${DEPLOY_DIR:-$(pwd)}"
 IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/slavaklkv/}"
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG is required (e.g. sha-abcdef1 or latest)}"
@@ -87,10 +109,7 @@ backup_database() {
   fi
 
   mkdir -p "$DEPLOY_DIR/backups"
-  set -a
-  # shellcheck disable=SC1091
-  source "$ENV_PROD"
-  set +a
+  load_env_file "$ENV_PROD"
 
   local ts backup_file
   ts="$(date -u +%Y%m%d_%H%M%S)"
@@ -157,10 +176,7 @@ rollback_to_previous() {
 }
 
 sync_s3_config() {
-  set -a
-  # shellcheck disable=SC1091
-  source "$ENV_PROD"
-  set +a
+  load_env_file "$ENV_PROD"
 
   if [[ -n "${S3_ACCESS_KEY:-}" && -n "${S3_SECRET_KEY:-}" ]]; then
     mkdir -p "$DEPLOY_DIR/deploy/s3"

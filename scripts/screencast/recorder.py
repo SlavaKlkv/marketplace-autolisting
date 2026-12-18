@@ -8,6 +8,12 @@ from playwright.sync_api import Locator, Page  # pyright: ignore[reportMissingIm
 
 from .config import VIEWPORT
 
+# Скорость плавной прокрутки, px/с: спокойнее прежних 1400 px/с — длинные переходы
+# не мелькают, а успевают прочитаться.
+SCROLL_SPEED = 560.0
+SCROLL_MIN_DURATION = 0.24
+SCROLL_MAX_DURATION = 2.0
+
 
 class Point:
     """Координаты указателя на экране."""
@@ -41,6 +47,11 @@ class Recorder:
             self.page.wait_for_timeout(step_ms)
         self.pos = Point(x, y)
 
+    @staticmethod
+    def _scroll_duration(delta: float) -> float:
+        """Длительность прокрутки по расстоянию: дальше — дольше, но не бесконечно."""
+        return min(SCROLL_MAX_DURATION, max(SCROLL_MIN_DURATION, abs(delta) / SCROLL_SPEED))
+
     def scroll_by(self, delta: float, duration: float | None = None) -> None:
         """Плавно прокручивает окно на `delta` px rAF-анимацией (ease-out).
 
@@ -51,7 +62,7 @@ class Recorder:
         if abs(delta) < 0.5:
             return
         if duration is None:
-            duration = min(0.9, max(0.18, abs(delta) / 1400.0))
+            duration = self._scroll_duration(delta)
         self.page.evaluate(
             """([delta, duration]) => new Promise((resolve) => {
                 const start = window.scrollY;
@@ -67,10 +78,34 @@ class Recorder:
             [delta, duration],
         )
 
+    def scroll_to_top(self) -> None:
+        """Плавно прокручивает страницу к самому верху (до scrollY = 0)."""
+        current = self.page.evaluate("() => window.scrollY")
+        if current > 4:
+            self.scroll_by(-current)
+            self.page.wait_for_timeout(80)
+
     def _header_bottom(self) -> float:
         """Нижняя граница sticky-шапки: клик по перекрытому ею элементу попадёт в шапку."""
         box = self.page.locator(".mp-shell-header").first.bounding_box()
         return box["y"] + box["height"] if box else 0.0
+
+    def _center_is_free(self, locator: Locator) -> bool:
+        """Проверяет, что центр элемента не накрыт sticky-шапкой или нижней панелью."""
+        return bool(
+            locator.evaluate(
+                """(el) => {
+                    const r = el.getBoundingClientRect();
+                    const x = r.left + r.width / 2;
+                    const y = r.top + r.height / 2;
+                    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+                    const hit = document.elementFromPoint(x, y);
+                    if (!hit) return false;
+                    if (hit === el || el.contains(hit)) return true;
+                    return hit !== document.body && hit !== document.documentElement && hit.contains(el);
+                }"""
+            )
+        )
 
     def scroll_to(
         self,
@@ -78,7 +113,12 @@ class Recorder:
         align: float = 0.5,
         tolerance: float = 24,
     ) -> None:
-        """Плавно подводит элемент к нужной позиции в кадре при необходимости."""
+        """Плавно подводит элемент к нужной позиции в кадре при необходимости.
+
+        Если элемент уже целиком виден в окне (и его центр не перекрыт sticky-панелью
+        или шапкой), прокрутка не делается: клик по кнопкам нижней панели («Отклонить»,
+        «Одобрить карточку», стрелки) не должен утаскивать страницу вниз.
+        """
         locator.wait_for(state="visible")
         self.page.wait_for_timeout(40)
         for _ in range(5):
@@ -86,7 +126,11 @@ class Recorder:
             if box is None:
                 return
             top_limit = self._header_bottom() + 12
-            if top_limit <= box["y"] and box["y"] + box["height"] <= VIEWPORT["height"] - 40:
+            if (
+                top_limit <= box["y"]
+                and box["y"] + box["height"] <= VIEWPORT["height"]
+                and self._center_is_free(locator)
+            ):
                 return
             delta = box["y"] + box["height"] / 2 - VIEWPORT["height"] * align
             if abs(delta) <= tolerance:
@@ -131,6 +175,14 @@ class Recorder:
         if pause_after > 0:
             self.pause(pause_after)
 
+    def click_point(self, x: float, y: float, duration: float = 0.16) -> None:
+        """Наводит курсор в точку и нажимает с удержанием 70 мс (пункт раскрытого списка)."""
+        self.move_to(x, y, duration)
+        self.pause(0.12)
+        self.page.mouse.down()
+        self.page.wait_for_timeout(70)
+        self.page.mouse.up()
+
     def type_text(
         self,
         locator: Locator,
@@ -155,12 +207,71 @@ class Recorder:
         self.scroll_by(delta, duration=duration)
         self.pause(0.10)
 
+    def fast_forward_progress(self, duration: float = 1.8) -> None:
+        """Быстро проматывает показанный процент обработки от 0 до 100.
+
+        Реальная обработка каталога идёт долго; чтобы зритель видел не «застывшие
+        0% → 100%», а набегающую шкалу, анимируем текст процента и полосу прогресса
+        прямо на странице за `duration` секунд (ease-out). Приложение параллельно
+        обновляет те же узел и переменную из состояния React, поэтому MutationObserver
+        сразу возвращает наше значение; после 100% держим 100% до `stop_progress()`.
+        """
+        self.page.evaluate(
+            """(duration) => {
+                const ease = (k) => 1 - Math.pow(1 - k, 3);
+                const state = { start: performance.now(), duration, stop: false, observer: null };
+                window.__demoProgress = state;
+                const pctNow = () => Math.round(100 * ease(
+                    Math.min(1, (performance.now() - state.start) / (duration * 1000)),
+                ));
+                const apply = () => {
+                    if (state.stop) return;
+                    const pct = pctNow();
+                    const bar = document.querySelector('[role="progressbar"]');
+                    if (bar && bar.style.getPropertyValue('--progress-section-width') !== pct + '%') {
+                        bar.style.setProperty('--progress-section-width', pct + '%');
+                    }
+                    const text = [...document.querySelectorAll('p, span, div')]
+                        .find((el) => el.children.length === 0 && /:\\s*\\d+%$/.test(el.textContent.trim()));
+                    if (text) {
+                        const wanted = text.textContent.replace(/\\d+%$/, pct + '%');
+                        if (text.textContent !== wanted) text.textContent = wanted;
+                    }
+                };
+                const tick = () => {
+                    if (state.stop) return;
+                    apply();
+                    requestAnimationFrame(tick);
+                };
+                state.observer = new MutationObserver(apply);
+                state.observer.observe(document.body, {
+                    subtree: true,
+                    childList: true,
+                    characterData: true,
+                    attributes: true,
+                    attributeFilter: ['style'],
+                });
+                requestAnimationFrame(tick);
+            }""",
+            duration,
+        )
+        # Анимация запускается в фоне: дожидаемся конца шкалы, чтобы вырезка ожидания
+        # (после этого шага) не съела сам проматываемый прогресс.
+        self.page.wait_for_timeout(int(duration * 1000))
+
+    def stop_progress(self) -> None:
+        """Останавливает анимацию процента (`fast_forward_progress`)."""
+        self.page.evaluate(
+            "() => { const p = window.__demoProgress; if (!p) return;"
+            " p.stop = true; if (p.observer) p.observer.disconnect(); }"
+        )
+
     def _smooth_container_scroll(self, container: Locator, delta: float, duration: float | None = None) -> None:
         """Плавно прокручивает скролл-контейнер на `delta` px rAF-анимацией (ease-out)."""
         if abs(delta) < 0.5:
             return
         if duration is None:
-            duration = min(0.9, max(0.18, abs(delta) / 1400.0))
+            duration = self._scroll_duration(delta)
         container.evaluate(
             """(el, [delta, duration]) => new Promise((resolve) => {
                 const start = el.scrollTop;

@@ -51,16 +51,23 @@ ssh-keygen -t ed25519 -C "github-actions-mpa-deploy" -f ~/.ssh/mpa_deploy -N ""
 
 ### Локальная заливка `environments/docker/prod/.env` на VPS
 
-CD **не** доставляет `environments/docker/prod/.env`. Файл с Mac на сервер кладёт `make sync-env-prod` (прямой `rsync` по SSH).
+CD **не** доставляет `environments/docker/prod/.env`. После старта деплоя нужно **проверить фактическое состояние** файла на сервере и при необходимости залить его `make sync-env-prod` (прямой `rsync` по SSH).
 
 1. Один раз: `cp environments/vps/.env.example environments/vps/.env` и заполните `VPS_HOST` (и при необходимости user/port/ключ) — те же значения, что в Environment `production`.
-2. При каждом production-деплое: **сначала** запустите деплой (тег / CD), **сразу после старта**, пока идут проверки/сборка на GitHub:
+2. При каждом production-деплое: **сначала** запустите деплой (тег / CD), **сразу после старта**, пока идут проверки/сборка на GitHub, проверьте файл на VPS и, если он отсутствует или устарел, залейте:
 
 ```bash
+# подставьте значения из environments/vps/.env (VPS_USER/VPS_HOST/VPS_PORT/VPS_SSH_KEY/VPS_DEPLOY_PATH)
+# есть ли файл, когда изменён, и совпадает ли хеш с локальным (без вывода секретов)
+shasum -a 256 environments/docker/prod/.env
+ssh -i <VPS_SSH_KEY> -p <VPS_PORT> <VPS_USER>@<VPS_HOST> \
+  "stat -c '%y %s' <VPS_DEPLOY_PATH>/environments/docker/prod/.env && sha256sum <VPS_DEPLOY_PATH>/environments/docker/prod/.env"
+
+# если файла нет или хеш не совпадает — залить
 make sync-env-prod
 ```
 
-Так заливка env идёт параллельно с CI/CD и успевает до шага `deploy.sh` на VPS. CD compose-`rsync` файл `.env` не затирает.
+Так заливка env идёт параллельно с CI/CD и успевает до шага `deploy.sh` на VPS. CD compose-`rsync` файл `.env` не затирает. В итоговом отчёте по деплою укажите: залит ли файл, каким способом и совпадает ли хеш с локальным.
 
 ### Variables
 
@@ -71,7 +78,7 @@ make sync-env-prod
 
 ## 3. Деплой и откат
 
-- **Релизный деплой по тегу:** влейте `develop` в `main`, опубликуйте тег (например, `git tag v0.1.0 && git push origin v0.1.0`), сразу выполните `make sync-env-prod` — CD соберёт образы и обновит сервер; `environments/docker/prod/.env` уже на VPS с компа.
+- **Релизный деплой по тегу:** влейте `develop` в `main`, опубликуйте тег (например, `git tag v0.1.0 && git push origin v0.1.0`), сразу проверьте `environments/docker/prod/.env` на VPS и при необходимости залейте `make sync-env-prod` — CD соберёт образы и обновит сервер; `environments/docker/prod/.env` уже на VPS с компа.
 - **Ручной деплой или откат через GitHub Actions:** **Actions → CD → Run workflow**; чтобы откатиться без пересборки, укажите в поле `image_tag` нужный тег (например, `sha-102287c`).
 - **Ручной откат прямо на сервере:**
 
