@@ -213,12 +213,22 @@ class Recorder:
 
         Реальная обработка каталога идёт долго; чтобы зритель видел не «застывшие
         0% → 100%», а набегающую шкалу, анимируем текст процента и полосу прогресса
-        прямо на странице за `duration` секунд (ease-out). Приложение параллельно
-        обновляет те же узел и переменную из состояния React, поэтому MutationObserver
-        сразу возвращает наше значение; после 100% держим 100% до `stop_progress()`.
+        прямо на странице за `duration` секунд. Приложение параллельно обновляет
+        те же узлы из состояния React, поэтому MutationObserver сразу возвращает
+        наше значение; после 100% держим 100% до `stop_progress()`.
+
+        Бэкенд на прогретых кэшах успевает уйти в «Сопоставление товаров» раньше,
+        чем закончилась анимация, — тогда React убирает полосу и подпись процента.
+        Поэтому этап удерживаем сами: возвращаем заголовок «Обработка файлов», скрываем
+        спиннер сопоставления, а при пропаже рисуем свои полосу/процент (как в
+        `show_card_creation_stage`).
         """
         self.page.evaluate(
-            """(duration) => {
+            r"""(duration) => {
+                const FILE_STAGE = 'Обработка файлов';
+                const HEADINGS = [FILE_STAGE, 'Создание карточек', 'Сопоставление товаров'];
+                const HINT_RE = /^(Объединяем совпадения|Разбираем страницы каталога)/;
+                const HINT_TEXT = 'Разбираем страницы каталога и ищем товары — это займёт немного времени.';
                 for (const st of window.__demoStates || []) {
                     st.stop = true;
                     if (st.observer) st.observer.disconnect();
@@ -228,32 +238,133 @@ class Recorder:
                 }
                 window.__demoStates = [];
                 for (const el of document.querySelectorAll('[data-demo-matching]')) el.remove();
+                for (const el of document.querySelectorAll('[data-demo-stage1]')) el.remove();
                 const state = {
-                    start: performance.now(),
-                    duration,
-                    stop: false,
-                    observer: null,
-                    stageHidden: [],
-                    restore: [],
+                    start: performance.now(), duration, stop: false, observer: null, stageHidden: [], restore: [],
                 };
                 window.__demoStates = [state];
                 window.__demoProgress = state;
-                const pctNow = () => Math.round(100 * Math.min(
-                    1, (performance.now() - state.start) / (duration * 1000),
-                ));
+
+                const heading = () => [...document.querySelectorAll('h1, h2, h3, h4')]
+                    .find((el) => HEADINGS.includes(el.textContent.trim()));
+                const setText = (el, wanted) => {
+                    if (el && el.textContent !== wanted) el.textContent = wanted;
+                };
+                const setStyle = (el, prop, value) => {
+                    if (el.style[prop] !== value) el.style[prop] = value;
+                };
+                const barVisible = (el) => {
+                    const r = el.getBoundingClientRect();
+                    return r.height > 0 && r.width > 0 && el.offsetParent !== null;
+                };
+                const setStepStyles = () => {
+                    for (const n of [1, 2, 3]) {
+                        const el = document.querySelector(`[data-stage-step="${n}"]`);
+                        if (!el) continue;
+                        const active = n === 1;
+                        const completed = false;
+                        el.setAttribute('data-stage-state', active ? 'active' : 'pending');
+                        if (active) el.setAttribute('aria-current', 'step');
+                        else el.removeAttribute('aria-current');
+                        setStyle(el, 'backgroundColor', active
+                            ? 'var(--mantine-primary-color-filled)' : 'transparent');
+                        setStyle(el, 'color', active
+                            ? 'var(--mantine-color-body)' : 'var(--mantine-color-dimmed)');
+                        setStyle(el, 'border', active
+                            ? '1px solid var(--mantine-primary-color-filled)'
+                            : '1px solid var(--mantine-color-default-border)');
+                        const conn = el.parentElement && el.parentElement.querySelector('[aria-hidden="true"]');
+                        if (conn) setStyle(conn, 'backgroundColor', 'var(--mantine-color-default-border)');
+                    }
+                };
                 const apply = () => {
                     if (state.stop) return;
-                    const pct = pctNow();
-                    const bar = document.querySelector('[role="progressbar"]');
-                    if (bar && bar.style.getPropertyValue('--progress-section-width') !== pct + '%') {
+                    const h = heading();
+                    if (!h) return;
+                    setText(h, FILE_STAGE);
+                    const group = h.parentElement;
+                    // Спиннер «Сопоставления товаров» (React Loader) на этапе обработки файлов
+                    // не нужен — прячем, чтобы кадр 100% выглядел как этап 1.
+                    for (const l of group.querySelectorAll('.mantine-Loader-root')) {
+                        if (l.dataset.demoMatching) continue;
+                        if (l.style.display !== 'none') {
+                            l.style.display = 'none';
+                            state.stageHidden.push(l);
+                        }
+                    }
+                    const k = Math.min(1, (performance.now() - state.start) / (duration * 1000));
+                    const pct = Math.round(100 * k);
+                    const visibleBars = [...document.querySelectorAll('[role="progressbar"]')]
+                        .filter((el) => barVisible(el));
+                    let bar = visibleBars.find((el) => el.dataset.demoMatching !== 'bar');
+                    const ownBar = visibleBars.find((el) => el.dataset.demoMatching === 'bar');
+                    if (!bar && ownBar) bar = ownBar;
+                    if (!bar) {
+                        bar = document.createElement('div');
+                        bar.dataset.demoStage1 = 'bar';
+                        bar.dataset.demoMatching = 'bar';
+                        bar.setAttribute('role', 'progressbar');
+                        bar.className = 'mantine-Progress-root';
+                        bar.style.cssText =
+                            'height:8px;border-radius:4px;overflow:hidden;' +
+                            'background:var(--mantine-color-dark-4,#333);position:relative;margin-top:4px';
+                        const sec = document.createElement('div');
+                        sec.style.cssText =
+                            'height:100%;background:var(--mantine-primary-color-filled,#228be6);' +
+                            'transition:none;width:var(--progress-section-width,0%)';
+                        bar.appendChild(sec);
+                        bar.style.width = '100%';
+                        // Вставляем после строки заголовка (вне flex-ряда с кнопками):
+                        // внутри flex без растяжения ширина бара была бы нулевой, и
+                        // `barVisible` не находил его на следующем кадре.
+                        const row = group.parentElement || group;
+                        if (row.parentElement) row.parentElement.insertBefore(bar, row.nextSibling);
+                        else row.appendChild(bar);
+                    }
+                    if (bar.style.getPropertyValue('--progress-section-width') !== pct + '%') {
                         bar.style.setProperty('--progress-section-width', pct + '%');
                     }
-                    const text = [...document.querySelectorAll('p, span, div')]
-                        .find((el) => el.children.length === 0 && /:\\s*\\d+%$/.test(el.textContent.trim()));
-                    if (text) {
-                        const wanted = text.textContent.replace(/\\d+%$/, pct + '%');
-                        if (text.textContent !== wanted) text.textContent = wanted;
+                    let pctText = [...document.querySelectorAll('p, span, div')].find(
+                        (el) => el.children.length === 0
+                            && el.dataset.demoStage1 !== 'pct'
+                            && !el.dataset.demoMatching
+                            && /:\s*\d+%$/.test(el.textContent.trim()),
+                    );
+                    if (pctText) {
+                        setText(pctText, `${FILE_STAGE}: ${pct}%`);
+                    } else {
+                        pctText = document.querySelector('[data-demo-stage1="pct"]');
+                        if (!pctText) {
+                            pctText = document.createElement('div');
+                            pctText.dataset.demoStage1 = 'pct';
+                            pctText.dataset.demoMatching = 'pct';
+                            pctText.style.cssText = 'font-size:14px;font-weight:600;margin-top:8px;text-align:right';
+                            (bar.parentElement || group).insertBefore(pctText, bar.nextSibling);
+                        }
+                        setText(pctText, `${FILE_STAGE}: ${pct}%`);
                     }
+                    // Подсказку «Объединяем совпадения…» меняем на подсказку этапа 1.
+                    for (const el of document.querySelectorAll('p, span, div')) {
+                        if (el.children.length !== 0) continue;
+                        if (!el.dataset.demoStage1 && HINT_RE.test(el.textContent.trim())) {
+                            setText(el, HINT_TEXT);
+                        }
+                    }
+                    // На этапе обработки файлов ещё нет карточек: если React к этому
+                    // моменту переключился на «Создание карточек» или следующее состояние,
+                    // прячем его счётчики и строку этапа (как это делает `show_matching_stage`).
+                    for (const el of document.querySelectorAll('p, span, div')) {
+                        if (el.children.length !== 0 || el.dataset.demoMatching) continue;
+                        const txt = el.textContent.trim();
+                        const isCardMeta = txt.startsWith('Создано карточек:')
+                            || txt.startsWith('Текущий этап:');
+                        if (isCardMeta && el.style.visibility !== 'hidden') {
+                            el.style.visibility = 'hidden';
+                            state.stageHidden.push(el);
+                        }
+                    }
+                    setStepStyles();
+                    if (state.observer) state.observer.takeRecords();
                 };
                 const tick = () => {
                     if (state.stop) return;
@@ -261,13 +372,7 @@ class Recorder:
                     requestAnimationFrame(tick);
                 };
                 state.observer = new MutationObserver(apply);
-                state.observer.observe(document.body, {
-                    subtree: true,
-                    childList: true,
-                    characterData: true,
-                    attributes: true,
-                    attributeFilter: ['style'],
-                });
+                state.observer.observe(document.body, { subtree: true, childList: true, characterData: true });
                 requestAnimationFrame(tick);
             }""",
             duration,
@@ -369,11 +474,15 @@ class Recorder:
                             state.stageHidden.push(el);
                         }
                     }
-                    // Прячем встроенную строку-подсказку (React может отрисовать её на этом
-                    // этапе — иначе она дублирует нашу подсказку под заголовком).
+                    // Прячем встроенные строки-подсказки (React может отрисовать их на этом
+                    // этапе — иначе они дублируют нашу подсказку под заголовком). Сюда же
+                    // попадает «Разбираем страницы каталога…», которую могла оставить
+                    // подмена текста с предыдущего этапа.
                     for (const el of document.querySelectorAll('p, span, div')) {
-                        if (el.children.length === 0 && el.textContent.trim() === HINT
-                            && !el.dataset.demoMatching && el.style.visibility !== 'hidden') {
+                        if (el.children.length !== 0 || el.dataset.demoMatching) continue;
+                        const txt = el.textContent.trim();
+                        const isHint = txt === HINT || txt.startsWith('Разбираем страницы каталога');
+                        if (isHint && el.style.visibility !== 'hidden') {
                             el.style.visibility = 'hidden';
                             state.stageHidden.push(el);
                         }
@@ -398,6 +507,7 @@ class Recorder:
                     }
 
                     setStage();
+                    if (state.observer) state.observer.takeRecords();
                 };
                 if (!document.getElementById('mp-demo-spin-style')) {
                     const st = document.createElement('style');
@@ -451,6 +561,12 @@ class Recorder:
 
                 const heading = () => [...document.querySelectorAll('h1, h2, h3, h4')]
                     .find((el) => HEADINGS.includes(el.textContent.trim()));
+                // Пишем inline-стили только когда значение отличается: запись того же
+                // значения в CSSOM всё равно меняет атрибут `style` и MutationObserver
+                // снова вызывает `apply` — получался бесконечный микротаск-цикл.
+                const setStyle = (el, prop, value) => {
+                    if (el.style[prop] !== value) el.style[prop] = value;
+                };
                 const setStepStyles = () => {
                     for (const n of [1, 2, 3]) {
                         const el = document.querySelector(`[data-stage-step="${n}"]`);
@@ -460,26 +576,26 @@ class Recorder:
                         el.setAttribute('data-stage-state', active ? 'active' : completed ? 'completed' : 'pending');
                         if (active) el.setAttribute('aria-current', 'step');
                         else el.removeAttribute('aria-current');
-                        el.style.backgroundColor = active
+                        setStyle(el, 'backgroundColor', active
                             ? 'var(--mantine-primary-color-filled)'
                             : completed
                                 ? 'var(--mantine-primary-color-light)'
-                                : 'transparent';
-                        el.style.color = active
+                                : 'transparent');
+                        setStyle(el, 'color', active
                             ? 'var(--mantine-color-body)'
                             : completed
                                 ? 'var(--mantine-primary-color-light-color)'
-                                : 'var(--mantine-color-dimmed)';
-                        el.style.border = active
+                                : 'var(--mantine-color-dimmed)');
+                        setStyle(el, 'border', active
                             ? '1px solid var(--mantine-primary-color-filled)'
                             : completed
                                 ? '1px solid var(--mantine-primary-color-light-color)'
-                                : '1px solid var(--mantine-color-default-border)';
+                                : '1px solid var(--mantine-color-default-border)');
                         const conn = el.parentElement && el.parentElement.querySelector('[aria-hidden="true"]');
                         if (conn) {
-                            conn.style.backgroundColor = completed
+                            setStyle(conn, 'backgroundColor', completed
                                 ? 'var(--mantine-primary-color-filled)'
-                                : 'var(--mantine-color-default-border)';
+                                : 'var(--mantine-color-default-border)');
                         }
                     }
                 };
@@ -497,11 +613,31 @@ class Recorder:
                     for (const b of group.querySelectorAll('.mantine-Badge-root')) {
                         if (b.style.display !== 'none') b.style.display = 'none';
                     }
+                    // Спиннер этапа «Сопоставление товаров» (React-овый Loader) на этапе
+                    // создания карточек не нужен: в чате у этапа 3 его нет.
+                    for (const l of group.querySelectorAll('.mantine-Loader-root')) {
+                        if (l.dataset.demoMatching) continue;
+                        if (l.style.display !== 'none') {
+                            l.style.display = 'none';
+                            state.stageHidden.push(l);
+                        }
+                    }
                     const k = Math.min(1, (performance.now() - state.start) / (duration * 1000));
                     const pct = Math.round(100 * k);
                     // Полоса прогресса: если React в этот момент не рисует этап с баром
-                    // (например, статус MATCHING), создаём свой — как в шапке реального UI.
-                    let bar = document.querySelector('[role="progressbar"]');
+                    // (например, статус MATCHING — бар скрыт/отсутствует), создаём свой —
+                    // как в шапке реального UI. Скрытый бар не считается: иначе ставим
+                    // процент на невидимый элемент и полосы на экране нет.
+                    const barVisible = (el) => {
+                        const r = el.getBoundingClientRect();
+                        return r.height > 0 && r.width > 0 && el.offsetParent !== null;
+                    };
+                    const visibleBars = [...document.querySelectorAll('[role="progressbar"]')]
+                        .filter((el) => barVisible(el));
+                    const ownBar = visibleBars.find((el) => el.dataset.demoMatching === 'bar');
+                    const realBar = visibleBars.find((el) => el.dataset.demoMatching !== 'bar');
+                    let bar = realBar || ownBar;
+                    if (realBar && ownBar) ownBar.remove();
                     if (!bar) {
                         bar = document.createElement('div');
                         bar.dataset.demoMatching = 'bar';
@@ -516,10 +652,13 @@ class Recorder:
                             'height:100%;background:var(--mantine-primary-color-filled,#228be6);' +
                             'transition:none;width:var(--progress-section-width,0%)';
                         bar.appendChild(sec);
-                        const anchorEl = document.querySelector('[data-demo-matching="meta"]')
-                            || group.nextElementSibling || group;
-                        if (anchorEl.parentElement) anchorEl.parentElement.insertBefore(bar, anchorEl.nextSibling);
-                        else anchorEl.appendChild(bar);
+                        bar.style.width = '100%';
+                        // Вставляем после строки заголовка (вне flex-ряда с кнопками):
+                        // внутри flex без растяжения ширина бара была бы нулевой, и
+                        // `barVisible` не находил его на следующем кадре.
+                        const row = group.parentElement || group;
+                        if (row.parentElement) row.parentElement.insertBefore(bar, row.nextSibling);
+                        else row.appendChild(bar);
                     }
                     if (bar.style.getPropertyValue('--progress-section-width') !== pct + '%') {
                         bar.style.setProperty('--progress-section-width', pct + '%');
@@ -570,6 +709,7 @@ class Recorder:
                         }
                     }
                     setStepStyles();
+                    if (state.observer) state.observer.takeRecords();
                 };
                 const tick = () => {
                     if (state.stop) return;
