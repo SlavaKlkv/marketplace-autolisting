@@ -538,7 +538,9 @@ test('на мобильном Telegram авторазворот тоже вык�
   await page.screenshot({ path: testInfo.outputPath('telegram-mobile-windowed.png') });
 });
 
-test('шапка не перекрывает бренд утилитами на узких вьюпортах', async ({ page }) => {
+test('шапка не перекрывает бренд/бейджи на узких вьюпортах: бренд+язык, разделы+AI/тема', async ({
+  page,
+}) => {
   for (const viewport of [
     { width: 380, height: 844 },
     { width: 420, height: 844 },
@@ -558,32 +560,42 @@ test('шапка не перекрывает бренд утилитами на 
       };
       return {
         brand: pick('.mp-shell-brand'),
-        utils: pick('.mp-shell-utils'),
-        roleRow: pick('.mp-shell-role-row'),
+        locale: pick('.mp-shell-locale-row'),
+        settings: pick('.mp-shell-settings'),
+        role: pick('.mp-shell-role-row'),
       };
     });
-    expect(boxes.brand && boxes.utils && boxes.roleRow).toBeTruthy();
-    if (!boxes.brand || !boxes.utils || !boxes.roleRow) {
+    expect(boxes.brand && boxes.locale && boxes.settings && boxes.role).toBeTruthy();
+    if (!boxes.brand || !boxes.locale || !boxes.settings || !boxes.role) {
       continue;
     }
-    const overlapX = boxes.brand.right > boxes.utils.left && boxes.utils.right > boxes.brand.left;
-    const overlapY = boxes.brand.bottom > boxes.utils.top && boxes.utils.bottom > boxes.brand.top;
-    expect(overlapX && overlapY, `перекрытие на ${viewport.width}px`).toBe(false);
-    // Разделы всегда отдельной строкой под брендом/утилитами и не заходят на них.
-    expect(boxes.roleRow.top, `разделы на ${viewport.width}px`).toBeGreaterThanOrEqual(
-      Math.max(boxes.brand.bottom, boxes.utils.bottom) - 1,
+    const overlap = (a: typeof boxes.brand, b: typeof boxes.brand) =>
+      a && b && a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+    expect(overlap(boxes.brand, boxes.locale), `бренд/язык на ${viewport.width}px`).toBe(false);
+    expect(overlap(boxes.brand, boxes.role), `бренд/разделы на ${viewport.width}px`).toBe(false);
+    expect(overlap(boxes.locale, boxes.role), `язык/разделы на ${viewport.width}px`).toBe(false);
+    expect(overlap(boxes.role, boxes.settings), `разделы/AI-тема на ${viewport.width}px`).toBe(
+      false,
     );
+
+    // Строка 1 — бренд слева + язык справа (на одной высоте), строка 2 — разделы слева +
+    // AI/тема справа: роль и AI/тема на одной строке, ниже бренда с языком.
+    expect(
+      Math.abs(boxes.brand.top + boxes.brand.bottom - (boxes.locale.top + boxes.locale.bottom)),
+    ).toBeLessThanOrEqual(14);
+    expect(boxes.role.top).toBeGreaterThanOrEqual(boxes.brand.bottom - 1);
+    expect(boxes.role.top).toBeGreaterThanOrEqual(boxes.locale.bottom - 10);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
   }
 });
 
-test('в браузере на узком экране длинная подпись бренда переносит утилиты на вторую строку, не наезжая на бренд', async ({
+test('в браузере на узком экране шапка: бренд+язык в строке 1, разделы+AI/тема в строке 2', async ({
   page,
 }, testInfo) => {
-  // 480px: бренд с подписью и утилиты не помещаются в строку 1 — утилиты уходят вниз.
-  await page.setViewportSize({ width: 480, height: 844 });
+  // 420px: бренд с подписью и язык помещаются в строку 1; роли + AI/тема — строка 2.
+  await page.setViewportSize({ width: 420, height: 844 });
   await page.goto('/');
   await expect(page.locator('.mp-step-chip').first()).toBeVisible();
 
@@ -598,20 +610,25 @@ test('в браузере на узком экране длинная подпи
     };
     return {
       brand: box('.mp-shell-brand'),
-      utils: box('.mp-shell-utils'),
-      roleRow: box('.mp-shell-role-row'),
+      locale: box('.mp-shell-locale-row'),
+      settings: box('.mp-shell-settings'),
+      role: box('.mp-shell-role-row'),
     };
   });
-  expect(parts.brand && parts.utils && parts.roleRow).toBeTruthy();
-  if (!parts.brand || !parts.utils || !parts.roleRow) {
+  expect(parts.brand && parts.locale && parts.settings && parts.role).toBeTruthy();
+  if (!parts.brand || !parts.locale || !parts.settings || !parts.role) {
     return;
   }
-  // Бренд в строке 1, утилиты — строкой ниже (перенос), разделы — под ними.
-  expect(parts.utils.top).toBeGreaterThanOrEqual(parts.brand.bottom - 1);
-  expect(parts.roleRow.top).toBeGreaterThanOrEqual(parts.utils.bottom - 1);
-  // Бренд и подпись не обрезаны: подпись видна целиком.
+  // Строка 1: язык справа от бренда (на той же высоте) и не наезжает на него.
+  expect(parts.locale.top).toBeLessThanOrEqual(parts.brand.top + 10);
+  expect(parts.locale.left).toBeGreaterThanOrEqual(parts.brand.right);
+  // Строка 2: роли слева + AI/тема справа на той же высоте, под брендом/языком.
+  expect(parts.role.top).toBeGreaterThanOrEqual(parts.brand.bottom - 1);
+  expect(Math.abs(parts.settings.top - parts.role.top)).toBeLessThanOrEqual(12);
+  expect(parts.settings.left).toBeGreaterThanOrEqual(parts.role.right);
+  // Подпись бренда видна целиком.
   const subtitle = page.locator('.mp-shell-brand-text .mantine-Text-root');
   await expect(subtitle).toBeVisible();
   expect(await subtitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('shell-header-480-wrapped.png') });
+  await page.screenshot({ path: testInfo.outputPath('shell-header-420-two-rows.png') });
 });

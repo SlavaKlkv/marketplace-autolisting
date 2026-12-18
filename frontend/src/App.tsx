@@ -264,6 +264,20 @@ function ShellContent() {
           </div>
 
           <div className="mp-shell-utils">
+            <div className="mp-shell-locale-row">
+              <SegmentedControl
+                className="mp-shell-locale"
+                aria-label={t('localeLabel')}
+                size="xs"
+                value={i18n.language}
+                onChange={handleLocaleChange}
+                data={[
+                  { label: 'RU', value: 'ru' },
+                  { label: 'EN', value: 'en' },
+                  { label: '中文', value: 'zh-CN' },
+                ]}
+              />
+            </div>
             <div className="mp-shell-settings">
               <AiAccessControl
                 meta={meta}
@@ -272,19 +286,6 @@ function ShellContent() {
               />
               <ThemeToggle />
             </div>
-
-            <SegmentedControl
-              className="mp-shell-locale"
-              aria-label={t('localeLabel')}
-              size="xs"
-              value={i18n.language}
-              onChange={handleLocaleChange}
-              data={[
-                { label: 'RU', value: 'ru' },
-                { label: 'EN', value: 'en' },
-                { label: '中文', value: 'zh-CN' },
-              ]}
-            />
           </div>
         </header>
 

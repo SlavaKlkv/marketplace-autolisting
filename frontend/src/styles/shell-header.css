@@ -1,9 +1,10 @@
 /*
   Адаптивная шапка без наездов:
   - < 380px (очень узкий экран): grid — строка 1 бренд; строка 2 служебные; строка 3 разделы;
-  - 380–759px: flex с переносом — строка 1 бренд слева + утилиты справа; когда подпись бренда
-    длинная и всё в строку не влезает, утилиты целиком уходят на вторую строку под бренд
-    (справа); разделы — всегда следующей строкой слева;
+  - 380–759px: flex с переносом — строка 1 бренд слева + язык (RU/EN/中文) справа;
+    строка 2 роли («Мастер / Дашборд») слева + AI и тема справа. Если бренд с подписью
+    и язык не помещаются — язык переносится на следующую строку; если роли и AI/тема не
+    помещаются — AI/тема переносятся ниже (справа);
   - >= 760px (десктоп): grid в одну строку — бренд слева, разделы по центру, утилиты справа.
 */
 .mp-shell-header {
@@ -101,6 +102,13 @@
   overflow: visible;
 }
 
+.mp-shell-locale-row {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 .mp-shell-settings {
   grid-area: settings;
   display: flex;
@@ -172,6 +180,13 @@
 }
 
 @media (min-width: 380px) and (max-width: 759px) {
+  /*
+    Мобильная шапка — две смысловые пары, каждая переносится сама по себе:
+      строка 1: бренд слева + язык (RU/EN/中文) справа;
+      строка 2: роли («Мастер / Дашборд») слева + AI/тема справа.
+    Когда пара не помещается в строку, её правый блок уходит на следующую строку
+    влево (язык — под бренд, AI/тема — под роли), без наездов.
+  */
   .mp-shell-header {
     display: flex;
     flex-wrap: wrap;
@@ -189,27 +204,46 @@
     max-width: 100%;
   }
 
+  /* Утилиты распускаются: язык и AI/тема становятся отдельными flex-элементами шапки. */
   .mp-shell-utils {
-    flex: 0 0 auto;
+    display: contents;
+  }
+
+  /* Пара 1: бренд + язык. locale-row прижат вправо и при нехватке переносится под бренд. */
+  .mp-shell-locale-row {
     order: 2;
+    flex: 0 0 auto;
     margin-left: auto;
-    flex-wrap: nowrap;
-    justify-content: flex-end;
-    align-items: center;
+  }
+
+  /* Полноширинный невидимый переносчик перед ролью: order 3 (между языком и ролью)
+     гарантированно заканчивает строку 1, role-row и settings начинают строку 2. */
+  .mp-shell-header::before {
+    content: '';
+    order: 3;
+    flex: 0 0 100%;
+    height: 0;
+  }
+
+  .mp-shell-role-row {
+    order: 4;
+    flex: 0 0 auto;
+    display: flex;
+    min-width: 0;
+  }
+
+  .mp-shell-role {
+    flex: 0 0 auto;
+    width: max-content;
     max-width: 100%;
   }
 
   .mp-shell-settings {
+    order: 5;
+    flex: 0 0 auto;
     flex-wrap: nowrap;
-  }
-
-  .mp-shell-locale {
-    flex-shrink: 0;
-  }
-
-  .mp-shell-role-row {
-    flex: 0 0 100%;
-    order: 3;
+    margin-left: auto;
+    justify-content: flex-end;
   }
 
   /* Контролы внутри сегмент-контрола не растягиваем на пол-строки: у Mantine flex: 1. */
@@ -246,35 +280,39 @@
 
   .mp-shell-brand {
     order: 0;
+    width: auto;
+    justify-self: start;
+  }
+
+  .mp-shell-role {
+    order: 0;
+    flex: none;
+    justify-self: center;
   }
 
   .mp-shell-utils {
     display: flex;
     order: 0;
     margin-left: 0;
-  }
-
-  .mp-shell-role-row {
-    flex: none;
-    order: 0;
-  }
-
-  .mp-shell-settings {
     flex-wrap: nowrap;
-  }
-
-  .mp-shell-brand {
-    justify-self: start;
-  }
-
-  .mp-shell-role-row {
-    justify-self: center;
-  }
-
-  .mp-shell-utils {
-    justify-self: end;
     justify-content: flex-end;
+    justify-self: end;
+  }
+
+  .mp-shell-locale-row {
+    margin-left: 0;
+  }
+
+  /* На десктопе порядок внутри утилит — прежний: AI/тема слева, локали справа. */
+  .mp-shell-settings {
+    order: 1;
     flex-wrap: nowrap;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .mp-shell-locale-row {
+    order: 2;
   }
 
   .mp-shell-role .mantine-SegmentedControl-label {
