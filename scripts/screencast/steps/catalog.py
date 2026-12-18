@@ -34,15 +34,55 @@ class CatalogSteps:
         rec = self.rec
         rec.click(page.get_by_role("button", name="Следующая карточка"), pause_after=0.7)
 
+    def _card_title(self) -> str:
+        """Текущее название открытой карточки (поле «Название»)."""
+        return self.page.locator("textarea[id^='card-title-']").first.input_value()
+
+    def _card_matches(self, name_part: str) -> bool:
+        """Совпадает ли название открытой карточки с искомым фрагментом."""
+        return name_part.lower() in self._card_title().lower()
+
     def next_card_until(self, name_part: str) -> None:
-        """Перелистывает стрелкой, пока в поле названия не появится нужная карточка."""
+        """Перелистывает стрелками, пока не откроется карточка с нужным фрагментом названия.
+
+        Порядок карточек в списке меняется от прогона к прогону, поэтому нужную карточку
+        ищем среди соседних: сначала `Следующая карточка`, затем `Предыдущая карточка`
+        (со «стола» на «ноутбук» и с «ноутбука» на «стол» без промежуточной обуви), и
+        только потом — оставшуюся через круг (не больше длины списка).
+        """
         page = self.page
         rec = self.rec
-        for _ in range(4):
-            title = page.locator("textarea[id^='card-title-']").first.input_value()
-            if name_part.lower() in title.lower():
+        if self._card_matches(name_part):
+            return
+        next_btn = page.get_by_role("button", name="Следующая карточка")
+        prev_btn = page.get_by_role("button", name="Предыдущая карточка")
+        total = self._cards_total()
+        # Соседняя вперёд (обувь → ноутбук через круг, обувь → стол) и соседняя назад
+        # (стол → ноутбук, ноутбук → стол) — по одному шагу в каждую сторону.
+        if not next_btn.is_disabled():
+            rec.click(next_btn, pause_after=0.7)
+            if self._card_matches(name_part):
                 return
-            rec.click(page.get_by_role("button", name="Следующая карточка"), pause_after=0.7)
+        if not prev_btn.is_disabled():
+            rec.click(prev_btn, pause_after=0.7)
+            if self._card_matches(name_part):
+                return
+        # Оставшаяся карточка — через круг вперёд, не больше длины списка.
+        for _ in range(max(total, 2)):
+            if next_btn.is_disabled():
+                break
+            rec.click(next_btn, pause_after=0.7)
+            if self._card_matches(name_part):
+                return
+        raise RuntimeError(f"Карточка «{name_part}» не найдена перелистыванием: {self._card_title()!r}")
+
+    def _cards_total(self) -> int:
+        """Сколько всего карточек в счётчике «N/M» нижней панели (0, если не видно)."""
+        counter = self.page.locator(".mp-card-review-counter")
+        if counter.count() == 0:
+            return 0
+        match = re.search(r"/(\d+)", counter.first.inner_text())
+        return int(match.group(1)) if match else 0
 
     def scroll_to_bottom(self) -> None:
         """Плавно прокручивает страницу до конца."""

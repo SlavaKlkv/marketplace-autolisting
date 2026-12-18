@@ -8,11 +8,11 @@ from playwright.sync_api import Locator, Page  # pyright: ignore[reportMissingIm
 
 from .config import VIEWPORT
 
-# Скорость плавной прокрутки, px/с: спокойнее прежних 1400 px/с — длинные переходы
-# не мелькают, а успевают прочитаться.
-SCROLL_SPEED = 560.0
-SCROLL_MIN_DURATION = 0.24
-SCROLL_MAX_DURATION = 2.0
+# Скорость плавной прокрутки, px/с: спокойнее прежних 560 — длинные контейнерные
+# скроллы (поля версии, предпросмотр источника, панель дашборда) успевают прочитаться.
+SCROLL_SPEED = 380.0
+SCROLL_MIN_DURATION = 0.28
+SCROLL_MAX_DURATION = 4.0
 
 
 class Point:
@@ -259,11 +259,154 @@ class Recorder:
         # (после этого шага) не съела сам проматываемый прогресс.
         self.page.wait_for_timeout(int(duration * 1000))
 
-    def stop_progress(self) -> None:
-        """Останавливает анимацию процента (`fast_forward_progress`)."""
+    def show_matching_stage(self, duration: float = 2.0) -> None:
+        """Показывает этап «Сопоставление товаров» (спиннер, без полосы прогресса).
+
+        Реальное сопоставление идёт доли секунды; чтобы зритель увидел средний этап
+        пайплайна, подменяем шапку `JobProgressHeader` на `duration` секунд: заголовок
+        «Сопоставление товаров», реальный спиннер Mantine, активный шаг 2, без
+        прогресс-бара и процента, с подсказкой «Объединяем совпадения…». Сдерживаем
+        React через MutationObserver (как `fast_forward_progress`), пока `stop_progress()`
+        не вернёт шапку к этапу «Создание карточек».
+        """
         self.page.evaluate(
-            "() => { const p = window.__demoProgress; if (!p) return;"
-            " p.stop = true; if (p.observer) p.observer.disconnect(); }"
+            r"""(duration) => {
+                const MATCH = 'Сопоставление товаров';
+                const HEADINGS = ['Обработка файлов', 'Создание карточек', MATCH];
+                const HINT = 'Объединяем совпадения и готовим товары к созданию карточек…';
+                const state = { start: performance.now(), duration, stop: false, observer: null, stageHidden: [] };
+                window.__demoProgress = state;
+                const heading = () => [...document.querySelectorAll('h1, h2, h3, h4')]
+                    .find((el) => HEADINGS.includes(el.textContent.trim()));
+                const setStage = () => {
+                    for (const n of [1, 2, 3]) {
+                        const el = document.querySelector(`[data-stage-step="${n}"]`);
+                        if (!el) continue;
+                        el.setAttribute('data-stage-state', n < 2 ? 'completed' : n === 2 ? 'active' : 'pending');
+                        if (n === 2) el.setAttribute('aria-current', 'step');
+                        else el.removeAttribute('aria-current');
+                    }
+                };
+                const apply = () => {
+                    if (state.stop) return;
+                    const h = heading();
+                    if (!h) return;
+                    if (h.textContent.trim() !== MATCH) h.textContent = MATCH;
+                    const group = h.parentElement;
+                    // Спиннер: настоящий Mantine Loader (`aria-label="Выполняется…"`); если
+                    // React уже его отрисовал — берём его, иначе создаём такой же.
+                    const loaders = [...group.querySelectorAll('.mantine-Loader-root')];
+                    const real = loaders.find((el) => !el.dataset.demoMatching);
+                    for (const el of loaders) {
+                        if (el.dataset.demoMatching === 'spinner' && real) el.remove();
+                    }
+                    if (!real && !group.querySelector('[data-demo-matching="spinner"]')) {
+                        const sp = document.createElement('span');
+                        sp.dataset.demoMatching = 'spinner';
+                        sp.className = 'mantine-Loader-root';
+                        sp.setAttribute('role', 'status');
+                        sp.setAttribute('aria-label', 'Выполняется…');
+                        sp.style.cssText =
+                            'display:inline-block;width:18px;height:18px;margin-left:8px;' +
+                            'border:2px solid var(--mantine-color-default-border,#555);' +
+                            'border-top-color:var(--mantine-primary-color-filled,#228be6);' +
+                            'border-radius:50%;animation:mp-demo-spin .7s linear infinite;vertical-align:middle';
+                        group.appendChild(sp);
+                    }
+                    // Прогресс-бар и его подписи на этапе сопоставления скрыты (в UI их нет).
+                    const bar = document.querySelector('[role="progressbar"]');
+                    if (bar) {
+                        let sec = bar;
+                        while (sec.parentElement && sec.parentElement.tagName === 'DIV'
+                            && !sec.parentElement.querySelector('h1, h2, h3, h4')) {
+                            sec = sec.parentElement;
+                        }
+                        if (sec.style.display !== 'none') {
+                            sec.style.display = 'none';
+                            state.stageHidden.push(sec);
+                        }
+                    }
+                    // Строку «Текущий этап: …» и счётчики процента/карточек на этом этапе
+                    // тоже не показываем, а строку сопоставления подставляем в шапку.
+                    for (const el of document.querySelectorAll('p, span, div')) {
+                        if (el.children.length) continue;
+                        const txt = el.textContent.trim();
+                        const isMeta = /:\s*\d+%$/.test(txt)
+                            || txt.startsWith('Создано карточек:')
+                            || txt.startsWith('Текущий этап:')
+                            || txt.startsWith('Обработано файлов:');
+                        if (isMeta && el.style.visibility !== 'hidden') {
+                            el.style.visibility = 'hidden';
+                            state.stageHidden.push(el);
+                        }
+                    }
+                    // Прячем встроенную строку-подсказку (React может отрисовать её на этом
+                    // этапе — иначе она дублирует нашу подсказку под заголовком).
+                    for (const el of document.querySelectorAll('p, span, div')) {
+                        if (el.children.length === 0 && el.textContent.trim() === HINT
+                            && !el.dataset.demoMatching && el.style.visibility !== 'hidden') {
+                            el.style.visibility = 'hidden';
+                            state.stageHidden.push(el);
+                        }
+                    }
+                    if (!group.querySelector('[data-demo-matching="hint"]')) {
+                        // Подсказка «Объединяем совпадения…» — в ту же строку-обёртку, что
+                        // заголовок (в UI её показывает `matchingWaitingCards` под шапкой).
+                        const hint = document.createElement('div');
+                        hint.dataset.demoMatching = 'hint';
+                        hint.textContent = HINT;
+                        hint.style.cssText =
+                            'font-size: 12px; color: var(--mantine-color-dimmed, #888);' +
+                            'flex-basis: 100%; margin-top: 4px;';
+                        group.appendChild(hint);
+                    }
+                    const hintEl = group.querySelector('[data-demo-matching="hint"]');
+                    if (hintEl && hintEl.previousElementSibling !== h) {
+                        // Подсказка идёт после спиннера: h2 → Loader → подсказка → кнопки.
+                        const sp = group.querySelector('.mantine-Loader-root');
+                        const anchor = sp && sp.parentElement === group ? sp : h;
+                        if (anchor.nextSibling !== hintEl) group.insertBefore(hintEl, anchor.nextSibling);
+                    }
+
+                    setStage();
+                };
+                if (!document.getElementById('mp-demo-spin-style')) {
+                    const st = document.createElement('style');
+                    st.id = 'mp-demo-spin-style';
+                    st.textContent = '@keyframes mp-demo-spin{to{transform:rotate(360deg)}}';
+                    document.head.appendChild(st);
+                }
+                const tick = () => {
+                    if (state.stop) return;
+                    apply();
+                    requestAnimationFrame(tick);
+                };
+                state.observer = new MutationObserver(apply);
+                state.observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+                requestAnimationFrame(tick);
+            }""",
+            duration,
+        )
+        self.page.wait_for_timeout(int(duration * 1000))
+
+    def stop_progress(self) -> None:
+        """Останавливает анимацию процента и фейковый этап (`fast_forward_progress`)."""
+        self.page.evaluate(
+            """() => {
+                const p = window.__demoProgress;
+                if (!p) return;
+                p.stop = true;
+                if (p.observer) p.observer.disconnect();
+                window.__demoProgress = null;
+                for (const el of document.querySelectorAll('[data-demo-matching]')) el.remove();
+                for (const el of (p.stageHidden || [])) {
+                    if (el && el.style) { el.style.display = ''; el.style.visibility = ''; }
+                }
+                // Заголовок вернёт React на следующем рендере (этап «Создание карточек»).
+                const h = [...document.querySelectorAll('h1,h2,h3,h4')]
+                    .find((x) => x.textContent.trim() === 'Сопоставление товаров');
+                if (h) h.textContent = 'Создание карточек';
+            }"""
         )
 
     def _smooth_container_scroll(self, container: Locator, delta: float, duration: float | None = None) -> None:
@@ -331,9 +474,11 @@ class Recorder:
                 delta = el_box["y"] + el_box["height"] - bottom
             before = container.evaluate("(el) => el.scrollTop")
             self._smooth_container_scroll(container, delta)
+            self.pause(0.15)
             after = container.evaluate("(el) => el.scrollTop")
             if abs(after - before) < 1:
                 break
+        self.pause(0.3)
         box = container.bounding_box()
         if box is not None:
             self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

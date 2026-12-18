@@ -20,18 +20,43 @@ class PublishSteps:
         rec.click(check_btn, pause_after=0.1)
         banner = page.get_by_text("Карточка готова к публикации в магазин")
         self.wait_cut(banner, timeout_ms=60000)
-        rec.pause(0.4)
+        rec.pause(0.6)
+        # Сразу закрываем уведомление готовности крестиком, чтобы не висело баннером
+        # при публикации (и не перекрывало блок «Публикация в WooCommerce»).
+        close = page.locator(".mp-status-banner-close").first
+        if close.count() > 0:
+            rec.click(close, pause_after=0.35)
         publish = page.get_by_role("button", name="Опубликовать в магазин")
         rec.click(publish, pause_after=0.1)
         open_link = page.get_by_role("link", name="Открыть в магазине").first
         self.wait_cut(open_link, timeout_ms=120000)
-        rec.pause(0.4)
+        rec.pause(0.5)
         match = re.search(r"ID товара:\s*(\d+)", page.locator(".mp-card-detail").inner_text())
         if match:
             self.listing_ids.append(match.group(1))
-        store_url = open_link.get_attribute("href")
+        # Кликаем по ссылке по-настоящему: она открыта в новой вкладке (`target="_blank"`),
+        # поэтому ловим popup, забираем из него адрес витрины и закрываем вкладку —
+        # пишется только основная страница, а витрину затем показываем в ней же.
+        store_url = None
+        popup = None
+        try:
+            with page.context.expect_page(timeout=15000) as popup_info:
+                rec.click(open_link, pause_after=0.3)
+            popup = popup_info.value
+            popup.wait_for_load_state("domcontentloaded", timeout=15000)
+            store_url = popup.url
+        except Exception:
+            store_url = None
+        finally:
+            if popup is not None:
+                try:
+                    popup.close()
+                except Exception:
+                    pass
+        if not store_url:
+            store_url = open_link.get_attribute("href")
         if store_url:
-            # Витрину показываем в том же окне: новая вкладка (`target="_blank"`)
+            # Витрину показываем в той же (записываемой) вкладке: новая вкладка
             # пишется Playwright отдельным видео и в ролик не попадает.
             page.goto(store_url, wait_until="domcontentloaded")
             rec.pause(3.0)

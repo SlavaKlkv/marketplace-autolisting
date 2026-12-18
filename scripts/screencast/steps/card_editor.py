@@ -78,7 +78,17 @@ class CardEditorSteps:
         """Раскрывает список валют целиком на экране и выбирает строку `code`."""
         page = self.page
         rec = self.rec
-        select.evaluate("(el) => { el.size = el.options.length; }")
+        # Раскрытый список — поверх баннеров и соседних полей: поднимаем select в
+        # отдельный контекст наложения выше остального содержимого страницы.
+        select.evaluate(
+            """(el) => {
+                el.size = el.options.length;
+                el.style.position = 'relative';
+                el.style.zIndex = '1000';
+                el.style.background = 'var(--mantine-color-body, #fff)';
+                el.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.45)';
+            }"""
+        )
         rec.pause(0.6)
         option = select.locator(f"option[value='{code}']")
         box = option.bounding_box()
@@ -86,7 +96,16 @@ class CardEditorSteps:
             raise RuntimeError(f"Строка валюты {code} не видна в раскрытом списке")
         rec.click_point(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         rec.pause(0.3)
-        select.evaluate("(el) => { el.size = 0; el.blur(); }")
+        select.evaluate(
+            """(el) => {
+                el.size = 0;
+                el.style.position = '';
+                el.style.zIndex = '';
+                el.style.background = '';
+                el.style.boxShadow = '';
+                el.blur();
+            }"""
+        )
         page.wait_for_timeout(60)
 
     def regenerate_title(self) -> None:
