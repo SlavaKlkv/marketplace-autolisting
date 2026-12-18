@@ -40,6 +40,7 @@ vi.mock('./adapters/telegram', () => ({
     initData: '',
     languageCode: null,
   }),
+  isTelegramEnvironment: () => false,
 }));
 
 describe('App shell', () => {

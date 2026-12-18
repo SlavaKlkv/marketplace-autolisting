@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isTelegramEnvironment } from '../adapters/telegram';
 import { UploadAbortedError, UiError, isUploadAbortedError } from '../api/http';
 
 import {
@@ -37,19 +38,25 @@ export function useFileUpload(limits?: SystemLimits) {
       const maxFile = maxFileSizeBytes(limits);
       const overFile = files.find((file) => file.size > maxFile);
       if (overFile) {
-        throw new UiError('uploadTooLargeFileNotice', () => ({
-          name: overFile.name,
-          size: `${(overFile.size / (1024 * 1024)).toFixed(1)} ${i18n.t('sizeUnitMiB')}`,
-          maxFileSize: limits.max_file_size_mib,
-        }));
+        throw new UiError(
+          isTelegramEnvironment() ? 'uploadTooLargeFileNoticeBot' : 'uploadTooLargeFileNotice',
+          () => ({
+            name: overFile.name,
+            size: `${(overFile.size / (1024 * 1024)).toFixed(1)} ${i18n.t('sizeUnitMiB')}`,
+            maxFileSize: limits.max_file_size_mib,
+          }),
+        );
       }
       const total = totalFilesSize(files);
       const maxTask = maxTaskSizeBytes(limits);
       if (total > maxTask) {
-        throw new UiError('uploadTooLargeTotalNotice', () => ({
-          total: `${(total / (1024 * 1024 * 1024)).toFixed(2)} ${i18n.t('sizeUnitGiB')}`,
-          maxTaskSize: `${limits.max_task_size_gib} ${i18n.t('sizeUnitGiB')}`,
-        }));
+        throw new UiError(
+          isTelegramEnvironment() ? 'uploadTooLargeTotalNoticeBot' : 'uploadTooLargeTotalNotice',
+          () => ({
+            total: `${(total / (1024 * 1024 * 1024)).toFixed(2)} ${i18n.t('sizeUnitGiB')}`,
+            maxTaskSize: `${limits.max_task_size_gib} ${i18n.t('sizeUnitGiB')}`,
+          }),
+        );
       }
     }
     const controller = new AbortController();

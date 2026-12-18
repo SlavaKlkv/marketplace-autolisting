@@ -204,14 +204,12 @@ describe('MiniAppUploadSection', () => {
     expect(onFilesChange).not.toHaveBeenCalled();
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('too-big.pdf');
-    expect(alert).toHaveTextContent(/не принимает файлы больше 1 МБ/);
+    expect(alert).toHaveTextContent(/превышен лимит 1 МБ на файл/);
 
-    // Клик по имени файла в уведомлении показывает сообщение с отсылкой к ограничению.
+    // Клик по имени файла в уведомлении показывает сообщение про лимит без упоминания бота.
     fireEvent.click(within(alert).getByRole('button', { name: 'too-big.pdf' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /Такой файл можно загрузить только через Mini App/,
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита 1 МБ/);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/бот|Mini App/);
   });
 
   it('не добавляет файл сверх лимита на файл и показывает уведомление по клику на его имя', () => {
@@ -245,10 +243,8 @@ describe('MiniAppUploadSection', () => {
 
     // Повторный клик по имени в уведомлении заново показывает сообщение про лимит.
     fireEvent.click(screen.getByRole('button', { name: 'too-big.pdf' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /Такой файл можно загрузить только через Mini App/,
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита 1 МБ/);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/бот|Mini App/);
   });
 
   it('файл, не влезающий в суммарный лимит задачи, не добавляется и объясняет общий лимит', () => {
@@ -282,8 +278,58 @@ describe('MiniAppUploadSection', () => {
     });
     // Первый файл влезает, второй — нет.
     expect(onFilesChange).toHaveBeenCalledWith([first]);
-    expect(screen.getByRole('alert')).toHaveTextContent(/не принимает загрузку больше 1 ГБ/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/превышен общий лимит загрузки 1 ГБ/);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/бот|Mini App/);
     expect(screen.getByRole('button', { name: 'second.pdf' })).toBeInTheDocument();
+  });
+
+  it('в клиенте Telegram сообщение о лимите по-прежнему объясняет лимит бота и Mini App', () => {
+    const onFilesChange = vi.fn();
+    const maxOneMegabyte = { ...limits, max_file_size_mib: 1 };
+    const tooBig = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', {
+      type: 'application/pdf',
+    });
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'query_id=1',
+        initDataUnsafe: { user: { language_code: 'ru' } },
+        platform: 'weba',
+      },
+    };
+    try {
+      renderWithProviders(
+        <MiniAppUploadSection
+          formats={['PDF']}
+          limits={maxOneMegabyte}
+          files={[]}
+          onFilesChange={onFilesChange}
+          instructions=""
+          onInstructionsChange={vi.fn()}
+          busy={false}
+          onSubmit={vi.fn()}
+          recentUploads={[]}
+          onOpenRecent={vi.fn()}
+          jobInput=""
+          onJobInputChange={vi.fn()}
+          onLoadJob={vi.fn()}
+        />,
+      );
+
+      fireEvent.change(screen.getByLabelText('Каталог или прайс-лист'), {
+        target: { files: [tooBig] },
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent(/бот не принимает файлы больше 1 МБ/);
+
+      fireEvent.click(screen.getByRole('button', { name: 'too-big.pdf' }));
+      expect(screen.getByRole('alert')).toHaveTextContent(/больше лимита бота 1 МБ/);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Такой файл можно загрузить только через Mini App/,
+      );
+    } finally {
+      Reflect.deleteProperty(window, 'Telegram');
+      document.documentElement.removeAttribute('data-tg-webapp');
+      document.documentElement.removeAttribute('data-tg-fullscreen');
+    }
   });
 
   it('не добавляет дубликаты по имени и размеру и показывает предупреждение', () => {

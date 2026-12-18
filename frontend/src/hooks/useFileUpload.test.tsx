@@ -41,7 +41,7 @@ describe('useFileUpload', () => {
 
     await act(async () => {
       await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
-        /больше лимита бота 1 МБ/,
+        /больше лимита 1 МБ/,
       );
     });
     expect(createJob).not.toHaveBeenCalled();
@@ -66,10 +66,39 @@ describe('useFileUpload', () => {
 
     await act(async () => {
       await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
-        /больше лимита бота 1 ГБ/,
+        /больше лимита загрузки 1 ГБ/,
       );
     });
     expect(createJob).not.toHaveBeenCalled();
+  });
+
+  it('в клиенте Telegram сообщение о лимите по-прежнему про лимит бота и Mini App', async () => {
+    const limits = {
+      max_file_size_mib: 1,
+      max_task_size_gib: 1,
+      max_files_per_task: 5,
+      max_pdf_pages: 100,
+      multipart_threshold_mib: 20,
+    };
+    const big = new File(['x'.repeat(2 * 1024 * 1024)], 'too-big.pdf', { type: 'application/pdf' });
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: { initData: 'query_id=1', platform: 'weba' },
+    };
+    try {
+      const { result } = renderHook(() => useFileUpload(limits));
+      act(() => {
+        result.current.setFiles([big]);
+      });
+
+      await act(async () => {
+        await expect(result.current.submitUpload(async () => undefined)).rejects.toThrow(
+          /больше лимита бота 1 МБ/,
+        );
+      });
+    } finally {
+      Reflect.deleteProperty(window, 'Telegram');
+      document.documentElement.removeAttribute('data-tg-webapp');
+    }
   });
 
   it('отклоняет отправку без файлов', async () => {
