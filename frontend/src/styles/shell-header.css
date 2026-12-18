@@ -192,7 +192,9 @@
     flex-wrap: wrap;
     align-items: center;
     column-gap: 10px;
-    row-gap: 10px;
+    /* Вертикальный отступ между строками 1 и 2 даёт переносчик ::before (height: 10px):
+       row-gap: 0, иначе вокруг пустого элемента-разрыва он суммируется дважды (20px). */
+    row-gap: 0;
     padding-bottom: 14px;
   }
 
@@ -216,13 +218,14 @@
     margin-left: auto;
   }
 
-  /* Полноширинный невидимый переносчик перед ролью: order 3 (между языком и ролью)
-     гарантированно заканчивает строку 1, role-row и settings начинают строку 2. */
+  /* Полноширинный переносчик-распорка перед ролью: order 3 (между языком и ролью)
+     заканчивает строку 1, role-row и settings начинают строку 2. Его height — сам
+     межстрочный отступ (10px), поэтому row-gap у шапки 0. */
   .mp-shell-header::before {
     content: '';
     order: 3;
     flex: 0 0 100%;
-    height: 0;
+    height: 10px;
   }
 
   .mp-shell-role-row {

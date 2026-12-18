@@ -623,7 +623,10 @@ test('в браузере на узком экране шапка: бренд+я
   expect(parts.locale.top).toBeLessThanOrEqual(parts.brand.top + 10);
   expect(parts.locale.left).toBeGreaterThanOrEqual(parts.brand.right);
   // Строка 2: роли слева + AI/тема справа на той же высоте, под брендом/языком.
-  expect(parts.role.top).toBeGreaterThanOrEqual(parts.brand.bottom - 1);
+  // Зазор между строками компактный (≤ 12px), без «пропасти» из двойного row-gap.
+  const rowGap = parts.role.top - parts.brand.bottom;
+  expect(rowGap).toBeGreaterThanOrEqual(0);
+  expect(rowGap, `зазор между строками на 420px: ${rowGap}px`).toBeLessThanOrEqual(12);
   expect(Math.abs(parts.settings.top - parts.role.top)).toBeLessThanOrEqual(12);
   expect(parts.settings.left).toBeGreaterThanOrEqual(parts.role.right);
   // Подпись бренда видна целиком.
