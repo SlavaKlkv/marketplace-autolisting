@@ -488,6 +488,56 @@ test('в Telegram Web (десктоп) Mini App не разворачивает�
   await page.screenshot({ path: testInfo.outputPath('telegram-web-desktop-windowed.png') });
 });
 
+test('на мобильном Telegram авторазворот тоже выключен (как в боте): без expand и requestFullscreen', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    const calls: string[] = [];
+    (window as unknown as { __tgCalls?: string[] }).__tgCalls = calls;
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'query_id=fake&user=%7B%22id%22%3A7687963688%7D&hash=fake',
+        initDataUnsafe: { user: { id: 7687963688, language_code: 'ru' } },
+        isFullscreen: false,
+        platform: 'ios',
+        safeAreaInset: { top: 0, bottom: 0, left: 0, right: 0 },
+        contentSafeAreaInset: { top: 0, bottom: 0, left: 0, right: 0 },
+        ready() {
+          calls.push('ready');
+        },
+        expand() {
+          calls.push('expand');
+        },
+        requestFullscreen() {
+          calls.push('requestFullscreen');
+        },
+        exitFullscreen() {
+          calls.push('exitFullscreen');
+        },
+        isVersionAtLeast() {
+          return true;
+        },
+        onEvent() {},
+      },
+    };
+  });
+  await page.route('https://telegram.org/**', (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: '' }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.mp-step-chip').first()).toBeVisible();
+
+  const calls = await page.evaluate(
+    () => (window as unknown as { __tgCalls?: string[] }).__tgCalls ?? [],
+  );
+  expect(calls).not.toContain('expand');
+  expect(calls).not.toContain('requestFullscreen');
+  // Клиент сам не открывал fullscreen — data-tg-fullscreen не ставим.
+  await expect(page.locator('html')).not.toHaveAttribute('data-tg-fullscreen', 'true');
+  await page.screenshot({ path: testInfo.outputPath('telegram-mobile-windowed.png') });
+});
+
 test('шапка не перекрывает бренд утилитами на узких вьюпортах', async ({ page }) => {
   for (const viewport of [
     { width: 380, height: 844 },
@@ -506,17 +556,62 @@ test('шапка не перекрывает бренд утилитами на 
         const r = el.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       };
-      return { brand: pick('.mp-shell-brand'), utils: pick('.mp-shell-utils') };
+      return {
+        brand: pick('.mp-shell-brand'),
+        utils: pick('.mp-shell-utils'),
+        roleRow: pick('.mp-shell-role-row'),
+      };
     });
-    expect(boxes.brand && boxes.utils).toBeTruthy();
-    if (!boxes.brand || !boxes.utils) {
+    expect(boxes.brand && boxes.utils && boxes.roleRow).toBeTruthy();
+    if (!boxes.brand || !boxes.utils || !boxes.roleRow) {
       continue;
     }
     const overlapX = boxes.brand.right > boxes.utils.left && boxes.utils.right > boxes.brand.left;
     const overlapY = boxes.brand.bottom > boxes.utils.top && boxes.utils.bottom > boxes.brand.top;
     expect(overlapX && overlapY, `перекрытие на ${viewport.width}px`).toBe(false);
+    // Разделы всегда отдельной строкой под брендом/утилитами и не заходят на них.
+    expect(boxes.roleRow.top, `разделы на ${viewport.width}px`).toBeGreaterThanOrEqual(
+      Math.max(boxes.brand.bottom, boxes.utils.bottom) - 1,
+    );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
   }
+});
+
+test('в браузере на узком экране длинная подпись бренда переносит утилиты на вторую строку, не наезжая на бренд', async ({
+  page,
+}, testInfo) => {
+  // 480px: бренд с подписью и утилиты не помещаются в строку 1 — утилиты уходят вниз.
+  await page.setViewportSize({ width: 480, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.mp-step-chip').first()).toBeVisible();
+
+  const parts = await page.evaluate(() => {
+    const box = (sel: string) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el) {
+        return null;
+      }
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    return {
+      brand: box('.mp-shell-brand'),
+      utils: box('.mp-shell-utils'),
+      roleRow: box('.mp-shell-role-row'),
+    };
+  });
+  expect(parts.brand && parts.utils && parts.roleRow).toBeTruthy();
+  if (!parts.brand || !parts.utils || !parts.roleRow) {
+    return;
+  }
+  // Бренд в строке 1, утилиты — строкой ниже (перенос), разделы — под ними.
+  expect(parts.utils.top).toBeGreaterThanOrEqual(parts.brand.bottom - 1);
+  expect(parts.roleRow.top).toBeGreaterThanOrEqual(parts.utils.bottom - 1);
+  // Бренд и подпись не обрезаны: подпись видна целиком.
+  const subtitle = page.locator('.mp-shell-brand-text .mantine-Text-root');
+  await expect(subtitle).toBeVisible();
+  expect(await subtitle.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('shell-header-480-wrapped.png') });
 });

@@ -249,17 +249,19 @@ function ShellContent() {
             </div>
           </a>
 
-          <SegmentedControl
-            className="mp-shell-role"
-            aria-label={t('navLabel')}
-            size="xs"
-            value={route}
-            onChange={(value) => handleRouteChange(value as AppRoute)}
-            data={[
-              { label: t('navMiniApp'), value: 'miniapp' },
-              { label: t('navAdmin'), value: 'admin' },
-            ]}
-          />
+          <div className="mp-shell-role-row">
+            <SegmentedControl
+              className="mp-shell-role"
+              aria-label={t('navLabel')}
+              size="xs"
+              value={route}
+              onChange={(value) => handleRouteChange(value as AppRoute)}
+              data={[
+                { label: t('navMiniApp'), value: 'miniapp' },
+                { label: t('navAdmin'), value: 'admin' },
+              ]}
+            />
+          </div>
 
           <div className="mp-shell-utils">
             <div className="mp-shell-settings">
