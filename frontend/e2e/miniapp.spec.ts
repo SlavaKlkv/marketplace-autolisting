@@ -153,6 +153,7 @@ test('при сбое AI показывает одну кнопку «Продо
 
 test('форма загрузки принимает инструкции и показывает лимиты', async ({ page }) => {
   await expect(page.getByText(/до 256 МБ/)).toBeVisible();
+  await expect(page.getByText(/до 1 ГБ на загрузку/)).toBeVisible();
   await page.getByText('Добавить пожелания к карточкам (необязательно)').click();
   await page.getByLabel('Пожелания к карточкам').fill('без внешнего поиска');
   await expect(page.getByLabel('Пожелания к карточкам')).toHaveValue('без внешнего поиска');
