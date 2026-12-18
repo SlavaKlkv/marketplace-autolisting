@@ -29,7 +29,12 @@ class CardEditorSteps:
         rec.click(seg.get_by_text("RU", exact=True), pause_after=0.8)
 
     def photo_lightbox(self) -> None:
-        """Открывает главное фото в превью, пролистывает все и закрывает."""
+        """Открывает главное фото в превью, долистывает до последнего и закрывает.
+
+        Круг не замыкаем: последний клик «Следующее фото» показал бы снова первое фото.
+        После закрытия превью возвращаем главное фото кликом по его миниатюре, чтобы
+        в карточке не оставалась последняя фотография и смена на экране была понятной.
+        """
         page = self.page
         rec = self.rec
         zone = page.locator(".mp-photo-zone[data-has-media='true']")
@@ -39,18 +44,21 @@ class CardEditorSteps:
         lightbox.wait_for(state="visible")
         next_btn = lightbox.get_by_role("button", name="Следующее фото")
         thumbs = lightbox.locator(".mp-photo-lightbox-thumbs .mp-photo-thumb").count()
-        for _ in range(max(thumbs, 1)):
-            rec.click(next_btn, pause_after=0.35)
-        rec.pause(0.2)
+        for _ in range(max(thumbs - 1, 0)):
+            rec.click(next_btn, pause_after=0.4)
+        rec.pause(0.25)
         rec.click(lightbox.get_by_role("button", name="Закрыть просмотр"), pause_after=0.5)
+        primary = page.locator(".mp-photo-thumbs .mp-photo-thumb[data-primary='true']").first
+        rec.click(primary, pause_after=0.5)
 
     def refresh_fx_and_ruble(self) -> None:
-        """Обновляет курсы и меняет валюту цены на рубли.
+        """Обновляет курсы, показывает все валюты списком и выбирает рубли.
 
-        Нативный `<select>` валюты не кликаем: клик открывает системный попап, и после
-        `select_option` + `Escape` браузер откатывает значение к прежнему (USD). Поэтому
-        наводим курсор и выбираем значение программно — React получает `change`, цена
-        пересчитывается по курсу.
+        Нативный `<select>` не кликаем: системный попап в видеозапись не попадает,
+        а после `Escape` браузер откатывает значение к прежнему (USD). Поэтому
+        временно раскрываем `<select>` как список (`size = число опций`): все валюты
+        видны прямо на странице, клик по строке «RUB» даёт React-`change`, затем
+        список сворачивается обратно.
         """
         page = self.page
         rec = self.rec
@@ -61,10 +69,25 @@ class CardEditorSteps:
         currency = page.get_by_label("Валюта")
         rec.hover(currency)
         rec.pause(0.25)
-        currency.select_option("RUB")
+        self._pick_currency(currency, "RUB")
         rec.pause(0.7)
         # Пока черновик не сохранён, кнопки регенерации полей дизейблятся — сохраняем.
         rec.click(page.get_by_role("button", name="Сохранить изменения"), pause_after=1.2)
+
+    def _pick_currency(self, select, code: str) -> None:
+        """Раскрывает список валют целиком на экране и выбирает строку `code`."""
+        page = self.page
+        rec = self.rec
+        select.evaluate("(el) => { el.size = el.options.length; }")
+        rec.pause(0.6)
+        option = select.locator(f"option[value='{code}']")
+        box = option.bounding_box()
+        if box is None:
+            raise RuntimeError(f"Строка валюты {code} не видна в раскрытом списке")
+        rec.click_point(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        rec.pause(0.3)
+        select.evaluate("(el) => { el.size = 0; el.blur(); }")
+        page.wait_for_timeout(60)
 
     def regenerate_title(self) -> None:
         """Нажимает «Перегенерировать название» и ждёт обновления."""
