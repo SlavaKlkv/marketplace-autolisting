@@ -238,19 +238,27 @@ class DashboardSteps:
         """Проходит вкладки деталей загрузки, поднимается к диагностике и открывает мастер."""
         page = self.page
         rec = self.rec
-        # «Обзор» уже активен при открытии — проходим остальные вкладки.
-        rec.click(self._tab("Пайплайн"), pause_after=0.8)
-        # На «Пайплайне» смотрим содержимое вкладки: окно едет вниз и возвращается
-        # обратно к вкладкам, затем «Данные» → «Документ».
-        self._scroll_pipeline_and_back()
-        rec.pause(0.3)
-        for name in ("Данные", "Документ"):
-            rec.click(self._tab(name), pause_after=0.8)
-        # Возвращаемся к положению, где сверху «Диагностика системы», слева список
-        # загрузок, справа детали с выделенной вкладкой «Документ».
-        self._scroll_to_diagnostics_top()
-        rec.pause(0.5)
         side = page.locator(".mp-admin-side-detail")
+        # Активна «Обзор»: скроллим панель деталей вниз до карточки «Модели ИИ» (все модели
+        # ИИ в кадре), затем обратно наверх, до появления вкладок («Пайплайн»).
+        self._scroll_side_to_models()
+        rec.pause(0.6)
+        self._scroll_side_to_top()
+        rec.pause(0.3)
+        rec.click(self._tab("Пайплайн"), pause_after=0.8)
+        # «Пайплайн»: вниз до конца содержимого, но без показа пагинации блока «Проблемы»
+        # (в кадре — последние строки списка проблем), затем обратно наверх до вкладок.
+        self._scroll_pipeline_to_end()
+        rec.pause(0.6)
+        self._scroll_side_to_top()
+        rec.pause(0.3)
+        # Переходим по вкладкам поочерёдно; на каждой — пауза 2 с, без скролла.
+        rec.click(self._tab("Данные"), pause_after=2.0)
+        rec.click(self._tab("Документ"), pause_after=2.0)
+        # Плавно скроллим панель деталей наверх до положения, где вверху «Свернуть»,
+        # «Детали загрузки», счётчики и вкладки (как на референсном кадре).
+        self._scroll_side_to_top()
+        rec.pause(0.5)
         wizard = side.get_by_role("button", name="Открыть в мастере")
         box = wizard.bounding_box()
         if box is None:
@@ -262,78 +270,72 @@ class DashboardSteps:
             timeout_ms=60000,
             pre_pause=0.3,
         )
-        # Страница мастера наследует прокрутку дашборда (там окно стояло на «Диагностике
-        # системы») — поднимаем её к самому верху и держим 2 с: этим ролик и заканчивается.
+        # Страница мастера наследует прокрутку дашборда — поднимаем её к самому верху и
+        # держим 2 с: этим ролик и заканчивается.
         rec.scroll_to_top()
         rec.pause(2.0)
 
-    def _scroll_pipeline_and_back(self) -> None:
-        """Скроллит окно вниз по содержимому «Пайплайна» и возвращает к вкладкам.
+    def _scroll_side_to_bottom(self) -> None:
+        """Плавно прокручивает панель деталей (`.mp-admin-side-detail`) до конца."""
+        self.rec.scroll_container_to_bottom(self.page.locator(".mp-admin-side-detail"))
 
-        «Документ» (вкладки) должны снова оказаться в кадре — туда же мы потом кликаем.
+    def _scroll_side_to_models(self) -> None:
+        """Прокручивает «Обзор» вниз до всей карточки «Модели ИИ» (все модели в кадре)."""
+        side = self.page.locator(".mp-admin-side-detail")
+        metrics = self.rec._container_metrics(side)
+        max_scroll = float(metrics["scroll"] - metrics["height"])
+        card = side.evaluate(
+            """(el) => {
+                const h = el.getBoundingClientRect();
+                const cards = [...el.querySelectorAll('.mp-surface-subtle')];
+                const found = cards.find((c) => (c.textContent || '').includes('Модели ИИ'));
+                if (!found) return null;
+                const r = found.getBoundingClientRect();
+                return { top: (r.top - h.top) + el.scrollTop, height: r.height };
+            }"""
+        )
+        if not card:
+            self._scroll_side_to_bottom()
+            return
+        # Верх карточки моделей — в верхнюю часть кадра: вся карточка с 4 моделями видна.
+        target = min(max(float(card["top"]) - 24.0, 0.0), max_scroll)
+        delta = target - float(metrics["top"])
+        if delta > 4:
+            self.rec._smooth_container_scroll(side, delta)
+            self.page.wait_for_timeout(120)
+
+    def _scroll_pipeline_to_end(self) -> None:
+        """Прокручивает панель деталей вниз по «Пайплайну» — пагинация блока «Проблемы» не в кадре.
+
+        Панель деталей скроллится собственным `scrollTop`; пагинация «Проблем» стоит в
+        самом низу. Целимся туда, где внизу кадра — конец списка проблем, а пагинация уже
+        не видна (её верх за нижним краем панели).
         """
-        page = self.page
-        rec = self.rec
-        info = page.evaluate(
-            """() => {
-                const header = document.querySelector('.mp-shell-header');
-                const side = document.querySelector('.mp-admin-side-detail');
-                const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-                const tabs = side ? side.querySelector('[role="tablist"]') : null;
-                const rect = tabs ? tabs.getBoundingClientRect() : null;
-                return {
-                    y: window.scrollY,
-                    max: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
-                    tabsTop: rect ? rect.top + window.scrollY : 0,
-                    headerBottom: Math.round(headerBottom),
-                };
+        side = self.page.locator(".mp-admin-side-detail")
+        metrics = self.rec._container_metrics(side)
+        max_scroll = float(metrics["scroll"] - metrics["height"])
+        box = side.evaluate(
+            """(el) => {
+                const pag = el.querySelector('.mp-pagination');
+                if (!pag) return null;
+                const r = pag.getBoundingClientRect();
+                const h = el.getBoundingClientRect();
+                // где пагинация находится в системе координат содержимого панели
+                return { top: (r.top - h.top) + el.scrollTop, height: r.height };
             }"""
         )
-        down = min(180.0, max(0.0, info["max"] - info["y"]))
-        if down > 4:
-            rec.scroll_by(down)
-            page.wait_for_timeout(120)
-        rec.pause(0.5)
-        # Возвращаемся ровно на столько, на сколько уехали вниз (вкладки в том же месте).
-        y_now = float(page.evaluate("() => window.scrollY"))
-        back = max(0.0, y_now - down) - y_now
-        if abs(back) > 4:
-            rec.scroll_by(back)
-            page.wait_for_timeout(120)
-        # Если после возврата вкладки всё же не в кадре целиком (документ изменил высоту) —
-        # доводим окно так, чтобы вкладки встали под шапкой, а не прятались за ней.
-        info2 = page.evaluate(
-            """() => {
-                const header = document.querySelector('.mp-shell-header');
-                const side = document.querySelector('.mp-admin-side-detail');
-                const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-                const tabs = side ? side.querySelector('[role="tablist"]') : null;
-                const rect = tabs ? tabs.getBoundingClientRect() : null;
-                if (!rect) return null;
-                return {
-                    visible: rect.top >= headerBottom && rect.bottom <= window.innerHeight,
-                    delta: rect.top - (headerBottom + 150),
-                };
-            }"""
-        )
-        if info2 and not info2["visible"] and abs(info2["delta"]) > 4:
-            rec.scroll_by(info2["delta"])
-            page.wait_for_timeout(120)
+        if box:
+            # Останавливаемся до появления пагинации: её верх уходит за нижний край панели
+            # с запасом 8px — в кадре последние строки списка проблем, пагинации нет.
+            target = float(box["top"]) - float(metrics["height"]) + 8.0
+            target = min(max(target, 0.0), max_scroll)
+        else:
+            target = max_scroll
+        delta = target - float(metrics["top"])
+        if delta > 4:
+            self.rec._smooth_container_scroll(side, delta)
+            self.page.wait_for_timeout(120)
 
-    def _scroll_to_diagnostics_top(self) -> None:
-        """Поднимает окно так, чтобы «Диагностика системы» встала сразу под шапкой."""
-        info = self.page.evaluate(
-            """() => {
-                const header = document.querySelector('.mp-shell-header');
-                const heading = [...document.querySelectorAll('h1,h2,h3,h4')]
-                    .find((el) => el.textContent.trim() === 'Диагностика системы');
-                const section = heading ? heading.closest('.mp-surface') : null;
-                const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-                const top = section ? section.getBoundingClientRect().top + window.scrollY : 0;
-                return { y: window.scrollY, target: Math.max(0, Math.round(top - headerBottom - 8)) };
-            }"""
-        )
-        delta = info["target"] - info["y"]
-        if abs(delta) > 4:
-            self.rec.scroll_by(delta)
-            self.page.wait_for_timeout(100)
+    def _scroll_side_to_top(self) -> None:
+        """Плавно прокручивает панель деталей к началу (вкладки снова в кадре)."""
+        self.rec.scroll_container_to_top(self.page.locator(".mp-admin-side-detail"))
