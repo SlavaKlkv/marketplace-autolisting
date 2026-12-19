@@ -171,6 +171,9 @@ function ShellContent() {
     handleRouteChange('miniapp');
     writeMiniAppDeepLinkJob(jobId);
     setOpenJobRequest((current) => ({ jobId, seq: (current?.seq ?? 0) + 1 }));
+    // Мастер открывается с самого верха: без сброса прокрутки страница наследует scrollY
+    // дашборда (видно низ списка загрузок/карточек, а не «Проверку карточек» с шапкой).
+    window.scrollTo?.({ top: 0 });
   };
 
   useEffect(() => {
