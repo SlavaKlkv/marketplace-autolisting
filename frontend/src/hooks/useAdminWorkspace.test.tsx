@@ -99,8 +99,10 @@ describe('useAdminWorkspace', () => {
       {},
       expect.objectContaining({ offset: 0, limit: 10 }),
     );
-    // Авто-загрузка тихая: баннера «Найдено загрузок» нет (иначе тулбар дёргается).
+    // Авто-загрузка тихая: баннера «Найдено загрузок» нет (иначе тулбар дёргается),
+    // и кнопка «Обновить» не получает спиннер.
     expect(result.current.jobsStatus).toBeNull();
+    expect(result.current.refreshingJobs).toBe(false);
 
     act(() => {
       result.current.setFilters({
@@ -139,11 +141,23 @@ describe('useAdminWorkspace', () => {
     expect(result.current.page).toBe(1);
     expect(result.current.jobsStatus).toBeNull();
 
-    // Явное «Обновить» показывает баннер результата.
+    // Явное «Обновить» показывает баннер результата и спиннер кнопки на время запроса.
+    let resolveRefresh!: (value: unknown) => void;
+    fetchAdminJobs.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
     act(() => {
       result.current.reloadJobs();
     });
+    await waitFor(() => expect(result.current.refreshingJobs).toBe(true));
+    await act(async () => {
+      resolveRefresh(page([], 3));
+      await Promise.resolve();
+    });
     await waitFor(() => expect(result.current.jobsStatus?.tone).toBe('success'));
+    expect(result.current.refreshingJobs).toBe(false);
   });
 
   it('открывает задачу и перезапускает failed scope', async () => {

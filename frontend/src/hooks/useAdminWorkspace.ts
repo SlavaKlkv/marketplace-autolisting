@@ -99,6 +99,8 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
   const [jobsStatus, setJobsStatus] = useState<AdminStatusNotice | null>(null);
   const [detailStatus, setDetailStatus] = useState<AdminStatusNotice | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(false);
+  /** Явное «Обновить»: спиннер на кнопке показываем только при ручном нажатии. */
+  const [refreshingJobs, setRefreshingJobs] = useState(false);
   const [loadingJob, setLoadingJob] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -127,12 +129,17 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
         pageSize?: number;
         filters?: AdminJobsFilters;
         quiet?: boolean;
+        /** Ручное «Обновить» — кнопка получает спиннер (авто-загрузки его не мигают). */
+        manual?: boolean;
       } = {},
     ) => {
       const nextPage = target.page ?? page;
       const nextPageSize = target.pageSize ?? pageSize;
       const nextFilters = target.filters ?? filters;
       setLoadingJobs(true);
+      if (target.manual) {
+        setRefreshingJobs(true);
+      }
       if (!target.quiet) {
         setJobsStatus(null);
       }
@@ -159,6 +166,9 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
         });
       } finally {
         setLoadingJobs(false);
+        if (target.manual) {
+          setRefreshingJobs(false);
+        }
       }
     },
     [actorValue, buildQuery, filters, page, pageSize],
@@ -192,12 +202,12 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, page, pageSize, filters]);
 
-  // Явное «Обновить» — с баннером результата.
+  // Явное «Обновить» — с баннером результата и спиннером кнопки.
   useEffect(() => {
     if (jobsReloadToken === 0) {
       return;
     }
-    void loadJobs();
+    void loadJobs({ manual: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobsReloadToken]);
 
@@ -330,6 +340,7 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     setDetailStatus,
     busy,
     loadingJobs,
+    refreshingJobs,
     loadingJob,
     restarting,
     restoring,

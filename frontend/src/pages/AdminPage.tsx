@@ -42,6 +42,7 @@ export function AdminPage() {
             qualityReport={admin.qualityReport}
             busy={jobBusy}
             loadingJobs={admin.loadingJobs}
+            refreshingJobs={admin.refreshingJobs}
             loadingJob={admin.loadingJob}
             restarting={admin.restarting}
             restoring={admin.restoring}

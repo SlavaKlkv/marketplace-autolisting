@@ -1052,4 +1052,43 @@ describe('Admin sections', () => {
     const restartBtn = screen.getByRole('button', { name: 'Повторить неуспешные' });
     expect(restartBtn).toHaveAttribute('data-loading', 'true');
   });
+
+  it('AdminJobsListSection: «Обновить» мигает спиннером только при ручном обновлении', () => {
+    const { rerender } = renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy
+        loadingJobs
+        refreshingJobs={false}
+        onRefresh={vi.fn()}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+    const refreshButton = () => screen.getByRole('button', { name: 'Обновить' });
+    expect(refreshButton()).not.toHaveAttribute('data-loading', 'true');
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy
+        loadingJobs
+        refreshingJobs
+        onRefresh={vi.fn()}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+    expect(refreshButton()).toHaveAttribute('data-loading', 'true');
+  });
 });
