@@ -43,6 +43,7 @@ interface ProductCardPreviewProps {
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingFields?: readonly RegeneratableCardField[];
   regeneratedField?: RegeneratableCardField | null;
+  onDismissRegeneratedField?: () => void;
   /** Слот сразу после поля описания (регенерация текста / история версий). */
   afterDescription?: ReactNode;
   onUploadPhotos: (files: File[]) => void;
@@ -78,6 +79,7 @@ export function ProductCardPreview({
   onRegenerateField,
   regeneratingFields = [],
   regeneratedField = null,
+  onDismissRegeneratedField,
   afterDescription,
   onUploadPhotos,
   onSetPrimaryPhoto,
@@ -171,6 +173,7 @@ export function ProductCardPreview({
         onRegenerateField={onRegenerateField}
         regeneratingFields={regeneratingFields}
         regeneratedField={regeneratedField}
+        onDismissRegeneratedField={onDismissRegeneratedField}
         afterDescription={afterDescription}
         onUploadPhotos={onUploadPhotos}
         onSetPrimaryPhoto={onSetPrimaryPhoto}

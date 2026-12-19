@@ -77,16 +77,6 @@ export function useCardVersionsPanel({
   }, [cardId]);
 
   useEffect(() => {
-    if (!regeneratedAll) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setRegeneratedAll(false);
-    }, 4000);
-    return () => window.clearTimeout(timer);
-  }, [regeneratedAll]);
-
-  useEffect(() => {
     setVersions([]);
     if (!versionsOpen) {
       return;
@@ -273,6 +263,10 @@ export function useCardVersionsPanel({
     setVersionsOpen((prev) => !prev);
   };
 
+  const dismissRegeneratedAll = () => {
+    setRegeneratedAll(false);
+  };
+
   return {
     t,
     i18n,
@@ -284,6 +278,7 @@ export function useCardVersionsPanel({
     toggleVersionsOpen,
     regeneratingAll,
     regeneratedAll,
+    dismissRegeneratedAll,
     handleRegenerateAll,
     loadingVersions,
     orderedVersions,
