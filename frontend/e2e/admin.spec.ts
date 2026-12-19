@@ -111,6 +111,32 @@ test('правая панель деталей скроллится сама, с
   expect(await list.evaluate((el) => el.scrollTop)).toBe(listTopAfterWheel);
 });
 
+test('тулбар фильтров: без дубликатов статусов, сортировка и архив', async ({ page }) => {
+  await expect(page.getByText(fixtures.jobId)).toBeVisible();
+
+  const statusSelect = page.getByLabel('Статус');
+  const labels = await statusSelect.locator('option').allTextContents();
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(labels.filter((label) => label === 'Идёт обработка')).toHaveLength(1);
+
+  const sortSelect = page.getByLabel('Сортировка');
+  const sortLabels = await sortSelect.locator('option').allTextContents();
+  expect(sortLabels).toContain('Дата создания');
+
+  // «Показывать архив» переключает фильтр: список не дёргается (баннер не вставляет полосу),
+  // а запрос уходит с archived=all.
+  const toolbar = page.locator('.mp-admin-jobs-toolbar');
+  const before = await toolbar.boundingBox();
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/admin/jobs')) requests.push(request.url());
+  });
+  await page.getByLabel('Показывать архив').check();
+  await expect.poll(() => requests.some((url) => url.includes('archived=all'))).toBe(true);
+  const after = await toolbar.boundingBox();
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
+});
+
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
   await expect(page.getByText(fixtures.jobId)).toBeVisible();
   await page.getByRole('button', { name: fixtures.jobId }).click();

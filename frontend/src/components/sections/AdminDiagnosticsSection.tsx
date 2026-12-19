@@ -64,7 +64,7 @@ export function AdminDiagnosticsSection() {
                 variant="light"
                 color={item.status === 'ok' ? 'teal' : item.status === 'disabled' ? 'gray' : 'red'}
               >
-                {name}: {item.status}
+                {name.replaceAll('_', ' ')}: {item.status}
               </Badge>
             ))}
           </Group>

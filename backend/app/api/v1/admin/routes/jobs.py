@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends, Query
-from sqlalchemy import func, select
+from fastapi import Depends, HTTPException, Query
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.admin import queries
@@ -30,9 +30,25 @@ _SORT_COLUMNS = {
 }
 
 
+def _parse_workflow_statuses(raw: str | None) -> list[WorkflowStatus] | None:
+    """Разбирает `workflow_status`: одиночное значение или список через запятую (группа UI-статусов)."""
+    if raw is None or not raw.strip():
+        return None
+    values: list[WorkflowStatus] = []
+    for part in raw.split(","):
+        key = part.strip()
+        if not key:
+            continue
+        try:
+            values.append(WorkflowStatus(key))
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Неизвестный workflow_status: {key}") from None
+    return values or None
+
+
 @router.get("/jobs", response_model=AdminJobPage)
 def list_jobs(
-    workflow_status: WorkflowStatus | None = None,
+    workflow_status: str | None = None,
     processing_outcome: ProcessingOutcome | None = None,
     archived: Literal["exclude", "only", "all"] = Query(default="exclude"),
     sort: Literal["created_at", "updated_at", "archived_at", "workflow_status", "processing_outcome"] = "created_at",
@@ -42,9 +58,10 @@ def list_jobs(
     session: Session = Depends(get_sync_session),
 ) -> AdminJobPage:
     """Страница задач: фильтры по статусам/архиву, сортировка и `total` по той же выборке."""
-    conditions = []
-    if workflow_status is not None:
-        conditions.append(ProcessingJob.workflow_status == workflow_status.value)
+    conditions: list[ColumnElement[bool]] = []
+    workflow_statuses = _parse_workflow_statuses(workflow_status)
+    if workflow_statuses:
+        conditions.append(ProcessingJob.workflow_status.in_([value.value for value in workflow_statuses]))
     if processing_outcome is not None:
         conditions.append(ProcessingJob.processing_outcome == processing_outcome.value)
     if archived == "exclude":

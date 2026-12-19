@@ -130,7 +130,7 @@ describe('Admin sections', () => {
 
     expect(screen.getByText('Детали загрузки')).toBeInTheDocument();
     expect(jobIdInput).toHaveValue('');
-    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    fireEvent.click(screen.getByRole('button', { name: /Назад к загрузкам/ }));
     expect(onCloseJob).toHaveBeenCalledOnce();
     // Двойной и тройной клик при раскрытой карточке также не сворачивают её
     const expandedCardButton = screen.getByRole('button', { name: /job-9/ });
@@ -222,6 +222,67 @@ describe('Admin sections', () => {
 
     fireEvent.click(screen.getByLabelText('Показывать архив'));
     expect(onFiltersChange).toHaveBeenLastCalledWith({ showArchived: true });
+  });
+
+  it('AdminJobsListSection показывает статусы без дублей и отправляет группу синонимов одним значением', () => {
+    const onFiltersChange = vi.fn();
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onFiltersChange={onFiltersChange}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const select = screen.getByLabelText('Статус') as HTMLSelectElement;
+    const labels = Array.from(select.options).map((option) => option.textContent);
+    expect(labels.filter((label) => label === 'Ожидает загрузки')).toHaveLength(1);
+    expect(labels.filter((label) => label === 'Идёт обработка')).toHaveLength(1);
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const processing = Array.from(select.options).find(
+      (option) => option.textContent === 'Идёт обработка',
+    );
+    expect(processing?.value).toBe('PROCESSING,RETRYING_FILES');
+
+    const waitingUpload = Array.from(select.options).find(
+      (option) => option.textContent === 'Ожидает загрузки',
+    );
+    expect(waitingUpload?.value).toBe('DRAFT,AWAITING_UPLOAD');
+
+    fireEvent.change(select, { target: { value: processing?.value ?? '' } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({
+      workflow_status: 'PROCESSING,RETRYING_FILES',
+    });
+  });
+
+  it('AdminJobsListSection показывает сортировку с заглавной буквы', () => {
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const sortSelect = screen.getByLabelText('Сортировка') as HTMLSelectElement;
+    const labels = Array.from(sortSelect.options).map((option) => option.textContent ?? '');
+    expect(labels).toContain('Дата создания');
+    expect(labels).toContain('Дата обновления');
+    expect(labels.every((label) => label[0] === label[0]?.toUpperCase())).toBe(true);
   });
 
   it('AdminJobsListSection помечает архивную загрузку и не даёт действий до разархивирования', () => {

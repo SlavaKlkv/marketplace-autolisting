@@ -37,34 +37,49 @@ export const adminKeys = {
     en: 'All',
     'zh-CN': '全部',
   },
+  adminFilterGroupProcessing: {
+    ru: 'В работе',
+    en: 'In progress',
+    'zh-CN': '进行中',
+  },
+  adminFilterGroupWaiting: {
+    ru: 'Ждут решения',
+    en: 'Waiting for you',
+    'zh-CN': '等待处理',
+  },
+  adminFilterGroupFinished: {
+    ru: 'Завершённые',
+    en: 'Finished',
+    'zh-CN': '已完成',
+  },
   adminSortByLabel: {
     ru: 'Сортировка',
     en: 'Sort by',
     'zh-CN': '排序',
   },
   adminSortCreatedAt: {
-    ru: 'дата создания',
-    en: 'created at',
+    ru: 'Дата создания',
+    en: 'Created at',
     'zh-CN': '创建时间',
   },
   adminSortUpdatedAt: {
-    ru: 'дата обновления',
-    en: 'updated at',
+    ru: 'Дата обновления',
+    en: 'Updated at',
     'zh-CN': '更新时间',
   },
   adminSortArchivedAt: {
-    ru: 'дата архивации',
-    en: 'archived at',
+    ru: 'Дата архивации',
+    en: 'Archived at',
     'zh-CN': '归档时间',
   },
   adminSortWorkflowStatus: {
-    ru: 'статус',
-    en: 'status',
+    ru: 'Статус',
+    en: 'Status',
     'zh-CN': '状态',
   },
   adminSortProcessingOutcome: {
-    ru: 'результат',
-    en: 'outcome',
+    ru: 'Результат',
+    en: 'Outcome',
     'zh-CN': '结果',
   },
   adminSortOrderAsc: {
@@ -151,6 +166,11 @@ export const adminKeys = {
     ru: 'Свернуть',
     en: 'Collapse',
     'zh-CN': '收起',
+  },
+  adminBackToJobs: {
+    ru: 'Назад к загрузкам',
+    en: 'Back to uploads',
+    'zh-CN': '返回上传列表',
   },
   adminCopyJobId: {
     ru: 'Скопировать ID загрузки',

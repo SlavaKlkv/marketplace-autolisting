@@ -143,11 +143,15 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
         );
         setJobs(data.items);
         setJobsTotal(data.total);
-        setJobsStatus({
-          messageKey: 'adminJobsLoaded',
-          count: data.total,
-          tone: 'success',
-        });
+        // Тихие авто-загрузки (смена фильтра/страницы/архива) не показывают баннер:
+        // иначе полоса «Найдено загрузок» вставляет ~64px над тулбаром и он дёргается.
+        if (!target.quiet) {
+          setJobsStatus({
+            messageKey: 'adminJobsLoaded',
+            count: data.total,
+            tone: 'success',
+          });
+        }
       } catch (error) {
         setJobsStatus({
           ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
@@ -178,15 +182,24 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     setJobsReloadToken((token) => token + 1);
   }, []);
 
-  // Список грузится сразу, пока админ-панель активна, и перезапрашивается
-  // при смене страницы/размера/фильтров/сортировки.
+  // Список грузится сразу, пока админ-панель активна, и тихо перезапрашивается
+  // при смене страницы/размера/фильтров/сортировки (без баннера «Найдено загрузок»).
   useEffect(() => {
     if (!isActive) {
       return;
     }
+    void loadJobs({ quiet: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, page, pageSize, filters]);
+
+  // Явное «Обновить» — с баннером результата.
+  useEffect(() => {
+    if (jobsReloadToken === 0) {
+      return;
+    }
     void loadJobs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, page, pageSize, filters, jobsReloadToken]);
+  }, [jobsReloadToken]);
 
   const openJob = async (jobId: string, preserveDetailStatus = false) => {
     const auth = { actor: actorValue };

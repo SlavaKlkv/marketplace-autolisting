@@ -122,6 +122,13 @@ export function AdminJobDetailSection({
 
   const content = (
     <Stack gap="md">
+      {onCollapse ? (
+        <Group justify="flex-start">
+          <Button variant="subtle" color="gray" size="sm" onClick={onCollapse}>
+            ← {t('adminBackToJobs')}
+          </Button>
+        </Group>
+      ) : null}
       <AdminJobDetailHeader
         detail={detail}
         wfLabel={wfMeta.label}
@@ -189,12 +196,6 @@ export function AdminJobDetailSection({
           </Stack>
         </Tabs.Panel>
       </Tabs>
-
-      {onCollapse ? (
-        <Button variant="default" size="xs" fullWidth onClick={onCollapse}>
-          {t('adminCollapseJob')}
-        </Button>
-      ) : null}
     </Stack>
   );
 

@@ -79,7 +79,7 @@ describe('AdminPage', () => {
     await waitFor(() => expect(screen.getByText('Детали загрузки')).toBeInTheDocument());
     expect(fetchAdminJob).toHaveBeenCalledWith('job-7', {});
 
-    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
+    fireEvent.click(screen.getByRole('button', { name: /Назад к загрузкам/ }));
     await waitFor(() => expect(screen.queryByText('Детали загрузки')).not.toBeInTheDocument());
   });
 

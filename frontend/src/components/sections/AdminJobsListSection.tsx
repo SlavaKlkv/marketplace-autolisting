@@ -37,26 +37,43 @@ import { formatDateTime } from '../../utils/formatDateTime';
 import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
 
-const WORKFLOW_STATUS_OPTIONS = [
-  'DRAFT',
-  'AWAITING_UPLOAD',
-  'SCANNING',
-  'PROCESSING',
-  'RETRYING_FILES',
-  'MATCHING',
-  'WEB_ENRICHMENT',
-  'GENERATING_CARDS',
-  'PAUSED',
-  'AWAITING_CLARIFICATION',
-  'AWAITING_AI_DECISION',
-  'READY_FOR_REVIEW',
-  'PARTIALLY_APPROVED',
-  'APPROVED',
-  'EXPORTING',
-  'DONE',
-  'FAILED',
-  'CANCELLED',
-] as const;
+/**
+ * Группы workflow-статусов для фильтра: одна опция на человеческую подпись.
+ * Несколько кодов с одинаковой подписью (`getWorkflowStatusMeta`) объединены,
+ * иначе в селекте появлялись дубли «Ожидает загрузки» и «Идёт обработка».
+ */
+const WORKFLOW_STATUS_GROUPS: readonly {
+  groupKey: string;
+  statuses: readonly string[];
+}[] = [
+  {
+    groupKey: 'adminFilterGroupProcessing',
+    statuses: [
+      'DRAFT',
+      'AWAITING_UPLOAD',
+      'SCANNING',
+      'PROCESSING',
+      'RETRYING_FILES',
+      'MATCHING',
+      'WEB_ENRICHMENT',
+      'GENERATING_CARDS',
+      'EXPORTING',
+    ],
+  },
+  {
+    groupKey: 'adminFilterGroupWaiting',
+    statuses: ['PAUSED', 'AWAITING_CLARIFICATION', 'AWAITING_AI_DECISION'],
+  },
+  {
+    groupKey: 'adminFilterGroupFinished',
+    statuses: ['READY_FOR_REVIEW', 'PARTIALLY_APPROVED', 'APPROVED', 'DONE', 'FAILED', 'CANCELLED'],
+  },
+];
+
+/** Ключ опции: одиночный код или коды группы через запятую (их объединяет серверный фильтр `IN`). */
+function statusOptionValue(statuses: readonly string[]): string {
+  return statuses.join(',');
+}
 
 const PROCESSING_OUTCOME_OPTIONS = [
   'IN_PROGRESS',
@@ -171,7 +188,6 @@ export function AdminJobsListSection({
     onFiltersChange?.({ order: nextOrder });
   };
 
-  const workflowLabel = (value: string): string => getWorkflowStatusMeta(value, t).label;
   const outcomeLabel = (value: string): string => {
     switch (value.toUpperCase()) {
       case 'IN_PROGRESS':
@@ -244,65 +260,93 @@ export function AdminJobsListSection({
         </form>
 
         <div className="mp-admin-jobs-toolbar">
-          <NativeSelect
-            size="xs"
-            label={t('adminFilterWorkflowStatus')}
-            value={filters.workflow_status}
-            onChange={(event) => onFiltersChange?.({ workflow_status: event.currentTarget.value })}
-          >
-            <option value="">{t('adminFilterAll')}</option>
-            {WORKFLOW_STATUS_OPTIONS.map((statusValue) => (
-              <option key={statusValue} value={statusValue}>
-                {workflowLabel(statusValue)}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            size="xs"
-            label={t('adminFilterProcessingOutcome')}
-            value={filters.processing_outcome}
-            onChange={(event) =>
-              onFiltersChange?.({ processing_outcome: event.currentTarget.value })
-            }
-          >
-            <option value="">{t('adminFilterAll')}</option>
-            {PROCESSING_OUTCOME_OPTIONS.map((outcomeValue) => (
-              <option key={outcomeValue} value={outcomeValue}>
-                {outcomeLabel(outcomeValue)}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            size="xs"
-            label={t('adminSortByLabel')}
-            value={filters.sort}
-            onChange={(event) =>
-              onFiltersChange?.({ sort: event.currentTarget.value as AdminJobsSortField })
-            }
-          >
-            {SORT_OPTIONS.map((field) => (
-              <option key={field} value={field}>
-                {sortLabel(field)}
-              </option>
-            ))}
-          </NativeSelect>
-          <Button
-            size="xs"
-            variant="default"
-            className="mp-admin-sort-reverse"
-            aria-label={filters.order === 'asc' ? t('adminSortOrderAsc') : t('adminSortOrderDesc')}
-            title={filters.order === 'asc' ? t('adminSortOrderAsc') : t('adminSortOrderDesc')}
-            onClick={toggleOrder}
-          >
-            <span>{filters.order === 'asc' ? '↑' : '↓'}</span>
-          </Button>
-          <Checkbox
-            size="xs"
-            className="mp-admin-show-archived"
-            label={t('adminShowArchived')}
-            checked={filters.showArchived}
-            onChange={(event) => onFiltersChange?.({ showArchived: event.currentTarget.checked })}
-          />
+          <div className="mp-admin-jobs-filter mp-admin-jobs-filter--status">
+            <NativeSelect
+              size="xs"
+              label={t('adminFilterWorkflowStatus')}
+              value={filters.workflow_status}
+              onChange={(event) =>
+                onFiltersChange?.({ workflow_status: event.currentTarget.value })
+              }
+            >
+              <option value="">{t('adminFilterAll')}</option>
+              {WORKFLOW_STATUS_GROUPS.map(({ groupKey, statuses }) => {
+                // Синонимы с одинаковой подписью показываем одним пунктом: значение — группа кодов.
+                const byLabel = new Map<string, string[]>();
+                for (const status of statuses) {
+                  const label = getWorkflowStatusMeta(status, t).label;
+                  const values = byLabel.get(label);
+                  if (values) {
+                    values.push(status);
+                  } else {
+                    byLabel.set(label, [status]);
+                  }
+                }
+                return (
+                  <optgroup key={groupKey} label={t(groupKey)}>
+                    {Array.from(byLabel.entries()).map(([label, values]) => (
+                      <option key={label} value={statusOptionValue(values)}>
+                        {label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </NativeSelect>
+          </div>
+          <div className="mp-admin-jobs-filter mp-admin-jobs-filter--outcome">
+            <NativeSelect
+              size="xs"
+              label={t('adminFilterProcessingOutcome')}
+              value={filters.processing_outcome}
+              onChange={(event) =>
+                onFiltersChange?.({ processing_outcome: event.currentTarget.value })
+              }
+            >
+              <option value="">{t('adminFilterAll')}</option>
+              {PROCESSING_OUTCOME_OPTIONS.map((outcomeValue) => (
+                <option key={outcomeValue} value={outcomeValue}>
+                  {outcomeLabel(outcomeValue)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="mp-admin-jobs-filter mp-admin-jobs-filter--sort">
+            <NativeSelect
+              size="xs"
+              label={t('adminSortByLabel')}
+              value={filters.sort}
+              onChange={(event) =>
+                onFiltersChange?.({ sort: event.currentTarget.value as AdminJobsSortField })
+              }
+            >
+              {SORT_OPTIONS.map((field) => (
+                <option key={field} value={field}>
+                  {sortLabel(field)}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button
+              size="xs"
+              variant="default"
+              className="mp-admin-sort-reverse"
+              aria-label={
+                filters.order === 'asc' ? t('adminSortOrderAsc') : t('adminSortOrderDesc')
+              }
+              title={filters.order === 'asc' ? t('adminSortOrderAsc') : t('adminSortOrderDesc')}
+              onClick={toggleOrder}
+            >
+              <span>{filters.order === 'asc' ? '↑' : '↓'}</span>
+            </Button>
+          </div>
+          <div className="mp-admin-jobs-archived">
+            <Checkbox
+              size="xs"
+              label={t('adminShowArchived')}
+              checked={filters.showArchived}
+              onChange={(event) => onFiltersChange?.({ showArchived: event.currentTarget.checked })}
+            />
+          </div>
         </div>
 
         {jobs.length === 0 ? (

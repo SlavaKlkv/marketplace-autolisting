@@ -192,11 +192,19 @@ export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) 
       const offset = Number(url.searchParams.get('offset') ?? '0');
       const archivedMode = url.searchParams.get('archived') ?? 'exclude';
       const workflowStatus = url.searchParams.get('workflow_status');
+      const workflowStatuses = workflowStatus
+        ? new Set(
+            workflowStatus
+              .split(',')
+              .map((value) => value.trim())
+              .filter(Boolean),
+          )
+        : null;
       const processingOutcome = url.searchParams.get('processing_outcome');
       const filtered = all.filter((job) => {
         if (archivedMode === 'exclude' && job.archived_at) return false;
         if (archivedMode === 'only' && !job.archived_at) return false;
-        if (workflowStatus && job.workflow_status !== workflowStatus) return false;
+        if (workflowStatuses && !workflowStatuses.has(job.workflow_status)) return false;
         if (processingOutcome && job.processing_outcome !== processingOutcome) return false;
         return true;
       });
