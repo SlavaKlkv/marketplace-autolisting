@@ -81,7 +81,7 @@ class DashboardSteps:
         rec.pause(0.35)
 
     def _filter_stage_and_reset(self) -> None:
-        """Статус «В работе» → этап «Идёт обработка» → «Сбросить» → архив → реверс."""
+        """Статус «В работе» → этап «Ожидает загрузки» → сортировка → «Сбросить» → архив → реверс."""
         page = self.page
         rec = self.rec
         toolbar = page.locator(".mp-admin-jobs-toolbar")
@@ -91,7 +91,9 @@ class DashboardSteps:
         rec.pick_option(status_select, "В работе", pause_after=0.6)
         # Для группы «В работе» появляется вложенный «Этап».
         stage_select = toolbar.locator(".mp-admin-jobs-filter--stage select")
-        rec.pick_option(stage_select, "Идёт обработка", pause_after=0.6)
+        rec.pick_option(stage_select, "Ожидает загрузки", pause_after=0.6)
+        sort_select = toolbar.locator(".mp-admin-jobs-filter--sort select")
+        rec.pick_option(sort_select, "Дата обновления", pause_after=0.6)
         # Сброс фильтров возвращает полный список, затем включаем архив и реверс сортировки.
         rec.click(toolbar.locator(".mp-admin-jobs-reset"), pause_after=0.6)
         rec.click(page.get_by_label("Показывать архив"), pause_after=0.8)
@@ -185,7 +187,8 @@ class DashboardSteps:
         """Проходит вкладки деталей загрузки, поднимается к диагностике и открывает мастер."""
         page = self.page
         rec = self.rec
-        for name in ("Обзор", "Пайплайн", "Данные", "Документ"):
+        # «Обзор» уже активен при открытии — проходим остальные вкладки.
+        for name in ("Пайплайн", "Данные", "Документ"):
             rec.click(self._tab(name), pause_after=0.8)
         # Возвращаемся к положению, где сверху «Диагностика системы», слева список
         # загрузок, справа детали с выделенной вкладкой «Документ».

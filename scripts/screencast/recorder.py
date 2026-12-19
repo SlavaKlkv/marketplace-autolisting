@@ -203,10 +203,11 @@ class Recorder:
         """Пауза для чтения результата действия."""
         self.page.wait_for_timeout(int(seconds * 1000))
 
-    # Панель опций нативного `<select>` в стиле системного меню Chrome (macOS, тёмная
-    # тема): ширина по полю, компактные строки с галочкой у текущего значения, синяя
-    # подсветка под курсором. Сам нативный список — виджет браузера, в запись он не
-    # попадает (ни headless, ни headed), поэтому рисуем его в странице под полем.
+    # Панель опций нативного `<select>` в стиле системного попапа Chrome (macOS, тёмная
+    # тема, красный системный акцент): ширина по полю, строки с галочкой у текущего
+    # значения, красная подсветка выбранной/наведённой строки. Сам нативный список —
+    # виджет браузера, в запись он не попадает (ни headless, ни headed), поэтому рисуем
+    # его в странице поверх поля: текущее значение встаёт на уровне поля, как у меню macOS.
     _OPTION_PANEL_JS = r"""(el, wanted) => {
         for (const p of document.querySelectorAll('[data-demo-select-panel]')) p.remove();
         const rect = el.getBoundingClientRect();
@@ -216,9 +217,10 @@ class Recorder:
             disabled: o.disabled,
         }));
         const cur = el.value;
-        // Меню macOS: тёмная полупрозрачная подложка, скруглённые углы, синий акцент.
-        const HIGHLIGHT = '#0a84ff';
-        const TEXT = '#f2f2f4';
+        const HIGHLIGHT = '#f7334d';
+        const TEXT = '#f4f5f7';
+        const ROW_H = 22;
+        const PAD = 4;
         const panel = document.createElement('div');
         panel.dataset.demoSelectPanel = 'panel';
         panel.style.cssText = [
@@ -227,8 +229,9 @@ class Recorder:
             `width: ${Math.round(rect.width)}px`,
             'padding: 4px 0',
             'border-radius: 8px',
-            'background: rgba(43, 43, 46, 0.985)',
-            'box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 10px 28px rgba(0, 0, 0, 0.5)',
+            'background: rgba(43, 48, 50, 0.94)',
+            'backdrop-filter: blur(18px)',
+            'box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 10px 28px rgba(0, 0, 0, 0.5)',
             'z-index: 2147483000',
             'font: 13px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
             `color: ${TEXT}`,
@@ -245,16 +248,17 @@ class Recorder:
                 'display: flex',
                 'align-items: center',
                 'gap: 6px',
-                'height: 24px',
-                'padding: 0 12px 0 6px',
+                `height: ${ROW_H}px`,
+                'padding: 0 12px 0 8px',
                 'margin: 0 4px',
-                'border-radius: 4px',
+                'border-radius: 5px',
                 'cursor: default',
                 'white-space: nowrap',
             ].join(';');
             const check = document.createElement('span');
             check.textContent = '✓';
-            check.style.cssText = 'flex: 0 0 14px; text-align: center; font-size: 12px; line-height: 1;';
+            check.style.cssText =
+                'flex: 0 0 14px; text-align: center; font-size: 13px; font-weight: 600; line-height: 1;';
             const label = document.createElement('span');
             label.textContent = opt.label;
             row.appendChild(check);
@@ -280,13 +284,11 @@ class Recorder:
             highlight(hit ? hit.dataset.demoSelectOption : undefined);
         });
         document.body.appendChild(panel);
-        // Как меню macOS: текущее значение стоит ровно на поле (меню «раскрыто» из него),
-        // если не влезает в экран — прижимаем к краю и даём списку внутренний скролл.
-        const ITEM_H = 24;
-        const PAD = 4;
+        // Как меню macOS: текущее значение стоит ровно на поле (меню «раскрыто» из него).
+        // Не влезает в экран — прижимаем к краю и даём списку внутренний скролл.
         const needed = panel.getBoundingClientRect().height;
         const currentIndex = options.findIndex((o) => o.value === cur);
-        const anchor = currentIndex >= 0 ? currentIndex * ITEM_H + PAD + ITEM_H / 2 : PAD + ITEM_H / 2;
+        const anchor = currentIndex >= 0 ? currentIndex * ROW_H + PAD + ROW_H / 2 : PAD + ROW_H / 2;
         const margin = 6;
         let top = Math.round(rect.top + rect.height / 2 - anchor);
         const bottomLimit = window.innerHeight - margin;
@@ -294,7 +296,7 @@ class Recorder:
         top = Math.max(margin, top);
         panel.style.top = `${top}px`;
         if (top + needed > bottomLimit) {
-            list.style.maxHeight = `${Math.max(ITEM_H + PAD, bottomLimit - top - PAD * 2)}px`;
+            list.style.maxHeight = `${Math.max(ROW_H + PAD, bottomLimit - top - PAD * 2)}px`;
         }
         highlight(cur);
         const target =
