@@ -1,4 +1,12 @@
-import { createContext, createElement, useContext, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import i18n from '../i18n';
 
 import {
@@ -11,10 +19,14 @@ import {
   fetchAdminPrices,
   fetchQualityReport,
   restartFailedScope,
+  restoreAdminJob,
   type AdminBlock,
   type AdminEvidence,
   type AdminJobDetail,
   type AdminJobRow,
+  type AdminJobsQuery,
+  type AdminJobsSortField,
+  type AdminJobsSortOrder,
   type AdminPageRow,
   type AdminPrice,
   type QualityReport,
@@ -41,16 +53,42 @@ export function adminNoticeMessage(notice: AdminStatusNotice): string {
 export interface AdminWorkspaceOptions {
   /** Переход в мастер (Mini App) на конкретную загрузку. */
   onOpenInWizard?: (jobId: string) => void;
+  /** Панель открыта: список загрузок грузится сразу, без кнопки «Показать загрузки». */
+  isActive?: boolean;
 }
+
+export interface AdminJobsFilters {
+  workflow_status: string;
+  processing_outcome: string;
+  showArchived: boolean;
+  sort: AdminJobsSortField;
+  order: AdminJobsSortOrder;
+}
+
+export const ADMIN_JOBS_DEFAULT_SORT: AdminJobsSortField = 'created_at';
+export const ADMIN_JOBS_DEFAULT_ORDER: AdminJobsSortOrder = 'desc';
+export const ADMIN_JOBS_PAGE_SIZES = [5, 10, 20, 50, 100] as const;
+export const ADMIN_JOBS_DEFAULT_PAGE_SIZE = 10;
 
 export type AdminWorkspaceValue = ReturnType<typeof useAdminWorkspaceState>;
 
 const AdminWorkspaceContext = createContext<AdminWorkspaceValue | null>(null);
 
 function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
+  const isActive = options.isActive ?? true;
   const jobWorkspace = useOptionalJobWorkspace();
   const [actor, setActor] = useState('');
   const [jobs, setJobs] = useState<AdminJobRow[]>([]);
+  const [jobsTotal, setJobsTotal] = useState(0);
+  const [page, setPageState] = useState(1);
+  const [pageSize, setPageSizeState] = useState<number>(ADMIN_JOBS_DEFAULT_PAGE_SIZE);
+  const [filters, setFiltersState] = useState<AdminJobsFilters>({
+    workflow_status: '',
+    processing_outcome: '',
+    showArchived: false,
+    sort: ADMIN_JOBS_DEFAULT_SORT,
+    order: ADMIN_JOBS_DEFAULT_ORDER,
+  });
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminJobDetail | null>(null);
   const [evidence, setEvidence] = useState<AdminEvidence[]>([]);
@@ -63,28 +101,95 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [loadingJob, setLoadingJob] = useState(false);
   const [restarting, setRestarting] = useState(false);
-  const busy = loadingJobs || loadingJob || restarting;
+  const [restoring, setRestoring] = useState(false);
+  const [jobsReloadToken, setJobsReloadToken] = useState(0);
+  const busy = loadingJobs || loadingJob || restarting || restoring;
 
-  const auth = { actor: actor.trim() || undefined };
+  const actorValue = actor.trim() || undefined;
 
-  const loadJobs = async () => {
-    setLoadingJobs(true);
-    setJobsStatus(null);
-    try {
-      const rows = await fetchAdminJobs(auth);
-      setJobs(rows);
-      setJobsStatus({ messageKey: 'adminJobsLoaded', count: rows.length, tone: 'success' });
-    } catch (error) {
-      setJobsStatus({
-        ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
-        tone: 'error',
-      });
-    } finally {
-      setLoadingJobs(false);
+  const buildQuery = useCallback(
+    (nextPage: number, nextPageSize: number, nextFilters: AdminJobsFilters): AdminJobsQuery => ({
+      limit: nextPageSize,
+      offset: (nextPage - 1) * nextPageSize,
+      workflow_status: nextFilters.workflow_status || undefined,
+      processing_outcome: nextFilters.processing_outcome || undefined,
+      archived: nextFilters.showArchived ? 'all' : 'exclude',
+      sort: nextFilters.sort,
+      order: nextFilters.order,
+    }),
+    [],
+  );
+
+  const loadJobs = useCallback(
+    async (
+      target: {
+        page?: number;
+        pageSize?: number;
+        filters?: AdminJobsFilters;
+        quiet?: boolean;
+      } = {},
+    ) => {
+      const nextPage = target.page ?? page;
+      const nextPageSize = target.pageSize ?? pageSize;
+      const nextFilters = target.filters ?? filters;
+      setLoadingJobs(true);
+      if (!target.quiet) {
+        setJobsStatus(null);
+      }
+      try {
+        const data = await fetchAdminJobs(
+          { actor: actorValue },
+          buildQuery(nextPage, nextPageSize, nextFilters),
+        );
+        setJobs(data.items);
+        setJobsTotal(data.total);
+        setJobsStatus({
+          messageKey: 'adminJobsLoaded',
+          count: data.total,
+          tone: 'success',
+        });
+      } catch (error) {
+        setJobsStatus({
+          ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
+          tone: 'error',
+        });
+      } finally {
+        setLoadingJobs(false);
+      }
+    },
+    [actorValue, buildQuery, filters, page, pageSize],
+  );
+
+  const setPage = useCallback((nextPage: number) => {
+    setPageState(nextPage);
+  }, []);
+
+  const setPageSize = useCallback((nextPageSize: number) => {
+    setPageSizeState(nextPageSize);
+    setPageState(1);
+  }, []);
+
+  const setFilters = useCallback((patch: Partial<AdminJobsFilters>) => {
+    setFiltersState((prev) => ({ ...prev, ...patch }));
+    setPageState(1);
+  }, []);
+
+  const reloadJobs = useCallback(() => {
+    setJobsReloadToken((token) => token + 1);
+  }, []);
+
+  // Список грузится сразу, пока админ-панель активна, и перезапрашивается
+  // при смене страницы/размера/фильтров/сортировки.
+  useEffect(() => {
+    if (!isActive) {
+      return;
     }
-  };
+    void loadJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, page, pageSize, filters, jobsReloadToken]);
 
   const openJob = async (jobId: string, preserveDetailStatus = false) => {
+    const auth = { actor: actorValue };
     setLoadingJob(true);
     setJobsStatus(null);
     if (!preserveDetailStatus) {
@@ -132,6 +237,7 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     if (!selectedJobId) {
       return;
     }
+    const auth = { actor: actorValue };
     setRestarting(true);
     setDetailStatus(null);
     try {
@@ -152,6 +258,30 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     }
   };
 
+  const restoreJob = async (jobId: string) => {
+    if (!jobId) {
+      return;
+    }
+    const auth = { actor: actorValue };
+    setRestoring(true);
+    setDetailStatus(null);
+    try {
+      const restored = await restoreAdminJob(jobId, auth);
+      if (detail && detail.job.id === jobId) {
+        setDetail({ ...detail, job: restored });
+      }
+      setDetailStatus({ messageKey: 'adminJobRestored', tone: 'success' });
+      await loadJobs({ quiet: true });
+    } catch (error) {
+      setDetailStatus({
+        ...(error instanceof ApiError ? { error } : { messageKey: 'adminLoadFailed' }),
+        tone: 'error',
+      });
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   const openInWizard = (jobId: string) => {
     const normalized = jobId.trim();
     if (!normalized) {
@@ -166,6 +296,13 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     actor,
     setActor,
     jobs,
+    jobsTotal,
+    page,
+    pageSize,
+    filters,
+    setPage,
+    setPageSize,
+    setFilters,
     selectedJobId,
     setSelectedJobId,
     detail,
@@ -182,10 +319,13 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
     loadingJobs,
     loadingJob,
     restarting,
+    restoring,
     loadJobs,
+    reloadJobs,
     openJob,
     closeJob,
     restart,
+    restoreJob,
     openInWizard,
   };
 }
@@ -193,8 +333,9 @@ function useAdminWorkspaceState(options: AdminWorkspaceOptions = {}) {
 export function AdminWorkspaceProvider({
   children,
   onOpenInWizard,
+  isActive = true,
 }: AdminWorkspaceOptions & { children: ReactNode }) {
-  const value = useAdminWorkspaceState({ onOpenInWizard });
+  const value = useAdminWorkspaceState({ onOpenInWizard, isActive });
   return createElement(AdminWorkspaceContext.Provider, { value }, children);
 }
 

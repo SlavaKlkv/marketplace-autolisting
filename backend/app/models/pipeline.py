@@ -35,6 +35,8 @@ class ProcessingJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     enrichment_settings_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     settings_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     error_summary: Mapped[str | None] = mapped_column(Text)
+    # Момент логического архива: задача скрыта из основного списка, но её данные доступны.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
     documents: Mapped[list[SourceDocument]] = relationship(back_populates="processing_job")
 

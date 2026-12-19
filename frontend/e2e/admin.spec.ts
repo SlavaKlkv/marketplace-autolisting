@@ -9,13 +9,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('загрузка списка задач и открытие диагностики', async ({ page }) => {
-  await page.getByRole('button', { name: 'Показать загрузки' }).click();
+  const card = page.getByRole('button', { name: fixtures.jobId });
+  await expect(card).toBeVisible();
+  await expect(card.getByText('Не удалось обработать')).toBeVisible();
+  await expect(card.getByText('stage timeout', { exact: true })).toBeVisible();
 
-  await expect(page.getByText(fixtures.jobId)).toBeVisible();
-  await expect(page.getByText('Не удалось обработать')).toBeVisible();
-  await expect(page.getByText('stage timeout', { exact: true })).toBeVisible();
-
-  await page.getByRole('button', { name: fixtures.jobId }).click();
+  await card.click();
 
   await expect(page.getByText('Детали загрузки')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Повторить неуспешные' })).toBeVisible();
@@ -31,7 +30,7 @@ test('загрузка списка задач и открытие диагно�
 
 test('правая панель деталей скроллится сама, страница не растёт под неё', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 });
-  await page.getByRole('button', { name: 'Показать загрузки' }).click();
+  await expect(page.getByText(fixtures.jobId)).toBeVisible();
   await page.getByRole('button', { name: fixtures.jobId }).click();
   await expect(page.getByText('Детали загрузки')).toBeVisible();
 
@@ -113,7 +112,7 @@ test('правая панель деталей скроллится сама, с
 });
 
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
-  await page.getByRole('button', { name: 'Показать загрузки' }).click();
+  await expect(page.getByText(fixtures.jobId)).toBeVisible();
   await page.getByRole('button', { name: fixtures.jobId }).click();
   await expect(page.getByText('Детали загрузки')).toBeVisible();
 

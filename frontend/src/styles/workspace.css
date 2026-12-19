@@ -444,3 +444,34 @@
   text-decoration: underline;
   outline: none;
 }
+
+/* Тулбар фильтров и сортировки списка загрузок в админке. */
+.mp-admin-jobs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.mp-admin-jobs-toolbar > .mantine-NativeSelect-root {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.mp-admin-sort-reverse {
+  padding-inline: 10px;
+  min-width: 34px;
+}
+
+.mp-admin-show-archived {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding-bottom: 2px;
+}
+
+.mp-surface-subtle[data-archived='true'] {
+  opacity: 0.82;
+  border-style: dashed;
+}

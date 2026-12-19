@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.config import get_settings
+from app.services.job_retention import run_job_retention
 from app.workers.celery_app import celery_app
 from app.workers.stages.document import run_process_document_stage
 from app.workers.stages.finalize import run_finalize_job_products
@@ -18,6 +20,7 @@ __all__ = [
     "process_document_stage",
     "reconcile_stale_stage_runs",
     "resume_card_generation_stage",
+    "run_job_retention_task",
 ]
 
 
@@ -73,3 +76,11 @@ def resume_card_generation_stage(
 def reconcile_stale_stage_runs() -> dict[str, str | int]:
     """Возобновляет осиротевшие документы после потери worker, сохраняя чекпоинты."""
     return run_reconcile_stale_stage_runs()
+
+
+@celery_app.task(name="app.workers.tasks.apply_job_retention")
+def run_job_retention_task() -> dict[str, int]:
+    """Архивирует неактивные загрузки (90 дней) и удаляет старый архив (365 дней)."""
+    _, session_factory = get_worker_sync_session_factory()
+    with session_factory() as session:
+        return run_job_retention(session, get_settings())

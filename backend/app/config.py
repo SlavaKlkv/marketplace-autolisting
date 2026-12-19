@@ -193,6 +193,10 @@ class Settings(BaseSettings):
     job_waiting_deadline_minutes: int = Field(default=10_080, ge=1)
     # Порог «потерянного воркера» для PROCESSING/RETRYING_FILES (минуты).
     job_worker_lost_minutes: int = Field(default=15, ge=1)
+    # Retention загрузок: через N дней без активности задача уходит в архив (скрывается из списка),
+    # ещё через M дней после архивации физически удаляется каскадно (0 — выключено).
+    job_archive_days: int = Field(default=90, ge=0)
+    job_purge_days: int = Field(default=365, ge=0)
 
     # Локальные VLM (заготовка LocalVisionModelProvider: Ollama / vLLM)
     local_vision_enabled: bool = False

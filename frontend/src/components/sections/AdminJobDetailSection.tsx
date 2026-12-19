@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Stack, Tabs } from '@mantine/core';
+import { Badge, Button, Group, Stack, Tabs, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import type {
@@ -34,9 +34,12 @@ interface AdminJobDetailSectionProps {
   busy: boolean;
   /** Идёт именно повтор ошибочных шагов — спиннер показывает только эта кнопка. */
   restarting?: boolean;
+  /** Идёт снятие архива — спиннер показывает кнопка «Разархивировать». */
+  restoring?: boolean;
   status?: AdminStatusNotice | null;
   onDismissStatus?: () => void;
   onRestart: () => void;
+  onRestore?: (jobId: string) => void;
   onOpenInWizard?: (jobId: string) => void;
   embedded?: boolean;
   onCollapse?: () => void;
@@ -51,9 +54,11 @@ export function AdminJobDetailSection({
   qualityReport = null,
   busy,
   restarting = false,
+  restoring = false,
   status = null,
   onDismissStatus,
   onRestart,
+  onRestore,
   onOpenInWizard,
   embedded = false,
   onCollapse,
@@ -71,13 +76,28 @@ export function AdminJobDetailSection({
   }
 
   const wfMeta = getWorkflowStatusMeta(detail.job.workflow_status, t);
+  const isArchived = Boolean(detail.job.archived_at);
+  // Архивная загрузка доступна только для чтения; действия требуют явного «Разархивировать».
   const canRestart = hasRestartableFailedStages(detail.stages);
   const actionButtons = (
     <Group gap="xs" wrap="wrap">
+      {isArchived && onRestore ? (
+        <Button
+          color="blue"
+          variant="light"
+          size="xs"
+          loading={restoring}
+          disabled={busy}
+          onClick={() => onRestore(detail.job.id)}
+        >
+          {t('adminRestoreJob')}
+        </Button>
+      ) : null}
       {onOpenInWizard ? (
         <Button
           variant="default"
           size="xs"
+          disabled={isArchived}
           onClick={() => {
             onOpenInWizard(detail.job.id);
           }}
@@ -91,7 +111,7 @@ export function AdminJobDetailSection({
           variant="light"
           size="xs"
           loading={restarting}
-          disabled={busy}
+          disabled={busy || isArchived}
           onClick={onRestart}
         >
           {t('adminRestartFailed')}
@@ -107,8 +127,14 @@ export function AdminJobDetailSection({
         wfLabel={wfMeta.label}
         wfColor={wfMeta.color}
         embedded={embedded}
+        archived={isArchived}
         actions={actionButtons}
       />
+      {isArchived ? (
+        <Text size="xs" c="dimmed">
+          {t('adminArchivedHint')}
+        </Text>
+      ) : null}
 
       {status && onDismissStatus ? (
         <StatusBanner

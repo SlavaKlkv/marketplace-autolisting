@@ -164,8 +164,9 @@ export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) 
 
     if (pathname === '/api/v1/admin/jobs' && method === 'GET') {
       // Несколько загрузок нужны, чтобы левая колонка master-detail переполнялась
-      // и e2e мог проверить её собственный скролл.
-      const jobs = [
+      // и e2e мог проверить её собственный скролл. Серверная пагинация: отдаём
+      // запрошенный срез и общее количество.
+      const all = [
         {
           id: JOB_ID,
           workflow_status: 'FAILED',
@@ -174,6 +175,7 @@ export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) 
           error_summary: 'stage timeout',
           created_at: null,
           updated_at: null,
+          archived_at: null,
         },
         ...Array.from({ length: 14 }, (_, index) => ({
           id: `${String(index + 2).padStart(8, '0')}-0000-0000-0000-000000000000`,
@@ -183,9 +185,22 @@ export async function mockCoreApi(page: Page, options: MockCoreApiOptions = {}) 
           error_summary: null,
           created_at: null,
           updated_at: null,
+          archived_at: null,
         })),
       ];
-      await json(route, jobs);
+      const limit = Number(url.searchParams.get('limit') ?? '50');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      const archivedMode = url.searchParams.get('archived') ?? 'exclude';
+      const workflowStatus = url.searchParams.get('workflow_status');
+      const processingOutcome = url.searchParams.get('processing_outcome');
+      const filtered = all.filter((job) => {
+        if (archivedMode === 'exclude' && job.archived_at) return false;
+        if (archivedMode === 'only' && !job.archived_at) return false;
+        if (workflowStatus && job.workflow_status !== workflowStatus) return false;
+        if (processingOutcome && job.processing_outcome !== processingOutcome) return false;
+        return true;
+      });
+      await json(route, { items: filtered.slice(offset, offset + limit), total: filtered.length });
       return;
     }
 
