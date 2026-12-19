@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import re
 
-from ..config import BASE_URL
-
 
 class PublishSteps:
     """Публикация: готовность, витрина WooCommerce, открытие магазина."""
@@ -14,7 +12,6 @@ class PublishSteps:
         """Проверяет готовность, публикует в WooCommerce и открывает товар в магазине."""
         page = self.page
         rec = self.rec
-        card_id = self.current_card_id()
         check_btn = page.get_by_role("button", name="Проверить готовность")
         rec.scroll_to(check_btn, align=0.5)
         rec.pause(0.25)
@@ -57,24 +54,46 @@ class PublishSteps:
         if not store_url:
             store_url = open_link.get_attribute("href")
         if store_url:
-            # Витрину показываем в той же (записываемой) вкладке: новая вкладка
-            # пишется Playwright отдельным видео и в ролик не попадает.
-            page.goto(store_url, wait_until="domcontentloaded")
-            rec.pause(3.0)
-            # «Закрытие вкладки магазина» возвращает в ту же карточку, что и до
-            # перехода: deep-link `job_id` + `card_id` открывает её снова, а затем
-            # прокручиваем к низу карточки — где была публикация и «Открыть в магазине».
-            job_id = self.job_source[0] if self.job_source else None
-            params = []
-            if job_id:
-                params.append(f"job_id={job_id}")
-            if card_id:
-                params.append(f"card_id={card_id}")
-            return_url = f"{BASE_URL}/?{'&'.join(params)}" if params else f"{BASE_URL}/"
-            page.goto(return_url, wait_until="domcontentloaded")
-            self.wait_cut(page.locator(".mp-card-detail"), timeout_ms=60000)
-            rec.pause(0.5)
-            self.scroll_to_bottom()
+            # «Открыть в магазине» в реальном браузере открывает новую вкладку:
+            # основная страница с карточкой остаётся как была. В записи Playwright
+            # в кадре только основная страница, поэтому витрину показываем
+            # оверлеем-iframe поверх неё: после снятия оверлея на экране ровно то же,
+            # что и до перехода (та же карточка, тот же скролл, курсор на месте),
+            # без перезагрузки страницы и прокруток.
+            self._show_store_overlay(store_url, 3.0)
+
+    def _show_store_overlay(self, store_url: str, seconds: float) -> None:
+        """Показывает витрину iframe-оверлеем поверх приложения на `seconds` секунд."""
+        page = self.page
+        page.evaluate(
+            """(url) => {
+                const cursor = document.getElementById('__demo_cursor');
+                if (cursor) cursor.style.display = 'none';
+                const frame = document.createElement('iframe');
+                frame.id = '__demo_store_overlay';
+                frame.src = url;
+                frame.addEventListener('load', () => frame.setAttribute('data-loaded', 'true'));
+                frame.style.cssText =
+                    'position:fixed;inset:0;width:100vw;height:100vh;border:0;' +
+                    'background:#fff;z-index:2147483000;display:block';
+                document.documentElement.appendChild(frame);
+            }""",
+            store_url,
+        )
+        page.wait_for_selector("#__demo_store_overlay[data-loaded='true']", timeout=20000)
+        self.rec.pause(seconds)
+        page.evaluate(
+            """() => {
+                const frame = document.getElementById('__demo_store_overlay');
+                if (frame) frame.remove();
+                const cursor = document.getElementById('__demo_cursor');
+                if (cursor) cursor.style.display = '';
+            }"""
+        )
+        # Повторный mousemove в той же точке: браузер заново считает :hover под курсором
+        # (подсветка ссылки) и оверлей курсора восстанавливает форму (pointer/default) —
+        # после снятия оверлея кадр совпадает с тем, что был до перехода.
+        page.mouse.move(self.rec.pos.x, self.rec.pos.y)
 
     def _dismiss_readiness_banner(self) -> None:
         """Закрывает баннер «Карточка готова к публикации в магазин» крестиком его же."""

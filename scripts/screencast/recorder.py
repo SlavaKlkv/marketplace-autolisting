@@ -483,8 +483,12 @@ class Recorder:
             ensureSpinner(group, title);
             ensureBadge(group, title);
             setStepStyles();
+            // Шкала доходит до 100% заранее (за HOLD секунд до конца этапа) и
+            // держится: иначе последние кадры этапа (и 0.4 с паузы после) попадали
+            // на 98-99%, и казалось, что полоса не доходит до конца.
+            const ramp = Math.max(0.1, duration - 0.45);
             const k = duration > 0
-                ? Math.min(1, Math.max(0, (performance.now() - state.start) / (duration * 1000)))
+                ? Math.min(1, Math.max(0, (performance.now() - state.start) / (ramp * 1000)))
                 : 1;
             const pct = Math.round(100 * k);
             const done = Math.min(total, Math.floor((pct * total) / 100));
