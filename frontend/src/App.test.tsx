@@ -220,10 +220,17 @@ describe('App shell', () => {
     fireEvent.click(screen.getByRole('button', { name: /job-77/ }));
     await waitFor(() => expect(screen.getByText('Детали загрузки')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть в мастере' }));
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Открыть в мастере' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(window.location.search).toContain('job_id=job-77');
-    await waitFor(() => expect(fetchJobProgress).toHaveBeenCalledWith('job-77'));
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+      expect(window.location.search).toContain('job_id=job-77');
+      await waitFor(() => expect(fetchJobProgress).toHaveBeenCalledWith('job-77'));
+      // Мастер открывается с самого верха: прокрутка дашборда не наследуется.
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0 });
+    } finally {
+      scrollToSpy.mockRestore();
+    }
   });
 });

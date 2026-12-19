@@ -239,10 +239,10 @@ class DashboardSteps:
         page = self.page
         rec = self.rec
         side = page.locator(".mp-admin-side-detail")
-        # Активна «Обзор»: скроллим панель деталей вниз до карточки «Модели ИИ» (все модели
-        # ИИ в кадре), затем обратно наверх, до появления вкладок («Пайплайн»).
+        # Активна «Обзор»: скроллим панель деталей до самого конца — все модели ИИ в кадре —
+        # и держим кадр ~1 с, затем обратно наверх, до появления вкладок («Пайплайн»).
         self._scroll_side_to_models()
-        rec.pause(0.6)
+        rec.pause(1.0)
         self._scroll_side_to_top()
         rec.pause(0.3)
         rec.click(self._tab("Пайплайн"), pause_after=0.8)
@@ -270,9 +270,8 @@ class DashboardSteps:
             timeout_ms=60000,
             pre_pause=0.3,
         )
-        # Страница мастера наследует прокрутку дашборда — поднимаем её к самому верху и
-        # держим 2 с: этим ролик и заканчивается.
-        rec.scroll_to_top()
+        # Мастер открывается с самого верха (прокрутка окна сбрасывается при переходе),
+        # кадр держится 2 с: этим и заканчивается ролик.
         rec.pause(2.0)
 
     def _scroll_side_to_bottom(self) -> None:
@@ -280,29 +279,8 @@ class DashboardSteps:
         self.rec.scroll_container_to_bottom(self.page.locator(".mp-admin-side-detail"))
 
     def _scroll_side_to_models(self) -> None:
-        """Прокручивает «Обзор» вниз до всей карточки «Модели ИИ» (все модели в кадре)."""
-        side = self.page.locator(".mp-admin-side-detail")
-        metrics = self.rec._container_metrics(side)
-        max_scroll = float(metrics["scroll"] - metrics["height"])
-        card = side.evaluate(
-            """(el) => {
-                const h = el.getBoundingClientRect();
-                const cards = [...el.querySelectorAll('.mp-surface-subtle')];
-                const found = cards.find((c) => (c.textContent || '').includes('Модели ИИ'));
-                if (!found) return null;
-                const r = found.getBoundingClientRect();
-                return { top: (r.top - h.top) + el.scrollTop, height: r.height };
-            }"""
-        )
-        if not card:
-            self._scroll_side_to_bottom()
-            return
-        # Верх карточки моделей — в верхнюю часть кадра: вся карточка с 4 моделями видна.
-        target = min(max(float(card["top"]) - 24.0, 0.0), max_scroll)
-        delta = target - float(metrics["top"])
-        if delta > 4:
-            self.rec._smooth_container_scroll(side, delta)
-            self.page.wait_for_timeout(120)
+        """Прокручивает «Обзор» до самого конца панели — карточка «Модели ИИ» в кадре целиком."""
+        self.rec.scroll_container_to_bottom(self.page.locator(".mp-admin-side-detail"))
 
     def _scroll_pipeline_to_end(self) -> None:
         """Прокручивает панель деталей вниз по «Пайплайну» — пагинация блока «Проблемы» не в кадре.

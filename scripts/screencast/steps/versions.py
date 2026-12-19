@@ -72,6 +72,24 @@ class VersionsSteps:
         dialog.wait_for(state="visible")
         rec.pause(0.4)
         viewport = dialog.locator(".mantine-ScrollArea-viewport").first
-        rec.scroll_container_to_bottom(viewport)
+        # Курсор держим на чёрном фоне модалки слева от документа (левая узкая полоса
+        # вьюпорта), чтобы он не ездил по изображениям/тексту при прокрутке.
+        self._move_cursor_to_preview_left_gutter(dialog, viewport)
+        rec.scroll_container_to_bottom(viewport, keep_cursor=True)
         rec.pause(0.4)
         rec.click(dialog.locator(".mantine-Modal-close"), pause_after=0.5)
+
+    def _move_cursor_to_preview_left_gutter(self, dialog, viewport) -> None:
+        """Ставит курсор на чёрный фон модалки слева от контента предпросмотра."""
+        rec = self.rec
+        box = viewport.bounding_box()
+        if box is None:
+            return
+        # Левая полоса фона: между левым краем вьюпорта и первой строкой/картинкой.
+        # У structured-документа текст начинается от левого края (padding ~16px),
+        # поэтому берём полосу ~24px от левого края модалки.
+        dlg_box = dialog.bounding_box()
+        left = (dlg_box["x"] + 24) if dlg_box else (box["x"] + 16)
+        y = box["y"] + box["height"] * 0.5
+        rec.move_to(left, y, 0.22)
+        rec.pause(0.15)
