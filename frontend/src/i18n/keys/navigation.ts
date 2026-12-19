@@ -2,6 +2,7 @@
 import type { LocaleDictionary } from '../types';
 
 export const navigationKeys = {
+  close: { ru: 'Закрыть', en: 'Close', 'zh-CN': '关闭' },
   sizeUnitMiB: { ru: 'МБ', en: 'MiB', 'zh-CN': 'MiB' },
   sizeUnitGiB: { ru: 'ГБ', en: 'GiB', 'zh-CN': 'GiB' },
   apiRequestFailed: {
