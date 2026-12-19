@@ -8,6 +8,27 @@ export interface AdminJobRow {
   error_summary: string | null;
   created_at: string | null;
   updated_at: string | null;
+  archived_at?: string | null;
+}
+
+export interface AdminJobPage {
+  items: AdminJobRow[];
+  total: number;
+}
+
+export type AdminJobsArchivedMode = 'exclude' | 'only' | 'all';
+export type AdminJobsSortField =
+  'created_at' | 'updated_at' | 'archived_at' | 'workflow_status' | 'processing_outcome';
+export type AdminJobsSortOrder = 'asc' | 'desc';
+
+export interface AdminJobsQuery {
+  limit?: number;
+  offset?: number;
+  workflow_status?: string;
+  processing_outcome?: string;
+  archived?: AdminJobsArchivedMode;
+  sort?: AdminJobsSortField;
+  order?: AdminJobsSortOrder;
 }
 
 export interface AdminStageRun {
@@ -94,8 +115,22 @@ export interface AdminAuth {
   actor?: string;
 }
 
-export const fetchAdminJobs = (auth: AdminAuth = {}) =>
-  request<AdminJobRow[]>('/api/v1/admin/jobs', {
+export const fetchAdminJobs = (auth: AdminAuth = {}, query: AdminJobsQuery = {}) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== '') {
+      params.set(key, String(value));
+    }
+  }
+  const suffix = params.toString();
+  return request<AdminJobPage>(`/api/v1/admin/jobs${suffix ? `?${suffix}` : ''}`, {
+    adminActor: auth.actor,
+  });
+};
+
+export const restoreAdminJob = (jobId: string, auth: AdminAuth = {}) =>
+  request<AdminJobRow>(`/api/v1/admin/jobs/${jobId}/restore`, {
+    method: 'POST',
     adminActor: auth.actor,
   });
 

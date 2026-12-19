@@ -74,17 +74,20 @@ describe('App shell', () => {
       is_terminal: true,
     });
     fetchCards.mockResolvedValue([]);
-    fetchAdminJobs.mockResolvedValue([
-      {
-        id: 'job-77',
-        workflow_status: 'READY_FOR_REVIEW',
-        processing_outcome: 'COMPLETED',
-        external_user_id: null,
-        error_summary: null,
-        created_at: null,
-        updated_at: null,
-      },
-    ]);
+    fetchAdminJobs.mockResolvedValue({
+      items: [
+        {
+          id: 'job-77',
+          workflow_status: 'READY_FOR_REVIEW',
+          processing_outcome: 'COMPLETED',
+          external_user_id: null,
+          error_summary: null,
+          created_at: null,
+          updated_at: null,
+        },
+      ],
+      total: 1,
+    });
     fetchAdminJob.mockResolvedValue({
       job: {
         id: 'job-77',
@@ -213,7 +216,6 @@ describe('App shell', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText('Мониторинг обработок')).toBeVisible());
-    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
     await waitFor(() => expect(screen.getByText('job-77')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /job-77/ }));
     await waitFor(() => expect(screen.getByText('Детали загрузки')).toBeInTheDocument());

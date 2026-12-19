@@ -83,10 +83,11 @@ def seeded(session: Session, job: ProcessingJob) -> dict[str, Any]:
 
 
 def test_admin_job_listing_and_detail(client: TestClient, job: ProcessingJob, seeded: dict[str, Any]) -> None:
-    jobs = client.get("/api/v1/admin/jobs").json()
-    assert [item["id"] for item in jobs] == [str(job.id)]
-    assert client.get("/api/v1/admin/jobs", params={"workflow_status": "DONE"}).json() == []
-    assert client.get("/api/v1/admin/jobs", params={"processing_outcome": "IN_PROGRESS"}).json()
+    page = client.get("/api/v1/admin/jobs").json()
+    assert [item["id"] for item in page["items"]] == [str(job.id)]
+    assert page["total"] == 1
+    assert client.get("/api/v1/admin/jobs", params={"workflow_status": "DONE"}).json() == {"items": [], "total": 0}
+    assert client.get("/api/v1/admin/jobs", params={"processing_outcome": "IN_PROGRESS"}).json()["total"] == 1
     detail = client.get(f"/api/v1/admin/jobs/{job.id}").json()
     assert detail["counts"] == {
         "documents": 1,
@@ -174,12 +175,12 @@ def test_restart_all_failed_and_document_scope(
 def test_admin_open_without_token_and_enforced_when_configured(client: TestClient, job: ProcessingJob) -> None:
     override_settings(client, environment="prod", admin_api_token="")
     opened = client.get("/api/v1/admin/jobs")
-    assert opened.status_code == 200 and opened.json()[0]["id"] == str(job.id)
+    assert opened.status_code == 200 and opened.json()["items"][0]["id"] == str(job.id)
     override_settings(client, admin_api_token="s3cret")
     assert client.get("/api/v1/admin/jobs").json()["error"]["code"] == "ADMIN_FORBIDDEN"
     assert client.get("/api/v1/admin/jobs", headers={"X-Admin-Token": "wrong"}).status_code == 403
     allowed = client.get("/api/v1/admin/jobs", headers={"X-Admin-Token": "s3cret"})
-    assert allowed.status_code == 200 and allowed.json()[0]["id"] == str(job.id)
+    assert allowed.status_code == 200 and allowed.json()["items"][0]["id"] == str(job.id)
 
 
 def test_progress_polling_endpoint(

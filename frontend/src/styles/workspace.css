@@ -444,3 +444,69 @@
   text-decoration: underline;
   outline: none;
 }
+
+/* Тулбар фильтров и сортировки списка загрузок в админке.
+   Фильтры растягиваются равномерно, кнопки-действия («Сбросить», архив) — справа. */
+.mp-admin-jobs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(8px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
+}
+
+.mp-admin-jobs-filter {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+
+/* Подпись — вровень с рамкой поля (как у остальных полей), и ближе к контролу. */
+.mp-admin-jobs-toolbar .mantine-InputWrapper-label {
+  margin-bottom: calc(4px * var(--mantine-scale, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-admin-jobs-toolbar .mantine-Input-input {
+  width: 100%;
+}
+
+.mp-admin-jobs-filter--sort {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(6px * var(--mantine-scale, 1));
+}
+
+.mp-admin-jobs-filter--sort > .mantine-InputWrapper-root {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mp-admin-sort-reverse {
+  flex: 0 0 auto;
+  padding-inline: calc(8px * var(--mantine-scale, 1));
+  min-width: calc(34px * var(--mantine-scale, 1));
+}
+
+/* Действия справа: «Сбросить» + чекбокс «Показывать архив» по центру строки контролов. */
+.mp-admin-jobs-actions {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--mantine-scale, 1));
+  margin-left: auto;
+  min-height: var(--input-height, 42px);
+}
+
+.mp-admin-jobs-archived {
+  display: flex;
+  align-items: center;
+}
+
+.mp-admin-jobs-archived .mantine-Checkbox-root {
+  align-items: center;
+}
+
+.mp-surface-subtle[data-archived='true'] {
+  opacity: 0.82;
+  border-style: dashed;
+}

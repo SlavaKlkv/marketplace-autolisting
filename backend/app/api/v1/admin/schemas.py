@@ -22,6 +22,14 @@ class AdminJobRow(BaseModel):
     error_summary: str | None
     created_at: datetime | None
     updated_at: datetime | None
+    archived_at: datetime | None = None
+
+
+class AdminJobPage(BaseModel):
+    """Страница списка задач: элементы и общее количество под фильтром."""
+
+    items: list[AdminJobRow]
+    total: int
 
 
 class StageRunOut(BaseModel):
@@ -167,6 +175,7 @@ def job_row(job: ProcessingJob) -> AdminJobRow:
         error_summary=job.error_summary,
         created_at=job.created_at,
         updated_at=job.updated_at,
+        archived_at=job.archived_at,
     )
 
 

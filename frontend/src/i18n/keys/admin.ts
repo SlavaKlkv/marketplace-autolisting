@@ -17,15 +17,125 @@ export const adminKeys = {
     en: 'Show uploads',
     'zh-CN': '显示上传',
   },
+  adminRefreshJobs: {
+    ru: 'Обновить',
+    en: 'Refresh',
+    'zh-CN': '刷新',
+  },
+  adminFilterWorkflowStatus: {
+    ru: 'Статус',
+    en: 'Status',
+    'zh-CN': '状态',
+  },
+  adminFilterStage: {
+    ru: 'Этап',
+    en: 'Stage',
+    'zh-CN': '阶段',
+  },
+  adminFilterStageAll: {
+    ru: 'Все этапы',
+    en: 'All stages',
+    'zh-CN': '全部阶段',
+  },
+  adminFilterAll: {
+    ru: 'Все',
+    en: 'All',
+    'zh-CN': '全部',
+  },
+  adminStatusGroupActive: {
+    ru: 'В работе',
+    en: 'In progress',
+    'zh-CN': '进行中',
+  },
+  adminStatusGroupWaiting: {
+    ru: 'Ждут решения',
+    en: 'Waiting for you',
+    'zh-CN': '等待处理',
+  },
+  adminResetFilters: {
+    ru: 'Сбросить',
+    en: 'Reset',
+    'zh-CN': '重置',
+  },
+  adminSortByLabel: {
+    ru: 'Сортировка',
+    en: 'Sort by',
+    'zh-CN': '排序',
+  },
+  adminSortCreatedAt: {
+    ru: 'Дата создания',
+    en: 'Created at',
+    'zh-CN': '创建时间',
+  },
+  adminSortUpdatedAt: {
+    ru: 'Дата обновления',
+    en: 'Updated at',
+    'zh-CN': '更新时间',
+  },
+  adminSortArchivedAt: {
+    ru: 'Дата архивации',
+    en: 'Archived at',
+    'zh-CN': '归档时间',
+  },
+  adminSortWorkflowStatus: {
+    ru: 'Статус',
+    en: 'Status',
+    'zh-CN': '状态',
+  },
+  adminSortProcessingOutcome: {
+    ru: 'Результат',
+    en: 'Outcome',
+    'zh-CN': '结果',
+  },
+  adminSortOrderAsc: {
+    ru: 'По возрастанию',
+    en: 'Ascending',
+    'zh-CN': '升序',
+  },
+  adminSortOrderDesc: {
+    ru: 'По убыванию',
+    en: 'Descending',
+    'zh-CN': '降序',
+  },
+  adminShowArchived: {
+    ru: 'Показывать архив',
+    en: 'Show archived',
+    'zh-CN': '显示归档',
+  },
+  adminArchivedBadge: {
+    ru: 'Архив',
+    en: 'Archived',
+    'zh-CN': '已归档',
+  },
+  adminArchivedHint: {
+    ru: 'Загрузка в архиве: просмотр доступен, действия — после разархивирования.',
+    en: 'This upload is archived: viewing is available, actions require restoring it first.',
+    'zh-CN': '该上传已归档：可查看，操作前请先恢复。',
+  },
+  adminRestoreJob: {
+    ru: 'Разархивировать',
+    en: 'Restore',
+    'zh-CN': '恢复',
+  },
+  adminJobRestored: {
+    ru: 'Загрузка возвращена из архива',
+    en: 'Upload restored from archive',
+    'zh-CN': '已从归档恢复',
+  },
+  adminJobsLoading: {
+    ru: 'Загрузка списка…',
+    en: 'Loading uploads…',
+    'zh-CN': '正在加载…',
+  },
   adminJobsHeading: {
     ru: 'Загрузки',
     en: 'Uploads',
     'zh-CN': '上传列表',
   },
   adminJobsEmpty: {
-    ru: 'Пока пусто — нажмите «Показать загрузки»',
-    en: 'Nothing yet — click “Show uploads”',
-    'zh-CN': '暂无数据 — 请点击“显示上传”',
+    ru: 'Загрузок пока нет',
+    en: 'No uploads yet',
+    'zh-CN': '暂无上传',
   },
   adminOpenJob: {
     ru: 'Открыть',

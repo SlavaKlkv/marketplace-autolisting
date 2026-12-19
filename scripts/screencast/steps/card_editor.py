@@ -16,14 +16,14 @@ class CardEditorSteps:
         rec.click(seg.get_by_text("EN", exact=True), pause_after=0.0)
         self.wait_cut_until(
             lambda: bool(title.input_value()) and title.input_value() != before,
-            timeout_s=60,
+            timeout_s=240,
         )
         rec.pause(0.5)
         en_title = title.input_value()
         rec.click(seg.get_by_text("中文", exact=True), pause_after=0.0)
         self.wait_cut_until(
             lambda: bool(title.input_value()) and title.input_value() != en_title,
-            timeout_s=60,
+            timeout_s=240,
         )
         rec.pause(0.5)
         rec.click(seg.get_by_text("RU", exact=True), pause_after=0.8)
@@ -52,12 +52,7 @@ class CardEditorSteps:
         rec.click(primary, pause_after=0.5)
 
     def refresh_fx_and_ruble(self) -> None:
-        """Обновляет курсы, показывает список валют дропдауном и выбирает рубли.
-
-        Нативный `<select>` не раскрываем: системный попап в видеозапись не попадает.
-        Вместо этого рисуем собственную панель со всеми валютами поверх страницы
-        (см. `_pick_currency`) и кликаем по строке «RUB».
-        """
+        """Обновляет курсы и меняет валюту на рубли через список валют в стиле нативного попапа."""
         page = self.page
         rec = self.rec
         refresh = page.get_by_role("button", name="Обновить курсы", exact=True)
@@ -65,113 +60,9 @@ class CardEditorSteps:
         rec.pause(0.25)
         rec.click(refresh, pause_after=1.4)
         currency = page.get_by_label("Валюта")
-        rec.hover(currency)
-        rec.pause(0.25)
-        self._pick_currency(currency, "RUB")
-        rec.pause(0.7)
+        rec.pick_option(currency, "RUB", pause_after=0.6)
         # Пока черновик не сохранён, кнопки регенерации полей дизейблятся — сохраняем.
         rec.click(page.get_by_role("button", name="Сохранить изменения"), pause_after=1.2)
-
-    def _pick_currency(self, select, code: str) -> None:
-        """Показывает список валют кастомным дропдауном и выбирает строку `code`.
-
-        Нативный `<select>` не раскрываем: его системный список (`size = число опций`)
-        рисуется серым прямоугольником без панели, поверх соседних полей и не похож на
-        выпадающий список приложения. Поэтому рисуем собственную панель поверх страницы
-        в стиле UI (тёмная поверхность, скругление, тень, галочка у текущей валюты,
-        красная подсветка выбранной строки), кликаем по строке `code` и ставим значение
-        в `<select>` так, чтобы React получил обычный `change`.
-        """
-        rec = self.rec
-        panel_info = select.evaluate(
-            """(el, code) => {
-                const rect = el.getBoundingClientRect();
-                const codes = [...el.options].map((o) => o.value);
-                const cur = el.value;
-                const panel = document.createElement('div');
-                panel.dataset.demoCurrencyList = 'panel';
-                panel.style.cssText = [
-                    'position: fixed',
-                    `left: ${Math.round(rect.left)}px`,
-                    `top: ${Math.round(rect.bottom + 4)}px`,
-                    'min-width: ' + Math.max(150, Math.round(rect.width)) + 'px',
-                    'padding: 4px 0',
-                    'border-radius: 10px',
-                    'background: #2b2b2f',
-                    'border: 1px solid rgba(255,255,255,0.08)',
-                    'box-shadow: 0 12px 32px rgba(0,0,0,0.55)',
-                    'z-index: 2147483000',
-                    'font: 14px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                    'color: #f1f1f3',
-                    'overflow: hidden',
-                ].join(';');
-                const list = document.createElement('div');
-                list.style.cssText = 'max-height: 360px; overflow-y: auto;';
-                for (const c of codes) {
-                    const row = document.createElement('div');
-                    row.dataset.demoCurrencyOption = c;
-                    const selected = c === cur;
-                    row.style.cssText = [
-                        'display: flex',
-                        'align-items: center',
-                        'gap: 8px',
-                        'padding: 7px 14px 7px 10px',
-                        'cursor: pointer',
-                        'white-space: nowrap',
-                        selected ? 'background: #e5484d' : 'background: transparent',
-                        selected ? 'color: #fff' : 'color: #e6e6ea',
-                    ].join(';');
-                    const check = document.createElement('span');
-                    check.textContent = '✓';
-                    check.style.cssText =
-                        'width: 14px; text-align: center; font-size: 13px; ' +
-                        (selected ? 'opacity: 1' : 'opacity: 0');
-                    const label = document.createElement('span');
-                    label.textContent = c;
-                    row.appendChild(check);
-                    row.appendChild(label);
-                    row.addEventListener('mousemove', () => {
-                        if (row.dataset.hovered !== 'true') {
-                            row.dataset.hovered = 'true';
-                            if (!selected) row.style.background = 'rgba(255,255,255,0.08)';
-                        }
-                    });
-                    list.appendChild(row);
-                }
-                panel.appendChild(list);
-                document.body.appendChild(panel);
-                const target = panel.querySelector(`[data-demo-currency-option="${code}"]`);
-                const box = target.getBoundingClientRect();
-                return {
-                    x: box.left + box.width / 2,
-                    y: box.top + box.height / 2,
-                };
-            }""",
-            code,
-        )
-        rec.pause(0.6)
-        rec.move_to(panel_info["x"], panel_info["y"], 0.22)
-        rec.pause(0.25)
-        self.page.mouse.down()
-        self.page.wait_for_timeout(70)
-        self.page.mouse.up()
-        rec.pause(0.35)
-        # Ставим выбранную валюту в select и закрываем панель; React получает обычный
-        # change и обновляет черновик (пересчёт суммы по курсу).
-        select.evaluate(
-            """(el, code) => {
-                const setter = Object.getOwnPropertyDescriptor(
-                    HTMLSelectElement.prototype, 'value',
-                ).set;
-                setter.call(el, code);
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-                el.dispatchEvent(new Event('change', { bubbles: true }));
-                for (const p of document.querySelectorAll('[data-demo-currency-list]')) p.remove();
-                el.blur();
-            }""",
-            code,
-        )
-        self.page.wait_for_timeout(60)
 
     def regenerate_title(self) -> None:
         """Нажимает «Перегенерировать название» и ждёт обновления."""
@@ -182,7 +73,7 @@ class CardEditorSteps:
         rec.pause(0.2)
         rec.click(btn, pause_after=0.1)
         notice = page.get_by_text("Поле перегенерировано", exact=True)
-        self.wait_cut(notice, timeout_ms=120000)
+        self.wait_cut(notice, timeout_ms=240000)
         rec.pause(0.3)
         notice.wait_for(state="detached", timeout=10000)
 

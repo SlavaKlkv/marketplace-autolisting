@@ -21,7 +21,7 @@ describe('Admin sections', () => {
   });
 
   it('AdminJobsListSection показывает empty, открывает по ID и из карточки списка, сворачивает inline-детали', () => {
-    const onLoadJobs = vi.fn();
+    const onRefresh = vi.fn();
     const onOpenJob = vi.fn();
     const onCloseJob = vi.fn();
     const onRestart = vi.fn();
@@ -33,15 +33,16 @@ describe('Admin sections', () => {
         evidence={[]}
         prices={[]}
         busy={false}
-        onLoadJobs={onLoadJobs}
+        onRefresh={onRefresh}
         onOpenJob={onOpenJob}
         onCloseJob={onCloseJob}
         onRestart={onRestart}
       />,
     );
-    expect(screen.getByText('Пока пусто — нажмите «Показать загрузки»')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Показать загрузки' }));
-    expect(onLoadJobs).toHaveBeenCalledOnce();
+    expect(screen.getByText('Загрузок пока нет')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Показать загрузки' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    expect(onRefresh).toHaveBeenCalledOnce();
     const jobIdInput = screen.getByLabelText('ID загрузки') as HTMLInputElement;
     expect(jobIdInput).toBeInTheDocument();
     fireEvent.change(jobIdInput, { target: { value: 'job-1' } });
@@ -82,17 +83,18 @@ describe('Admin sections', () => {
         onRestart={onRestart}
       />,
     );
-    expect(screen.getByText('Stage timed out')).toBeInTheDocument();
-    expect(screen.getByText('Готово к проверке')).toBeInTheDocument();
-    expect(screen.getByText(expectedCreatedLabel)).toBeInTheDocument();
+    const card = screen.getByRole('button', { name: /job-9/ });
+    expect(within(card).getByText('Stage timed out')).toBeInTheDocument();
+    expect(within(card).getByText('Готово к проверке')).toBeInTheDocument();
+    expect(within(card).getByText(expectedCreatedLabel)).toBeInTheDocument();
     expect(screen.queryByText('COMPLETED')).not.toBeInTheDocument();
     // В карточках нет кнопки «Открыть» — только в верхнем поле ввода ID загрузки
     expect(screen.getAllByRole('button', { name: 'Открыть' })).toHaveLength(1);
     // Вся область карточки кликабельна, включая бейдж статуса и текст ошибки
-    fireEvent.click(screen.getByText('Готово к проверке'), { detail: 1 });
+    fireEvent.click(within(card).getByText('Готово к проверке'), { detail: 1 });
     expect(onOpenJob).toHaveBeenCalledTimes(2);
     expect(onOpenJob).toHaveBeenLastCalledWith('job-9');
-    fireEvent.click(screen.getByText('Stage timed out'), { detail: 1 });
+    fireEvent.click(within(card).getByText('Stage timed out'), { detail: 1 });
     expect(onOpenJob).toHaveBeenCalledTimes(3);
     // Двойной и тройной клик по карточке не открывает детали (позволяет выделять текст)
     const jobCardButton = screen.getByRole('button', { name: /job-9/ });
@@ -142,8 +144,8 @@ describe('Admin sections', () => {
     expect(expandedCardButton).not.toHaveFocus();
   });
 
-  it('AdminJobsListSection пагинирует список загрузок по 10 элементов', () => {
-    const jobs = Array.from({ length: 12 }, (_, idx) => ({
+  it('AdminJobsListSection показывает серверную страницу и сообщает о смене страницы/размера', () => {
+    const jobs = Array.from({ length: 10 }, (_, idx) => ({
       id: `job-${idx + 1}`,
       workflow_status: 'COMPLETED',
       processing_outcome: 'COMPLETED',
@@ -152,10 +154,190 @@ describe('Admin sections', () => {
       created_at: null,
       updated_at: null,
     }));
+    const onPageChange = vi.fn();
+    const onPageSizeChange = vi.fn();
 
     renderWithProviders(
       <AdminJobsListSection
         jobs={jobs}
+        total={25}
+        page={1}
+        pageSize={10}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Показаны 1–10 из 25')).toBeInTheDocument();
+    expect(screen.getByText('job-1')).toBeInTheDocument();
+    expect(screen.queryByText('job-11')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Записей на странице' }), {
+      target: { value: '20' },
+    });
+    expect(onPageSizeChange).toHaveBeenCalledWith(20);
+  });
+
+  it('AdminJobsListSection применяет фильтры, сортировку, реверс и архив', () => {
+    const onFiltersChange = vi.fn();
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onFiltersChange={onFiltersChange}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'FAILED' } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ workflow_status: 'FAILED' });
+
+    // «Результат обработки» из UI убран: его значение дублировало статус.
+    expect(screen.queryByLabelText('Результат обработки')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Сортировка'), { target: { value: 'updated_at' } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ sort: 'updated_at' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'По убыванию' }));
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ order: 'asc' });
+
+    fireEvent.click(screen.getByLabelText('Показывать архив'));
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ showArchived: true });
+  });
+
+  it('AdminJobsListSection: короткий список статусов без дублей и «Сбросить» фильтры', () => {
+    const onFiltersChange = vi.fn();
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        filters={{
+          workflow_status: '',
+          processing_outcome: '',
+          showArchived: false,
+          sort: 'created_at',
+          order: 'desc',
+        }}
+        onFiltersChange={onFiltersChange}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const select = screen.getByLabelText('Статус') as HTMLSelectElement;
+    const labels = Array.from(select.options).map((option) => option.textContent ?? '');
+    // Один список статусов без дублей, без длинного перечня стадий.
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toEqual([
+      'Все',
+      'В работе',
+      'Ждут решения',
+      'Готово к проверке',
+      'На проверке',
+      'Одобрено',
+      'Завершено',
+      'Не удалось обработать',
+      'Отменено',
+    ]);
+    // Этап — только для групп с уточнением: пока не выбран «В работе», он скрыт.
+    expect(screen.queryByLabelText('Этап')).not.toBeInTheDocument();
+    // В дефолтном состоянии сбрасывать нечего.
+    expect(screen.getByRole('button', { name: 'Сбросить' })).toBeDisabled();
+
+    const activeCodes =
+      'DRAFT,AWAITING_UPLOAD,SCANNING,PROCESSING,RETRYING_FILES,MATCHING,WEB_ENRICHMENT,GENERATING_CARDS,EXPORTING';
+    fireEvent.change(select, { target: { value: activeCodes } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ workflow_status: activeCodes });
+  });
+
+  it('AdminJobsListSection: «В работе» показывает вложенный этап, «Сбросить» сбрасывает фильтры и сортировку', () => {
+    const onFiltersChange = vi.fn();
+    const activeCodes =
+      'DRAFT,AWAITING_UPLOAD,SCANNING,PROCESSING,RETRYING_FILES,MATCHING,WEB_ENRICHMENT,GENERATING_CARDS,EXPORTING';
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        filters={{
+          workflow_status: activeCodes,
+          processing_outcome: '',
+          showArchived: true,
+          sort: 'updated_at',
+          order: 'asc',
+        }}
+        onFiltersChange={onFiltersChange}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const stage = screen.getByLabelText('Этап') as HTMLSelectElement;
+    const stageLabels = Array.from(stage.options).map((option) => option.textContent ?? '');
+    expect(stageLabels).toEqual([
+      'Все этапы',
+      'Ожидает загрузки',
+      'Проверка файлов',
+      'Идёт обработка',
+      'Сопоставление товаров',
+      'Обогащение из сети',
+      'Создание карточек',
+      'Экспорт',
+    ]);
+
+    const processing = Array.from(stage.options).find(
+      (option) => option.textContent === 'Идёт обработка',
+    );
+    expect(processing?.value).toBe('PROCESSING,RETRYING_FILES');
+    fireEvent.change(stage, { target: { value: processing?.value ?? '' } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({
+      workflow_status: 'PROCESSING,RETRYING_FILES',
+    });
+
+    // «Все этапы» возвращает весь набор кодов группы.
+    fireEvent.change(stage, { target: { value: '' } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ workflow_status: activeCodes });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    expect(onFiltersChange).toHaveBeenLastCalledWith({
+      workflow_status: '',
+      processing_outcome: '',
+      showArchived: false,
+      sort: 'created_at',
+      order: 'desc',
+    });
+  });
+
+  it('AdminJobsListSection показывает сортировку с заглавной буквы', () => {
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
         selectedJobId={null}
         detail={null}
         evidence={[]}
@@ -167,14 +349,52 @@ describe('Admin sections', () => {
       />,
     );
 
-    expect(screen.getByText(/^Показаны 1–10 из /)).toBeInTheDocument();
-    expect(screen.getByText('job-1')).toBeInTheDocument();
-    expect(screen.queryByText('job-11')).not.toBeInTheDocument();
+    const sortSelect = screen.getByLabelText('Сортировка') as HTMLSelectElement;
+    const labels = Array.from(sortSelect.options).map((option) => option.textContent ?? '');
+    expect(labels).toContain('Дата создания');
+    expect(labels).toContain('Дата обновления');
+    expect(labels.every((label) => label[0] === label[0]?.toUpperCase())).toBe(true);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }));
-    expect(screen.getByText(/^Показаны 11–\d+ из /)).toBeInTheDocument();
-    expect(screen.getByText('job-11')).toBeInTheDocument();
-    expect(screen.queryByText('job-1')).not.toBeInTheDocument();
+  it('AdminJobsListSection помечает архивную загрузку и не даёт действий до разархивирования', () => {
+    const archivedJob = {
+      id: 'job-arch',
+      workflow_status: 'DONE',
+      processing_outcome: 'COMPLETED',
+      external_user_id: null,
+      error_summary: null,
+      created_at: null,
+      updated_at: null,
+      archived_at: '2026-01-01T00:00:00Z',
+    };
+    const onRestore = vi.fn();
+    const onOpenJob = vi.fn();
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[archivedJob]}
+        total={1}
+        selectedJobId="job-arch"
+        detail={{
+          job: archivedJob,
+          task_description: null,
+          counts: {},
+          ai_usage_calls: 0,
+          stages: [],
+          issues: [],
+        }}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        onRestore={onRestore}
+        onOpenJob={onOpenJob}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('Архив').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Разархивировать' }));
+    expect(onRestore).toHaveBeenCalledWith('job-arch');
   });
 
   it('AdminJobDetailSection рендерит детали и restart', () => {
@@ -763,7 +983,7 @@ describe('Admin sections', () => {
   });
 
   it('спиннер только у кнопки выполняющегося действия в загрузках и деталях', () => {
-    const onLoadJobs = vi.fn();
+    const onRefresh = vi.fn();
     const onOpenJob = vi.fn();
     const onRestart = vi.fn();
 
@@ -776,7 +996,7 @@ describe('Admin sections', () => {
         prices={[]}
         busy
         loadingJob
-        onLoadJobs={onLoadJobs}
+        onRefresh={onRefresh}
         onOpenJob={onOpenJob}
         onCloseJob={vi.fn()}
         onRestart={onRestart}
@@ -786,7 +1006,7 @@ describe('Admin sections', () => {
     fireEvent.change(screen.getByLabelText('ID загрузки'), { target: { value: 'job-1' } });
     const openBtn = screen.getByRole('button', { name: 'Открыть' });
     expect(openBtn).toHaveAttribute('data-loading', 'true');
-    expect(screen.getByRole('button', { name: 'Показать загрузки' })).not.toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Обновить' })).not.toHaveAttribute(
       'data-loading',
       'true',
     );
@@ -831,5 +1051,44 @@ describe('Admin sections', () => {
 
     const restartBtn = screen.getByRole('button', { name: 'Повторить неуспешные' });
     expect(restartBtn).toHaveAttribute('data-loading', 'true');
+  });
+
+  it('AdminJobsListSection: «Обновить» мигает спиннером только при ручном обновлении', () => {
+    const { rerender } = renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy
+        loadingJobs
+        refreshingJobs={false}
+        onRefresh={vi.fn()}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+    const refreshButton = () => screen.getByRole('button', { name: 'Обновить' });
+    expect(refreshButton()).not.toHaveAttribute('data-loading', 'true');
+
+    rerender(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy
+        loadingJobs
+        refreshingJobs
+        onRefresh={vi.fn()}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+    expect(refreshButton()).toHaveAttribute('data-loading', 'true');
   });
 });

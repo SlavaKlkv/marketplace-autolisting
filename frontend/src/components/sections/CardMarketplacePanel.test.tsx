@@ -157,7 +157,7 @@ describe('CardMarketplacePanel', () => {
       onMarketplaceReadinessDismiss,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
     expect(onMarketplaceReadinessDismiss).toHaveBeenCalledOnce();
   });
 });

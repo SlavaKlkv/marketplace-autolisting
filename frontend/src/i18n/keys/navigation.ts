@@ -2,6 +2,7 @@
 import type { LocaleDictionary } from '../types';
 
 export const navigationKeys = {
+  close: { ru: 'Закрыть', en: 'Close', 'zh-CN': '关闭' },
   sizeUnitMiB: { ru: 'МБ', en: 'MiB', 'zh-CN': 'MiB' },
   sizeUnitGiB: { ru: 'ГБ', en: 'GiB', 'zh-CN': 'GiB' },
   apiRequestFailed: {
@@ -570,10 +571,10 @@ export const navigationKeys = {
     'zh-CN': '支持格式：{{formats}}',
   },
   limitsLine: {
-    ru: 'Лимиты: до {{maxFileSize}} МБ на файл · до {{maxFiles}} файлов · PDF до {{maxPdfPages}} стр.',
-    en: 'Limits: up to {{maxFileSize}} MiB/file · up to {{maxFiles}} files · PDF up to {{maxPdfPages}} pages',
+    ru: 'Лимиты: до {{maxFileSize}} МБ на файл · до {{maxPdfPages}} стр для PDF · до {{maxTaskSize}} и {{maxFiles}} файлов на загрузку',
+    en: 'Limits: up to {{maxFileSize}} MiB per file · up to {{maxPdfPages}} pages for PDF · up to {{maxTaskSize}} and {{maxFiles}} files per upload',
     'zh-CN':
-      '限制：单文件 ≤ {{maxFileSize}} MiB · ≤ {{maxFiles}} 个文件 · PDF ≤ {{maxPdfPages}} 页',
+      '限制：单文件 ≤ {{maxFileSize}} MiB · PDF ≤ {{maxPdfPages}} 页 · 单次上传 ≤ {{maxTaskSize}} 且 ≤ {{maxFiles}} 个文件',
   },
   instructionsToggle: {
     ru: 'Добавить пожелания к карточкам (необязательно)',

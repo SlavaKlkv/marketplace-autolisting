@@ -3,72 +3,72 @@
   <desc id="d">OCR: native текст → Paddle primary → Docling fallback → Blocks. LLM/VLM: OpenRouter :free (standard) → OpenRouter Paid (heavy/fail) → Gemini API (fail) → Structured JSON; при проактивном heavy и падении платных срабатывает откат на :free и openrouter/free.</desc>
   <defs>
     <style>
-      .lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #f0f3f8; }
-      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; fill: #f0f3f8; }
-      .dim { fill: #bec9d7; }
+      .lbl { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #f5f7fa; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; fill: #f5f7fa; }
+      .dim { fill: #a6b5c8; }
       .cap { font-size: 15px; font-weight: 750; letter-spacing: 1.2px; }
       .h { font-size: 18px; font-weight: 700; }
       .s { font-size: 15px; }
-      .flow { fill: none; stroke: #a6b3c4; stroke-width: 1.8; stroke-linecap: round; }
-      .fb { fill: none; stroke: #e0b461; stroke-width: 1.8; stroke-dasharray: 5 4; stroke-linecap: round; }
-      .out { fill: none; stroke: #83ade0; stroke-width: 1.8; stroke-linecap: round; }
+      .flow { fill: none; stroke: #93a4b9; stroke-width: 1.8; stroke-linecap: round; }
+      .fb { fill: none; stroke: #e9a23b; stroke-width: 1.8; stroke-dasharray: 5 4; stroke-linecap: round; }
+      .out { fill: none; stroke: #6aa8f2; stroke-width: 1.8; stroke-linecap: round; }
     </style>
-    <marker id="a-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#a6b3c4"/></marker>
-    <marker id="a-fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e0b461"/></marker>
-    <marker id="a-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#83ade0"/></marker>
+    <marker id="a-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#93a4b9"/></marker>
+    <marker id="a-fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e9a23b"/></marker>
+    <marker id="a-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6aa8f2"/></marker>
   </defs>
 
   <text class="lbl cap" x="24" y="28">OCR: РАСПОЗНАВАНИЕ ТЕКСТА</text>
 
-  <rect x="24" y="48" width="160" height="70" rx="10" fill="#222b35" stroke="#8e9db0" stroke-width="1.5"/>
+  <rect x="24" y="48" width="160" height="70" rx="10" fill="#1b2028" stroke="#8fa1b8" stroke-width="1.5"/>
   <text class="lbl h" x="104" y="83" text-anchor="middle">Native</text>
   <text class="lbl s dim" x="104" y="103" text-anchor="middle">текст из PDF</text>
 
   <path class="flow" d="M184 83 H230" marker-end="url(#a-flow)"/>
 
 
-  <rect x="230" y="48" width="200" height="70" rx="10" fill="#1b332a" stroke="#69c4a4" stroke-width="1.8"/>
+  <rect x="230" y="48" width="200" height="70" rx="10" fill="#1a2823" stroke="#3dbb88" stroke-width="1.8"/>
   <text class="lbl h" x="330" y="79" text-anchor="middle">Paddle primary</text>
   <text class="mono s dim" x="330" y="101" text-anchor="middle">распознавание</text>
 
   <path class="fb" d="M430 83 H476" marker-end="url(#a-fb)"/>
 
 
-  <rect x="476" y="48" width="200" height="70" rx="10" fill="#302a23" stroke="#e0b461" stroke-width="1.5"/>
+  <rect x="476" y="48" width="200" height="70" rx="10" fill="#2a2521" stroke="#e9a23b" stroke-width="1.5"/>
   <text class="lbl h" x="576" y="79" text-anchor="middle">Docling fallback</text>
   <text class="lbl s dim" x="576" y="101" text-anchor="middle">только при сбое</text>
 
   <path class="out" d="M676 83 H722" marker-end="url(#a-out)"/>
-  <rect x="722" y="48" width="160" height="70" rx="10" fill="#1c2a3b" stroke="#83ade0" stroke-width="1.5"/>
+  <rect x="722" y="48" width="160" height="70" rx="10" fill="#1d2635" stroke="#6aa8f2" stroke-width="1.5"/>
   <text class="lbl h" x="802" y="83" text-anchor="middle">Blocks</text>
   <text class="lbl s dim" x="802" y="103" text-anchor="middle">+ доказательства</text>
 
   <text class="lbl s dim" x="24" y="148">Обычно: Paddle. Если он не сработал — Docling.</text>
 
-  <path d="M24 172 H1076" fill="none" stroke="#4b5969" stroke-width="1.4"/>
+  <path d="M24 172 H1076" fill="none" stroke="#5f6f84" stroke-width="1.4"/>
 
   <text class="lbl cap" x="24" y="204">LLM / VLM: ВЫБОР МОДЕЛИ</text>
 
-  <rect x="24" y="224" width="236" height="70" rx="10" fill="#1b332a" stroke="#69c4a4" stroke-width="1.8"/>
+  <rect x="24" y="224" width="236" height="70" rx="10" fill="#1a2823" stroke="#3dbb88" stroke-width="1.8"/>
   <text class="lbl h" x="142" y="255" text-anchor="middle">OpenRouter :free</text>
   <text class="mono s dim" x="142" y="277" text-anchor="middle">бесплатные модели</text>
 
   <path class="fb" d="M260 259 H312" marker-end="url(#a-fb)"/>
 
 
-  <rect x="312" y="224" width="244" height="70" rx="10" fill="#302a23" stroke="#e0b461" stroke-width="1.5"/>
+  <rect x="312" y="224" width="244" height="70" rx="10" fill="#2a2521" stroke="#e9a23b" stroke-width="1.5"/>
   <text class="lbl h" x="434" y="255" text-anchor="middle">OpenRouter Paid</text>
   <text class="mono s dim" x="434" y="277" text-anchor="middle">платные модели</text>
 
   <path class="fb" d="M556 259 H604" marker-end="url(#a-fb)"/>
 
 
-  <rect x="604" y="224" width="212" height="70" rx="10" fill="#302a23" stroke="#e0b461" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <rect x="604" y="224" width="212" height="70" rx="10" fill="#2a2521" stroke="#e9a23b" stroke-width="1.5" stroke-dasharray="5 4"/>
   <text class="lbl h" x="710" y="255" text-anchor="middle">Gemini API</text>
   <text class="mono s dim" x="710" y="277" text-anchor="middle">резервная модель</text>
 
   <path class="out" d="M816 259 H864" marker-end="url(#a-out)"/>
-  <rect x="864" y="224" width="212" height="70" rx="10" fill="#1c2a3b" stroke="#83ade0" stroke-width="1.5"/>
+  <rect x="864" y="224" width="212" height="70" rx="10" fill="#1d2635" stroke="#6aa8f2" stroke-width="1.5"/>
   <text class="lbl h" x="970" y="255" text-anchor="middle">Structured JSON</text>
   <text class="lbl s dim" x="970" y="277" text-anchor="middle">резерв без AI</text>
 

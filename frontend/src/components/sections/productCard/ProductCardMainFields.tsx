@@ -51,6 +51,7 @@ interface ProductCardMainFieldsProps {
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingFields: readonly RegeneratableCardField[];
   regeneratedField: RegeneratableCardField | null;
+  onDismissRegeneratedField?: () => void;
   afterDescription?: ReactNode;
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
@@ -82,6 +83,7 @@ export function ProductCardMainFields({
   onRegenerateField,
   regeneratingFields,
   regeneratedField,
+  onDismissRegeneratedField,
   afterDescription,
   onUploadPhotos,
   onSetPrimaryPhoto,
@@ -124,7 +126,7 @@ export function ProductCardMainFields({
               {regeneratedField === 'title' ? (
                 <RegeneratedNotice
                   message={t('cardFieldRegenerated')}
-                  hint={t('cardFieldRegeneratedHint')}
+                  onDismiss={onDismissRegeneratedField}
                 />
               ) : null}
               {onRegenerateField ? (
@@ -248,7 +250,7 @@ export function ProductCardMainFields({
               {regeneratedField === 'description' ? (
                 <RegeneratedNotice
                   message={t('cardFieldRegenerated')}
-                  hint={t('cardFieldRegeneratedHint')}
+                  onDismiss={onDismissRegeneratedField}
                 />
               ) : null}
               {onRegenerateField ? (

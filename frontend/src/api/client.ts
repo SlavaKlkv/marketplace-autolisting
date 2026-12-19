@@ -89,6 +89,14 @@ export {
   fetchAdminPages,
   fetchAdminBlocks,
   restartFailedScope,
+  restoreAdminJob,
+} from './admin';
+export type {
+  AdminJobPage,
+  AdminJobsArchivedMode,
+  AdminJobsQuery,
+  AdminJobsSortField,
+  AdminJobsSortOrder,
 } from './admin';
 
 export type {
