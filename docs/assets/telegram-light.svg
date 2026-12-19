@@ -60,10 +60,8 @@
 <text x="680" y="616" class="button" text-anchor="start">Исправить карточку</text>
 <text x="680" y="643" class="body muted" text-anchor="start">Редактируемые поля</text>
 <rect x="978" y="583" width="266" height="82" rx="14" fill="#edf6f1" stroke="#328b6b" stroke-width="2"/>
-<text x="994" y="616" class="button" text-anchor="start">Экспортировать (JSON, CSV)</text>
-<text x="994" y="643" class="body muted" text-anchor="start">Скачать файлом</text>
-<rect x="36" y="683" width="266" height="82" rx="14" fill="#f0f4f9" stroke="#3e78bd" stroke-width="2"/>
-<text x="52" y="716" class="button" text-anchor="start">Разместить</text>
-<text x="52" y="743" class="body muted" text-anchor="start">Публикация в магазин</text>
+<text x="994" y="607" class="button" text-anchor="start">Разместить в магазине</text>
+<text x="994" y="634" class="button" text-anchor="start">Экспорт</text>
+<text x="1082" y="634" class="body muted" text-anchor="start">JSON, CSV</text>
 <text x="36" y="802" class="body muted" text-anchor="start">Большой файл: загрузите через Mini App. Готовую карточку можно открыть в приложении или магазине.</text>
 </svg>
