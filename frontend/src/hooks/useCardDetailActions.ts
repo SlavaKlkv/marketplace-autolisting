@@ -50,6 +50,7 @@ export interface UseCardDetailActionsResult {
   regeneratingAll: boolean;
   setRegeneratingAll: (value: boolean) => void;
   regeneratedField: RegeneratableCardField | null;
+  dismissRegeneratedField: () => void;
   handleRefreshFx: (baseCurrency: string) => Promise<void>;
   runReview: (decision: 'APPROVED' | 'REJECTED') => void;
   handleSaveEdit: (patch: CardEditPatch) => Promise<boolean>;
@@ -88,16 +89,6 @@ export function useCardDetailActions({
     setFxNotice(null);
     setActiveAction(null);
   }, [cardDetail.card_id]);
-
-  useEffect(() => {
-    if (!regeneratedField) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setRegeneratedField(null);
-    }, 4000);
-    return () => window.clearTimeout(timer);
-  }, [regeneratedField]);
 
   useEffect(() => {
     let cancelled = false;
@@ -224,6 +215,10 @@ export function useCardDetailActions({
     }, 'mediaDeleted');
   };
 
+  const dismissRegeneratedField = () => {
+    setRegeneratedField(null);
+  };
+
   const handleRegenerateField = (field: RegeneratableCardField) => {
     setRegeneratedField((current) => (current === field ? null : current));
     setRegeneratingFields((current) => (current.includes(field) ? current : [...current, field]));
@@ -257,6 +252,7 @@ export function useCardDetailActions({
     regeneratingAll,
     setRegeneratingAll,
     regeneratedField,
+    dismissRegeneratedField,
     handleRefreshFx,
     runReview,
     handleSaveEdit,

@@ -971,7 +971,8 @@ describe('CardDetailSection', () => {
       }),
     );
     const titleNotice = await screen.findByText('Поле перегенерировано');
-    expect(titleNotice.closest('.mp-regenerated-notice')).toHaveAttribute('role', 'status');
+    expect(titleNotice.closest('.mp-status-banner')).toHaveAttribute('role', 'status');
+    expect(titleNotice.closest('.mp-status-banner')).toHaveAttribute('data-floating', 'true');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать описание' }));
@@ -984,7 +985,7 @@ describe('CardDetailSection', () => {
       }),
     );
     const descriptionNotice = await screen.findByText('Поле перегенерировано');
-    expect(descriptionNotice.closest('.mp-regenerated-notice')).toHaveAttribute('role', 'status');
+    expect(descriptionNotice.closest('.mp-status-banner')).toHaveAttribute('role', 'status');
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
   });
 

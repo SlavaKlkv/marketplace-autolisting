@@ -51,6 +51,7 @@ interface ProductCardMainFieldsProps {
   onRegenerateField?: (field: RegeneratableCardField) => void;
   regeneratingFields: readonly RegeneratableCardField[];
   regeneratedField: RegeneratableCardField | null;
+  onDismissRegeneratedField?: () => void;
   afterDescription?: ReactNode;
   onUploadPhotos: (files: File[]) => void;
   onSetPrimaryPhoto: (mediaId: string) => void;
@@ -82,6 +83,7 @@ export function ProductCardMainFields({
   onRegenerateField,
   regeneratingFields,
   regeneratedField,
+  onDismissRegeneratedField,
   afterDescription,
   onUploadPhotos,
   onSetPrimaryPhoto,
@@ -122,7 +124,10 @@ export function ProductCardMainFields({
             </Text>
             <Group gap={6} align="center" wrap="nowrap">
               {regeneratedField === 'title' ? (
-                <RegeneratedNotice message={t('cardFieldRegenerated')} />
+                <RegeneratedNotice
+                  message={t('cardFieldRegenerated')}
+                  onDismiss={onDismissRegeneratedField}
+                />
               ) : null}
               {onRegenerateField ? (
                 <Tooltip label={t('regenerateTitleAria')} withArrow>
@@ -243,7 +248,10 @@ export function ProductCardMainFields({
             </Text>
             <Group gap={6} align="center" wrap="nowrap">
               {regeneratedField === 'description' ? (
-                <RegeneratedNotice message={t('cardFieldRegenerated')} />
+                <RegeneratedNotice
+                  message={t('cardFieldRegenerated')}
+                  onDismiss={onDismissRegeneratedField}
+                />
               ) : null}
               {onRegenerateField ? (
                 <Tooltip label={t('regenerateDescriptionAria')} withArrow>

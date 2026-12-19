@@ -112,6 +112,7 @@ export function CardDetailSection({
     regeneratingAll,
     setRegeneratingAll,
     regeneratedField,
+    dismissRegeneratedField,
     handleRefreshFx,
     runReview,
     handleSaveEdit,
@@ -157,6 +158,7 @@ export function CardDetailSection({
           onRegenerateField={handleRegenerateField}
           regeneratingFields={regeneratingFields}
           regeneratedField={regeneratedField}
+          onDismissRegeneratedField={dismissRegeneratedField}
           afterDescription={
             <CardVersionsPanel
               cardId={cardDetail.card_id}

@@ -31,6 +31,7 @@ export function CardVersionsPanel(props: CardVersionsPanelProps) {
     setVersionsOpen,
     regeneratingAll,
     regeneratedAll,
+    dismissRegeneratedAll,
     handleRegenerateAll,
   } = panel;
 
@@ -65,7 +66,9 @@ export function CardVersionsPanel(props: CardVersionsPanelProps) {
         <CardVersionHistoryList panel={panel} />
       </Collapse>
 
-      {regeneratedAll ? <RegeneratedNotice message={t('cardRegenerated')} /> : null}
+      {regeneratedAll ? (
+        <RegeneratedNotice message={t('cardRegenerated')} onDismiss={dismissRegeneratedAll} />
+      ) : null}
     </>
   );
 }
