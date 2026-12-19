@@ -93,5 +93,5 @@ class DemoRunner(
 
         self.step("dashboard")
         self.dashboard_flow()
-        self.step("pipeline + wizard")
-        self.pipeline_tab_and_open_wizard()
+        self.step("tabs + wizard")
+        self.job_tabs_and_open_wizard()

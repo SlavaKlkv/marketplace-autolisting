@@ -203,6 +203,146 @@ class Recorder:
         """Пауза для чтения результата действия."""
         self.page.wait_for_timeout(int(seconds * 1000))
 
+    # Панель опций нативного `<select>` в стиле системного меню Chrome (macOS, тёмная
+    # тема): ширина по полю, компактные строки с галочкой у текущего значения, синяя
+    # подсветка под курсором. Сам нативный список — виджет браузера, в запись он не
+    # попадает (ни headless, ни headed), поэтому рисуем его в странице под полем.
+    _OPTION_PANEL_JS = r"""(el, wanted) => {
+        for (const p of document.querySelectorAll('[data-demo-select-panel]')) p.remove();
+        const rect = el.getBoundingClientRect();
+        const options = [...el.options].map((o) => ({
+            value: o.value,
+            label: (o.textContent || '').trim(),
+            disabled: o.disabled,
+        }));
+        const cur = el.value;
+        // Меню macOS: тёмная полупрозрачная подложка, скруглённые углы, синий акцент.
+        const HIGHLIGHT = '#0a84ff';
+        const TEXT = '#f2f2f4';
+        const panel = document.createElement('div');
+        panel.dataset.demoSelectPanel = 'panel';
+        panel.style.cssText = [
+            'position: fixed',
+            `left: ${Math.round(rect.left)}px`,
+            `width: ${Math.round(rect.width)}px`,
+            'padding: 4px 0',
+            'border-radius: 8px',
+            'background: rgba(43, 43, 46, 0.985)',
+            'box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 10px 28px rgba(0, 0, 0, 0.5)',
+            'z-index: 2147483000',
+            'font: 13px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
+            `color: ${TEXT}`,
+            'box-sizing: border-box',
+            'overflow: hidden',
+        ].join(';');
+        const list = document.createElement('div');
+        list.style.cssText = 'overflow-y: auto;';
+        const rows = [];
+        for (const opt of options) {
+            const row = document.createElement('div');
+            row.dataset.demoSelectOption = opt.value;
+            row.style.cssText = [
+                'display: flex',
+                'align-items: center',
+                'gap: 6px',
+                'height: 24px',
+                'padding: 0 12px 0 6px',
+                'margin: 0 4px',
+                'border-radius: 4px',
+                'cursor: default',
+                'white-space: nowrap',
+            ].join(';');
+            const check = document.createElement('span');
+            check.textContent = '✓';
+            check.style.cssText = 'flex: 0 0 14px; text-align: center; font-size: 12px; line-height: 1;';
+            const label = document.createElement('span');
+            label.textContent = opt.label;
+            row.appendChild(check);
+            row.appendChild(label);
+            rows.push({ opt, row, check });
+            list.appendChild(row);
+        }
+        panel.appendChild(list);
+        const highlight = (hovered) => {
+            for (const item of rows) {
+                const active = item.opt.value === hovered && !item.opt.disabled;
+                item.row.style.background = active ? HIGHLIGHT : 'transparent';
+                item.row.style.color = active
+                    ? '#ffffff'
+                    : item.opt.disabled ? 'rgba(255, 255, 255, 0.38)' : TEXT;
+                item.check.style.visibility = item.opt.value === cur ? 'visible' : 'hidden';
+            }
+        };
+        panel.addEventListener('mousemove', (event) => {
+            const hit = event.target instanceof Element
+                ? event.target.closest('[data-demo-select-option]')
+                : null;
+            highlight(hit ? hit.dataset.demoSelectOption : undefined);
+        });
+        document.body.appendChild(panel);
+        // Как меню macOS: текущее значение стоит ровно на поле (меню «раскрыто» из него),
+        // если не влезает в экран — прижимаем к краю и даём списку внутренний скролл.
+        const ITEM_H = 24;
+        const PAD = 4;
+        const needed = panel.getBoundingClientRect().height;
+        const currentIndex = options.findIndex((o) => o.value === cur);
+        const anchor = currentIndex >= 0 ? currentIndex * ITEM_H + PAD + ITEM_H / 2 : PAD + ITEM_H / 2;
+        const margin = 6;
+        let top = Math.round(rect.top + rect.height / 2 - anchor);
+        const bottomLimit = window.innerHeight - margin;
+        if (top + needed > bottomLimit) top = Math.max(margin, bottomLimit - needed);
+        top = Math.max(margin, top);
+        panel.style.top = `${top}px`;
+        if (top + needed > bottomLimit) {
+            list.style.maxHeight = `${Math.max(ITEM_H + PAD, bottomLimit - top - PAD * 2)}px`;
+        }
+        highlight(cur);
+        const target =
+            rows.find((r) => r.opt.value === wanted) || rows.find((r) => r.opt.label === wanted);
+        if (!target) return null;
+        const box = target.row.getBoundingClientRect();
+        return {
+            value: target.opt.value,
+            x: box.left + box.width / 2,
+            y: box.top + box.height / 2,
+        };
+    }"""
+
+    _OPTION_PICK_JS = r"""(el, value) => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+        setter.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        for (const p of document.querySelectorAll('[data-demo-select-panel]')) p.remove();
+        el.blur();
+    }"""
+
+    def pick_option(
+        self,
+        select: Locator,
+        value: str,
+        settle: float = 0.4,
+        pause_after: float = 0.35,
+    ) -> None:
+        """Выбирает значение `value` (option.value или подпись) в нативном `<select>`.
+
+        Как пользователь: кликает по полю (фокус + «открытый» список), в появившейся
+        под полем панели опций наводит курсор на нужную строку и кликает её. Значение
+        ставится в `<select>` штатным `change`, чтобы React обновил состояние.
+        """
+        self.click(select, settle=0.12, pause_after=0.0)
+        info = select.evaluate(self._OPTION_PANEL_JS, value)
+        if info is None:
+            raise RuntimeError(f"В списке нет опции «{value}»")
+        self.pause(settle)
+        self.move_to(info["x"], info["y"], 0.22)
+        self.pause(0.22)
+        self.page.mouse.down()
+        self.page.wait_for_timeout(70)
+        self.page.mouse.up()
+        select.evaluate(self._OPTION_PICK_JS, info["value"])
+        self.pause(pause_after)
+
     def scroll_amount(self, delta: float, duration: float | None = None) -> None:
         """Плавно листает страницу на заданное расстояние."""
         self.scroll_by(delta, duration=duration)
@@ -483,10 +623,10 @@ class Recorder:
             ensureSpinner(group, title);
             ensureBadge(group, title);
             setStepStyles();
-            // Шкала доходит до 100% заранее (за HOLD секунд до конца этапа) и
-            // держится: иначе последние кадры этапа (и 0.4 с паузы после) попадали
-            // на 98-99%, и казалось, что полоса не доходит до конца.
-            const ramp = Math.max(0.1, duration - 0.45);
+            // Шкала доходит до 100% заранее (первая 70% длительности) и держится
+            // до конца этапа и 0.4 с паузы после: иначе последние кадры этапа
+            // попадали на 98-99%, и казалось, что полоса не доходит до конца.
+            const ramp = Math.max(0.1, duration * 0.7);
             const k = duration > 0
                 ? Math.min(1, Math.max(0, (performance.now() - state.start) / (ramp * 1000)))
                 : 1;
@@ -525,8 +665,8 @@ class Recorder:
         подменяем заголовок/шаг/бейдж, блок под заголовком (описание, полоса, проценты,
         подсказки) прячем и вставляем на его место свой — React его не перезаписывает.
         `kind`: `files` — этап 1 с полосой и процентом; `matching` — этап 2 со спиннером;
-        `cards` — этап 3 с полосой, счётчиком и строкой этапа. После `duration` секунд
-        держим 100% до `stop_progress()`.
+        `cards` — этап 3 с полосой, счётчиком и строкой этапа. Шкала набегает за 70%
+        `duration`, остальное время (и пауза до `stop_progress()`) держим 100%.
         """
         self.page.evaluate(
             self._STAGE_JS,
@@ -606,6 +746,17 @@ class Recorder:
         metrics = self._container_metrics(container)
         self._smooth_container_scroll(container, -metrics["top"])
         self.pause(0.10)
+
+    def scroll_container_to_center(self, container: Locator, element: Locator) -> None:
+        """Плавно прокручивает скролл-контейнер, ставя `element` по центру его окна."""
+        box = container.bounding_box()
+        el_box = element.bounding_box()
+        if box is None or el_box is None:
+            raise RuntimeError("Элемент или контейнер не видны")
+        delta = (el_box["y"] + el_box["height"] / 2) - (box["y"] + box["height"] / 2)
+        if abs(delta) > 4:
+            self._smooth_container_scroll(container, delta)
+        self.pause(0.15)
 
     def scroll_container_to_element(self, container: Locator, element: Locator) -> None:
         """Прокручивает собственный скролл-контейнер, пока элемент не попадёт в кадр.

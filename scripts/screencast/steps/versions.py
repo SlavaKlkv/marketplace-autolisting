@@ -17,7 +17,7 @@ class VersionsSteps:
         rec.pause(0.25)
         rec.click(btn, pause_after=0.1)
         notice = page.get_by_text("Поля перегенерированы", exact=True)
-        self.wait_cut(notice, timeout_ms=120000)
+        self.wait_cut(notice, timeout_ms=240000)
         rec.pause(0.4)
         notice.wait_for(state="detached", timeout=10000)
 

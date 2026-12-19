@@ -17,7 +17,7 @@ class PublishSteps:
         rec.pause(0.25)
         rec.click(check_btn, pause_after=0.1)
         banner = page.get_by_text("Карточка готова к публикации в магазин")
-        self.wait_cut(banner, timeout_ms=60000)
+        self.wait_cut(banner, timeout_ms=120000)
         rec.pause(0.5)
         # Сразу закрываем именно это уведомление готовности крестиком его баннера, чтобы
         # оно не висело при публикации. Кликаем по координатам (без scroll_to): крестик
@@ -27,7 +27,7 @@ class PublishSteps:
         publish = page.get_by_role("button", name="Опубликовать в магазин")
         rec.click(publish, pause_after=0.1)
         open_link = page.get_by_role("link", name="Открыть в магазине").first
-        self.wait_cut(open_link, timeout_ms=120000)
+        self.wait_cut(open_link, timeout_ms=180000)
         rec.pause(0.5)
         match = re.search(r"ID товара:\s*(\d+)", page.locator(".mp-card-detail").inner_text())
         if match:
@@ -73,9 +73,13 @@ class PublishSteps:
                 frame.id = '__demo_store_overlay';
                 frame.src = url;
                 frame.addEventListener('load', () => frame.setAttribute('data-loaded', 'true'));
+                // pointer-events:none: курсор после клика по «Открыть в магазине» стоит в левой
+                // колонке страницы, и в iframe витрины он оказывался бы ровно над фото товара —
+                // WooCommerce включает лупу (zoom) и фото показывается увеличенным обрезком.
+                // Витрина декоративна (кликать в ней нельзя), поэтому отдаём события мимо неё.
                 frame.style.cssText =
                     'position:fixed;inset:0;width:100vw;height:100vh;border:0;' +
-                    'background:#fff;z-index:2147483000;display:block';
+                    'background:#fff;z-index:2147483000;display:block;pointer-events:none';
                 document.documentElement.appendChild(frame);
             }""",
             store_url,
