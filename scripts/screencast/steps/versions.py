@@ -16,7 +16,7 @@ class VersionsSteps:
         rec.scroll_to(btn, align=0.45)
         rec.pause(0.25)
         rec.click(btn, pause_after=0.1)
-        notice = page.get_by_text("Карточка перегенерирована", exact=True)
+        notice = page.get_by_text("Поля перегенерированы", exact=True)
         self.wait_cut(notice, timeout_ms=120000)
         rec.pause(0.4)
         notice.wait_for(state="detached", timeout=10000)

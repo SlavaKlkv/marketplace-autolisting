@@ -26,7 +26,7 @@ describe('RegeneratedNotice', () => {
   it('автоскрывается по общему таймеру и сообщает об исчезновении через onDismiss', () => {
     const onDismiss = vi.fn();
     renderWithProviders(
-      <RegeneratedNotice message="Карточка перегенерирована" onDismiss={onDismiss} />,
+      <RegeneratedNotice message="Поля перегенерированы" onDismiss={onDismiss} />,
     );
 
     act(() => {
@@ -51,7 +51,7 @@ describe('RegeneratedNotice', () => {
   });
 
   it('показывается плавающим баннером поверх контента (не перекрывается sticky-панелью)', () => {
-    renderWithProviders(<RegeneratedNotice message="Карточка перегенерирована" />);
+    renderWithProviders(<RegeneratedNotice message="Поля перегенерированы" />);
 
     expect(screen.getByRole('status')).toHaveAttribute('data-floating', 'true');
   });
