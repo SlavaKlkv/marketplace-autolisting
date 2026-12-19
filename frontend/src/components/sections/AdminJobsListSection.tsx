@@ -167,6 +167,8 @@ interface AdminJobsListSectionProps {
   qualityReport?: QualityReport | null;
   busy: boolean;
   loadingJobs?: boolean;
+  /** Ручное «Обновить» в процессе — спиннер кнопки (авто-загрузки его не мигают). */
+  refreshingJobs?: boolean;
   loadingJob?: boolean;
   restarting?: boolean;
   restoring?: boolean;
@@ -206,6 +208,7 @@ export function AdminJobsListSection({
   qualityReport = null,
   busy,
   loadingJobs = false,
+  refreshingJobs = false,
   loadingJob = false,
   restarting = false,
   restoring = false,
@@ -286,7 +289,7 @@ export function AdminJobsListSection({
             ) : null}
           </Group>
           {onRefresh ? (
-            <Button size="xs" variant="default" loading={loadingJobs} onClick={onRefresh}>
+            <Button size="xs" variant="default" loading={refreshingJobs} onClick={onRefresh}>
               {t('adminRefreshJobs')}
             </Button>
           ) : null}
