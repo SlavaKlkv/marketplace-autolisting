@@ -446,22 +446,22 @@
 }
 
 /* Тулбар фильтров и сортировки списка загрузок в админке.
-   Grid с явными колонками: длинный список статусов не распирает соседние поля
-   и подписи не наезжают друг на друга. */
+   Фильтры растягиваются равномерно, кнопки-действия («Сбросить», архив) — справа. */
 .mp-admin-jobs-toolbar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  align-items: end;
-  gap: calc(10px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(8px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
 }
 
 .mp-admin-jobs-filter {
+  flex: 1 1 170px;
   min-width: 0;
 }
 
-/* Подпись выравниваем по тексту внутри контрола (у поля свой внутренний отступ). */
+/* Подпись — вровень с рамкой поля (как у остальных полей), и ближе к контролу. */
 .mp-admin-jobs-toolbar .mantine-InputWrapper-label {
-  padding-inline-start: calc(10px * var(--mantine-scale, 1));
+  margin-bottom: calc(4px * var(--mantine-scale, 1));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -488,13 +488,18 @@
   min-width: calc(34px * var(--mantine-scale, 1));
 }
 
-/* Чекбокс «Показывать архив»: в правый край тулбара и по центру строки контролов
-   (высота равна выбору, без сдвигов при переключении). */
+/* Действия справа: «Сбросить» + чекбокс «Показывать архив» по центру строки контролов. */
+.mp-admin-jobs-actions {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--mantine-scale, 1));
+  margin-left: auto;
+  min-height: var(--input-height, 42px);
+}
+
 .mp-admin-jobs-archived {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  min-height: var(--input-height, 42px);
 }
 
 .mp-admin-jobs-archived .mantine-Checkbox-root {

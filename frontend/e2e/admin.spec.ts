@@ -111,13 +111,53 @@ test('правая панель деталей скроллится сама, с
   expect(await list.evaluate((el) => el.scrollTop)).toBe(listTopAfterWheel);
 });
 
-test('тулбар фильтров: без дубликатов статусов, сортировка и архив', async ({ page }) => {
+test('тулбар фильтров: короткий статус без дублей, вложенный этап, сброс, сортировка и архив', async ({
+  page,
+}) => {
   await expect(page.getByText(fixtures.jobId)).toBeVisible();
 
+  // Один короткий список статусов: без «Результата обработки» и без дублей.
+  expect(page.getByLabel('Результат обработки')).toHaveCount(0);
   const statusSelect = page.getByLabel('Статус');
   const labels = await statusSelect.locator('option').allTextContents();
   expect(new Set(labels).size).toBe(labels.length);
-  expect(labels.filter((label) => label === 'Идёт обработка')).toHaveLength(1);
+  expect(labels).toEqual([
+    'Все',
+    'В работе',
+    'Ждут решения',
+    'Готово к проверке',
+    'На проверке',
+    'Одобрено',
+    'Завершено',
+    'Не удалось обработать',
+    'Отменено',
+  ]);
+  // Этап скрыт, пока статус не требует уточнения.
+  expect(page.getByLabel('Этап')).toHaveCount(0);
+
+  // «В работе» раскрывает вложенный список этапов; выбор этапа уходит в workflow_status.
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/admin/jobs')) requests.push(request.url());
+  });
+  const activeValue =
+    'DRAFT,AWAITING_UPLOAD,SCANNING,PROCESSING,RETRYING_FILES,MATCHING,WEB_ENRICHMENT,GENERATING_CARDS,EXPORTING';
+  await statusSelect.selectOption(activeValue);
+  const stageSelect = page.getByLabel('Этап');
+  await expect(stageSelect).toBeVisible();
+  await stageSelect.selectOption('PROCESSING,RETRYING_FILES');
+  await expect
+    .poll(() => requests.some((url) => url.includes('workflow_status=PROCESSING%2CRETRYING_FILES')))
+    .toBe(true);
+
+  // «Сбросить» возвращает фильтры и сортировку к дефолту (и скрывает этап).
+  const requestsBeforeReset = requests.length;
+  await page.getByRole('button', { name: 'Сбросить' }).click();
+  await expect(stageSelect).toHaveCount(0);
+  await expect
+    .poll(() => requests.slice(requestsBeforeReset).some((url) => !url.includes('workflow_status')))
+    .toBe(true);
+  await expect(statusSelect).toHaveValue('');
 
   const sortSelect = page.getByLabel('Сортировка');
   const sortLabels = await sortSelect.locator('option').allTextContents();
@@ -131,10 +171,6 @@ test('тулбар фильтров: без дубликатов статусо�
     toolbar.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
   const before = await toolbarOffsetTop();
   const bannerBefore = await page.locator('.mp-status-banner').count();
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/api/v1/admin/jobs')) requests.push(request.url());
-  });
   await page.getByLabel('Показывать архив').check();
   await expect.poll(() => requests.some((url) => url.includes('archived=all'))).toBe(true);
   await expect

@@ -125,7 +125,7 @@ export function AdminJobDetailSection({
       {onCollapse ? (
         <Group justify="flex-start">
           <Button variant="subtle" color="gray" size="sm" onClick={onCollapse}>
-            ← {t('adminBackToJobs')}
+            {t('adminCollapseJob')}
           </Button>
         </Group>
       ) : null}

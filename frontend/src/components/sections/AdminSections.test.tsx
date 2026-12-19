@@ -130,7 +130,7 @@ describe('Admin sections', () => {
 
     expect(screen.getByText('Детали загрузки')).toBeInTheDocument();
     expect(jobIdInput).toHaveValue('');
-    fireEvent.click(screen.getByRole('button', { name: /Назад к загрузкам/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть' }));
     expect(onCloseJob).toHaveBeenCalledOnce();
     // Двойной и тройной клик при раскрытой карточке также не сворачивают её
     const expandedCardButton = screen.getByRole('button', { name: /job-9/ });
@@ -209,10 +209,8 @@ describe('Admin sections', () => {
     fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'FAILED' } });
     expect(onFiltersChange).toHaveBeenLastCalledWith({ workflow_status: 'FAILED' });
 
-    fireEvent.change(screen.getByLabelText('Результат обработки'), {
-      target: { value: 'IN_PROGRESS' },
-    });
-    expect(onFiltersChange).toHaveBeenLastCalledWith({ processing_outcome: 'IN_PROGRESS' });
+    // «Результат обработки» из UI убран: его значение дублировало статус.
+    expect(screen.queryByLabelText('Результат обработки')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Сортировка'), { target: { value: 'updated_at' } });
     expect(onFiltersChange).toHaveBeenLastCalledWith({ sort: 'updated_at' });
@@ -224,7 +222,7 @@ describe('Admin sections', () => {
     expect(onFiltersChange).toHaveBeenLastCalledWith({ showArchived: true });
   });
 
-  it('AdminJobsListSection показывает статусы без дублей и отправляет группу синонимов одним значением', () => {
+  it('AdminJobsListSection: короткий список статусов без дублей и «Сбросить» фильтры', () => {
     const onFiltersChange = vi.fn();
     renderWithProviders(
       <AdminJobsListSection
@@ -234,6 +232,13 @@ describe('Admin sections', () => {
         evidence={[]}
         prices={[]}
         busy={false}
+        filters={{
+          workflow_status: '',
+          processing_outcome: '',
+          showArchived: false,
+          sort: 'created_at',
+          order: 'desc',
+        }}
         onFiltersChange={onFiltersChange}
         onOpenJob={vi.fn()}
         onCloseJob={vi.fn()}
@@ -242,24 +247,90 @@ describe('Admin sections', () => {
     );
 
     const select = screen.getByLabelText('Статус') as HTMLSelectElement;
-    const labels = Array.from(select.options).map((option) => option.textContent);
-    expect(labels.filter((label) => label === 'Ожидает загрузки')).toHaveLength(1);
-    expect(labels.filter((label) => label === 'Идёт обработка')).toHaveLength(1);
+    const labels = Array.from(select.options).map((option) => option.textContent ?? '');
+    // Один список статусов без дублей, без длинного перечня стадий.
     expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toEqual([
+      'Все',
+      'В работе',
+      'Ждут решения',
+      'Готово к проверке',
+      'На проверке',
+      'Одобрено',
+      'Завершено',
+      'Не удалось обработать',
+      'Отменено',
+    ]);
+    // Этап — только для групп с уточнением: пока не выбран «В работе», он скрыт.
+    expect(screen.queryByLabelText('Этап')).not.toBeInTheDocument();
+    // В дефолтном состоянии сбрасывать нечего.
+    expect(screen.getByRole('button', { name: 'Сбросить' })).toBeDisabled();
 
-    const processing = Array.from(select.options).find(
+    const activeCodes =
+      'DRAFT,AWAITING_UPLOAD,SCANNING,PROCESSING,RETRYING_FILES,MATCHING,WEB_ENRICHMENT,GENERATING_CARDS,EXPORTING';
+    fireEvent.change(select, { target: { value: activeCodes } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ workflow_status: activeCodes });
+  });
+
+  it('AdminJobsListSection: «В работе» показывает вложенный этап, «Сбросить» сбрасывает фильтры и сортировку', () => {
+    const onFiltersChange = vi.fn();
+    const activeCodes =
+      'DRAFT,AWAITING_UPLOAD,SCANNING,PROCESSING,RETRYING_FILES,MATCHING,WEB_ENRICHMENT,GENERATING_CARDS,EXPORTING';
+    renderWithProviders(
+      <AdminJobsListSection
+        jobs={[]}
+        selectedJobId={null}
+        detail={null}
+        evidence={[]}
+        prices={[]}
+        busy={false}
+        filters={{
+          workflow_status: activeCodes,
+          processing_outcome: '',
+          showArchived: true,
+          sort: 'updated_at',
+          order: 'asc',
+        }}
+        onFiltersChange={onFiltersChange}
+        onOpenJob={vi.fn()}
+        onCloseJob={vi.fn()}
+        onRestart={vi.fn()}
+      />,
+    );
+
+    const stage = screen.getByLabelText('Этап') as HTMLSelectElement;
+    const stageLabels = Array.from(stage.options).map((option) => option.textContent ?? '');
+    expect(stageLabels).toEqual([
+      'Все этапы',
+      'Ожидает загрузки',
+      'Проверка файлов',
+      'Идёт обработка',
+      'Сопоставление товаров',
+      'Обогащение из сети',
+      'Создание карточек',
+      'Экспорт',
+    ]);
+
+    const processing = Array.from(stage.options).find(
       (option) => option.textContent === 'Идёт обработка',
     );
     expect(processing?.value).toBe('PROCESSING,RETRYING_FILES');
-
-    const waitingUpload = Array.from(select.options).find(
-      (option) => option.textContent === 'Ожидает загрузки',
-    );
-    expect(waitingUpload?.value).toBe('DRAFT,AWAITING_UPLOAD');
-
-    fireEvent.change(select, { target: { value: processing?.value ?? '' } });
+    fireEvent.change(stage, { target: { value: processing?.value ?? '' } });
     expect(onFiltersChange).toHaveBeenLastCalledWith({
       workflow_status: 'PROCESSING,RETRYING_FILES',
+    });
+
+    // «Все этапы» возвращает весь набор кодов группы.
+    fireEvent.change(stage, { target: { value: '' } });
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ workflow_status: activeCodes });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    expect(onFiltersChange).toHaveBeenLastCalledWith({
+      workflow_status: '',
+      processing_outcome: '',
+      showArchived: false,
+      sort: 'created_at',
+      order: 'desc',
     });
   });
 
