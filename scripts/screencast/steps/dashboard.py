@@ -16,9 +16,20 @@ class DashboardSteps:
         """Переходит на дашборд, проверяет диагностику, открывает нужную загрузку."""
         page = self.page
         rec = self.rec
-        rec.click(page.get_by_text("Дашборд", exact=True).first, pause_after=0.8)
-        # Переход из карточки оставлял окно прокрученным: поднимаем страницу до самого
-        # верха («Мониторинг обработок»), и только потом идём к диагностике и списку.
+        # После закрытия витрины экран ровно тот же, что и до перехода: без прокруток
+        # плавно (за ~2 с) подводим курсор к вкладке «Дашборд» в шапке и переключаемся.
+        dash = page.get_by_text("Дашборд", exact=True).first
+        box = dash.bounding_box()
+        if box is None:
+            raise RuntimeError("Вкладка «Дашборд» не видна")
+        rec.move_to(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, 2.0)
+        rec.pause(0.2)
+        page.mouse.down()
+        page.wait_for_timeout(70)
+        page.mouse.up()
+        rec.pause(0.9)
+        # Дашборд после переключения поднимаем до самого верха («Мониторинг обработок»),
+        # и только потом идём к диагностике и списку.
         rec.scroll_to_top()
         rec.pause(0.3)
         rec.click(page.get_by_role("button", name="Проверить", exact=True), pause_after=1.3)
