@@ -958,7 +958,7 @@ describe('CardDetailSection', () => {
         locale: 'ru',
       }),
     );
-    expect(await screen.findByText('Карточка перегенерирована')).toBeInTheDocument();
+    expect(await screen.findByText('Поля перегенерированы')).toBeInTheDocument();
     expect(onCardAction).toHaveBeenLastCalledWith(expect.any(Function));
 
     fireEvent.click(screen.getByRole('button', { name: 'Перегенерировать название' }));

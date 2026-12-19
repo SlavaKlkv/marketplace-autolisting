@@ -7,10 +7,10 @@ export const cardVersionsKeys = {
     en: 'Regenerate text',
     'zh-CN': '重新生成文案',
   },
-  cardRegenerated: {
-    ru: 'Карточка перегенерирована',
-    en: 'Card regenerated',
-    'zh-CN': '商品卡已重新生成',
+  cardFieldsRegenerated: {
+    ru: 'Поля перегенерированы',
+    en: 'Fields regenerated',
+    'zh-CN': '字段已重新生成',
   },
   cardFieldRegenerated: {
     ru: 'Поле перегенерировано',
