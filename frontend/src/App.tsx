@@ -290,7 +290,7 @@ function ShellContent() {
         </header>
 
         <JobWorkspaceProvider isActive={route === 'miniapp'}>
-          <AdminWorkspaceProvider onOpenInWizard={handleOpenInWizard}>
+          <AdminWorkspaceProvider isActive={route === 'admin'} onOpenInWizard={handleOpenInWizard}>
             <Suspense fallback={null}>
               {route === 'miniapp' ? (
                 <MiniAppPage

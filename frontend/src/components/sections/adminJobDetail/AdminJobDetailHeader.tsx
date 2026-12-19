@@ -9,6 +9,7 @@ interface AdminJobDetailHeaderProps {
   wfLabel: string;
   wfColor: string;
   embedded: boolean;
+  archived?: boolean;
   actions?: React.ReactNode;
 }
 
@@ -17,16 +18,25 @@ export function AdminJobDetailHeader({
   wfLabel,
   wfColor,
   embedded,
+  archived = false,
   actions,
 }: AdminJobDetailHeaderProps) {
   const { t } = useTranslation();
+  const archivedBadge = archived ? (
+    <Badge color="gray" variant="outline" size="sm">
+      {t('adminArchivedBadge')}
+    </Badge>
+  ) : null;
 
   if (embedded) {
     return (
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-        <Title order={4} size="h5">
-          {t('adminJobDetailHeading')}
-        </Title>
+        <Group gap="xs" align="center">
+          <Title order={4} size="h5">
+            {t('adminJobDetailHeading')}
+          </Title>
+          {archivedBadge}
+        </Group>
         {actions}
       </Group>
     );
@@ -42,6 +52,7 @@ export function AdminJobDetailHeader({
           <Badge color={wfColor} variant="light" size="sm">
             {wfLabel}
           </Badge>
+          {archivedBadge}
         </Group>
         <Group gap={6} align="center" wrap="nowrap">
           <Text size="xs" c="dimmed" ff="monospace" style={{ wordBreak: 'break-all', minWidth: 0 }}>

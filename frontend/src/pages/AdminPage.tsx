@@ -29,6 +29,10 @@ export function AdminPage() {
         >
           <AdminJobsListSection
             jobs={admin.jobs}
+            total={admin.jobsTotal}
+            page={admin.page}
+            pageSize={admin.pageSize}
+            filters={admin.filters}
             selectedJobId={admin.selectedJobId}
             detail={isDesktop ? null : admin.detail}
             evidence={admin.evidence}
@@ -40,14 +44,19 @@ export function AdminPage() {
             loadingJobs={admin.loadingJobs}
             loadingJob={admin.loadingJob}
             restarting={admin.restarting}
+            restoring={admin.restoring}
             status={admin.jobsStatus}
             onDismissStatus={() => admin.setJobsStatus(null)}
             detailStatus={admin.detailStatus}
             onDismissDetailStatus={() => admin.setDetailStatus(null)}
-            onLoadJobs={() => void admin.loadJobs()}
+            onRefresh={() => admin.reloadJobs()}
+            onPageChange={admin.setPage}
+            onPageSizeChange={admin.setPageSize}
+            onFiltersChange={admin.setFilters}
             onOpenJob={(jobId) => void admin.openJob(jobId)}
             onCloseJob={admin.closeJob}
             onRestart={() => void admin.restart()}
+            onRestore={(jobId) => void admin.restoreJob(jobId)}
             onOpenInWizard={admin.openInWizard}
           />
         </div>
@@ -63,9 +72,11 @@ export function AdminPage() {
               qualityReport={admin.qualityReport}
               busy={jobBusy}
               restarting={admin.restarting}
+              restoring={admin.restoring}
               status={admin.detailStatus}
               onDismissStatus={() => admin.setDetailStatus(null)}
               onRestart={() => void admin.restart()}
+              onRestore={(jobId) => void admin.restoreJob(jobId)}
               onOpenInWizard={admin.openInWizard}
               onCollapse={admin.closeJob}
             />

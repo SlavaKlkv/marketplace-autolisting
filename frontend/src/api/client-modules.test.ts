@@ -32,6 +32,7 @@ import {
   fetchMeta,
   fetchQualityReport,
   restartFailedScope,
+  restoreAdminJob,
   reviewCard,
   sendUserRequest,
   uploadCardMedia,
@@ -122,6 +123,7 @@ describe('API client modules', () => {
     await fetchAdminEvidence('job-1', auth);
     await fetchAdminPrices('job-1', auth);
     await restartFailedScope('job-1', { scope: 'failed' }, auth);
+    await restoreAdminJob('job-1', auth);
 
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/admin/jobs', { adminActor: 'ops' });
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/admin/jobs/job-1/restart', {
@@ -129,5 +131,30 @@ describe('API client modules', () => {
       body: { scope: 'failed' },
       adminActor: 'ops',
     });
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/admin/jobs/job-1/restore', {
+      method: 'POST',
+      adminActor: 'ops',
+    });
+  });
+
+  it('собирает query-параметры списка загрузок: пагинация, фильтры, сортировка, архив', async () => {
+    mockedRequest.mockResolvedValue({ items: [], total: 0 });
+    await fetchAdminJobs(
+      { actor: 'ops' },
+      {
+        limit: 20,
+        offset: 40,
+        workflow_status: 'FAILED',
+        processing_outcome: 'COMPLETED',
+        archived: 'all',
+        sort: 'updated_at',
+        order: 'asc',
+      },
+    );
+
+    expect(mockedRequest).toHaveBeenCalledWith(
+      '/api/v1/admin/jobs?limit=20&offset=40&workflow_status=FAILED&processing_outcome=COMPLETED&archived=all&sort=updated_at&order=asc',
+      { adminActor: 'ops' },
+    );
   });
 });

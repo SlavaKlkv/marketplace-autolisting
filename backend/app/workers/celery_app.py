@@ -54,6 +54,7 @@ def create_celery_app() -> Celery:
             "app.workers.tasks.resume_card_generation_stage": {"queue": QUEUE_CATALOG_PROCESSING},
             "app.workers.tasks.finalize_job_products": {"queue": QUEUE_CATALOG_PROCESSING},
             "app.workers.tasks.reconcile_stale_stage_runs": {"queue": QUEUE_CATALOG_PROCESSING},
+            "app.workers.tasks.apply_job_retention": {"queue": QUEUE_CATALOG_PROCESSING},
         },
         # Для долгих идемпотентных задач подтверждаем выполнение после завершения
         task_acks_late=True,
@@ -65,7 +66,11 @@ def create_celery_app() -> Celery:
             "reconcile-stale-stage-runs": {
                 "task": "app.workers.tasks.reconcile_stale_stage_runs",
                 "schedule": 300.0,
-            }
+            },
+            "apply-job-retention": {
+                "task": "app.workers.tasks.apply_job_retention",
+                "schedule": 86_400.0,
+            },
         },
     )
     return app
