@@ -27,30 +27,35 @@ export const adminKeys = {
     en: 'Status',
     'zh-CN': '状态',
   },
-  adminFilterProcessingOutcome: {
-    ru: 'Результат обработки',
-    en: 'Processing outcome',
-    'zh-CN': '处理结果',
+  adminFilterStage: {
+    ru: 'Этап',
+    en: 'Stage',
+    'zh-CN': '阶段',
+  },
+  adminFilterStageAll: {
+    ru: 'Все этапы',
+    en: 'All stages',
+    'zh-CN': '全部阶段',
   },
   adminFilterAll: {
     ru: 'Все',
     en: 'All',
     'zh-CN': '全部',
   },
-  adminFilterGroupProcessing: {
+  adminStatusGroupActive: {
     ru: 'В работе',
     en: 'In progress',
     'zh-CN': '进行中',
   },
-  adminFilterGroupWaiting: {
+  adminStatusGroupWaiting: {
     ru: 'Ждут решения',
     en: 'Waiting for you',
     'zh-CN': '等待处理',
   },
-  adminFilterGroupFinished: {
-    ru: 'Завершённые',
-    en: 'Finished',
-    'zh-CN': '已完成',
+  adminResetFilters: {
+    ru: 'Сбросить',
+    en: 'Reset',
+    'zh-CN': '重置',
   },
   adminSortByLabel: {
     ru: 'Сортировка',
@@ -122,31 +127,6 @@ export const adminKeys = {
     en: 'Loading uploads…',
     'zh-CN': '正在加载…',
   },
-  adminOutcomeInProgress: {
-    ru: 'В процессе',
-    en: 'In progress',
-    'zh-CN': '进行中',
-  },
-  adminOutcomeCompleted: {
-    ru: 'Завершено',
-    en: 'Completed',
-    'zh-CN': '已完成',
-  },
-  adminOutcomeCompletedWithErrors: {
-    ru: 'Завершено с ошибками',
-    en: 'Completed with errors',
-    'zh-CN': '已完成但有错误',
-  },
-  adminOutcomeFailed: {
-    ru: 'Ошибка',
-    en: 'Failed',
-    'zh-CN': '失败',
-  },
-  adminOutcomeCancelled: {
-    ru: 'Отменено',
-    en: 'Cancelled',
-    'zh-CN': '已取消',
-  },
   adminJobsHeading: {
     ru: 'Загрузки',
     en: 'Uploads',
@@ -166,11 +146,6 @@ export const adminKeys = {
     ru: 'Свернуть',
     en: 'Collapse',
     'zh-CN': '收起',
-  },
-  adminBackToJobs: {
-    ru: 'Назад к загрузкам',
-    en: 'Back to uploads',
-    'zh-CN': '返回上传列表',
   },
   adminCopyJobId: {
     ru: 'Скопировать ID загрузки',

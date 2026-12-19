@@ -38,17 +38,30 @@ import { getWorkflowStatusMeta } from '../../utils/statusLabels';
 import { AdminJobDetailSection } from './AdminJobDetailSection';
 
 /**
- * Группы workflow-статусов для фильтра: одна опция на человеческую подпись.
- * Несколько кодов с одинаковой подписью (`getWorkflowStatusMeta`) объединены,
- * иначе в селекте появлялись дубли «Ожидает загрузки» и «Идёт обработка».
+ * Статус загрузки = человеческие группы workflow-статусов, одна опция на понятное
+ * состояние. Внутри «В работе» и «Ждут решения» — вложенный фильтр «Этап»
+ * (уточнение по конкретной стадии). «Результат обработки» из UI убран: его значение
+ * дублировало статус (Завершено/Ошибка/Отменено) и путало фильтрацию.
  */
-const WORKFLOW_STATUS_GROUPS: readonly {
-  groupKey: string;
-  statuses: readonly string[];
-}[] = [
+interface StatusStage {
+  codes: readonly string[];
+  labelKey: string;
+}
+
+interface StatusGroup {
+  key: string;
+  labelKey: string;
+  /** Все workflow_status, входящие в группу (значение опции «Статус», коды через запятую). */
+  codes: readonly string[];
+  /** Вложенные этапы; первая опция в селекте «Этап» — «Все этапы» (значение группы). */
+  stages?: readonly StatusStage[];
+}
+
+const STATUS_GROUPS: readonly StatusGroup[] = [
   {
-    groupKey: 'adminFilterGroupProcessing',
-    statuses: [
+    key: 'active',
+    labelKey: 'adminStatusGroupActive',
+    codes: [
       'DRAFT',
       'AWAITING_UPLOAD',
       'SCANNING',
@@ -59,36 +72,84 @@ const WORKFLOW_STATUS_GROUPS: readonly {
       'GENERATING_CARDS',
       'EXPORTING',
     ],
+    stages: [
+      { codes: ['DRAFT', 'AWAITING_UPLOAD'], labelKey: 'wfAwaitingUploadLabel' },
+      { codes: ['SCANNING'], labelKey: 'wfScanningLabel' },
+      { codes: ['PROCESSING', 'RETRYING_FILES'], labelKey: 'wfProcessingLabel' },
+      { codes: ['MATCHING'], labelKey: 'matchingProducts' },
+      { codes: ['WEB_ENRICHMENT'], labelKey: 'webEnrichment' },
+      { codes: ['GENERATING_CARDS'], labelKey: 'cardProgress' },
+      { codes: ['EXPORTING'], labelKey: 'wfExportingLabel' },
+    ],
   },
   {
-    groupKey: 'adminFilterGroupWaiting',
-    statuses: ['PAUSED', 'AWAITING_CLARIFICATION', 'AWAITING_AI_DECISION'],
+    key: 'waiting',
+    labelKey: 'adminStatusGroupWaiting',
+    codes: ['PAUSED', 'AWAITING_CLARIFICATION', 'AWAITING_AI_DECISION'],
+    stages: [
+      { codes: ['PAUSED'], labelKey: 'wfPausedLabel' },
+      { codes: ['AWAITING_CLARIFICATION'], labelKey: 'wfWaitingUserLabel' },
+      { codes: ['AWAITING_AI_DECISION'], labelKey: 'aiDecisionTitle' },
+    ],
   },
-  {
-    groupKey: 'adminFilterGroupFinished',
-    statuses: ['READY_FOR_REVIEW', 'PARTIALLY_APPROVED', 'APPROVED', 'DONE', 'FAILED', 'CANCELLED'],
-  },
+  { key: 'ready', labelKey: 'wfCompletedLabel', codes: ['READY_FOR_REVIEW'] },
+  { key: 'partial', labelKey: 'wfPartialLabel', codes: ['PARTIALLY_APPROVED'] },
+  { key: 'approved', labelKey: 'wfApprovedLabel', codes: ['APPROVED'] },
+  { key: 'done', labelKey: 'wfDoneLabel', codes: ['DONE'] },
+  { key: 'failed', labelKey: 'wfFailedLabel', codes: ['FAILED'] },
+  { key: 'cancelled', labelKey: 'wfCancelledLabel', codes: ['CANCELLED'] },
 ];
 
-/** Ключ опции: одиночный код или коды группы через запятую (их объединяет серверный фильтр `IN`). */
-function statusOptionValue(statuses: readonly string[]): string {
-  return statuses.join(',');
+function codesValue(codes: readonly string[]): string {
+  return codes.join(',');
 }
 
-const PROCESSING_OUTCOME_OPTIONS = [
-  'IN_PROGRESS',
-  'COMPLETED',
-  'COMPLETED_WITH_ERRORS',
-  'FAILED',
-  'CANCELLED',
-] as const;
+function parseCodes(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((code) => code.trim())
+    .filter(Boolean);
+}
+
+/** Группа, чьи коды точно совпадают с выбранными; «этап» — подмножество кодов группы. */
+function resolveStatusSelection(raw: string): {
+  group: StatusGroup | null;
+  stageGroup: StatusGroup | null;
+  stage: StatusStage | null;
+} {
+  const selected = parseCodes(raw);
+  if (selected.length === 0) {
+    return { group: null, stageGroup: null, stage: null };
+  }
+  const group =
+    STATUS_GROUPS.find(
+      (item) =>
+        item.codes.length === selected.length &&
+        item.codes.every((code) => selected.includes(code)),
+    ) ?? null;
+  const stageGroup =
+    group ??
+    STATUS_GROUPS.find(
+      (item) =>
+        item.stages && selected.length > 0 && selected.every((code) => item.codes.includes(code)),
+    ) ??
+    null;
+  const stage =
+    group || !stageGroup?.stages
+      ? null
+      : (stageGroup.stages.find(
+          (item) =>
+            item.codes.length === selected.length &&
+            item.codes.every((code) => selected.includes(code)),
+        ) ?? null);
+  return { group, stageGroup, stage };
+}
 
 const SORT_OPTIONS: readonly AdminJobsSortField[] = [
   'created_at',
   'updated_at',
   'archived_at',
   'workflow_status',
-  'processing_outcome',
 ];
 
 interface AdminJobsListSectionProps {
@@ -188,19 +249,26 @@ export function AdminJobsListSection({
     onFiltersChange?.({ order: nextOrder });
   };
 
-  const outcomeLabel = (value: string): string => {
-    switch (value.toUpperCase()) {
-      case 'IN_PROGRESS':
-        return t('adminOutcomeInProgress');
-      case 'COMPLETED':
-        return t('adminOutcomeCompleted');
-      case 'COMPLETED_WITH_ERRORS':
-        return t('adminOutcomeCompletedWithErrors');
-      case 'FAILED':
-        return t('adminOutcomeFailed');
-      default:
-        return t('adminOutcomeCancelled');
-    }
+  const { stageGroup, stage } = resolveStatusSelection(filters.workflow_status);
+  const statusSelectValue = stageGroup ? codesValue(stageGroup.codes) : '';
+  const stageSelectValue = stage ? codesValue(stage.codes) : '';
+
+  const hasActiveFilters = Boolean(
+    filters.workflow_status ||
+    filters.processing_outcome ||
+    filters.showArchived ||
+    filters.sort !== 'created_at' ||
+    filters.order !== 'desc',
+  );
+
+  const handleReset = () => {
+    onFiltersChange?.({
+      workflow_status: '',
+      processing_outcome: '',
+      showArchived: false,
+      sort: 'created_at',
+      order: 'desc',
+    });
   };
 
   return (
@@ -264,53 +332,40 @@ export function AdminJobsListSection({
             <NativeSelect
               size="xs"
               label={t('adminFilterWorkflowStatus')}
-              value={filters.workflow_status}
+              value={statusSelectValue}
               onChange={(event) =>
                 onFiltersChange?.({ workflow_status: event.currentTarget.value })
               }
             >
               <option value="">{t('adminFilterAll')}</option>
-              {WORKFLOW_STATUS_GROUPS.map(({ groupKey, statuses }) => {
-                // Синонимы с одинаковой подписью показываем одним пунктом: значение — группа кодов.
-                const byLabel = new Map<string, string[]>();
-                for (const status of statuses) {
-                  const label = getWorkflowStatusMeta(status, t).label;
-                  const values = byLabel.get(label);
-                  if (values) {
-                    values.push(status);
-                  } else {
-                    byLabel.set(label, [status]);
-                  }
-                }
-                return (
-                  <optgroup key={groupKey} label={t(groupKey)}>
-                    {Array.from(byLabel.entries()).map(([label, values]) => (
-                      <option key={label} value={statusOptionValue(values)}>
-                        {label}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
-            </NativeSelect>
-          </div>
-          <div className="mp-admin-jobs-filter mp-admin-jobs-filter--outcome">
-            <NativeSelect
-              size="xs"
-              label={t('adminFilterProcessingOutcome')}
-              value={filters.processing_outcome}
-              onChange={(event) =>
-                onFiltersChange?.({ processing_outcome: event.currentTarget.value })
-              }
-            >
-              <option value="">{t('adminFilterAll')}</option>
-              {PROCESSING_OUTCOME_OPTIONS.map((outcomeValue) => (
-                <option key={outcomeValue} value={outcomeValue}>
-                  {outcomeLabel(outcomeValue)}
+              {STATUS_GROUPS.map((item) => (
+                <option key={item.key} value={codesValue(item.codes)}>
+                  {t(item.labelKey)}
                 </option>
               ))}
             </NativeSelect>
           </div>
+          {stageGroup && stageGroup.stages ? (
+            <div className="mp-admin-jobs-filter mp-admin-jobs-filter--stage">
+              <NativeSelect
+                size="xs"
+                label={t('adminFilterStage')}
+                value={stageSelectValue}
+                onChange={(event) =>
+                  onFiltersChange?.({
+                    workflow_status: event.currentTarget.value || codesValue(stageGroup.codes),
+                  })
+                }
+              >
+                <option value="">{t('adminFilterStageAll')}</option>
+                {stageGroup.stages.map((item) => (
+                  <option key={item.labelKey} value={codesValue(item.codes)}>
+                    {t(item.labelKey)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          ) : null}
           <div className="mp-admin-jobs-filter mp-admin-jobs-filter--sort">
             <NativeSelect
               size="xs"
@@ -339,13 +394,26 @@ export function AdminJobsListSection({
               <span>{filters.order === 'asc' ? '↑' : '↓'}</span>
             </Button>
           </div>
-          <div className="mp-admin-jobs-archived">
-            <Checkbox
+          <div className="mp-admin-jobs-actions">
+            <Button
               size="xs"
-              label={t('adminShowArchived')}
-              checked={filters.showArchived}
-              onChange={(event) => onFiltersChange?.({ showArchived: event.currentTarget.checked })}
-            />
+              variant="default"
+              className="mp-admin-jobs-reset"
+              disabled={!hasActiveFilters}
+              onClick={handleReset}
+            >
+              {t('adminResetFilters')}
+            </Button>
+            <div className="mp-admin-jobs-archived">
+              <Checkbox
+                size="xs"
+                label={t('adminShowArchived')}
+                checked={filters.showArchived}
+                onChange={(event) =>
+                  onFiltersChange?.({ showArchived: event.currentTarget.checked })
+                }
+              />
+            </div>
           </div>
         </div>
 
