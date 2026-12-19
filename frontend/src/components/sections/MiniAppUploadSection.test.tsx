@@ -37,7 +37,7 @@ describe('MiniAppUploadSection', () => {
     expect(screen.getByText(/PDF, CSV/)).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Лимиты: до 100 МБ на файл · до 1 ГБ на загрузку · до 10 файлов · PDF до 200 стр.',
+        'Лимиты: до 100 МБ на файл · до 200 стр для PDF · до 1 ГБ и 10 файлов на загрузку',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Создать карточки' })).toBeDisabled();
