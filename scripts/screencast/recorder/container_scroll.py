@@ -35,9 +35,14 @@ class ContainerScrollMixin(TypedMixin):
         """scrollTop/высота видимой части/полная высота скролл-контейнера."""
         return container.evaluate("(el) => ({top: el.scrollTop, height: el.clientHeight, scroll: el.scrollHeight})")
 
-    def scroll_container_to_bottom(self, container: Locator) -> None:
-        """Прокручивает собственный скролл-контейнер (панель, модалку) до конца."""
-        self._move_over(container)
+    def scroll_container_to_bottom(self, container: Locator, keep_cursor: bool = False) -> None:
+        """Прокручивает собственный скролл-контейнер (панель, модалку) до конца.
+
+        `keep_cursor=True` — не переводить курсор в центр контейнера (оставить его там,
+        где он стоит, например на фоне модалки слева от предпросмотра).
+        """
+        if not keep_cursor:
+            self._move_over(container)
         metrics = self._container_metrics(container)
         self._smooth_container_scroll(container, metrics["scroll"] - metrics["height"] - metrics["top"])
         self.pause(0.10)
