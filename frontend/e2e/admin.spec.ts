@@ -124,17 +124,25 @@ test('тулбар фильтров: без дубликатов статусо�
   expect(sortLabels).toContain('Дата создания');
 
   // «Показывать архив» переключает фильтр: список не дёргается (баннер не вставляет полосу),
-  // а запрос уходит с archived=all.
+  // а запрос уходит с archived=all. Позицию тулбара меряем в документе — скролл страницы
+  // при клике (Playwright подводит элемент в кадр) не должен влиять на проверку.
   const toolbar = page.locator('.mp-admin-jobs-toolbar');
-  const before = await toolbar.boundingBox();
+  const toolbarOffsetTop = () =>
+    toolbar.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const before = await toolbarOffsetTop();
+  const bannerBefore = await page.locator('.mp-status-banner').count();
   const requests: string[] = [];
   page.on('request', (request) => {
     if (request.url().includes('/api/v1/admin/jobs')) requests.push(request.url());
   });
   await page.getByLabel('Показывать архив').check();
   await expect.poll(() => requests.some((url) => url.includes('archived=all'))).toBe(true);
-  const after = await toolbar.boundingBox();
-  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
+  await expect
+    .poll(async () => (await page.locator('.mp-admin-jobs-column [role=button]').count()) > 0)
+    .toBe(true);
+  const after = await toolbarOffsetTop();
+  expect(Math.abs(after - before)).toBeLessThan(2);
+  expect(await page.locator('.mp-status-banner').count()).toBe(bannerBefore);
 });
 
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
