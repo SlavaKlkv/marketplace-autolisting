@@ -70,6 +70,25 @@ def test_list_sort_and_reverse(client: TestClient, jobs: list[ProcessingJob]) ->
     assert [item["workflow_status"] for item in by_status["items"]] == ["FAILED", "READY_FOR_REVIEW"]
 
 
+def test_list_accepts_workflow_status_group(client: TestClient, session: Session) -> None:
+    """Группа UI-статуса «Идёт обработка» фильтрует по PROCESSING и RETRYING_FILES разом."""
+    base = datetime(2026, 2, 1, tzinfo=UTC)
+    processing = ProcessingJob(workflow_status="PROCESSING", processing_outcome="IN_PROGRESS", created_at=base)
+    retrying = ProcessingJob(
+        workflow_status="RETRYING_FILES", processing_outcome="IN_PROGRESS", created_at=base + timedelta(minutes=1)
+    )
+    done = ProcessingJob(workflow_status="DONE", processing_outcome="COMPLETED", created_at=base + timedelta(minutes=2))
+    session.add_all([processing, retrying, done])
+    session.commit()
+
+    grouped = client.get("/api/v1/admin/jobs", params={"workflow_status": "PROCESSING,RETRYING_FILES"}).json()
+    assert {item["workflow_status"] for item in grouped["items"]} == {"PROCESSING", "RETRYING_FILES"}
+    assert grouped["total"] == 2
+    single = client.get("/api/v1/admin/jobs", params={"workflow_status": "DONE,RETRYING_FILES"}).json()
+    assert {item["workflow_status"] for item in single["items"]} == {"DONE", "RETRYING_FILES"}
+    assert client.get("/api/v1/admin/jobs", params={"workflow_status": "NOPE"}).status_code == 422
+
+
 def test_list_rejects_unknown_sort(client: TestClient) -> None:
     assert client.get("/api/v1/admin/jobs", params={"sort": "nope"}).status_code == 422
     assert client.get("/api/v1/admin/jobs", params={"archived": "yes"}).status_code == 422

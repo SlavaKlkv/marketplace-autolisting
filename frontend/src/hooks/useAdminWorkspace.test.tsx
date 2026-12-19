@@ -99,6 +99,8 @@ describe('useAdminWorkspace', () => {
       {},
       expect.objectContaining({ offset: 0, limit: 10 }),
     );
+    // Авто-загрузка тихая: баннера «Найдено загрузок» нет (иначе тулбар дёргается).
+    expect(result.current.jobsStatus).toBeNull();
 
     act(() => {
       result.current.setFilters({
@@ -135,6 +137,13 @@ describe('useAdminWorkspace', () => {
       expect.objectContaining({ limit: 50, offset: 0 }),
     );
     expect(result.current.page).toBe(1);
+    expect(result.current.jobsStatus).toBeNull();
+
+    // Явное «Обновить» показывает баннер результата.
+    act(() => {
+      result.current.reloadJobs();
+    });
+    await waitFor(() => expect(result.current.jobsStatus?.tone).toBe('success'));
   });
 
   it('открывает задачу и перезапускает failed scope', async () => {

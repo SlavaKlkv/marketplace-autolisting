@@ -111,6 +111,40 @@ test('правая панель деталей скроллится сама, с
   expect(await list.evaluate((el) => el.scrollTop)).toBe(listTopAfterWheel);
 });
 
+test('тулбар фильтров: без дубликатов статусов, сортировка и архив', async ({ page }) => {
+  await expect(page.getByText(fixtures.jobId)).toBeVisible();
+
+  const statusSelect = page.getByLabel('Статус');
+  const labels = await statusSelect.locator('option').allTextContents();
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(labels.filter((label) => label === 'Идёт обработка')).toHaveLength(1);
+
+  const sortSelect = page.getByLabel('Сортировка');
+  const sortLabels = await sortSelect.locator('option').allTextContents();
+  expect(sortLabels).toContain('Дата создания');
+
+  // «Показывать архив» переключает фильтр: список не дёргается (баннер не вставляет полосу),
+  // а запрос уходит с archived=all. Позицию тулбара меряем в документе — скролл страницы
+  // при клике (Playwright подводит элемент в кадр) не должен влиять на проверку.
+  const toolbar = page.locator('.mp-admin-jobs-toolbar');
+  const toolbarOffsetTop = () =>
+    toolbar.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const before = await toolbarOffsetTop();
+  const bannerBefore = await page.locator('.mp-status-banner').count();
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/admin/jobs')) requests.push(request.url());
+  });
+  await page.getByLabel('Показывать архив').check();
+  await expect.poll(() => requests.some((url) => url.includes('archived=all'))).toBe(true);
+  await expect
+    .poll(async () => (await page.locator('.mp-admin-jobs-column [role=button]').count()) > 0)
+    .toBe(true);
+  const after = await toolbarOffsetTop();
+  expect(Math.abs(after - before)).toBeLessThan(2);
+  expect(await page.locator('.mp-status-banner').count()).toBe(bannerBefore);
+});
+
 test('открытие загрузки из дашборда в Мастере', async ({ page }) => {
   await expect(page.getByText(fixtures.jobId)).toBeVisible();
   await page.getByRole('button', { name: fixtures.jobId }).click();

@@ -445,30 +445,60 @@
   outline: none;
 }
 
-/* Тулбар фильтров и сортировки списка загрузок в админке. */
+/* Тулбар фильтров и сортировки списка загрузок в админке.
+   Grid с явными колонками: длинный список статусов не распирает соседние поля
+   и подписи не наезжают друг на друга. */
 .mp-admin-jobs-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: end;
+  gap: calc(10px * var(--mantine-scale, 1)) calc(12px * var(--mantine-scale, 1));
 }
 
-.mp-admin-jobs-toolbar > .mantine-NativeSelect-root {
-  flex: 1 1 150px;
+.mp-admin-jobs-filter {
   min-width: 0;
-  max-width: 220px;
+}
+
+/* Подпись выравниваем по тексту внутри контрола (у поля свой внутренний отступ). */
+.mp-admin-jobs-toolbar .mantine-InputWrapper-label {
+  padding-inline-start: calc(10px * var(--mantine-scale, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-admin-jobs-toolbar .mantine-Input-input {
+  width: 100%;
+}
+
+.mp-admin-jobs-filter--sort {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(6px * var(--mantine-scale, 1));
+}
+
+.mp-admin-jobs-filter--sort > .mantine-InputWrapper-root {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mp-admin-sort-reverse {
-  padding-inline: 10px;
-  min-width: 34px;
+  flex: 0 0 auto;
+  padding-inline: calc(8px * var(--mantine-scale, 1));
+  min-width: calc(34px * var(--mantine-scale, 1));
 }
 
-.mp-admin-show-archived {
-  display: inline-flex;
+/* Чекбокс «Показывать архив»: в правый край тулбара и по центру строки контролов
+   (высота равна выбору, без сдвигов при переключении). */
+.mp-admin-jobs-archived {
+  display: flex;
   align-items: center;
-  min-height: 30px;
-  padding-bottom: 2px;
+  justify-content: flex-end;
+  min-height: var(--input-height, 42px);
+}
+
+.mp-admin-jobs-archived .mantine-Checkbox-root {
+  align-items: center;
 }
 
 .mp-surface-subtle[data-archived='true'] {
