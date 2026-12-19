@@ -80,16 +80,41 @@ class VersionsSteps:
         rec.click(dialog.locator(".mantine-Modal-close"), pause_after=0.5)
 
     def _move_cursor_to_preview_left_gutter(self, dialog, viewport) -> None:
-        """Ставит курсор на чёрный фон модалки слева от контента предпросмотра."""
+        """Ставит курсор на чёрный фон модалки слева от контента предпросмотра.
+
+        Курсор — посередине поля между левым краем модалки и первым изображением
+        документа (у structured-документа картинка уже, чем текст, и слева от неё
+        остаётся широкая полоса фона). Если изображений в видимой части нет, берём
+        середину между краем модалки и левым краем вьюпорта.
+        """
         rec = self.rec
         box = viewport.bounding_box()
         if box is None:
             return
-        # Левая полоса фона: между левым краем вьюпорта и первой строкой/картинкой.
-        # У structured-документа текст начинается от левого края (padding ~16px),
-        # поэтому берём полосу ~24px от левого края модалки.
         dlg_box = dialog.bounding_box()
-        left = (dlg_box["x"] + 24) if dlg_box else (box["x"] + 16)
+        modal_left = dlg_box["x"] if dlg_box else box["x"]
+        # Левая граница контента: первое видимое изображение документа (или вьюпорт).
+        content_left = self._first_preview_image_left(dialog, viewport)
+        if content_left is None:
+            content_left = box["x"] + box["width"] * 0.25
+        left = (modal_left + content_left) / 2.0
         y = box["y"] + box["height"] * 0.5
         rec.move_to(left, y, 0.22)
         rec.pause(0.15)
+
+    def _first_preview_image_left(self, dialog, viewport) -> float | None:
+        """Левая граница первой видимой картинки документа в координатах вьюпорта."""
+        vp_box = viewport.bounding_box()
+        if vp_box is None:
+            return None
+        imgs = dialog.locator("img")
+        count = imgs.count()
+        for i in range(count):
+            img_box = imgs.nth(i).bounding_box()
+            if img_box is None:
+                continue
+            # Только картинки, видимые во вьюпорте предпросмотра (по вертикали).
+            if img_box["y"] + img_box["height"] <= vp_box["y"] or img_box["y"] >= vp_box["y"] + vp_box["height"]:
+                continue
+            return float(img_box["x"])
+        return None
