@@ -88,7 +88,12 @@ def test_handle_line_sends_only_for_own_project(notify: ModuleType, monkeypatch:
     monkeypatch.setattr(notify, "MONITOR_COMPOSE_PROJECT", "mpa-prod")
     monkeypatch.setattr(notify, "IGNORED_SERVICES", {"woocommerce-setup"})
     sent: list[str] = []
-    monkeypatch.setattr(notify, "_send_telegram", lambda text: sent.append(text) or True)
+
+    def fake_send(text: str) -> bool:
+        sent.append(text)
+        return True
+
+    monkeypatch.setattr(notify, "_send_telegram", fake_send)
 
     def event(name: str, project: str, exit_code: str = "137") -> bytes:
         attrs = {
