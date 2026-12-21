@@ -520,6 +520,7 @@ services:
       MONITOR_TELEGRAM_CHAT_ID: ${MONITOR_TELEGRAM_CHAT_ID:-}
       MONITOR_DOCKER_EVENTS: ${MONITOR_DOCKER_EVENTS:-die,unhealthy,oom}
       MONITOR_IGNORED_SERVICES: ${MONITOR_IGNORED_SERVICES:-woocommerce-setup}
+      MONITOR_COMPOSE_PROJECT: ${MONITOR_COMPOSE_PROJECT:-mpa-prod}
     volumes:
       - ./deploy/monitoring/docker-events-notify.py:/opt/monitoring/docker-events-notify.py:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

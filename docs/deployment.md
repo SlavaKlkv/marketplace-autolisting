@@ -102,7 +102,7 @@ cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 | Сервис | Назначение |
 | --- | --- |
 | `uptime-kuma` | HTTP/TCP-проверки доступности снаружи (`https://$APP_DOMAIN/health`, `/`, `/store/`) и внутри сети (`postgres:5432`, `rabbitmq:5672`, `s3:9000`); алерты в Telegram |
-| `docker-events-notify` | Слушает Docker-события `die` / `unhealthy` / `oom` и шлёт **личное** сообщение владельцу в Telegram (тот же бот, что у проекта) |
+| `docker-events-notify` | Слушает Docker-события `die` / `unhealthy` / `oom` только для compose-проекта `MONITOR_COMPOSE_PROJECT` (по умолчанию `mpa-prod`) и шлёт **личное** сообщение владельцу в Telegram (тот же бот, что у проекта); одноразовые `*-init`/`*-setup` и чужие контейнеры в той же сети (например, отдельный mcp-proxy) пропускаются |
 | `caddy-monitor` | Веб-UI Uptime Kuma на `127.0.0.1:8443` с Basic Auth; наружу порт не публикуется |
 
 ### Уведомления только владельцу
@@ -120,6 +120,8 @@ cd /opt/marketplace-autolisting && ./deploy/scripts/rollback.sh
 ```bash
 MONITOR_TELEGRAM_CHAT_ID=<ваш личный chat_id>
 MONITOR_TELEGRAM_BOT_TOKEN=
+# Только события этого compose-проекта (пусто — все контейнеры хоста):
+MONITOR_COMPOSE_PROJECT=mpa-prod
 # Пароль-хэш для Basic Auth (обязателен, иначе caddy-monitor не стартует):
 # docker run --rm caddy:2-alpine caddy hash-password --plaintext "ваш-пароль"
 MONITOR_BASIC_AUTH_USER=monitor

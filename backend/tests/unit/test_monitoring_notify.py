@@ -11,6 +11,7 @@ compose-интеграцию (профиль monitoring, порт Kuma толь�
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 import sys
 from types import ModuleType
@@ -48,6 +49,72 @@ def test_real_service_is_not_ignored(notify: ModuleType, monkeypatch: pytest.Mon
     monkeypatch.setattr(notify, "IGNORED_SERVICES", {"woocommerce-setup"})
     attrs = {"name": "mpa-prod-backend-1", "com.docker.compose.service": "backend"}
     assert notify._is_ignored(attrs) is False
+
+
+@pytest.mark.parametrize("service", ["s3-init", "woocommerce-setup", "some_init"])
+def test_ephemeral_service_is_ignored(notify: ModuleType, monkeypatch: pytest.MonkeyPatch, service: str) -> None:
+    monkeypatch.setattr(notify, "IGNORED_SERVICES", set())
+    attrs = {"name": f"mpa-prod-{service}-1", "com.docker.compose.service": service}
+    assert notify._is_ignored(attrs) is True
+
+
+def test_project_filter_accepts_own_container(notify: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(notify, "MONITOR_COMPOSE_PROJECT", "mpa-prod")
+    attrs = {"name": "mpa-prod-backend-1", "com.docker.compose.project": "mpa-prod"}
+    assert notify._is_monitored_project(attrs) is True
+
+
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        {"name": "gemini-github-mcp-proxy", "com.docker.compose.project": "gemini-github-mcp-proxy"},
+        {"name": "amnezia-awg2"},
+        {"name": "loving_sutherland"},
+    ],
+)
+def test_project_filter_skips_foreign_containers(
+    notify: ModuleType, monkeypatch: pytest.MonkeyPatch, attrs: dict
+) -> None:
+    monkeypatch.setattr(notify, "MONITOR_COMPOSE_PROJECT", "mpa-prod")
+    assert notify._is_monitored_project(attrs) is False
+
+
+def test_project_filter_disabled_when_empty(notify: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(notify, "MONITOR_COMPOSE_PROJECT", "")
+    assert notify._is_monitored_project({"name": "anything"}) is True
+
+
+def test_handle_line_sends_only_for_own_project(notify: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(notify, "MONITOR_COMPOSE_PROJECT", "mpa-prod")
+    monkeypatch.setattr(notify, "IGNORED_SERVICES", {"woocommerce-setup"})
+    sent: list[str] = []
+
+    def fake_send(text: str) -> bool:
+        sent.append(text)
+        return True
+
+    monkeypatch.setattr(notify, "_send_telegram", fake_send)
+
+    def event(name: str, project: str, exit_code: str = "137") -> bytes:
+        attrs = {
+            "name": name,
+            "com.docker.compose.service": "backend",
+            "image": "img",
+            "exitCode": exit_code,
+        }
+        if project:
+            attrs["com.docker.compose.project"] = project
+        payload = {"Action": "die", "Actor": {"ID": "x", "Attributes": attrs}}
+        return (json.dumps(payload) + "\n").encode()
+
+    notify._handle_line(event("gemini-github-mcp-proxy", "gemini-github-mcp-proxy"))
+    notify._handle_line(event("amnezia-awg2", ""))
+    notify._handle_line(event("loving_sutherland", ""))
+    assert sent == []
+
+    notify._handle_line(event("mpa-prod-backend-1", "mpa-prod"))
+    assert len(sent) == 1
+    assert "mpa-prod-backend-1" in sent[0]
 
 
 @pytest.mark.parametrize(
