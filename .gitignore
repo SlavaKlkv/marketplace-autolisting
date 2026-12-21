@@ -5,6 +5,7 @@ COMMON_RULES.md
 .claude/
 .rules
 CODEX.md
+.continue/
 
 # Развёртывание и локальные заметки
 QIXIN_DEPLOY.md

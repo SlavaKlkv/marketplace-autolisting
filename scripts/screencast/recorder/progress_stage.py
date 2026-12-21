@@ -31,9 +31,9 @@ class ProgressStageMixin:
         "line-height:var(--mantine-line-height-sm,1.55);font-weight:600}"
         "[data-demo-stage='text-xs']{margin:0;font-size:var(--mantine-font-size-xs,12px);"
         "line-height:var(--mantine-line-height-xs,1.4);color:var(--mantine-color-dimmed,#888)}"
-        "[data-demo-stage='badge']{display:inline-flex;align-items:center;height:28px;padding:0 12px;"
-        "border-radius:var(--mantine-radius-default,4px);font-size:var(--mantine-font-size-sm,14px);"
-        "font-weight:600;text-transform:uppercase;letter-spacing:0.02em;"
+        "[data-demo-stage='badge']:not(.mantine-Badge-root){display:inline-flex;align-items:center;"
+        "height:20px;padding:0 10px;border-radius:999px;font-size:11px;font-weight:700;"
+        "text-transform:uppercase;letter-spacing:0.02em;"
         "background-color:var(--mantine-color-gray-light);color:var(--mantine-color-gray-light-color)}"
     )
 
@@ -219,7 +219,8 @@ class ProgressStageMixin:
                     }
                     state.owned.push(state.badge);
                 }
-                setText(state.badge, CFG.badge);
+                const badgeLabel = state.badge.querySelector('.mantine-Badge-label') || state.badge;
+                setText(badgeLabel, CFG.badge);
                 if (state.badge.parentElement !== group) group.appendChild(state.badge);
                 return;
             }

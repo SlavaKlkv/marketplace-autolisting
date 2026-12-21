@@ -15,9 +15,13 @@ import shutil
 import tempfile
 import time
 
-from playwright.sync_api import sync_playwright  # pyright: ignore[reportMissingImports]
-from screencast import (
+from playwright.sync_api import (  # pyright: ignore[reportMissingImports]
+    Response,
+    sync_playwright,
+)
+from screencast import (  # pyright: ignore[reportMissingImports]
     BASE_URL,
+    INITIAL_CURSOR,
     OUTPUT_MP4,
     VIEWPORT,
     DemoRunner,
@@ -48,7 +52,7 @@ def main() -> None:
             rec = Recorder(page)
             created_jobs: list[str] = []
 
-            def _capture_job(response) -> None:
+            def _capture_job(response: Response) -> None:
                 try:
                     if response.request.method == "POST" and response.url.endswith("/api/v1/jobs"):
                         created_jobs.append(response.json()["id"])
@@ -60,8 +64,8 @@ def main() -> None:
             page.goto(BASE_URL, wait_until="networkidle")
             page.locator(".mp-dropzone").wait_for(timeout=30000)
             page.get_by_role("button", name="Создать карточки").wait_for(timeout=30000)
-            page.mouse.move(VIEWPORT["width"] * 0.5, VIEWPORT["height"] * 0.5)
-            rec.pos = Point(VIEWPORT["width"] * 0.5, VIEWPORT["height"] * 0.5)
+            page.mouse.move(INITIAL_CURSOR["x"], INITIAL_CURSOR["y"])
+            rec.pos = Point(INITIAL_CURSOR["x"], INITIAL_CURSOR["y"])
             page.wait_for_timeout(150)
             trim_start = max(0.0, time.monotonic() - recording_started)
 
