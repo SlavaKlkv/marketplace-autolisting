@@ -9,16 +9,17 @@
 
 from __future__ import annotations
 
+from http.client import HTTPConnection
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.client import HTTPConnection
 
 logger = logging.getLogger("docker-events-notify")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -30,17 +31,19 @@ CHAT_ID = os.environ.get("MONITOR_TELEGRAM_CHAT_ID", "").strip()
 
 # Какие действия Docker считаем поводом для уведомления (через запятую).
 ACTIONS = {
-    item.strip()
-    for item in os.environ.get("MONITOR_DOCKER_EVENTS", "die,unhealthy,oom").split(",")
-    if item.strip()
+    item.strip() for item in os.environ.get("MONITOR_DOCKER_EVENTS", "die,unhealthy,oom").split(",") if item.strip()
 }
 # Сервисы-исключения: одноразовые контейнеры (например, woocommerce-setup с restart: no),
 # чьё штатное завершение не должно слать тревогу.
 IGNORED_SERVICES = {
-    item.strip()
-    for item in os.environ.get("MONITOR_IGNORED_SERVICES", "woocommerce-setup").split(",")
-    if item.strip()
+    item.strip() for item in os.environ.get("MONITOR_IGNORED_SERVICES", "woocommerce-setup").split(",") if item.strip()
 }
+# Compose-проект, события которого мониторим. На VPS в одной Docker-сети живут и чужие
+# сервисы (например, отдельный mcp-proxy), а одноразовые `docker run` вовсе без метки
+# проекта — без фильтра они тоже шлют тревоги. Пустое значение = без фильтра по проекту.
+MONITOR_COMPOSE_PROJECT = os.environ.get("MONITOR_COMPOSE_PROJECT", "mpa-prod").strip()
+# Одноразовые сервисы: <service>-init / <service>-setup (s3-init, woocommerce-setup и т.п.).
+_EPHEMERAL_SERVICE_RE = re.compile(r"(?:^|[-_])(?:init|setup)(?:[-_]\d+)?$")
 
 
 class DockerSocketConnection(HTTPConnection):
@@ -64,18 +67,32 @@ def _container_name(attrs: dict, actor: dict) -> str:
 
 
 def _is_ignored(attrs: dict) -> bool:
-    """Пропустить одноразовые сервисы из MONITOR_IGNORED_SERVICES (по compose-имени)."""
+    """Пропустить одноразовые сервисы из MONITOR_IGNORED_SERVICES или с суффиксом -init/-setup."""
+    service = str(attrs.get("com.docker.compose.service", "")).strip()
+    if service and IGNORED_SERVICES and service in IGNORED_SERVICES:
+        return True
+    if service and _EPHEMERAL_SERVICE_RE.search(service):
+        return True
     if not IGNORED_SERVICES:
         return False
-    service = str(attrs.get("com.docker.compose.service", "")).strip()
-    if service in IGNORED_SERVICES:
-        return True
     # Фолбэк по имени сервиса: mpa-prod-<service>-1 или <service>-<service>-1.
     name = str(attrs.get("name", ""))
     return any(
         name == candidate or f"mpa-prod-{candidate}-" in name or f"-{candidate}-" in name
         for candidate in IGNORED_SERVICES
     )
+
+
+def _is_monitored_project(attrs: dict) -> bool:
+    """Событие относится к нашему compose-проекту (MONITOR_COMPOSE_PROJECT).
+
+    Без метки проекта (ручной `docker run`, system-контейнеры вроде VPN) — не наше.
+    Пустой MONITOR_COMPOSE_PROJECT отключает фильтр (мониторим все контейнеры).
+    """
+    if not MONITOR_COMPOSE_PROJECT:
+        return True
+    project = str(attrs.get("com.docker.compose.project", "")).strip()
+    return project == MONITOR_COMPOSE_PROJECT
 
 
 def _describe(action: str, attrs: dict, name: str) -> str:
@@ -129,6 +146,15 @@ def _handle_line(raw: bytes) -> None:
         return
     actor = event.get("Actor") or {}
     attrs = actor.get("Attributes") or {}
+    if not _is_monitored_project(attrs):
+        logger.debug(
+            "Пропущено событие '%s' вне проекта '%s': %s (project=%s)",
+            action,
+            MONITOR_COMPOSE_PROJECT,
+            attrs.get("name", "?"),
+            attrs.get("com.docker.compose.project", ""),
+        )
+        return
     if _is_ignored(attrs):
         logger.info("Пропущено событие '%s' для исключённого сервиса '%s'", action, attrs.get("name", "?"))
         return
@@ -152,9 +178,10 @@ def _iter_events() -> None:
                 time.sleep(5)
                 continue
             logger.info(
-                "Подключился к Docker events (actions=%s, ignored=%s)",
+                "Подключился к Docker events (actions=%s, ignored=%s, project=%s)",
                 ",".join(sorted(ACTIONS)),
                 ",".join(sorted(IGNORED_SERVICES)) or "—",
+                MONITOR_COMPOSE_PROJECT or "все",
             )
             for raw in response:
                 raw = raw.strip()
