@@ -6,6 +6,7 @@ COMMON_RULES.md
 .rules
 CODEX.md
 .continue/
+.opencode/rules/
 
 # Развёртывание и локальные заметки
 QIXIN_DEPLOY.md
